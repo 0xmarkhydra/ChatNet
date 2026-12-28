@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { Search, Users, Languages, MoreHorizontal, X, Hash } from "lucide-react";
+import { Search, Users, Languages, MoreHorizontal, X, Hash, Columns2 } from "lucide-react";
 import ConversationAvatar from "./ConversationAvatar";
 import UserAvatar from "../../../shared/ui/UserAvatar";
 import { CategoryAssignment } from "./ConversationCategories";
@@ -8,6 +8,10 @@ import { createPortal } from "react-dom";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type { Dispatch, SetStateAction } from "react";
 import "../styles/conversation-header.css";
+import { rememberDetailsColumn } from "../lib/detailsColumn";
+import { setBilingualView, useBilingualView } from "../lib/bilingualView";
+import { SessionContext } from "../../../shared/context/SessionContext";
+import { useContext } from "react";
 
 type Props = Omit<Pick<ChatSectionProps, "activeConversation" | "changeAutoTranslate" | "changeTargetLanguage" | "conversationBlocked" | "conversationCategories" | "conversationDetailsOpen" | "effectiveAutoTranslate" | "effectiveTargetLanguage" | "groupSettingsOpen" | "languageSearch" | "openGroupSettings" | "openVisitor" | "setActiveConversationId" | "setConversationDetailsOpen" | "setGroupMemberViewOpen" | "setGroupSettingsOpen" | "setLanguageSearch" | "setMessageSearchOpen" | "setTranslationMenuOpen" | "t" | "translationMenuOpen" | "visibleLanguageOptions"> & { setChannelSidebarOpen: Dispatch<SetStateAction<boolean>> }, "activeConversation"> & { activeConversation: NonNullable<ChatSectionProps["activeConversation"]>;
   setMobileChannelSelected: Dispatch<SetStateAction<boolean>>;
@@ -18,9 +22,13 @@ type Props = Omit<Pick<ChatSectionProps, "activeConversation" | "changeAutoTrans
 };
 export default function ConversationHeader({ activeConversation, changeAutoTranslate, changeTargetLanguage, conversationBlocked, conversationCategories, conversationDetailsOpen, effectiveAutoTranslate, effectiveTargetLanguage, groupSettingsOpen, languageSearch, openGroupSettings, openVisitor, setActiveConversationId, setConversationDetailsOpen, setGroupMemberViewOpen, setGroupSettingsOpen, setLanguageSearch, setMessageSearchOpen, setTranslationMenuOpen, t, translationMenuOpen, visibleLanguageOptions, setChannelSidebarOpen, setMobileChannelSelected, selectedChannelId, selectedRoomTitle, selectedRoomAvatar, selectedChannelDescription }: Props) {
   const trUi = useUiTranslation()
+  // Read softly: header tests render without the signed-in provider.
+  const userId = useContext(SessionContext)?.session.user.id
+  const bilingualView = useBilingualView(userId, activeConversation.id)
 
   function toggleDetails() {
     setGroupSettingsOpen(false);
+    rememberDetailsColumn(!conversationDetailsOpen);
     setConversationDetailsOpen(open => !open);
   }
 
@@ -76,6 +84,24 @@ export default function ConversationHeader({ activeConversation, changeAutoTrans
                                     <X size={19} aria-hidden="true" />
                                   </button>
                                 </div>
+                              </div>
+
+                              <div className="mx-4 mb-3 flex items-center gap-3 rounded-ui-md border border-solid border-border-subtle bg-(--sovo-surface-tint) px-3 py-2.5">
+                                <Columns2 size={18} className="shrink-0 text-primary" aria-hidden="true" />
+                                <span className="min-w-0 flex-1">
+                                  <strong className="block text-ui-body text-foreground" id="chat-bilingual-view-label">{trUi('chat.bilingualView')}</strong>
+                                  <small className="block text-ui-caption text-muted-foreground">{trUi('chat.bilingualViewHint')}</small>
+                                </span>
+                                <button
+                                  type="button"
+                                  className={bilingualView ? 'translation-hub-switch active' : 'translation-hub-switch'}
+                                  role="switch"
+                                  aria-checked={bilingualView}
+                                  aria-labelledby="chat-bilingual-view-label"
+                                  onClick={() => { if (userId !== undefined) setBilingualView(userId, activeConversation.id, !bilingualView) }}
+                                >
+                                  <span />
+                                </button>
                               </div>
 
                               <label className="translation-language-search">

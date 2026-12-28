@@ -29,3 +29,25 @@
   --chat-rail-toolbar-ink: rgb(50 101 215);
   --chat-topic-meta-ink: rgb(133 137 141);
 }
+
+/* Dark mode: the rail's light palette above would leave dark names on a navy list. */
+:root[data-theme="dark"] {
+  --chat-rail-canvas: var(--sovo-surface-tint);
+  --chat-inbox-accent: var(--sovo-accent);
+  --chat-rail-title: var(--sovo-text);
+  --chat-rail-search-fill: var(--sovo-bg);
+  --chat-inbox-muted: var(--sovo-text2);
+  --chat-muted-unread: var(--sovo-line);
+  --chat-rail-action-fill: var(--sovo-primary-soft);
+  --chat-rail-footer-line: var(--sovo-line-soft);
+  --chat-rail-time-ink: var(--sovo-text2);
+  --chat-rail-action-ink: var(--sovo-on-primary-soft);
+  --chat-rail-action-hover-fill: var(--sovo-surface2);
+  --chat-rail-action-hover-ink: var(--sovo-accent);
+  --chat-rail-seam: var(--sovo-line);
+  --chat-topic-tone-blue-ink: var(--sovo-accent);
+  --chat-topic-tone-blue-fill: var(--sovo-primary-soft);
+  --chat-rail-toolbar-fill: var(--sovo-surface2);
+  --chat-rail-toolbar-ink: var(--sovo-accent);
+  --chat-topic-meta-ink: var(--sovo-text2);
+}
