@@ -83,7 +83,7 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}}
 	mux := http.NewServeMux()
 	path := "/api/calls/translation/settings"
-	for route, h := range map[string]http.HandlerFunc{"GET " + path: s.getCallTranslationSettings, "PUT " + path: s.putCallTranslationSettings, "POST /api/calls/{id}/translation-session": s.createCallTranslationSession, "GET /api/calls/{id}/translation-consent": s.getCallTranslationConsent, "POST /api/calls/{id}/translation-consent": s.setCallTranslationConsent} {
+	for route, h := range map[string]http.HandlerFunc{"GET " + path: s.getCallTranslationSettings, "PUT " + path: s.putCallTranslationSettings, "GET /api/calls/translation/languages": s.callTranslationLanguages, "POST /api/calls/{id}/translation-session": s.createCallTranslationSession, "GET /api/calls/{id}/translation-consent": s.getCallTranslationConsent, "POST /api/calls/{id}/translation-consent": s.setCallTranslationConsent} {
 		mux.Handle(route, authx.Middleware("settings-fixture", h))
 	}
 	requestWithToken := func(token, method, path, body string) *httptest.ResponseRecorder {
@@ -225,6 +225,60 @@ func TestCallTranslationSettingsIntegration(t *testing.T) {
 	}
 	if snapshot(1) != peer {
 		t.Fatal("concurrent settings changed peer account")
+	}
+	// Each advertised language must be unique and canonical. Common aliases
+	// must round-trip through settings without changing unrelated preferences
+	// or giving another account a different catalog.
+	catalogPath := "/api/calls/translation/languages"
+	wantCodes := make(map[string]bool)
+	for _, code := range supportedGeminiLiveLanguages {
+		wantCodes[code] = true
+	}
+	for _, code := range []string{"vi", "en", "ja", "ko", "zh-Hans", "zh-Hant", "fil", "pt-BR", "pt-PT"} {
+		if !wantCodes[code] {
+			t.Fatalf("required language missing: %s", code)
+		}
+	}
+	for _, token := range []string{tokens[0], second, tokens[1]} {
+		w := requestWithToken(token, "GET", catalogPath, "")
+		var catalog struct {
+			Languages []string `json:"languages"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Languages) != len(wantCodes) {
+			t.Fatal("unexpected language catalog")
+		}
+		seen := make(map[string]bool, len(catalog.Languages))
+		for _, code := range catalog.Languages {
+			if !wantCodes[code] || seen[code] || interpretationLanguage(code) != code {
+				t.Fatalf("noncanonical or repeated catalog item %q", code)
+			}
+			seen[code] = true
+		}
+	}
+	for _, pair := range []struct {
+		spoken, target, wantSpoken, wantTarget string
+	}{
+		{" ZH ", " PT ", "zh-Hans", "pt-BR"},
+		{" TL ", "zh-hant", "fil", "zh-Hant"},
+		{"pt-PT", " JA ", "pt-PT", "ja"},
+	} {
+		payload, e := json.Marshal(map[string]string{"spokenLanguage": pair.spoken, "targetLanguage": pair.target})
+		if e != nil {
+			t.Fatal(e)
+		}
+		expected := want
+		expected.SpokenLanguage, expected.TargetLanguage = pair.wantSpoken, pair.wantTarget
+		if v := settings(0, "PUT", string(payload)); v != expected {
+			t.Fatal("language alias did not save canonically")
+		}
+		w := requestWithToken(second, "GET", path, "")
+		var v callTranslationSettings
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || v != expected {
+			t.Fatal("language setting did not synchronize")
+		}
+	}
+	if v := settings(0, "PUT", fmt.Sprintf(`{"spokenLanguage":%q,"targetLanguage":%q}`, want.SpokenLanguage, want.TargetLanguage)); v != want || snapshot(1) != peer {
+		t.Fatal("language changes affected unrelated settings")
 	}
 	var room int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','translation settings fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
