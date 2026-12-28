@@ -144,7 +144,7 @@ void main() {
     ];
     await _open(tester, api, 320);
     final divider = find.byKey(
-      const ValueKey('conversation-day-divider-13/01/2026'),
+      const ValueKey('conversation-day-divider-13/1/2026'),
     );
     expect(_message(211), findsOneWidget);
     expect(_message(212), findsOneWidget);
@@ -259,7 +259,7 @@ void main() {
           lessThanOrEqualTo(tester.getTopLeft(_bubble(303)).dy),
         );
         expect(
-          find.byKey(const ValueKey('conversation-day-divider-13/01/2026')),
+          find.byKey(const ValueKey('conversation-day-divider-13/1/2026')),
           findsOneWidget,
         );
         for (final (id, name) in [
