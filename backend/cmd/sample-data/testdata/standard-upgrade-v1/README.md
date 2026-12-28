@@ -4,7 +4,9 @@ Run TestStandardUpgradeSnapshotIntegration using local disposable test_d or
 chatnet_it. A newly named isolated schema uses production database.Migrate
 and the existing sample-data seed. The test adds synthetic cross-domain
 relations, including repost, attachment metadata, story, read cursor, receipt,
-session, saved places, journal/documents, call/reminder and safety grant.
+session, saved places, journal/documents, packing items and confirmed expense
+settlements, video-story views/reactions, saved collections, notification and
+translation preferences, call/reminder and safety grant.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row

@@ -127,10 +127,24 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-document','旅.pdf','application/pdf',42,'file')", msgID)
 	exec("INSERT INTO posts(user_id,content,visibility,repost_of,repost_kind) VALUES($1,'Vé du lịch ✈','public',$2,'quote')", u[1], f.Post)
 	exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-video','旅行.mp4','video/mp4',64,'video')", f.Post)
-	exec("INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-story','旅行.mp4','video/mp4',64,'video')", u[1])
+	var videoStory int64
+	if err := db.QueryRow(ctx, "INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-story','旅行.mp4','video/mp4',64,'video') RETURNING id", u[1]).Scan(&videoStory); err != nil {
+		t.Fatal("cannot create synthetic video story")
+	}
+	exec("INSERT INTO story_views(story_id,user_id) VALUES($1,$2),($1,$3)", videoStory, u[0], u[2])
+	exec("INSERT INTO story_likes(story_id,user_id,emoji) VALUES($1,$2,'❤️'),($1,$3,'👍')", videoStory, u[0], u[2])
 	exec("INSERT INTO feed_create_receipts(user_id,operation,idempotency_key,request_hash,resource_id) VALUES($1,'post','upgrade-post',decode(repeat('ab',32),'hex'),$2)", u[0], f.Post)
 	exec("INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'Đẹp quá! 日本語 🌏')", f.Post, u[2])
 	exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", u[2], f.Post)
+	var collection int64
+	if err := db.QueryRow(ctx, "INSERT INTO saved_collections(user_id,name) VALUES($1,'旅の思い出 🌏') RETURNING id", u[2]).Scan(&collection); err != nil {
+		t.Fatal("cannot create synthetic saved collection")
+	}
+	exec("INSERT INTO saved_collection_items(collection_id,user_id,post_id) VALUES($1,$2,$3)", collection, u[2], f.Post)
+	exec("INSERT INTO travel_packing_items(trip_owner_id,trip_id,user_id,id,name,packed,position) VALUES($1,$2,$1,$3,'Máy ảnh',TRUE,0),($1,$2,$4,$5,'旅行バッグ',FALSE,0),($1,$2,$1,$6,'Vé tàu',FALSE,1)", u[0], tripID, uuid.NewString(), u[1], uuid.NewString(), uuid.NewString())
+	exec("INSERT INTO travel_expense_settlements(user_id,trip_id,id,sender_id,recipient_id,currency,amount_minor,status,confirmed_at) VALUES($1,$2,$3,$4,$1,'VND',100000,'confirmed',NOW())", u[0], tripID, uuid.NewString(), u[1])
+	exec("INSERT INTO notification_preferences(user_id,post_activity,travel_activity,order_activity,quiet_enabled,quiet_start,quiet_end,time_zone) VALUES($1,FALSE,TRUE,FALSE,TRUE,'22:30','07:15','Asia/Kathmandu')", u[0])
+	exec("INSERT INTO call_translation_settings(user_id,spoken_language,target_language,ducking_db,bilingual_subtitles,audio_output) VALUES($1,'vi','zh-Hant',7,FALSE,'earpiece')", u[1])
 	sessionID := uuid.NewString()
 	// Random fixture hash, never an actual refresh credential.
 	exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at,user_agent) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour','synthetic-device')", sessionID, u[0], uuid.NewString())
@@ -203,9 +217,19 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	}
 	// Ensure the fixture covers the named domains and all nonempty tables.
 	baseline := snapshot(false)
-	for _, name := range []string{"users", "auth_sessions", "messages", "message_attachments", "group_channel_reads", "posts", "post_attachments", "stories", "feed_create_receipts", "saved_places", "saved_custom_places", "travel_trips", "travel_documents", "travel_expenses", "travel_expense_shares", "market_products", "market_orders", "market_order_history", "social_events", "social_event_rsvps", "call_sessions", "call_participants", "call_callback_reminders", "trusted_contacts", "safety_alerts", "safety_alert_recipients"} {
+	for _, name := range []string{"users", "auth_sessions", "messages", "message_attachments", "group_channel_reads", "posts", "post_attachments", "stories", "story_views", "story_likes", "saved_posts", "saved_collections", "saved_collection_items", "notification_preferences", "call_translation_settings", "travel_packing_items", "travel_expense_settlements", "feed_create_receipts", "saved_places", "saved_custom_places", "travel_trips", "travel_documents", "travel_expenses", "travel_expense_shares", "market_products", "market_orders", "market_order_history", "social_events", "social_event_rsvps", "call_sessions", "call_participants", "call_callback_reminders", "trusted_contacts", "safety_alerts", "safety_alert_recipients"} {
 		if baseline[name].Count == 0 {
 			t.Fatalf("required domain table %s is empty", name)
+		}
+	}
+	for name, count := range map[string]int64{
+		"story_views": 2, "story_likes": 2,
+		"saved_collections": 1, "saved_collection_items": 1,
+		"travel_packing_items": 3, "travel_expense_settlements": 1,
+		"notification_preferences": 1, "call_translation_settings": 1,
+	} {
+		if baseline[name].Count != count {
+			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
 		}
 	}
 	// Same row count but changed content must be detected independently.
