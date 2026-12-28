@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -323,6 +324,54 @@ func TestValidateAttachmentMetadataBounds(t *testing.T) {
 			if got.StorageRef != inputs[i].StorageRef || got.Name != inputs[i].Name || got.Kind != kinds[i%len(kinds)] || got.SizeBytes != 1024 || got.ContentType != mimeForExt[path.Ext(got.Name)] || got.URL != "" {
 				t.Fatalf("batch order or metadata mismatch at %d", i)
 			}
+		}
+	})
+	t.Run("refresh_attachment_links", func(t *testing.T) {
+		for _, tc := range []struct {
+			scope, name, kind, contentType string
+		}{
+			{"feed", "ảnh.png", "image", "image/png"},
+			{"story", "phim.mp4", "video", "video/mp4"},
+			{"chat", "ghi âm.m4a", "audio", "audio/mp4"},
+			{"travel-document", "vé.pdf", "file", "application/pdf"},
+		} {
+			t.Run(tc.kind, func(t *testing.T) {
+				ticket, err := store.PresignPut(tc.scope, 1, tc.name, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				item := Attachment{ID: 9, StorageRef: ticket.StorageRef, Name: tc.name, SizeBytes: 1024, ContentType: tc.contentType, Kind: tc.kind}
+				original := item
+				before := inspections.Load()
+				SignAttachment(store, &item)
+				got, err := url.Parse(item.URL)
+				upload, uploadErr := url.Parse(ticket.UploadURL)
+				if err != nil || uploadErr != nil || item.URL == "" || got.Scheme != upload.Scheme || got.Host != upload.Host || got.Path != upload.Path {
+					t.Fatal("download link does not address the same fixture object")
+				}
+				ttl, err := strconv.Atoi(got.Query().Get("X-Amz-Expires"))
+				if err != nil || ttl < 3500 || ttl > 3600 || got.Query().Get("X-Amz-Signature") == "" {
+					t.Fatal("download link missing expected lifetime or signature")
+				}
+				if inspections.Load() != before {
+					t.Fatal("link refresh should not inspect storage")
+				}
+				item.URL = ""
+				if item != original {
+					t.Fatal("link refresh changed attachment metadata")
+				}
+			})
+		}
+	})
+	t.Run("attachment_link_without_storage", func(t *testing.T) {
+		item := Attachment{ID: 1, Name: "ảnh.png", Kind: "image", SizeBytes: 1024}
+		before := item
+		SignAttachment(nil, &item)
+		SignAttachment(&objectstore.Client{}, &item)
+		SignAttachment(store, &item)
+		SignAttachment(store, nil)
+		if item != before {
+			t.Fatal("unavailable link changed attachment metadata")
 		}
 	})
 	t.Run("empty_list", func(t *testing.T) {
