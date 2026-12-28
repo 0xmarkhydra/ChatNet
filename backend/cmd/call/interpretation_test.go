@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http/httptest"
 	"strings"
@@ -393,6 +394,83 @@ func TestInterpretationTextDoesNotWaitForAudio(t *testing.T) {
 			}
 		}
 		cancel()
+	}
+}
+
+func TestInterpretationAudioChunkBoundariesOffline(t *testing.T) {
+	for _, size := range []int{2, 47998, 48000, 48002, 96002} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			turn := interpretedTurn{source: "vi", target: "ja", original: "Đã đến ga", translation: "駅に着きました"}
+			replies := make(chan routedReply, 1)
+			replies <- routedReply{interpretedTurn: turn}
+			events := make(chan any, 8)
+			synthesis := make(chan interpretedTurn, 2)
+			done := make(chan struct{})
+			pcm := make([]byte, size)
+			for i := range pcm {
+				pcm[i] = byte(i % 251)
+			}
+			before := bytes.Clone(pcm)
+			go func() {
+				defer close(done)
+				deliverReplies(ctx, replies, func(event any) error {
+					select {
+					case events <- event:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}, false, func(_ context.Context, got interpretedTurn, _ string) ([]byte, error) {
+					synthesis <- got
+					return pcm, nil
+				})
+			}()
+			next := func() any {
+				t.Helper()
+				select {
+				case e := <-events:
+					return e
+				case <-ctx.Done():
+					t.Fatal("missing interpretation event")
+					return nil
+				}
+			}
+			for _, want := range []interpretationEvent{
+				{"original", turn.source, turn.target, turn.original, true},
+				{"translated", turn.source, turn.target, turn.translation, true},
+			} {
+				if got, ok := next().(interpretationEvent); !ok || got != want {
+					t.Fatal("text or direction mismatch")
+				}
+			}
+			offset := 0
+			for offset < size {
+				n := min(48000, size-offset)
+				got, ok := next().(map[string]any)
+				if !ok || got["type"] != "audio" || got["source"] != turn.source || got["target"] != turn.target {
+					t.Fatal("audio direction mismatch")
+				}
+				data, ok := got["data"].([]byte)
+				if !ok || !bytes.Equal(data, before[offset:offset+n]) {
+					t.Fatalf("audio chunk mismatch at %d", offset)
+				}
+				offset += n
+			}
+			if boundary, ok := next().(interpretationEvent); !ok || boundary != (interpretationEvent{Type: "boundary", Source: turn.source, Target: turn.target}) {
+				t.Fatal("missing or incorrect boundary")
+			}
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("delivery did not stop")
+			}
+			if len(synthesis) != 1 || <-synthesis != turn || len(events) != 0 || !bytes.Equal(pcm, before) {
+				t.Fatal("duplicate synthesis, extra event or modified PCM")
+			}
+		})
 	}
 }
 
