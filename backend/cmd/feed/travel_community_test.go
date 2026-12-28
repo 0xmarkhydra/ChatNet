@@ -36,6 +36,50 @@ func TestTravelCommunityValidation(t *testing.T) {
 	}
 }
 
+func TestTravelCommunityScheduleBoundaries(t *testing.T) {
+	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 7)
+	date := func(days int) string { return start.AddDate(0, 0, days).Format("2006-01-02") }
+	base := hubInput{Kind: "event", Title: "  Hội An  ", Body: "  旅の記録  ", PlaceID: "vn-01", TopicKey: "du lịch", Start: date(0), End: date(0), Capacity: 1}
+	for _, tc := range []struct {
+		name string
+		edit func(*hubInput)
+		ok   bool
+	}{
+		{"one day one participant", func(v *hubInput) {}, true},
+		{"thirty participants", func(v *hubInput) { v.Capacity = 30 }, true},
+		{"zero participants", func(v *hubInput) { v.Capacity = 0 }, false},
+		{"over thirty participants", func(v *hubInput) { v.Capacity = 31 }, false},
+		{"maximum duration", func(v *hubInput) { v.End = date(366) }, true},
+		{"over maximum duration", func(v *hubInput) { v.End = date(367) }, false},
+		{"end before start", func(v *hubInput) { v.End = date(-1) }, false},
+		{"impossible date", func(v *hubInput) { v.End = "2027-02-30" }, false},
+		{"companion with itinerary", func(v *hubInput) { v.Kind = "companion"; v.TripID = "11111111-1111-4111-8111-111111111111" }, true},
+		{"companion without itinerary", func(v *hubInput) { v.Kind = "companion" }, true},
+		{"unsupported kind", func(v *hubInput) { v.Kind = "other" }, false},
+		{"max title runes", func(v *hubInput) { v.Title = strings.Repeat("旅", 120) }, true},
+		{"over title runes", func(v *hubInput) { v.Title = strings.Repeat("旅", 121) }, false},
+		{"max body runes", func(v *hubInput) { v.Body = strings.Repeat("旅", 2000) }, true},
+		{"over body runes", func(v *hubInput) { v.Body = strings.Repeat("旅", 2001) }, false},
+		{"max topic runes", func(v *hubInput) { v.TopicKey = strings.Repeat("旅", 100) }, true},
+		{"over topic runes", func(v *hubInput) { v.TopicKey = strings.Repeat("旅", 101) }, false},
+		{"blank title", func(v *hubInput) { v.Title = "  " }, false},
+		{"blank body", func(v *hubInput) { v.Body = "  " }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := base
+			tc.edit(&v)
+			wantTitle, wantBody := strings.TrimSpace(v.Title), strings.TrimSpace(v.Body)
+			wantStart, wantEnd, wantCapacity, wantTrip := v.Start, v.End, v.Capacity, v.TripID
+			if got := v.valid(); got != tc.ok {
+				t.Fatalf("valid=%t want=%t", got, tc.ok)
+			}
+			if tc.ok && (v.Title != wantTitle || v.Body != wantBody || v.Start != wantStart || v.End != wantEnd || v.Capacity != wantCapacity || v.TripID != wantTrip) {
+				t.Fatal("normalization changed schedule or text")
+			}
+		})
+	}
+}
+
 func TestTravelCommunityIntegration(t *testing.T) {
 	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if dsn == "" {
