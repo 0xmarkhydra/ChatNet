@@ -46,6 +46,37 @@ func TestTravelStageVersioningIntegration(t *testing.T) {
 	const secret = "stage-version-fixture"
 	var ids [3]int64
 	var names, tokens [3]string
+	var sessionKeys []string
+	var rateStart int64
+	rateKeys := func(start, end int64) []string {
+		var keys []string
+		for bucket := start; bucket <= end; bucket++ {
+			for _, uid := range ids {
+				for _, scope := range []string{"travel-offline", "travel-stage-editor", "travel-stage-write", "travel-stages"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return keys
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := sessionKeys
+		if rateStart != 0 {
+			keys = append(keys, rateKeys(rateStart, time.Now().Unix()/60)...)
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if e := rdb.Del(cleanup, keys...).Err(); e != nil {
+			t.Error(e)
+			return
+		}
+		if n, e := rdb.Exists(cleanup, keys...).Result(); e != nil || n != 0 {
+			t.Error("stage version fixture keys remain", e)
+		}
+	}()
 	for i := range ids {
 		names[i] = fmt.Sprintf("stage_version_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); err != nil {
@@ -53,12 +84,25 @@ func TestTravelStageVersioningIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid),
+		}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("stage version fixture session keys occupied", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	bucket := time.Now().Unix() / 60
+	if n, e := rdb.Exists(ctx, rateKeys(bucket, bucket)...).Result(); e != nil || n != 0 {
+		t.Fatal("stage version fixture rate keys occupied", e)
+	}
+	rateStart = bucket
 	trip := uuid.NewString()
 	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,'stage fixture','fixture','2026-12-24','2026-12-27')", ids[0], trip)
 	defer db.Exec(context.Background(), "DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)
