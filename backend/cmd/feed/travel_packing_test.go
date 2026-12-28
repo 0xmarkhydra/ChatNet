@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,38 @@ func TestTravelPackingIntegration(t *testing.T) {
 	call(0, "PUT", owner+"/"+a, `{"packed":false}`, 200)
 	if v := list(0, owner); v.TotalCount != 200 || v.PackedCount != 0 {
 		t.Fatal("update at capacity failed")
+	}
+	// Reorder a full list twice and verify every item, including its metadata
+	// and contiguous position, in the write response and subsequent read.
+	call(0, "PUT", owner+"/"+a, `{"packed":true}`, 200)
+	before := list(0, owner)
+	if before.TotalCount != 200 || before.PackedCount != 1 {
+		t.Fatal("unexpected full-list fixture")
+	}
+	wantItems := slices.Clone(before.Items)
+	slices.Reverse(wantItems)
+	orderIDs := make([]string, len(wantItems))
+	for i := range wantItems {
+		wantItems[i].Position = i
+		orderIDs[i] = wantItems[i].ID
+	}
+	body, err := json.Marshal(map[string][]string{"itemIds": orderIDs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFullOrder := func(got packingList) {
+		t.Helper()
+		if got.TotalCount != before.TotalCount || got.PackedCount != before.PackedCount || !slices.Equal(got.Items, wantItems) {
+			t.Fatal("full reorder changed item metadata, count or position")
+		}
+	}
+	for range 2 {
+		var result packingList
+		if err := json.Unmarshal(call(0, "PUT", owner+"/order", string(body), 200), &result); err != nil {
+			t.Fatal(err)
+		}
+		checkFullOrder(result)
+		checkFullOrder(list(0, owner))
 	}
 	if v := list(1, member); v.TotalCount != 1 || v.Items[0].Name != "Personal item" {
 		t.Fatal("private list count changed")
