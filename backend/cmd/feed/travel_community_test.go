@@ -95,8 +95,8 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		if rec.Code != status {
 			t.Fatalf("%s %s actor %d got %d want %d: %s", method, path, actor, rec.Code, status, rec.Body.String())
 		}
-		if path == hubBase+"/trips" && rec.Header().Get("Cache-Control") != "private, no-store" {
-			t.Fatal("trip chooser must not be cached")
+		if (path == hubBase+"/trips" || path == hubBase+"/local-preference" || strings.HasPrefix(path, hubBase+"/locals?")) && rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("private travel response must not be cached")
 		}
 		return rec.Body.String()
 	}
@@ -736,14 +736,97 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if got = request(0, "GET", path(cid)+"/members", nil, 200); got != "[]\n" {
 		t.Fatal("revoked trip registration remained", got)
 	}
-	if _, err = db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility,place_id) VALUES($1,'public guide','public','vn-01')`, ids[0]); err != nil {
+	var guidePost int64
+	if err = db.QueryRow(ctx, `INSERT INTO posts(user_id,content,visibility,place_id) VALUES($1,'public guide','public','vn-01') RETURNING id`, ids[0]).Scan(&guidePost); err != nil {
+		t.Fatal(err)
+	}
+	// Neither non-public, archived, removed, untagged nor other-place posts
+	// may inflate a consenting author's public guide count or example ID.
+	if _, err = db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility,place_id,archived_at,moderation_removed_at) VALUES
+ ($1,'friends','friends','vn-01',NULL,NULL),
+ ($1,'private','private','vn-01',NULL,NULL),
+ ($1,'archived','public','vn-01',NOW(),NULL),
+ ($1,'removed','public','vn-01',NULL,NOW()),
+ ($1,'untagged','public',NULL,NULL,NULL),
+ ($1,'elsewhere','public','vn-79',NULL,NULL)`, ids[0]); err != nil {
 		t.Fatal(err)
 	}
 	local := hubBase + "/locals?place=vn-01"
+	prefPath := hubBase + "/local-preference"
+	checkPref := func(actor int, want bool) {
+		t.Helper()
+		var v map[string]bool
+		if err := json.Unmarshal([]byte(request(actor, "GET", prefPath, nil, 200)), &v); err != nil || len(v) != 1 {
+			t.Fatal("incorrect private local preference", err)
+		}
+		if enabled, ok := v["enabled"]; !ok || enabled != want {
+			t.Fatal("incorrect preference value")
+		}
+	}
+	checkLocal := func(want bool) {
+		t.Helper()
+		var result struct{ Items []hubLocal }
+		if err := json.Unmarshal([]byte(request(1, "GET", local, nil, 200)), &result); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, item := range result.Items {
+			if item.UserID != ids[0] {
+				continue
+			}
+			n++
+			if item.Username != names[0] || item.Posts != 1 || item.ExamplePost != guidePost {
+				t.Fatal("private or unrelated post inflated guide projection")
+			}
+		}
+		if (want && n != 1) || (!want && n != 0) {
+			t.Fatal("incorrect guide visibility")
+		}
+	}
+	failPreference := func(enable bool) {
+		t.Helper()
+		if _, err := db.Exec(ctx, "CREATE FUNCTION fixture_local_pref_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture local preference commit failure'; END $$"); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DROP FUNCTION fixture_local_pref_fault()"); err != nil {
+				t.Error(err)
+			}
+		}()
+		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE CONSTRAINT TRIGGER fixture_local_pref_fault AFTER INSERT OR UPDATE ON travel_local_preferences DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION fixture_local_pref_fault()", ids[0])); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DROP TRIGGER fixture_local_pref_fault ON travel_local_preferences"); err != nil {
+				t.Error(err)
+			}
+		}()
+		request(0, "PUT", prefPath, map[string]bool{"enabled": enable}, 503)
+		checkPref(0, !enable)
+		checkPref(1, false)
+		checkLocal(!enable)
+	}
+	checkPref(0, false)
+	checkPref(1, false)
+	request(0, "PUT", prefPath, map[string]bool{}, 400)
+	failPreference(true)
 	if got = request(1, "GET", local, nil, 200); strings.Contains(got, names[0]) {
 		t.Fatal("guide consent missing", got)
 	}
 	request(0, "PUT", hubBase+"/local-preference", map[string]bool{"enabled": true}, 204)
+	checkPref(0, true)
+	checkPref(1, false)
+	checkLocal(true)
+	for _, pair := range [][2]int64{{ids[0], ids[1]}, {ids[1], ids[0]}} {
+		if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+		checkLocal(false)
+		if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+		checkLocal(true)
+	}
 	if got = request(1, "GET", local, nil, 200); !strings.Contains(got, names[0]) {
 		t.Fatal("guide missing", got)
 	}
@@ -756,7 +839,10 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if _, err = db.Exec(ctx, "UPDATE users SET searchable_by_username=true WHERE id=$1", ids[0]); err != nil {
 		t.Fatal(err)
 	}
+	failPreference(false)
 	request(0, "PUT", hubBase+"/local-preference", map[string]bool{"enabled": false}, 204)
+	checkPref(0, false)
+	checkLocal(false)
 	if got = request(1, "GET", local, nil, 200); strings.Contains(got, names[0]) {
 		t.Fatal("guide revocation ignored", got)
 	}
