@@ -135,6 +135,28 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO group_channel_notification_preferences(conversation_id,user_id,channel_id,muted) VALUES($1,$2,$3,TRUE),($1,$2,0,FALSE)", f.Group, u[1], f.Channel)
 	exec("INSERT INTO conversation_archives(conversation_id,user_id) VALUES($1,$2)", f.Group, u[3])
 	exec("INSERT INTO conversation_category_assignments(user_id,conversation_id,category_id) SELECT $1,$2,id FROM conversation_categories WHERE user_id=$1 AND name='Bạn bè'", u[0], f.Group)
+	var governedGroup, governedChannel, expiredInvite, revokedInvite int64
+	if err := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by,group_topic) VALUES('group','Nhóm chuyến đi',$1,'Hành trình') RETURNING id", u[0]).Scan(&governedGroup); err != nil {
+		t.Fatal("cannot create synthetic governed group")
+	}
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'member')", governedGroup, u[0], u[1])
+	if err := db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'Lịch trình',$2,TRUE) RETURNING id", governedGroup, u[0]).Scan(&governedChannel); err != nil {
+		t.Fatal("cannot create synthetic channel")
+	}
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", governedChannel, governedGroup, u[1])
+	exec(`INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id)
+        SELECT $1,cm.user_id,r.id,cm.last_read_message_id FROM conversation_members cm
+        CROSS JOIN (VALUES (0::bigint),($2::bigint)) r(id) WHERE cm.conversation_id=$1 ON CONFLICT DO NOTHING`, governedGroup, governedChannel)
+	exec("INSERT INTO group_settings(conversation_id,require_approval,admin_can_invite,admin_can_approve,admin_can_edit_info) VALUES($1,TRUE,FALSE,FALSE,TRUE)", governedGroup)
+	// Expired and revoked invitation metadata, without any usable invitation.
+	if err := db.QueryRow(ctx, "INSERT INTO group_invite_links(conversation_id,token_hash,created_by,expires_at,max_uses,use_count) VALUES($1,$2,$3,NOW()-interval '1 day',5,2) RETURNING id", governedGroup, uuid.NewString(), u[0]).Scan(&expiredInvite); err != nil {
+		t.Fatal("cannot create synthetic expired invitation")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO group_invite_links(conversation_id,token_hash,created_by,expires_at,revoked_at) VALUES($1,$2,$3,NOW()+interval '1 day',NOW()) RETURNING id", governedGroup, uuid.NewString(), u[0]).Scan(&revokedInvite); err != nil {
+		t.Fatal("cannot create synthetic revoked invitation")
+	}
+	exec("INSERT INTO group_join_requests(conversation_id,user_id,invite_id,status,reviewed_by,reviewed_at) VALUES($1,$2,$3,'approved',$4,NOW()),($1,$5,$3,'rejected',$4,NOW()),($1,$6,$7,'pending',NULL,NULL)", governedGroup, u[1], expiredInvite, u[0], u[3], u[2], revokedInvite)
+	exec("INSERT INTO group_admin_audit(conversation_id,actor_id,action,target_user_id,details) SELECT conversation_id,reviewed_by,'join.'||status,user_id,jsonb_build_object('requestId',id) FROM group_join_requests WHERE conversation_id=$1 AND status IN ('approved','rejected')", governedGroup)
 	exec("INSERT INTO chat_quick_replies(user_id,shortcut,body) VALUES($1,'arrive','Đã đến nơi 🌏'),($2,'later','また後で')", u[0], u[1])
 	exec("INSERT INTO scheduled_messages(user_id,conversation_id,channel_id,client_id,request_fingerprint,body,send_at,state,silent,expires_in_seconds) VALUES($1,$2,$3,'upgrade-scheduled-pending','fixture-pending','Tin hẹn giờ 旅行',NOW()+interval '1 day','pending',TRUE,3600)", u[1], f.Group, f.Channel)
 	exec("INSERT INTO scheduled_messages(user_id,conversation_id,channel_id,client_id,request_fingerprint,send_at,state,message_id) VALUES($1,$2,$3,'upgrade-scheduled-sent','fixture-sent',NOW()-interval '1 hour','sent',$4)", u[0], f.Group, f.Channel, msgID)
@@ -358,6 +380,8 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"message_translations": 2, "message_structured_data": 1,
 		"user_follows": 2, "user_follow_notifications": 2, "post_views": 3,
 		"topic_onboarding": 2, "travel_trip_recaps": 1,
+		"group_channel_members": 1, "group_settings": 1, "group_invite_links": 2,
+		"group_join_requests": 3, "group_admin_audit": 2,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)

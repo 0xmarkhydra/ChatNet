@@ -26,6 +26,8 @@ notifications with distinct read and dismissal states. The snapshot also
 covers account and per-conversation translation preferences, cached translated
 text (no provider), a structured trip card, follows and follow notifications,
 post views from three sources, topic onboarding and a trip recap link.
+A separate governed group holds settings, member/channel associations, read
+cursors, expired/revoked invitation metadata, join decisions and audit rows.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row
