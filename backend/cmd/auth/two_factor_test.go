@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -533,6 +534,109 @@ func TestTwoFactorIntegration(t *testing.T) {
 		}
 		if v := decode(req("POST", loginPath, body, "", 200)); v.Required || v.Token == "" || v.Refresh == "" {
 			t.Fatal("ordinary login not restored")
+		}
+	})
+	t.Run("recovery credentials cannot cross account tickets", func(t *testing.T) {
+		// Separate actors and IP keep this case independent of the rate-limit
+		// exhaustion checks above, without relaxing any real limiter.
+		stamp := uint64(time.Now().UnixNano())
+		fixtureIP = fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stamp>>48, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+		ip := clientIP(&http.Request{RemoteAddr: fixtureIP}, nil)
+		for _, scope := range []string{"login-ip", "2fa-manage-ip", "2fa-verify-ip"} {
+			ownRate(scope, ip, 10*time.Minute)
+		}
+		type actor struct {
+			id             int64
+			access, ticket string
+			codes, hashes  []string
+			step           int64
+			sessions       int
+		}
+		var pair [2]actor
+		state := func(id int64) ([]string, int64) {
+			t.Helper()
+			var hashes []string
+			var step int64
+			if err := db.QueryRow(ctx, "SELECT recovery_hashes,last_totp_step FROM user_two_factor WHERE user_id=$1 AND enabled", id).Scan(&hashes, &step); err != nil {
+				t.Fatal("cannot read enabled factor", err)
+			}
+			return hashes, step
+		}
+		for i := range pair {
+			u, body := create()
+			a := &pair[i]
+			a.id = u.ID
+			a.access = decode(req("POST", loginPath, body, "", 200)).Token
+			setup := decode(req("POST", base+"/setup", "{}", a.access, 200))
+			secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
+			if err != nil {
+				t.Fatal("invalid setup secret")
+			}
+			enabled := decode(req("POST", base+"/enable", fmt.Sprintf(`{"code":%q}`, totpCode(secret, time.Now().Unix()/30, 6)), a.access, 200))
+			if !enabled.Enabled || len(enabled.Recovery) != 10 {
+				t.Fatal("recovery setup failed")
+			}
+			a.codes = enabled.Recovery
+			a.hashes, a.step = state(a.id)
+			if len(a.hashes) != 10 || a.hashes[0] != twoFactorHash("recovery", a.codes[0]) {
+				t.Fatal("recovery state mismatch")
+			}
+			a.sessions = countSessions(a.id)
+			login := decode(req("POST", loginPath, body, "", 200))
+			if !login.Required || login.Token != "" || login.Refresh != "" || login.Ticket == "" || countSessions(a.id) != a.sessions {
+				t.Fatal("first factor issued an unexpected session")
+			}
+			a.ticket = login.Ticket
+		}
+		for _, hash := range pair[0].hashes {
+			if slices.Contains(pair[1].hashes, hash) {
+				t.Fatal("synthetic recovery credentials overlap")
+			}
+		}
+		check := func(a actor, consumed bool) {
+			t.Helper()
+			hashes, step := state(a.id)
+			want, sessions := a.hashes, a.sessions
+			if consumed {
+				want, sessions = a.hashes[1:], sessions+1
+			}
+			if !slices.Equal(want, hashes) || step != a.step || countSessions(a.id) != sessions {
+				t.Fatal("factor or session state changed for wrong account")
+			}
+		}
+		for i, a := range pair {
+			other := pair[1-i]
+			w := req("POST", base+"/verify", verifyBody(a.ticket, other.codes[0]), "", 401)
+			denied := decode(w)
+			if w.Header().Get("Cache-Control") != "no-store" || denied.Token != "" || denied.Refresh != "" || denied.Ticket != "" || len(denied.Recovery) != 0 || strings.Contains(w.Body.String(), other.codes[0]) {
+				t.Fatal("denial exposed credentials")
+			}
+			var attempts int
+			if err := db.QueryRow(ctx, "SELECT attempts FROM two_factor_login_tickets WHERE token_hash=$1 AND user_id=$2", twoFactorHash("ticket", a.ticket), a.id).Scan(&attempts); err != nil || attempts != 1 {
+				t.Fatal("foreign proof did not count against its ticket")
+			}
+			check(a, false)
+			check(other, false)
+		}
+		for _, a := range pair {
+			var failures int
+			if err := db.QueryRow(ctx, "SELECT COALESCE(sum(attempts),0) FROM account_security_events WHERE user_id=$1 AND kind='login_failed'", a.id).Scan(&failures); err != nil || failures != 1 {
+				t.Fatal("failure audit attributed to wrong account")
+			}
+		}
+		for i, a := range pair {
+			granted := decode(req("POST", base+"/verify", verifyBody(a.ticket, a.codes[0]), "", 200))
+			claims, err := authx.Parse(s.jwtSecret, granted.Token)
+			if err != nil || claims.UserID != a.id || claims.SessionID == "" || granted.Refresh == "" {
+				t.Fatal("session issued for wrong account")
+			}
+			var sessions int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid", a.id, claims.SessionID).Scan(&sessions); err != nil || sessions != 1 {
+				t.Fatal("issued session not bound to its account")
+			}
+			req("POST", base+"/verify", verifyBody(a.ticket, a.codes[0]), "", 410)
+			check(a, true)
+			check(pair[1-i], i == 1)
 		}
 	})
 }
