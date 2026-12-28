@@ -297,6 +297,20 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO activity_notifications(user_id,actor_id,kind,post_id,comment_id,event_id,read_at,dismissed_at) VALUES($1,$2,'reaction',$3,NULL,$3,NULL,NULL),($1,$4,'comment',$3,$5,$5,NOW(),NOW())", u[0], u[1], f.Post, u[2], commentID)
 	exec("INSERT INTO post_mentions(post_id,user_id,read_at,dismissed_at) VALUES($1,$2,NULL,NULL),($1,$3,NOW(),NOW())", f.Post, u[1], u[2])
 
+	// Synthetic report and review records, with no real user or provider data.
+	exec("INSERT INTO feed_moderators(user_id) VALUES($1)", u[3])
+	exec("INSERT INTO feed_reports(reporter_id,target_type,target_id,reason,status,reviewed_by,reviewed_at) VALUES($1,'post',$2,'Synthetic report','removed',$3,NOW()),($1,'comment',$4,'Synthetic review pending','pending',NULL,NULL)", u[1], f.Post, u[3], commentID)
+	exec("INSERT INTO moderation_decisions(target_type,target_id,author_id,moderator_id,reason,appeal_reason,appeal_at,appeal_state,appeal_reviewer,appeal_reviewed_at,restored_at,read_at) VALUES('post',$1,$2,$3,'Synthetic decision','Synthetic appeal',NOW(),'restored',$3,NOW(),NOW(),NOW())", f.Post, u[0], u[3])
+	exec("INSERT INTO message_reports(reporter_id,reported_user_id,conversation_id,target_id,reason,snapshot) SELECT $1,user_id,conversation_id,id,'Synthetic message report',text FROM messages WHERE id=$2", u[2], msgID)
+	exec(`INSERT INTO market_product_reports(reporter_id,reported_seller_id,target_id,reason,product_snapshot)
+        SELECT $1,seller_id,id,'Synthetic product report',jsonb_build_object('title',title,'description',description,'priceAmount',price_amount,'priceUnit',price_unit,'images',images)
+        FROM market_products WHERE id=$2`, u[2], f.Product)
+	exec("INSERT INTO user_reports(reporter_id,reported_id,reason,details) VALUES($1,$2,'other','Synthetic account report')", u[2], u[1])
+	exec("INSERT INTO place_feedback(user_id,place_id,note,revision,reviewed_by,reviewed_at,decision) VALUES($1,$2,'Tên địa điểm cần đối chiếu',2,$3,NOW(),'verified'),($4,$2,'Thông tin địa điểm cần cập nhật',1,NULL,NULL,NULL)", u[1], placeID, u[3], u[2])
+	exec("INSERT INTO topics(key,name,category_key) VALUES('fixture-travel-alias','Synthetic travel alias','travel')")
+	exec("INSERT INTO topic_aliases(alias_key,topic_key) VALUES('fixture-travel-alias','du lịch')")
+	exec("INSERT INTO topic_merge_audit(actor_id,source_key,target_key,posts_changed,preferences_changed) VALUES($1,'fixture-travel-alias','du lịch',0,0)", u[3])
+
 	// Verify the source already matches all current schema backfills before
 	// simulating the old event layout. This is not a claimed production backup.
 	tableNames := func() []string {
@@ -382,6 +396,9 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"topic_onboarding": 2, "travel_trip_recaps": 1,
 		"group_channel_members": 1, "group_settings": 1, "group_invite_links": 2,
 		"group_join_requests": 3, "group_admin_audit": 2,
+		"feed_moderators": 1, "feed_reports": 2, "moderation_decisions": 1,
+		"message_reports": 1, "market_product_reports": 1, "user_reports": 1,
+		"place_feedback": 2, "topic_aliases": 1, "topic_merge_audit": 1,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
