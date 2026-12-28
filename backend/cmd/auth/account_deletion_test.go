@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -284,6 +285,40 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	s.registerAccountDeletion(mux)
 	stamp := uint64(time.Now().UnixNano())
 	fixtureIP := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", (stamp>>48)&0xffff, (stamp>>32)&0xffff, (stamp>>16)&0xffff, stamp&0xffff)
+	ip := clientIP(&http.Request{RemoteAddr: fixtureIP}, nil)
+	start := time.Now().Unix() / 600
+	rateKeys := func(end int64) []string {
+		var keys []string
+		for b := start; b <= end; b++ {
+			for _, scope := range []string{"delete-account-ip", "cancel-deletion-ip"} {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, b, ip))
+			}
+			for i, uid := range users {
+				for _, scope := range []string{"delete-account", "2fa-account"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, b, uid))
+				}
+				for _, identifier := range []string{names[i], names[i] + "@example.invalid"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:cancel-deletion-identifier:%d:%s", b, identifier))
+				}
+			}
+		}
+		return keys
+	}
+	if n, e := rdb.Exists(ctx, rateKeys(start)...).Result(); e != nil || n != 0 {
+		t.Fatal("deletion fixture rate keys occupied", e)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := rateKeys(time.Now().Unix() / 600)
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("deletion fixture rate keys remain", err)
+		}
+	}()
 	call := func(actor int, method, path, body string, status int) []byte {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
@@ -334,7 +369,18 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 			t.Fatal("could not prime fixture session cache")
 		}
 	}
-	defer rdb.Del(context.Background(), append(cacheKeys, revokedKeys...)...)
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := append(cacheKeys, revokedKeys...)
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("deletion fixture session keys remain", err)
+		}
+	}()
 	snapshot := func() string {
 		t.Helper()
 		var state string
@@ -440,4 +486,138 @@ func TestAccountDeletionDraftIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO account_deletion_requests(user_id,requested_at,delete_after) VALUES($1,NOW()-INTERVAL '31 days',NOW()-INTERVAL '1 day')", users[1])
 	call(-1, "POST", base+"/cancel", fmt.Sprintf(`{"identifier":%q,"password":%q}`, names[1], pw), 409)
+	t.Run("two cancellation proofs contend for one pending request", func(t *testing.T) {
+		// Keep the draft request workflow isolated; no worker or deletion is
+		// needed to test two valid proofs competing for the same grace period.
+		codes, hashes, err := newRecoveryCodes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec("UPDATE user_two_factor SET recovery_hashes=$2 WHERE user_id=$1", users[0], hashes)
+		var pendingID int64
+		if err := db.QueryRow(ctx, "INSERT INTO account_deletion_requests(user_id) VALUES($1) RETURNING id", users[0]).Scan(&pendingID); err != nil {
+			t.Fatal(err)
+		}
+		var before map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(snapshot()), &before); err != nil {
+			t.Fatal(err)
+		}
+		var stepBefore int64
+		if err := db.QueryRow(ctx, "SELECT last_totp_step FROM user_two_factor WHERE user_id=$1", users[0]).Scan(&stepBefore); err != nil {
+			t.Fatal(err)
+		}
+		priorNotices := notices.Load()
+		identifiers := [2]string{names[0], names[0] + "@example.invalid"}
+		wait, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		holder, err := db.Begin(wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer holder.Rollback(context.Background())
+		var uid int64
+		if err := holder.QueryRow(wait, "SELECT id FROM users WHERE id=$1 FOR UPDATE", users[0]).Scan(&uid); err != nil || uid != users[0] {
+			t.Fatal("cannot hold exact account lock", err)
+		}
+		var pid int
+		if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		type result struct {
+			index int
+			w     *httptest.ResponseRecorder
+		}
+		results := make(chan result, 2)
+		for i := range identifiers {
+			go func(i int) {
+				payload := fmt.Sprintf(`{"identifier":%q,"password":%q,"twoFactorCode":%q}`, identifiers[i], pw, codes[i])
+				r := httptest.NewRequest("POST", base+"/cancel", strings.NewReader(payload)).WithContext(wait)
+				r.RemoteAddr = fixtureIP
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				results <- result{i, w}
+			}(i)
+		}
+		observed := false
+		for wait.Err() == nil {
+			var count, direct int
+			err = db.QueryRow(wait, `SELECT count(*),count(*) FILTER(WHERE $1::int=ANY(pg_blocking_pids(pid)))
+				FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+				AND query LIKE '%FROM users WHERE id=$1 FOR UPDATE%'`, pid).Scan(&count, &direct)
+			if err != nil {
+				break
+			}
+			if count >= 2 && direct >= 1 {
+				observed = true
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if observed && err == nil {
+			err = holder.Commit(wait)
+		} else {
+			_ = holder.Rollback(context.Background())
+		}
+		var replies [2]*httptest.ResponseRecorder
+		for range replies {
+			select {
+			case res := <-results:
+				replies[res.index] = res.w
+			case <-wait.Done():
+				t.Fatal("cancellations did not finish")
+			}
+		}
+		if !observed || err != nil {
+			t.Fatal("could not establish both real account-lock waits", err)
+		}
+		winner := -1
+		for i, w := range replies {
+			var response struct {
+				ID                          int64
+				Status, Token, RefreshToken string
+			}
+			if json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Token != "" || response.RefreshToken != "" || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("cancellation exposed credentials or invalid response")
+			}
+			switch w.Code {
+			case 200:
+				if winner != -1 || response.ID != pendingID || response.Status != "cancelled" {
+					t.Fatal("duplicate or wrong cancellation")
+				}
+				winner = i
+			case 409:
+				if response.Status != "" {
+					t.Fatal("conflict reported successful cancellation")
+				}
+			default:
+				t.Fatal("unexpected cancellation status", w.Code)
+			}
+		}
+		if winner < 0 {
+			t.Fatal("no cancellation succeeded")
+		}
+		consumed := twoFactorHash("recovery", codes[winner])
+		want := slices.DeleteFunc(slices.Clone(hashes), func(v string) bool { return v == consumed })
+		var afterHashes []string
+		var stepAfter int64
+		if err := db.QueryRow(ctx, "SELECT recovery_hashes,last_totp_step FROM user_two_factor WHERE user_id=$1", users[0]).Scan(&afterHashes, &stepAfter); err != nil || len(want) != len(hashes)-1 || !slices.Equal(want, afterHashes) || stepAfter != stepBefore {
+			t.Fatal("losing recovery proof consumed or TOTP changed", err)
+		}
+		var cancelled, pending int
+		if err := db.QueryRow(ctx, "SELECT count(*) FILTER(WHERE cancelled_at IS NOT NULL AND id=$2),count(*) FILTER(WHERE cancelled_at IS NULL) FROM account_deletion_requests WHERE user_id=$1", users[0], pendingID).Scan(&cancelled, &pending); err != nil || cancelled != 1 || pending != 0 {
+			t.Fatal("grace state inconsistent", err)
+		}
+		if notices.Load() != priorNotices {
+			t.Fatal("cancellation sent duplicate notice")
+		}
+		var after map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(snapshot()), &after); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range []string{"sessions", "tickets", "group", "product", "order", "items"} {
+			if !bytes.Equal(before[k], after[k]) {
+				t.Fatal("cancellation changed unrelated durable state", k)
+			}
+		}
+	})
 }
