@@ -528,15 +528,19 @@ func TestAccountDataExportIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		exec("INSERT INTO user_two_factor(user_id,secret_encrypted,enabled,recovery_hashes) VALUES($1,$2,TRUE,$3)", ids[1], encrypted, hashes)
-		snapshot := func(uid int64) string {
+		snapshot := func(uid int64, excludedSession ...string) string {
 			t.Helper()
+			excluded := ""
+			if len(excludedSession) > 0 {
+				excluded = excludedSession[0]
+			}
 			var v string
 			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
 				'factor',(SELECT to_jsonb(f) FROM user_two_factor f WHERE user_id=$1),
 				'exports',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_data_exports e WHERE user_id=$1),
 				'chunks',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.export_id,c.part),'[]') FROM account_data_export_chunks c JOIN account_data_exports e ON e.id=c.export_id WHERE e.user_id=$1),
 				'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_security_events e WHERE user_id=$1),
-				'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=$1))::text`, uid).Scan(&v); err != nil {
+				'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=$1 AND session_id::text<>$2))::text`, uid, excluded).Scan(&v); err != nil {
 				t.Fatal("cannot snapshot export fixture", err)
 			}
 			return v
@@ -606,5 +610,108 @@ func TestAccountDataExportIntegration(t *testing.T) {
 		if snapshot(ids[0]) != other {
 			t.Fatal("other account export or credentials changed")
 		}
+		t.Run("revoked device waiting for account lock cannot download", func(t *testing.T) {
+			first, err := authx.Parse(s.jwtSecret, tokens[1])
+			if err != nil || first.UserID != ids[1] {
+				t.Fatal("invalid original fixture session")
+			}
+			var sid string
+			if err := db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour') RETURNING session_id::text", uuid.NewString(), ids[1]).Scan(&sid); err != nil {
+				t.Fatal(err)
+			}
+			keys := []string{
+				fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[1], sid),
+				fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[1], sid),
+			}
+			if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+				t.Fatal("second device cache keys occupied", err)
+			}
+			sessionKeys = append(sessionKeys, keys...)
+			second, err := authx.Sign(s.jwtSecret, ids[1], first.Username, first.DisplayName, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := snapshot(ids[1], first.SessionID)
+			wait, stop := context.WithTimeout(ctx, 10*time.Second)
+			defer stop()
+			holder, err := db.Begin(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer holder.Rollback(context.Background())
+			var locked int64
+			if err := holder.QueryRow(wait, "SELECT id FROM users WHERE id=$1 FOR UPDATE", ids[1]).Scan(&locked); err != nil || locked != ids[1] {
+				t.Fatal("cannot hold exact account row", err)
+			}
+			var pid int
+			if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				r := httptest.NewRequest("POST", endpoint, strings.NewReader(proof(codes[2]))).WithContext(wait)
+				r.RemoteAddr = remote
+				r.Header.Set("Authorization", "Bearer "+tokens[1])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				result <- w
+			}()
+			observed := false
+			for wait.Err() == nil {
+				if err = db.QueryRow(wait, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+				 WHERE datname=current_database() AND $1::int=ANY(pg_blocking_pids(pid))
+				 AND query LIKE '%FROM users WHERE id=$1 FOR UPDATE%' AND wait_event_type='Lock')`, pid).Scan(&observed); err != nil || observed {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if observed && err == nil {
+				var affected int64
+				tag, e := holder.Exec(wait, "DELETE FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid", ids[1], first.SessionID)
+				affected = tag.RowsAffected()
+				if e != nil || affected != 1 {
+					err = fmt.Errorf("could not revoke exact session: %v", e)
+				}
+			}
+			if observed && err == nil {
+				err = holder.Commit(wait)
+			} else {
+				_ = holder.Rollback(context.Background())
+			}
+			var denied *httptest.ResponseRecorder
+			select {
+			case denied = <-result:
+			case <-wait.Done():
+				t.Fatal("waiting request did not finish")
+			}
+			if !observed || err != nil {
+				t.Fatal("could not establish real account-lock wait", err)
+			}
+			if denied.Code != 401 || denied.Header().Get("Cache-Control") != "no-store" || denied.Header().Get("Content-Disposition") != "" || !json.Valid(denied.Body.Bytes()) {
+				t.Fatal("revoked in-flight session obtained export")
+			}
+			// Deliberately invalidate the cache only after the ordered database
+			// revocation check, as the middleware may have admitted this request.
+			if err := authx.InvalidateSessions(ctx, rdb, ids[1], first.SessionID); err != nil {
+				t.Fatal(err)
+			}
+			if snapshot(ids[1], first.SessionID) != before || snapshot(ids[0]) != other {
+				t.Fatal("denied download changed archive, factor, audit or surviving session")
+			}
+			active, err := authx.SessionActive(ctx, db, first)
+			if err != nil || active {
+				t.Fatal("revoked database session remained active")
+			}
+			checkProofs(hashes[2:], 1, 1)
+			call(1, "POST", endpoint, proof(codes[2]), 401)
+			tokens[1] = second
+			if w := call(1, "POST", endpoint, proof(codes[2]), 200); !bytes.Equal(w.Body.Bytes(), archive) {
+				t.Fatal("surviving device did not obtain exact archive")
+			}
+			checkProofs(hashes[3:], 1, 2)
+			if snapshot(ids[0]) != other {
+				t.Fatal("surviving device changed other account")
+			}
+		})
 	})
 }
