@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -173,6 +175,96 @@ func TestVideoFeedIntegration(t *testing.T) {
 	if len(seen) != len(want) {
 		t.Fatal("missing videos across pages", seen)
 	}
+	t.Run("saved_video_reposts_across_devices", func(t *testing.T) {
+		second, err := authx.Sign(secret, ids[0], names[0], names[0], "video-fixture-second-device")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var quote int64
+		if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,visibility,repost_kind,repost_of)
+ VALUES($1,$2,'public','quote',$3) RETURNING id`, ids[0], marker+" quote", publicFriend).Scan(&quote); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM posts WHERE id=$1", quote)
+		for _, id := range []int64{image, friend, publicFriend, repost, quote} {
+			exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", ids[0], id)
+		}
+		attachments := func(id int64) []mediax.Attachment {
+			t.Helper()
+			rows, err := db.Query(ctx, `SELECT id,storage_ref,original_name,size_bytes,content_type,kind
+ FROM post_attachments WHERE post_id=$1 ORDER BY position,id`, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			var result []mediax.Attachment
+			for rows.Next() {
+				var a mediax.Attachment
+				if err := rows.Scan(&a.ID, &a.StorageRef, &a.Name, &a.SizeBytes, &a.ContentType, &a.Kind); err != nil {
+					t.Fatal(err)
+				}
+				result = append(result, a)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		sourceMedia, mixedMedia := attachments(publicFriend), attachments(friend)
+		if len(sourceMedia) != 1 || len(mixedMedia) != 2 {
+			t.Fatal("invalid fixture media")
+		}
+		oldToken := token
+		defer func() { token = oldToken }()
+		wantIDs := []int64{quote, repost, publicFriend, friend}
+		for _, device := range []string{oldToken, second} {
+			token = device
+			path := base + "&scope=saved&media=video&limit=2"
+			var got []post
+			for offset := 0; offset < len(wantIDs); offset += 2 {
+				page := req(path, 200)
+				if len(page) != 2 {
+					t.Fatalf("page %d: got %d videos", offset/2, len(page))
+				}
+				got = append(got, page...)
+				path = base + fmt.Sprintf("&scope=saved&media=video&limit=2&before=%d", page[1].ID)
+			}
+			if len(req(path, 200)) != 0 {
+				t.Fatal("unexpected additional saved videos")
+			}
+			for i, p := range got {
+				if p.ID != wantIDs[i] || !p.Saved {
+					t.Fatalf("saved video %d: id=%d saved=%v", i, p.ID, p.Saved)
+				}
+				if i < 2 {
+					kind := []string{"quote", "quick"}[i]
+					if p.RepostKind != kind || p.OriginalPost == nil || p.OriginalPost.ID != publicFriend ||
+						p.OriginalPost.Author != names[1] || p.OriginalPost.Content != marker ||
+						!reflect.DeepEqual(p.OriginalPost.Attachments, sourceMedia) || len(p.Attachments) != 0 {
+						t.Fatalf("repost lost original media or metadata: %+v", p)
+					}
+				} else {
+					expected := sourceMedia
+					if p.ID == friend {
+						expected = mixedMedia
+					}
+					if !reflect.DeepEqual(p.Attachments, expected) {
+						t.Fatalf("post %d attachment metadata changed: %+v", p.ID, p.Attachments)
+					}
+				}
+			}
+			if got[0].Content != marker+" quote" || len(req(base+"&scope=saved", 200)) != 5 {
+				t.Fatal("quote text or legacy saved list changed")
+			}
+		}
+		var saved int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM saved_posts WHERE user_id=$1", ids[0]).Scan(&saved); err != nil || saved != 5 {
+			t.Fatalf("read changed saved rows: %d, %v", saved, err)
+		}
+		if !reflect.DeepEqual(attachments(publicFriend), sourceMedia) || !reflect.DeepEqual(attachments(friend), mixedMedia) {
+			t.Fatal("read changed persisted media")
+		}
+	})
 	// EXPLAIN the production SQL with a nontrivial disposable data set.
 	exec(`INSERT INTO posts(user_id,content,visibility,topic_keys,topic_names)
  SELECT $1,'plan fixture','public',ARRAY[$2::text],ARRAY[$2::text] FROM generate_series(1,3000)`, ids[1], topic)
