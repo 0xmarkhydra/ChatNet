@@ -49,7 +49,7 @@ func TestTravelOfflineScopedPlacesIntegration(t *testing.T) {
 	defer db.Exec(context.Background(), "DELETE FROM places WHERE left(id,length($1))=$1", prefix)
 	const secret = "offline-places-test"
 	var ids [3]int64
-	var names, tokens [3]string
+	var names, tokens, sessions [3]string
 	for i := range ids {
 		names[i] = fmt.Sprintf("offline_places_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); err != nil {
@@ -58,12 +58,39 @@ func TestTravelOfflineScopedPlacesIntegration(t *testing.T) {
 		id := ids[i]
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", names[i]+"-fixture", id, sid)
 		tokens[i], err = authx.Sign(secret, id, names[i], names[i], sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:feed:travel-offline:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("offline places fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("offline places fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("offline places fixture keys remain", err)
+		}
+	}()
 	trip, other := uuid.NewString(), uuid.NewString()
 	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2,'fixture','fixture','2026-01-01','2026-01-02'),($3,$4,'other','other','2026-01-01','2026-01-02')", ids[0], trip, ids[2], other)
 	exec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2,$3,true)", ids[0], trip, ids[1])
