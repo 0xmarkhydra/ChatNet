@@ -139,6 +139,7 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	mux.HandleFunc("POST /api/conversations/groups", srv.createGroup)
 	mux.HandleFunc("GET /api/groups/public", srv.listPublicCommunities)
 	mux.HandleFunc("POST /api/groups/{id}/join", srv.joinPublicCommunity)
+	mux.HandleFunc("PATCH /api/conversations/{id}/group-settings", srv.patchGroupSettings)
 	mux.HandleFunc("GET /api/conversations/{id}/community", srv.getCommunityProfile)
 	mux.HandleFunc("PATCH /api/conversations/{id}/community", srv.patchCommunityProfile)
 	handler := authx.Middleware(secret, mux)
@@ -273,9 +274,9 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	}
 	approval := create("Approval trek", "public", "vn-01", 201)
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", approval)
-	if _, err = db.Exec(ctx, "INSERT INTO group_settings(conversation_id,require_approval) VALUES($1,true) ON CONFLICT(conversation_id) DO UPDATE SET require_approval=true", approval); err != nil {
-		t.Fatal(err)
-	}
+	settingsPath := fmt.Sprintf("/api/conversations/%d/group-settings", approval)
+	request(0, "PATCH", settingsPath, map[string]any{"requireApproval": false}, 200)
+	request(0, "PATCH", settingsPath, map[string]any{"requireApproval": true}, 200)
 	beforeApproval := request(1, "GET", list+"?place=vn-01", nil, 200)
 	failCommit(approval, "community.join.pending", func() {
 		request(1, "POST", join(approval), nil, 500)
