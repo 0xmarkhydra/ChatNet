@@ -12,7 +12,10 @@ quick replies and pending/sent/cancelled scheduled messages. The chat-only
 queue migration also runs at bootstrap and on replay. The fixture includes
 post and comment reactions, a threaded reply with attachment metadata,
 post continuations/topics and topic preferences, cart items, trip places,
-place reviews and travel collections with both place and post items.
+place reviews and travel collections with both place and post items,
+private image/video album metadata, travel questions and helpful answers,
+event/companion listings with accepted and pending participants, local discovery
+preferences, and unread/read/dismissed travel notices.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row

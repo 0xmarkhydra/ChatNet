@@ -184,6 +184,23 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO travel_collection_items(user_id,collection_id,id,post_id) VALUES($1,$2,$3,$4)", u[0], travelCollection, uuid.NewString(), f.Post)
 	exec("INSERT INTO travel_trip_places(user_id,trip_id,place_id) VALUES($1,$2,$3)", u[0], tripID, placeID)
 	exec("INSERT INTO place_reviews(place_id,user_id,rating,comment,original_language) VALUES($1,$2,4,'Điểm dừng chân tuyệt vời','vi')", placeID, u[2])
+	exec(`INSERT INTO travel_memories(user_id,id,place,media) VALUES
+        ($1,$2,'Hà Nội','{"storageRef":"s3://fixture/upgrade-album-photo","name":"Hồ Tây.png","contentType":"image/png","sizeBytes":32,"kind":"image"}'::jsonb),
+        ($3,$4,'東京','{"storageRef":"s3://fixture/upgrade-album-video","name":"旅行.mp4","contentType":"video/mp4","sizeBytes":64,"kind":"video"}'::jsonb)`, u[0], uuid.NewString(), u[1], uuid.NewString())
+	var questionID, eventID, companionID int64
+	if err := db.QueryRow(ctx, "INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,published) VALUES($1,$2,'question','Hỏi đường','Đến ga nào?', $3,'du lịch',TRUE) RETURNING id", u[0], uuid.NewString(), placeID).Scan(&questionID); err != nil {
+		t.Fatal("cannot create synthetic travel question")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published) VALUES($1,$2,'event','Đi bộ cuối tuần','Gặp nhau ở ga', $3,'du lịch',CURRENT_DATE+1,CURRENT_DATE+2,3,TRUE) RETURNING id", u[0], uuid.NewString(), placeID).Scan(&eventID); err != nil {
+		t.Fatal("cannot create synthetic travel activity")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published) VALUES($1,$2,'companion','旅の仲間','旅行の計画',$3,'du lịch',CURRENT_DATE+2,CURRENT_DATE+4,2,TRUE) RETURNING id", u[1], uuid.NewString(), placeID).Scan(&companionID); err != nil {
+		t.Fatal("cannot create synthetic companion listing")
+	}
+	exec("INSERT INTO travel_hub_answers(entry_id,user_id,client_id,body,helpful) VALUES($1,$2,$3,'Ga trung tâm',TRUE),($1,$4,$5,'地下鉄で',FALSE)", questionID, u[1], uuid.NewString(), u[2], uuid.NewString())
+	exec("INSERT INTO travel_hub_members(entry_id,user_id,accepted) VALUES($1,$2,TRUE),($3,$4,FALSE)", eventID, u[1], companionID, u[2])
+	exec("INSERT INTO travel_local_preferences(user_id,enabled) VALUES($1,TRUE),($2,FALSE)", u[0], u[1])
+	exec("INSERT INTO travel_notifications(trip_owner_id,trip_id,user_id,actor_id,kind,stage_day,read_at,dismissed_at) VALUES($1,$2,$3,$1,'travel_invite',NULL,NULL,NULL),($1,$2,$1,$3,'travel_accepted',NULL,NOW(),NULL),($1,$2,$4,$1,'travel_stage_changed',CURRENT_DATE+1,NOW(),NOW())", u[0], tripID, u[1], u[2])
 	exec("INSERT INTO saved_custom_places(user_id,place_key,name,note) VALUES($1,'upgrade-place','旅の場所','private synthetic note')", u[0])
 	exec("INSERT INTO travel_journal_notes(user_id,id,day,note,title,trip_owner_id,trip_id,shared) VALUES($1,$2,CURRENT_DATE,'synthetic private journal','旅',$1,$3,FALSE)", u[0], uuid.NewString(), tripID)
 	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared) VALUES($1,$2,$3,$1,'ticket','Synthetic ticket','TEST-ONLY',FALSE)", u[0], tripID, uuid.NewString())
@@ -269,6 +286,8 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"post_topics": 2, "topic_preferences": 2, "market_cart_items": 2,
 		"travel_collections": 1, "travel_collection_items": 2,
 		"travel_trip_places": 1, "place_reviews": 1,
+		"travel_memories": 2, "travel_hub_entries": 3, "travel_hub_answers": 2,
+		"travel_hub_members": 2, "travel_local_preferences": 2, "travel_notifications": 3,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
