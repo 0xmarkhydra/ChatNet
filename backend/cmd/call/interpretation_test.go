@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"math"
 	"net/http/httptest"
 	"strings"
@@ -218,6 +219,56 @@ func TestInterpretationLanguageDecision(t *testing.T) {
 				t.Fatalf("%v %s: %q %v", pair, label, got, err)
 			}
 		}
+	}
+}
+
+func TestInterpretationDecisionBoundariesOffline(t *testing.T) {
+	ticket := interpretationTicket{Source: "vi", Target: "zh-Hant"}
+	response := func(text string) []byte {
+		b, err := json.Marshal(map[string]any{"candidates": []any{
+			map[string]any{"content": map[string]any{"parts": []any{map[string]string{"text": text}}}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	decision := func(label, original, translation string) []byte {
+		b, err := json.Marshal([]string{label, original, translation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response(string(b))
+	}
+	long := strings.Repeat("旅", 1333) + "x" // Exactly 4000 UTF-8 bytes.
+	for _, tc := range []struct {
+		name      string
+		raw       []byte
+		want      interpretedTurn
+		wantError bool
+	}{
+		{"forward_trim", decision(" A ", "  Đừng thêm đường!  ", " 不要加糖！ "), interpretedTurn{"vi", "zh-Hant", "Đừng thêm đường!", "不要加糖！"}, false},
+		{"reverse_exact", decision("zh-Hant", "兩張票 120 元", "Hai vé 120 tệ"), interpretedTurn{"zh-Hant", "vi", "兩張票 120 元", "Hai vé 120 tệ"}, false},
+		{"unicode_limit_source", decision("A", long, "Đã dịch"), interpretedTurn{"vi", "zh-Hant", long, "Đã dịch"}, false},
+		{"unicode_limit_target", decision("B", "明天", long), interpretedTurn{"zh-Hant", "vi", "明天", long}, false},
+		{"source_over_limit", decision("A", long+"x", "明天"), interpretedTurn{}, true},
+		{"target_over_limit", decision("B", "明天", long+"x"), interpretedTurn{}, true},
+		{"blank_source", decision("A", " \t\n ", "明天"), interpretedTurn{}, true},
+		{"blank_target", decision("B", "明天", " \t "), interpretedTurn{}, true},
+		{"no_speech", decision("X", "", ""), interpretedTurn{}, false},
+		{"no_candidates", []byte(`{"candidates":[]}`), interpretedTurn{}, true},
+		{"multiple_candidates", []byte(`{"candidates":[{},{}]}`), interpretedTurn{}, true},
+		{"missing_parts", []byte(`{"candidates":[{"content":{"parts":[]}}]}`), interpretedTurn{}, true},
+		{"not_a_decision", response("ordinary transcript"), interpretedTurn{}, true},
+		{"incomplete_decision", response(`["A","Xin chào"]`), interpretedTurn{}, true},
+		{"extra_decision_field", response(`["A","Xin chào","你好","extra"]`), interpretedTurn{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := detectedLanguage(bytes.NewReader(tc.raw), ticket)
+			if (err != nil) != tc.wantError || got != tc.want {
+				t.Fatalf("decision mismatch: direction=%s/%s, lengths=%d/%d, error=%v", got.source, got.target, len(got.original), len(got.translation), err)
+			}
+		})
 	}
 }
 
