@@ -65,6 +65,15 @@ class MobileScrollChrome {
     _lastRange = range;
     _lastTop = top;
 
+    // Back at the top of a real page: the header returns, whatever the last
+    // step was. A slow drift onto the top ends with sub-pixel steps, and a
+    // feed of mixed-height posts changes its range on the way; neither may
+    // leave the header away at the top.
+    if (hidden && range > 2 && top <= 1 && delta <= 0) {
+      reveal();
+      return true;
+    }
+
     if (range <= 2) {
       // A viewport resize or an unrelated short list cannot undo a hide.
       // Only a deliberate reverse drag can recover the chrome at an edge.

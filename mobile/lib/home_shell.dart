@@ -227,6 +227,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final delta = switch (notification) {
       ScrollUpdateNotification update => update.scrollDelta ?? 0.0,
       OverscrollNotification overscroll => overscroll.overscroll,
+      // A scroll that comes to rest at the top brings the header back.
+      ScrollEndNotification() => 0.0,
       _ => null,
     };
     if (delta == null) return;
@@ -591,6 +593,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
             headerBuilder: compact ? _feedHeader : null,
+            // While searching, the search box stays put above the results.
+            headerScrolls: compact && !_mobileSearchOpen,
           ),
         ),
         _cachedScreen(
@@ -737,7 +741,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   /// The feed scene. The feed owns the stories, so it passes them in.
+  /// The feed's header scrolls away with the posts and comes back at the
+  /// top (see [FeedScreen.headerScrolls]), so it never slides on its own.
   Widget _feedHeader(Widget? stories) => _headerSlot(
+    hideable: false,
     height: _mobileSearchOpen
         ? MobilePageHeader.height
         : (stories == null
@@ -799,8 +806,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
     required double height,
     required Widget child,
     bool compact = true,
+    bool hideable = true,
   }) {
-    final hidden = compact && _chromeHidden && !_mobileSearchOpen;
+    final hidden = hideable && compact && _chromeHidden && !_mobileSearchOpen;
     final duration = compact && !MediaQuery.disableAnimationsOf(context)
         ? const Duration(milliseconds: 540)
         : Duration.zero;

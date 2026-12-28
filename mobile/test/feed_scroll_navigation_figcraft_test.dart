@@ -53,8 +53,23 @@ void main() {
         of: find.byType(FeedScreen),
         matching: find.byType(CustomScrollView),
       );
-      double header() => tester.getSize(find.byKey(_header).first).height;
+      // The header scrolls with the posts: measure how much of it is on
+      // screen below the top of the feed.
+      final feedTop = tester.getTopLeft(find.byType(FeedScreen)).dy;
+      double header() {
+        // Scrolled well past, the header is offstage in the timeline.
+        final slot = find.byKey(_header);
+        if (slot.evaluate().isEmpty) return 0;
+        final bottom = tester.getRect(slot.first).bottom;
+        return (bottom - feedTop).clamp(0.0, double.infinity).toDouble();
+      }
+
       final shown = header();
+      // It is part of the timeline, so the page never resizes for it.
+      expect(
+        find.byKey(const ValueKey('feed-scrolling-header')),
+        findsOneWidget,
+      );
 
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
       expect(shown, greaterThan(0));
@@ -64,8 +79,8 @@ void main() {
         findsNothing,
       );
 
-      // Reading down: the header slides away, the dock stays usable.
-      await tester.drag(scroll, const Offset(0, -260));
+      // Reading down: the header scrolls away, the dock stays usable.
+      await tester.drag(scroll, const Offset(0, -600));
       await settleChrome();
       expect(header(), 0);
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
@@ -107,7 +122,7 @@ void main() {
       expect(arrow.hitTestable(), findsNothing);
 
       // Read down again, then tap the arrow: back to the top, header back.
-      await tester.drag(scroll, const Offset(0, -260));
+      await tester.drag(scroll, const Offset(0, -600));
       await settleChrome();
       expect(position(), greaterThan(0));
       await tester.tap(arrow.hitTestable());

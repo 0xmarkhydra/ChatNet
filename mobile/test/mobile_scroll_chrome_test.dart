@@ -153,6 +153,26 @@ void main() {
     expect(chrome.hidden, isFalse);
   });
 
+  test('a slow drift onto the top of a changing feed reveals the header', () {
+    final chrome = MobileScrollChrome();
+    chrome.update(offset: 600, scrollRange: 9000, delta: 600, hideOffset: 48);
+    expect(chrome.hidden, isTrue);
+    // A fling home: mixed-height posts keep changing the range, and the
+    // last ballistic steps are below a pixel.
+    expect(
+      chrome.update(offset: 40, scrollRange: 9120, delta: -80, hideOffset: 48),
+      isFalse,
+    );
+    expect(chrome.update(offset: 0.6, scrollRange: 9180, delta: -0.5), isTrue);
+    expect(chrome.hidden, isFalse);
+
+    // Coming to rest exactly at the top (a scroll-end with no step).
+    chrome.update(offset: 600, scrollRange: 9180, delta: 600, hideOffset: 48);
+    expect(chrome.hidden, isTrue);
+    expect(chrome.update(offset: 0, scrollRange: 9240, delta: 0), isTrue);
+    expect(chrome.hidden, isFalse);
+  });
+
   test('short nonchat lists reveal only back at the top', () {
     final chrome = MobileScrollChrome();
     chrome.update(offset: 24, scrollRange: 80, delta: 24);
