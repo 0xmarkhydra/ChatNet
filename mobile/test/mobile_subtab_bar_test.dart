@@ -345,9 +345,17 @@ void main() {
       expect(invites.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(friends).dy, lessThan(friendsRect.top));
       expect(tester.getTopLeft(invites).dy, tester.getTopLeft(friends).dy);
-      expect(key('nav-contacts').hitTestable(), findsNothing);
+      // The dock stays while the list scrolls.
+      expect(key('nav-contacts').hitTestable(), findsOneWidget);
+      final collapsedTop = tester.getTopLeft(friends).dy;
 
+      // A little way back up is still mid-list: the header stays away.
       await tester.drag(scroll, const Offset(0, 90));
+      await settleNav(tester);
+      expect(tester.getTopLeft(friends).dy, collapsedTop);
+
+      // Back at the top, the header and tabs return to their place.
+      await tester.drag(scroll, const Offset(0, 1200));
       await settleNav(tester);
       expect(tester.getRect(friends), friendsRect);
       expect(tester.getRect(invites), invitesRect);

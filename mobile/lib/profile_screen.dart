@@ -161,6 +161,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
     this.onSearchScopeChanged,
     this.onSearchRequested,
     this.headerSearch,
+    this.hideHeader = false,
     this.onFullscreenChanged,
   });
 
@@ -179,6 +180,10 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+
+  /// On phones the header slides away once the page is scrolled and comes
+  /// back at the top, as on the other tabs.
+  final bool hideHeader;
   final ValueChanged<bool>? onFullscreenChanged;
 
   @override
@@ -188,6 +193,28 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   /// Empty once disposed, so async callbacks can use it safely.
   String _t(String key) => mounted ? tr(context, key) : '';
+
+  /// Slides the overview header up and out while [ProfileScreen.hideHeader].
+  Widget _slidingHeader({required Duration duration, required Widget child}) {
+    final hidden = widget.hideHeader;
+    return IgnorePointer(
+      ignoring: hidden,
+      child: ExcludeSemantics(
+        excluding: hidden,
+        child: AnimatedSlide(
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          offset: hidden ? const Offset(0, -1) : Offset.zero,
+          child: AnimatedOpacity(
+            duration: duration,
+            curve: Curves.easeInOutCubic,
+            opacity: hidden ? 0 : 1,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 
   final displayNameController = TextEditingController();
   final usernameController = TextEditingController();
@@ -845,6 +872,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final bio = profile?['bio']?.toString() ?? '';
       final city = profile?['city']?.toString() ?? '';
       final friendCount = profile?['friendCount'];
+      final headerDuration = MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 540);
       return ColoredBox(
         color: context.sovo.bg,
         child: Center(
@@ -874,7 +904,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ancestor: viewport,
                                     )
                                     .dy <=
-                                barHeight;
+                                (widget.hideHeader ? 0 : barHeight);
                         if (solid != _coverHeaderSolid ||
                             pinned != _profileTabsPinned) {
                           setState(() {
@@ -991,8 +1021,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 if (_profileTabsPinned)
-                  Positioned(
-                    top: barHeight,
+                  AnimatedPositioned(
+                    duration: headerDuration,
+                    curve: Curves.easeInOutCubic,
+                    top: widget.hideHeader ? 0 : barHeight,
                     left: 0,
                     right: 0,
                     child: _buildProfileTabs(context),
@@ -1001,34 +1033,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: AnimatedContainer(
-                    key: const ValueKey('profile-appearance-topbar'),
-                    duration: const Duration(milliseconds: 120),
-                    height: barHeight,
-                    color:
-                        !compact &&
-                            (_coverHeaderSolid || widget.headerSearch != null)
-                        ? solidBar
-                        : Colors.transparent,
-                    child: compact
-                        ? MobilePageHeader(
-                            title: '@$username',
-                            transparent: !_coverHeaderSolid,
-                            expandedSearch: widget.headerSearch,
-                            actions: actions,
-                          )
-                        : widget.headerSearch ??
-                              IconTheme(
-                                data: IconThemeData(
-                                  color: _coverHeaderSolid
-                                      ? solidIcon
-                                      : Colors.white,
+                  child: _slidingHeader(
+                    duration: headerDuration,
+                    child: AnimatedContainer(
+                      key: const ValueKey('profile-appearance-topbar'),
+                      duration: const Duration(milliseconds: 120),
+                      height: barHeight,
+                      color:
+                          !compact &&
+                              (_coverHeaderSolid || widget.headerSearch != null)
+                          ? solidBar
+                          : Colors.transparent,
+                      child: compact
+                          ? MobilePageHeader(
+                              title: '@$username',
+                              transparent: !_coverHeaderSolid,
+                              expandedSearch: widget.headerSearch,
+                              actions: actions,
+                            )
+                          : widget.headerSearch ??
+                                IconTheme(
+                                  data: IconThemeData(
+                                    color: _coverHeaderSolid
+                                        ? solidIcon
+                                        : Colors.white,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: actions,
+                                  ),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: actions,
-                                ),
-                              ),
+                    ),
                   ),
                 ),
               ],

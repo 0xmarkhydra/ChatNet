@@ -75,7 +75,7 @@ void main() {
     },
   );
 
-  test('direct upward user drag reveals hidden Chat chrome at the end', () {
+  test('scrolling up mid-list keeps the header away until the top', () {
     final chrome = MobileScrollChrome();
     expect(
       chrome.update(offset: 250, scrollRange: 900, delta: 250, isChat: true),
@@ -93,12 +93,33 @@ void main() {
         isChat: true,
         isUserDrag: true,
       ),
+      isFalse,
+    );
+    expect(
+      chrome.update(
+        offset: 300,
+        scrollRange: 900,
+        delta: -567,
+        isChat: true,
+        isUserDrag: true,
+      ),
+      isFalse,
+    );
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(
+        offset: 0,
+        scrollRange: 900,
+        delta: -300,
+        isChat: true,
+        isUserDrag: true,
+      ),
       isTrue,
     );
     expect(chrome.hidden, isFalse);
   });
 
-  test('ballistic bounce cannot reveal Chat, but a touch reversal can', () {
+  test('ballistic bounce cannot reveal Chat, but a fling to the top can', () {
     final chrome = MobileScrollChrome();
     chrome.update(offset: 140, scrollRange: 600, delta: 140, isChat: true);
     expect(chrome.hidden, isTrue);
@@ -114,7 +135,6 @@ void main() {
       chrome.update(offset: 580, scrollRange: 600, delta: -15, isChat: true),
       isFalse,
     );
-    expect(chrome.hidden, isTrue);
     expect(
       chrome.update(
         offset: 540,
@@ -123,11 +143,17 @@ void main() {
         isChat: true,
         isUserDrag: true,
       ),
+      isFalse,
+    );
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(offset: 0, scrollRange: 600, delta: -540, isChat: true),
       isTrue,
     );
+    expect(chrome.hidden, isFalse);
   });
 
-  test('short nonchat lists reveal on a genuine reverse scroll', () {
+  test('short nonchat lists reveal only back at the top', () {
     final chrome = MobileScrollChrome();
     chrome.update(offset: 24, scrollRange: 80, delta: 24);
     expect(chrome.update(offset: 47, scrollRange: 80, delta: 23), isTrue);
@@ -136,6 +162,11 @@ void main() {
     expect(chrome.hidden, isTrue);
     expect(
       chrome.update(offset: 48, scrollRange: 80, delta: -22, isUserDrag: true),
+      isFalse,
+    );
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(offset: 0, scrollRange: 80, delta: -48, isUserDrag: true),
       isTrue,
     );
     expect(chrome.hidden, isFalse);
