@@ -4,9 +4,9 @@
   min-width: 0;
   margin: 4px 0 12px;
   padding: 11px;
-  border: 1px solid #e7ecf5;
+  border: 1px solid var(--sovo-line-soft);
   border-radius: 15px;
-  background: #fafcff;
+  background: var(--sovo-surface-tint);
 }
 .conversation-shared-preview-title {
   display: flex;

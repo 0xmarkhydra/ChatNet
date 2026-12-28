@@ -10,6 +10,7 @@ import { getLatestDirectDelivery, getLatestGroupReaderIdsByMessage } from "../ut
 import { Fragment, memo, useLayoutEffect, useMemo, useState } from "react";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { useChatScrollCoordinator } from "../hooks/useChatScrollCoordinator";
+import { useBilingualView } from "../lib/bilingualView";
 import { GroupActivityMarker } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
 import { getMessageGroupPositions, type MessageGroupPosition } from "../utils/messageGrouping";
@@ -84,6 +85,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
   const trUi = useUiTranslation()
   const uiLocale = useUiLocale()
   const timelineDateFormatter = useMemo(() => new Intl.DateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }), [uiLocale])
+  const bilingualView = useBilingualView(session.user.id, activeConversationId)
   useChatScrollCoordinator({ ...chatScrollRefs, activeConversationId, selectedChannelId, unreadMessageId, messageHistoryLoading, messages: visibleMessages, outgoingMessage, chatOutbox });
   const latestRowActions = useLatest({ apiFetch, beginMessageLongPress, cancelMessageLongPress, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, toggleReaction, setManuallyTranslated, setReplyingTo, setTranslationOriginals, translateMessage, onProfile, setReadersTarget });
   const rowActions = useMemo<RowActions>(() => ({
@@ -202,7 +204,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                           messageReaderMembers={messageReaderMembers} sessionId={session.sessionId}
                           deliveryStatus={latestDirectDelivery?.messageId === message.id ? latestDirectDelivery.status : undefined}
                           conversationBlocked={conversationBlocked} effectiveAutoTranslate={effectiveAutoTranslate}
-                          translationDisplay={activeChatTranslationSettings?.display} translatedLanguage={translatedLanguage}
+                          translationDisplay={bilingualView ? 'bilingual' : activeChatTranslationSettings?.display} translatedLanguage={translatedLanguage}
                           translation={translations[message.id]} originalVisible={Boolean(translationOriginals[message.id])}
                           manualTranslation={Boolean(manuallyTranslated[message.id])} translationBusy={Boolean(translationPending[message.id])}
                           translationFailed={Boolean(translationFailures[message.id])} reactionBusy={reactionPreviews[message.id] !== undefined}
@@ -396,6 +398,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
               </span>
               {translationView.secondaryText !== null && (
                 <span className="chat-translation-original message-selectable-text">
+                  <b className="mb-0.5 block text-ui-fine font-bold tracking-[.08em] opacity-70 select-none" aria-hidden="true">{trUi('chat.originalShort')}</b>
                   {messageTextParts(translationView.secondaryText).map((part, index) => part.kind === 'link'
                     ? <a key={index} className="message-inline-link" href={messageLinkHref(part.text)} target="_blank" rel="noopener noreferrer">{part.text}</a>
                     : <Fragment key={index}>{part.text}</Fragment>)}
