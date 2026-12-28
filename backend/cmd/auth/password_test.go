@@ -77,6 +77,8 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	codes := make(chan string, 16)
 	var notices atomic.Int32
 	var failNotice atomic.Bool
+	var failCodeFor atomic.Int64
+	var rejectedCodes atomic.Int32
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Subject, Text string }
 		if json.NewDecoder(r.Body).Decode(&b) != nil {
@@ -85,6 +87,23 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		}
 		code := regexp.MustCompile(`[0-9]{6}`).FindString(b.Text)
 		if code != "" {
+			if id := failCodeFor.Load(); id != 0 {
+				keys, err := rdb.Keys(r.Context(), fmt.Sprintf("chatnet:password-change:%d:*", id)).Result()
+				if err != nil || len(keys) != 1 {
+					t.Error("expected a single pending password challenge when attempting delivery")
+					w.WriteHeader(500)
+					return
+				}
+				// Simulate a verification attempt while delivery is in flight.
+				if err := rdb.Set(r.Context(), keys[0]+":attempts", 1, signupTTL).Err(); err != nil {
+					t.Error("cannot create fixture attempt")
+					w.WriteHeader(500)
+					return
+				}
+				rejectedCodes.Add(1)
+				w.WriteHeader(503)
+				return
+			}
 			codes <- code
 		} else {
 			notices.Add(1)
@@ -277,6 +296,19 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	vAccess := decode(w).Access
 	if status := decode(req("GET", base, "", vAccess, 200)); status.HasPassword || status.ChangedAt != nil {
 		t.Fatal("email-only password status incorrect")
+	}
+	// A transport failure must not leave a usable proof or attempt counter.
+	failCodeFor.Store(v.ID)
+	unavailable := req("POST", base+"/code", "{}", vAccess, 502)
+	failCodeFor.Store(0)
+	if rejectedCodes.Load() != 1 || decode(unavailable).Access != "" || unavailable.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("failed code delivery returned invalid response")
+	}
+	if keys, err := rdb.Keys(ctx, fmt.Sprintf("chatnet:password-change:%d:*", v.ID)).Result(); err != nil || len(keys) != 0 {
+		t.Fatal("failed delivery left a password challenge or attempt counter")
+	}
+	if status := decode(req("GET", base, "", vAccess, 200)); status.HasPassword || status.ChangedAt != nil {
+		t.Fatal("failed email delivery changed password state")
 	}
 	token, code := getCode(vAccess)
 	req("PUT", base, emailProof(token, code, "new-pass-other"), first.Access, 401)
