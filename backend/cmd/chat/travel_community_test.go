@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -315,8 +316,97 @@ func TestTravelCommunityGroupIntegration(t *testing.T) {
 	if raw := request(1, "GET", list+"?place=vn-01", nil, 200); containsID(raw, public) {
 		t.Fatal("private group leaked", raw)
 	}
+	t.Run("join waiting on group lock respects committed private visibility", func(t *testing.T) {
+		target := create("Visibility race trek", "public", "vn-01", 201)
+		defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", target)
+		var before map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(snapshot(target)), &before); err != nil {
+			t.Fatal(err)
+		}
+		withEvents(target, false, func() {
+			wait, stop := context.WithTimeout(ctx, 10*time.Second)
+			defer stop()
+			holder, err := db.Begin(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer holder.Rollback(context.Background())
+			var locked int64
+			if err := holder.QueryRow(wait, "SELECT id FROM conversations WHERE id=$1 FOR UPDATE", target).Scan(&locked); err != nil || locked != target {
+				t.Fatal("cannot hold group", err)
+			}
+			var pid int
+			if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				r := httptest.NewRequest("POST", join(target), nil).WithContext(wait)
+				r.Header.Set("Authorization", "Bearer "+tokens[1])
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, r)
+				result <- w
+			}()
+			observed := false
+			for wait.Err() == nil {
+				err = db.QueryRow(wait, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+					WHERE datname=current_database() AND $1::int=ANY(pg_blocking_pids(pid))
+					AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE OF c%')`, pid).Scan(&observed)
+				if err != nil || observed {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if observed && err == nil {
+				tag, e := holder.Exec(wait, "UPDATE conversations SET group_visibility='private' WHERE id=$1", target)
+				if e != nil || tag.RowsAffected() != 1 {
+					err = fmt.Errorf("cannot switch fixture visibility: %v", e)
+				}
+			}
+			if observed && err == nil {
+				err = holder.Commit(wait)
+			} else {
+				_ = holder.Rollback(context.Background())
+			}
+			var w *httptest.ResponseRecorder
+			select {
+			case w = <-result:
+			case <-wait.Done():
+				t.Fatal("waiting join did not complete")
+			}
+			if !observed || err != nil {
+				t.Fatal("did not observe join waiting on group lock", err)
+			}
+			if w.Code != 404 {
+				t.Fatal("stale public visibility admitted member", w.Code)
+			}
+		})
+		var after map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(snapshot(target)), &after); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"members", "requests", "settings", "audit"} {
+			if !bytes.Equal(before[key], after[key]) {
+				t.Fatal("denied join changed durable group state", key)
+			}
+		}
+		request(1, "GET", profile(target), nil, 404)
+		if containsID(request(1, "GET", list+"?place=vn-01", nil, 200), target) {
+			t.Fatal("committed private group visible")
+		}
+		if _, err := db.Exec(ctx, "UPDATE conversations SET group_visibility='public' WHERE id=$1", target); err != nil {
+			t.Fatal(err)
+		}
+		withEvents(target, true, func() {
+			if raw := request(1, "POST", join(target), nil, 200); !strings.Contains(raw, `"status":"member"`) {
+				t.Fatal("retry did not join public group")
+			}
+		})
+		countAudit(target, "community.join.member", 1)
+		request(1, "GET", profile(target), nil, 200)
+	})
 	if srv.redis != nil {
-		if observations != 24 {
+		if observations != 30 {
 			t.Fatal("incomplete community recipient observations", observations)
 		}
 		t.Logf("community realtime assertions PASS: %d recipient observations", observations)
