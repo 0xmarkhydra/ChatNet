@@ -149,7 +149,86 @@ func TestGroupRolesThreeAccountsIntegration(t *testing.T) {
 	req(2, "POST", base+"/members", `{"usernames":["nonexistent"]}`, 403)
 	req(2, "PATCH", memberPath(ids[1]), `{"role":"owner"}`, 403)
 	req(2, "DELETE", memberPath(ids[1]), "", 403)
-	req(1, "PATCH", base, `{"name":"Admin rename"}`, 200)
+	// A failed rename must not alter the group, its roster, audit history or
+	// connected clients. Reuse the existing role fixture rather than new users.
+	func() {
+		subs := make([]*redis.PubSub, len(ids))
+		for i, id := range ids {
+			subs[i] = rdb.Subscribe(ctx, userChannel(id))
+			defer subs[i].Close()
+			if _, err := subs[i].Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		events := func(want int) {
+			t.Helper()
+			for i, sub := range subs {
+				marker := fmt.Sprintf("rename-fixture-%d-%d-%d", groupID, i, time.Now().UnixNano())
+				deadline, done := context.WithTimeout(ctx, 3*time.Second)
+				if err := rdb.Publish(deadline, userChannel(ids[i]), marker).Err(); err != nil {
+					done()
+					t.Fatal(err)
+				}
+				n := 0
+				for {
+					msg, err := sub.ReceiveMessage(deadline)
+					if err != nil {
+						done()
+						t.Fatal(err)
+					}
+					if msg.Payload == marker {
+						break
+					}
+					var e realtimeEvent
+					if json.Unmarshal([]byte(msg.Payload), &e) != nil || e.Type != "conversation.updated" || e.ConversationID != groupID {
+						done()
+						t.Fatal("unexpected rename event")
+					}
+					n++
+				}
+				done()
+				if n != want {
+					t.Fatalf("actor %d rename events %d want %d", i, n, want)
+				}
+			}
+		}
+		state := func() string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'groups',(SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM conversations c WHERE id=ANY($1::bigint[])),
+   'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY conversation_id,user_id) FROM conversation_members m WHERE conversation_id=ANY($1::bigint[])),
+   'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM group_admin_audit a WHERE conversation_id=ANY($1::bigint[])))::text`, []int64{groupID, otherID}).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, err := db.Exec(ctx, q, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := state()
+		func() {
+			exec(`CREATE FUNCTION fixture_group_rename_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture rename audit failure'; END $$`)
+			defer exec("DROP FUNCTION fixture_group_rename_fault()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER fixture_group_rename_fault AFTER INSERT ON group_admin_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.action='group.renamed') EXECUTE FUNCTION fixture_group_rename_fault()", groupID))
+			defer exec("DROP TRIGGER fixture_group_rename_fault ON group_admin_audit")
+			req(1, "PATCH", base, `{"name":"Admin rename"}`, 500)
+			if state() != before {
+				t.Fatal("rename commit failure changed group or audit")
+			}
+			events(0)
+		}()
+		req(1, "PATCH", base, `{"name":"Admin rename"}`, 200)
+		var name, otherName string
+		var count int
+		if err := db.QueryRow(ctx, `SELECT (SELECT name FROM conversations WHERE id=$1),(SELECT name FROM conversations WHERE id=$2),(SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action='group.renamed' AND actor_id=$3 AND details->>'before'='Permission test' AND details->>'after'='Admin rename')`, groupID, otherID, ids[1]).Scan(&name, &otherName, &count); err != nil || name != "Admin rename" || otherName != "Membership cursor test" || count != 1 {
+			t.Fatal("rename changed wrong group or missing exact audit", err)
+		}
+		events(1)
+	}()
 	req(0, "DELETE", memberPath(ids[0]), "", 409)
 	req(1, "PATCH", memberPath(ids[2]), `{"role":"admin"}`, 403)
 	req(0, "PATCH", memberPath(ids[1]), `{"role":"owner"}`, 200)
