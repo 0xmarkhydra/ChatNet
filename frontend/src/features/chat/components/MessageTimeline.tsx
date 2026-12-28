@@ -16,6 +16,7 @@ import { getMessageGroupPositions, type MessageGroupPosition } from "../utils/me
 import { projectGroupActivityTimeline } from "../utils/groupActivityTimeline";
 import LinkPreview from "./LinkPreview";
 import { replyPreview } from "../utils/conversationPreview";
+import { isPackStickerFile } from "../utils/stickerPacks";
 import { isGiphyMedia } from "../api/giphy";
 import MediaAttachmentsView from "../../../shared/ui/MediaAttachmentsView";
 import type { ChatSectionProps } from "./ChatSectionProps";
@@ -291,6 +292,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
   const giphyUrl = !message.deleted && isGiphyMedia(message.text.trim()) ? message.text.trim() : ''
   const translatedText = !message.deleted && !giphyUrl ? translation : ''
   const photoOnly = !message.deleted && !message.text && message.attachments?.length === 1 && message.attachments[0].kind === 'image' && Boolean(message.attachments[0].url)
+  const packSticker = photoOnly && isPackStickerFile(message.attachments?.[0]?.name ?? '')
   const translationEnabled = effectiveAutoTranslate || manualTranslation
   const translationView = getMessageTranslationView({
     originalText: message.text,
@@ -449,7 +451,11 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
               {trUi('chat.translationWorking')}
             </span>
           )}
-          {Boolean(message.attachments?.length) && (
+          {packSticker ? (
+            <div className="w-36 max-w-full">
+              <MediaAttachmentsView items={message.attachments} layout="carousel" />
+            </div>
+          ) : Boolean(message.attachments?.length) && (
             <div className={photoOnly ? 'chat-message-media chat-message-photo' : 'chat-message-media'}>
               <MediaAttachmentsView items={message.attachments} deferVideo />
             </div>
