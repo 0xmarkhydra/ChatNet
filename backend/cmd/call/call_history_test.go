@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +156,7 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 	}
 	type entry struct {
 		ID                                string
+		MediaType, Status                 string
 		ConversationID                    int64
 		CreatedAt                         time.Time
 		Joined, Declined, Missed, IsGroup bool
@@ -248,6 +250,41 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 		var afterCount int
 		if err := db.QueryRow(ctx, "SELECT count(*) FROM call_sessions WHERE conversation_id=$1", direct).Scan(&afterCount); err != nil || afterCount != beforeCount {
 			t.Fatal("history read changed stored calls", afterCount, err)
+		}
+	})
+	t.Run("group_audio_video_history_metadata", func(t *testing.T) {
+		video := call("group-video", group, users[1], stamp.Add(3*time.Second), "ended", true, false)
+		audio := call("group-audio", group, viewer, stamp.Add(2*time.Second), "ended", true, false)
+		videoDeclined := call("group-declined", group, users[1], stamp.Add(time.Second), "cancelled", false, true)
+		exec("UPDATE call_sessions SET media_type='video',ended_at=started_at+INTERVAL '12.9 seconds' WHERE id=$1", video)
+		exec("UPDATE call_sessions SET media_type='video' WHERE id=$1", videoDeclined)
+		// The group video had three actual participants. The audio fixture has
+		// an invited participant who never joined and must not add to the count.
+		exec("INSERT INTO call_participants(call_id,user_id,role,invited_at,joined_at) VALUES($1,$2,'participant',$3,$3),($4,$2,'participant',$3,NULL)", video, users[2], stamp, audio)
+		query := fmt.Sprintf("?conversationId=%d&limit=10", group)
+		a, b := list(query, token), list(query, secondToken)
+		if !reflect.DeepEqual(a, b) || len(a.Calls) != 4 || a.MissedCount != 1 || a.NextBefore != nil || a.NextBeforeID != nil {
+			t.Fatal("group history differs between devices or has wrong counts", a)
+		}
+		want := []entry{
+			{ID: video, MediaType: "video", Status: "ended", ConversationID: group, CreatedAt: stamp.Add(3 * time.Second), Joined: true, IsGroup: true, DurationSeconds: 12, ParticipantCount: 3},
+			{ID: audio, MediaType: "audio", Status: "ended", ConversationID: group, CreatedAt: stamp.Add(2 * time.Second), Joined: true, IsGroup: true, DurationSeconds: 120, ParticipantCount: 1},
+			{ID: videoDeclined, MediaType: "video", Status: "cancelled", ConversationID: group, CreatedAt: stamp.Add(time.Second), Declined: true, IsGroup: true, ParticipantCount: 1},
+			{ID: groupMissed, MediaType: "audio", Status: "ended", ConversationID: group, CreatedAt: stamp, Missed: true, IsGroup: true, ParticipantCount: 1},
+		}
+		for i, got := range a.Calls {
+			if !got.CreatedAt.Equal(want[i].CreatedAt) {
+				t.Fatal("call date changed", i)
+			}
+			got.CreatedAt = time.Time{}
+			want[i].CreatedAt = time.Time{}
+			if got != want[i] {
+				t.Fatalf("group entry %d got %+v want %+v", i, got, want[i])
+			}
+		}
+		missed := list(query+"&missed=true", secondToken)
+		if len(missed.Calls) != 1 || missed.Calls[0].ID != groupMissed || missed.MissedCount != 1 {
+			t.Fatal("joined or declined video counted as missed")
 		}
 	})
 	// Actual plan at an isolated scale. Existing participant/user and conversation/time
