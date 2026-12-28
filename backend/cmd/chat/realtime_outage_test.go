@@ -174,8 +174,8 @@ func TestRealtimeHeartbeatDatabaseOutageIntegration(t *testing.T) {
 	web, resp, reader := connect(serving)
 	started := time.Now()
 	checkPresence(1)
-	if value, err := rdb.Get(ctx, active).Result(); err != nil || value != "1" {
-		t.Fatal("positive session cache missing", err)
+	if deadline, err := rdb.Get(ctx, active).Int64(); err != nil || deadline <= time.Now().UnixMilli() || deadline > time.Now().Add(10*time.Second).UnixMilli() {
+		t.Fatal("positive session cache deadline missing or invalid", err)
 	}
 	// No production outage: only this stream's separate service pool closes.
 	// Force the next real heartbeat to query the authoritative session store.

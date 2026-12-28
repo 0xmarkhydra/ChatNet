@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -388,7 +389,12 @@ func testPasswordCommitRecoveryIntegration(t *testing.T, resetFlow bool) {
 			}
 			checkAccess(t, i, want)
 			values, err := rdb.MGet(ctx, active[i], revoked[i]).Result()
-			if err != nil || valid && (values[0] != "1" || values[1] != nil) || !valid && (values[0] != nil || values[1] != "1") {
+			if err != nil || len(values) != 2 {
+				t.Fatal("cannot read session cache", err)
+			}
+			deadline, deadlineErr := strconv.ParseInt(fmt.Sprint(values[0]), 10, 64)
+			now := time.Now().UnixMilli()
+			if err != nil || valid && (deadlineErr != nil || deadline <= now || deadline > now+10000 || values[1] != nil) || !valid && (values[0] != nil || values[1] != "1") {
 				t.Fatal("session cache mismatch", i, err)
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -210,7 +211,12 @@ func TestSessionRevocationCommitRecoveryIntegration(t *testing.T) {
 			}
 			checkAccess(t, i, status)
 			values, err := rdb.MGet(ctx, d.active, d.revoked).Result()
-			if err != nil || wantActive && (values[0] != "1" || values[1] != nil) ||
+			if err != nil || len(values) != 2 {
+				t.Fatal("cannot read session cache", err)
+			}
+			deadline, deadlineErr := strconv.ParseInt(fmt.Sprint(values[0]), 10, 64)
+			now := time.Now().UnixMilli()
+			if err != nil || wantActive && (deadlineErr != nil || deadline <= now || deadline > now+10000 || values[1] != nil) ||
 				!wantActive && (values[0] != nil || values[1] != "1") {
 				t.Fatalf("device %d cache mismatch err=%v", i, err)
 			}
