@@ -67,6 +67,33 @@ func TestMediaDiscardIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Keep the real rate counters for the whole test, then remove only
+	// counters belonging to these disposable fixture users.
+	firstBucket := time.Now().Unix() / 60
+	rateKeys := func(last int64) []string {
+		var keys []string
+		for bucket := firstBucket; bucket <= last; bucket++ {
+			for _, id := range ids {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:media-discard:%d:%d", bucket, id))
+			}
+		}
+		return keys
+	}
+	if n, err := rdb.Exists(ctx, rateKeys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("media discard fixture rate keys occupied", err)
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		keys := rateKeys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("media discard fixture rate cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("media discard fixture rate keys remain", err)
+		}
+	}()
 	var room int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','expiry fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
 		t.Fatal(err)
