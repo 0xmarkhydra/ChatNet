@@ -56,6 +56,29 @@ func TestGroupCreationAvatarIntegration(t *testing.T) {
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 	}
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE created_by=$1", ids[0])
+	firstBucket := time.Now().Unix() / 3600
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:community:create:%d:%d", bucket, ids[0]))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("group avatar fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("group avatar fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("group avatar fixture keys remain", err)
+		}
+	}()
 	token, err := authx.Sign("group-avatar-fixture", ids[0], names[0], names[0])
 	if err != nil {
 		t.Fatal(err)
