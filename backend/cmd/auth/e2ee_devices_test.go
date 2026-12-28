@@ -124,7 +124,8 @@ func TestE2EEDeviceDirectoryIntegration(t *testing.T) {
 		t.Skip("set CHATNET_TEST_DATABASE_URL and CHATNET_TEST_REDIS_ADDR for isolated PostgreSQL/Redis")
 	}
 	t.Setenv("CHATNET_E2EE_EXPERIMENTAL", "1")
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
 	db, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -137,8 +138,35 @@ func TestE2EEDeviceDirectoryIntegration(t *testing.T) {
 	defer redisClient.Close()
 	s := &server{db: db, redis: redisClient, limiter: ratelimit.Limiter{Redis: redisClient}, jwtSecret: "integration-secret"}
 	var ids [2]int64
-	var sids [2]string
-	var tokens [2]string
+	var sids [3]string
+	var tokens [3]string
+	var sessionKeys, challengeKeys []string
+	ownSession := func(uid int64, sid string) {
+		t.Helper()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid),
+		}
+		if n, e := redisClient.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("device fixture session keys occupied", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := append(sessionKeys, challengeKeys...)
+		if len(keys) == 0 {
+			return
+		}
+		if err := redisClient.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := redisClient.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("device fixture keys remain", err)
+		}
+	}()
 	for i := range ids {
 		name := fmt.Sprintf("e2ee_%d_%d", time.Now().UnixNano(), i)
 		err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
@@ -152,18 +180,46 @@ func TestE2EEDeviceDirectoryIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		ownSession(ids[i], sids[i])
 		tokens[i], err = authx.Sign(s.jwtSecret, ids[i], name, name, sids[i])
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	start := time.Now().Unix()
+	ownedRates := func(end int64) []string {
+		var keys []string
+		for scope, window := range map[string]int64{"e2ee_challenge": 600, "e2ee_device_register": 3600, "e2ee_directory": 300} {
+			for bucket := start / window; bucket <= end/window; bucket++ {
+				for _, uid := range ids {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:user:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return keys
+	}
+	if n, e := redisClient.Exists(ctx, ownedRates(start)...).Result(); e != nil || n != 0 {
+		t.Fatal("device fixture rate keys occupied", e)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := ownedRates(time.Now().Unix())
+		if err := redisClient.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := redisClient.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("device fixture rate keys remain", err)
+		}
+	}()
 	send := func(actor int, method, url string, handler http.HandlerFunc, input any, bearer bool) *httptest.ResponseRecorder {
 		t.Helper()
 		var body []byte
 		if input != nil {
 			body, _ = json.Marshal(input)
 		}
-		r := httptest.NewRequest(method, url, bytes.NewReader(body))
+		r := httptest.NewRequest(method, url, bytes.NewReader(body)).WithContext(ctx)
 		if bearer {
 			r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		}
@@ -187,6 +243,11 @@ func TestE2EEDeviceDirectoryIntegration(t *testing.T) {
 		if json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Challenge == "" {
 			t.Fatal("challenge missing")
 		}
+		claims, err := authx.Parse(s.jwtSecret, tokens[actor])
+		if err != nil {
+			t.Fatal(err)
+		}
+		challengeKeys = append(challengeKeys, e2eeChallengeKey(claims, response.Challenge))
 		return response.Challenge
 	}
 	nonce := challenge(0)
@@ -230,5 +291,140 @@ func TestE2EEDeviceDirectoryIntegration(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), device.IdentityKey) {
 		t.Fatalf("authorized peer lookup: %d %s", w.Code, w.Body.String())
 	}
-	// The URL path variable must be set by ServeMux in production.
+	t.Run("two sessions contend for final device slot", func(t *testing.T) {
+		// The first device is already registered; fill all but the final slot.
+		for i := 0; i < e2eeDeviceLimit-2; i++ {
+			public, _, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(ctx, "INSERT INTO e2ee_devices(id,user_id,identity_key,label) VALUES($1::uuid,$2,$3,'quota fixture')", testE2EEID(t), ids[0], []byte(public)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var active int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM e2ee_devices WHERE user_id=$1 AND revoked_at IS NULL", ids[0]).Scan(&active); err != nil || active != e2eeDeviceLimit-1 {
+			t.Fatal("fixture not at final slot", active, err)
+		}
+		owner, err := authx.Parse(s.jwtSecret, tokens[0])
+		if err != nil || owner.UserID != ids[0] {
+			t.Fatal("invalid first session")
+		}
+		if err := db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour') RETURNING session_id::text", testE2EEID(t), ids[0]).Scan(&sids[2]); err != nil {
+			t.Fatal(err)
+		}
+		ownSession(ids[0], sids[2])
+		tokens[2], err = authx.Sign(s.jwtSecret, ids[0], owner.Username, owner.DisplayName, sids[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests := [2]e2eeDeviceRegistration{
+			testE2EEBody(t, ids[0], sids[0], challenge(0)),
+			testE2EEBody(t, ids[0], sids[2], challenge(2)),
+		}
+		wait, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		holder, err := db.Begin(wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer holder.Rollback(context.Background())
+		var locked int64
+		if err := holder.QueryRow(wait, "SELECT id FROM users WHERE id=$1 FOR UPDATE", ids[0]).Scan(&locked); err != nil || locked != ids[0] {
+			t.Fatal("cannot hold exact owner", err)
+		}
+		var pid int
+		if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		type response struct {
+			index int
+			w     *httptest.ResponseRecorder
+		}
+		results := make(chan response, 2)
+		for i, body := range requests {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func(i int, raw []byte) {
+				r := httptest.NewRequest("POST", "/api/auth/e2ee/devices", bytes.NewReader(raw)).WithContext(wait)
+				r.Header.Set("Authorization", "Bearer "+tokens[i*2])
+				w := httptest.NewRecorder()
+				authx.CachedSessionMiddleware(s.jwtSecret, db, redisClient, http.HandlerFunc(s.registerE2EEDevice)).ServeHTTP(w, r)
+				results <- response{i, w}
+			}(i, raw)
+		}
+		observed := false
+		for wait.Err() == nil {
+			var count, direct int
+			err = db.QueryRow(wait, `SELECT count(*),count(*) FILTER(WHERE $1::int=ANY(pg_blocking_pids(pid)))
+			 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+			 AND query LIKE '%SELECT id FROM users WHERE id=$1 FOR UPDATE%'`, pid).Scan(&count, &direct)
+			if err != nil {
+				break
+			}
+			if count >= 2 && direct >= 1 {
+				observed = true
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if observed && err == nil {
+			err = holder.Commit(wait)
+		} else {
+			_ = holder.Rollback(context.Background())
+		}
+		var replies [2]*httptest.ResponseRecorder
+		for range replies {
+			select {
+			case result := <-results:
+				replies[result.index] = result.w
+			case <-wait.Done():
+				t.Fatal("device registration did not finish")
+			}
+		}
+		if !observed || err != nil {
+			t.Fatal("did not observe both real account-lock waits", err)
+		}
+		winners := 0
+		for i, w := range replies {
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM e2ee_devices WHERE id=$1::uuid AND user_id=$2 AND revoked_at IS NULL", requests[i].DeviceID, ids[0]).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			switch w.Code {
+			case http.StatusCreated:
+				winners++
+				var got e2eePublicDevice
+				if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.DeviceID != requests[i].DeviceID || got.IdentityKey != requests[i].IdentityKey || count != 1 {
+					t.Fatal("winning identity missing or changed")
+				}
+			case http.StatusConflict:
+				if count != 0 || !strings.Contains(w.Body.String(), "device limit reached") {
+					t.Fatal("loser registered or wrong conflict")
+				}
+			default:
+				t.Fatal("unexpected registration status", w.Code)
+			}
+			claim := &authx.Claims{UserID: ids[0], SessionID: sids[i*2]}
+			if n, err := redisClient.Exists(ctx, e2eeChallengeKey(claim, requests[i].Challenge)).Result(); err != nil || n != 0 {
+				t.Fatal("registration challenge reusable", err)
+			}
+		}
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM e2ee_devices WHERE user_id=$1 AND revoked_at IS NULL", ids[0]).Scan(&active); err != nil || active != e2eeDeviceLimit || winners != 1 {
+			t.Fatal("final device quota violated", active, winners, err)
+		}
+		var directory []e2eePublicDevice
+		self := send(2, "GET", "/api/auth/e2ee/devices", s.listE2EEDevices, nil, true)
+		if self.Code != 200 || json.Unmarshal(self.Body.Bytes(), &directory) != nil || len(directory) != e2eeDeviceLimit {
+			t.Fatal("second session directory mismatch")
+		}
+		if _, err := db.Exec(ctx, "DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", conversationID, ids[1]); err != nil {
+			t.Fatal(err)
+		}
+		if peer := send(1, "GET", peerPath, peerHandler, nil, true); peer.Code != 404 {
+			t.Fatal("former peer retained directory access")
+		}
+	})
 }
