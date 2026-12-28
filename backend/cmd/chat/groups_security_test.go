@@ -58,6 +58,29 @@ func TestGroupRolesThreeAccountsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 3600
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:community:create:%d:%d", bucket, ids[1]))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("group roles fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("group roles fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("group roles fixture keys remain", err)
+		}
+	}()
 	defer cleanupFixtureCallRevocations(t, db, ids)
 	var groupID int64
 	err = db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','Permission test',$1) RETURNING id`, ids[0]).Scan(&groupID)
