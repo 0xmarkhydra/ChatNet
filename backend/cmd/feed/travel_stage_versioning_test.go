@@ -298,3 +298,50 @@ func TestTravelStageVersioningIntegration(t *testing.T) {
 		t.Fatal("explicit clear", cleared)
 	}
 }
+
+func TestTravelStageMetadataBoundaries(t *testing.T) {
+	oldTime, oldName := "11:20", "Old station"
+	longName := strings.Repeat("旅", 160)
+	for _, tc := range []struct {
+		name, body string
+		wantOK     bool
+		wantTime   *string
+		wantName   *string
+	}{
+		{"omitted preserves existing", `{}`, true, &oldTime, &oldName},
+		{"clear time only", `{"startsAt":null}`, true, nil, &oldName},
+		{"clear name only", `{"name":null}`, true, &oldTime, nil},
+		{"blank name clears", `{"name":"  "}`, true, &oldTime, nil},
+		{"trim name", `{"name":"  Nhà ga  "}`, true, &oldTime, new("Nhà ga")},
+		{"earliest time", `{"startsAt":"00:00"}`, true, new("00:00"), &oldName},
+		{"latest time", `{"startsAt":"23:59"}`, true, new("23:59"), &oldName},
+		{"exact unicode name limit", fmt.Sprintf(`{"name":%q}`, longName), true, &oldTime, &longName},
+		{"above unicode name limit", fmt.Sprintf(`{"name":%q}`, longName+"旅"), false, nil, nil},
+		{"invalid hour", `{"startsAt":"24:00"}`, false, nil, nil},
+		{"invalid minute", `{"startsAt":"08:60"}`, false, nil, nil},
+		{"missing leading zero", `{"startsAt":"8:05"}`, false, nil, nil},
+		{"seconds not accepted", `{"startsAt":"08:05:00"}`, false, nil, nil},
+		{"numeric time", `{"startsAt":805}`, false, nil, nil},
+		{"numeric name", `{"name":123}`, false, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var in travelStageInput
+			if err := json.Unmarshal([]byte(tc.body), &in); err != nil {
+				t.Fatal(err)
+			}
+			stage := travelStage{StartsAt: &oldTime, Name: &oldName}
+			if got := in.metadata(&stage); got != tc.wantOK {
+				t.Fatalf("valid=%v want %v", got, tc.wantOK)
+			}
+			if !tc.wantOK {
+				return
+			}
+			equal := func(a, b *string) bool {
+				return a == nil && b == nil || a != nil && b != nil && *a == *b
+			}
+			if !equal(stage.StartsAt, tc.wantTime) || !equal(stage.Name, tc.wantName) {
+				t.Fatalf("metadata mismatch: %+v", stage)
+			}
+		})
+	}
+}
