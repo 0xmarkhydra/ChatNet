@@ -249,28 +249,28 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 			t.Fatal("missing location update event")
 		}
 	}
-	snapshot := func() string {
+	snapshot := func(id int64) string {
 		t.Helper()
 		var raw string
-		if e := db.QueryRow(ctx, "SELECT jsonb_build_object('message',to_jsonb(m),'data',to_jsonb(d))::text FROM messages m JOIN message_structured_data d ON d.message_id=m.id WHERE m.id=$1", live.ID).Scan(&raw); e != nil {
+		if e := db.QueryRow(ctx, "SELECT jsonb_build_object('message',to_jsonb(m),'data',to_jsonb(d))::text FROM messages m JOIN message_structured_data d ON d.message_id=m.id WHERE m.id=$1", id).Scan(&raw); e != nil {
 			t.Fatal(e)
 		}
 		return raw
 	}
-	withFault := func(attempt func()) {
+	withFault := func(id int64, attempt func()) {
 		t.Helper()
-		name := fmt.Sprintf("fixture_location_commit_%d", live.ID)
+		name := fmt.Sprintf("fixture_location_commit_%d", id)
 		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture location commit failure'; END $$")
 		defer exec("DROP FUNCTION " + name + "()")
-		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON message_structured_data DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.message_id=%d) EXECUTE FUNCTION %s()", name, live.ID, name))
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON message_structured_data DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.message_id=%d) EXECUTE FUNCTION %s()", name, id, name))
 		defer exec("DROP TRIGGER " + name + " ON message_structured_data")
 		attempt()
 	}
 	exec("UPDATE message_structured_data SET updated_at=NOW()-INTERVAL '6 seconds' WHERE message_id=$1", live.ID)
-	before := snapshot()
+	before := snapshot(live.ID)
 	const newPoint = `{"latitude":3,"longitude":4}`
-	withFault(func() { call(0, "PUT", path(live.ID), newPoint, 503) })
-	if snapshot() != before {
+	withFault(live.ID, func() { call(0, "PUT", path(live.ID), newPoint, 503) })
+	if snapshot(live.ID) != before {
 		t.Fatal("failed point update changed durable location")
 	}
 	for _, actor := range []int{1, 2} {
@@ -287,9 +287,9 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 		}
 	}
 	call(1, "DELETE", path(live.ID), "", 404)
-	before = snapshot()
-	withFault(func() { call(0, "DELETE", path(live.ID), "", 503) })
-	if snapshot() != before {
+	before = snapshot(live.ID)
+	withFault(live.ID, func() { call(0, "DELETE", path(live.ID), "", 503) })
+	if snapshot(live.ID) != before {
 		t.Fatal("failed stop changed durable location")
 	}
 	if l := read(1, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 3 || *l.Coordinates.Longitude != 4 {
@@ -305,11 +305,60 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	clearRate()
 	expired := create("expired", "live_location", 60)
 	exec("UPDATE message_structured_data SET expires_at=NOW()-interval '1 second' WHERE message_id=$1", expired.ID)
+	clearRate()
+	otherExpired := create("other-expired", "live_location", 15)
+	exec("UPDATE message_structured_data SET expires_at=NOW()-interval '1 second' WHERE message_id=$1", otherExpired.ID)
+	clearRate()
+	active := create("active-during-expiry", "live_location", 480)
+	points := []int64{expired.ID, otherExpired.ID, static.ID, active.ID}
+	beforeExpiry := map[int64]string{}
+	for _, id := range points {
+		beforeExpiry[id] = snapshot(id)
+	}
 	checkInactive(1, expired.ID)
+	checkInactive(2, otherExpired.ID)
+	// The worker's failed transaction must not partially wipe the batch;
+	// both expired points remain hidden through the read API regardless.
+	withFault(otherExpired.ID, func() {
+		if e := s.expireLiveLocations(ctx); e == nil {
+			t.Fatal("expiry worker ignored deferred commit failure")
+		}
+	})
+	for _, id := range points {
+		if snapshot(id) != beforeExpiry[id] {
+			t.Fatal("failed expiry changed a durable point")
+		}
+	}
+	for _, id := range []int64{expired.ID, otherExpired.ID} {
+		checkInactive(1, id)
+		checkInactive(2, id)
+		call(3, "GET", path(id), "", 404)
+	}
 	if err = s.expireLiveLocations(ctx); err != nil {
 		t.Fatal(err)
 	}
 	checkWiped(expired.ID)
+	checkWiped(otherExpired.ID)
+	for _, id := range []int64{static.ID, active.ID} {
+		if snapshot(id) != beforeExpiry[id] {
+			t.Fatal("expiry worker wiped protected point")
+		}
+		if l := read(1, id); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 12.345678 || *l.Coordinates.Longitude != 34.567891 {
+			t.Fatal("protected point unavailable after expiry")
+		}
+	}
+	afterExpiry := map[int64]string{}
+	for _, id := range points {
+		afterExpiry[id] = snapshot(id)
+	}
+	if err = s.expireLiveLocations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range points {
+		if snapshot(id) != afterExpiry[id] {
+			t.Fatal("expiry replay changed finalized state")
+		}
+	}
 	clearRate()
 	blocked := create("blocked", "live_location", 480)
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[0])
