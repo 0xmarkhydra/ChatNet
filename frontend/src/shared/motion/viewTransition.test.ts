@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SHARED_AVATAR, withViewTransition } from "./viewTransition";
 
-type Doc = Document & { startViewTransition?: unknown };
+// A loose view of document, so tests can add and remove a fake startViewTransition.
+const doc = document as unknown as { startViewTransition?: unknown };
 
 function row() {
   const button = document.createElement("button");
@@ -18,7 +19,7 @@ function reducedMotion(reduce: boolean) {
 }
 
 afterEach(() => {
-  delete (document as Doc).startViewTransition;
+  delete doc.startViewTransition;
   delete document.documentElement.dataset.vt;
   document.body.innerHTML = "";
   vi.useRealTimers();
@@ -36,7 +37,7 @@ describe("withViewTransition", () => {
   it("skips the animation for reduced motion", () => {
     reducedMotion(true);
     const start = vi.fn();
-    (document as Doc).startViewTransition = start;
+    doc.startViewTransition = start;
     const update = vi.fn();
     withViewTransition(update, { kind: "tab" });
     expect(start).not.toHaveBeenCalled();
@@ -49,7 +50,7 @@ describe("withViewTransition", () => {
     const { button, avatar } = row();
     let finish!: () => void;
     let runUpdate!: () => Promise<void> | void;
-    (document as Doc).startViewTransition = (callback: () => Promise<void> | void) => {
+    doc.startViewTransition = (callback: () => Promise<void> | void) => {
       runUpdate = callback;
       return { finished: new Promise<void>(resolve => { finish = resolve; }) };
     };
