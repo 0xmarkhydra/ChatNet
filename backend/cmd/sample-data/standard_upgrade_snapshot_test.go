@@ -459,6 +459,64 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		t.FailNow()
 	}
 	compare("negative-control rollback", baseline, snapshot(false))
+	t.Run("digest_multiset_and_null_semantics", func(t *testing.T) {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		const table = "qa_digest_control"
+		run := func(query string) {
+			t.Helper()
+			if _, err := tx.Exec(ctx, query); err != nil {
+				t.Fatal("temporary digest fixture statement failed", err)
+			}
+		}
+		run("CREATE TEMP TABLE " + table + " (label text, value numeric(20,4), payload jsonb) ON COMMIT DROP")
+		digest := func() upgradeSnapshot {
+			t.Helper()
+			got, err := upgradeTableSnapshot(ctx, tx, "pg_temp", table, false)
+			if err != nil {
+				t.Fatal("temporary digest snapshot", err)
+			}
+			return got
+		}
+		empty := digest()
+		const duplicate = "('旅',9007199254740992.0001,'{\"a\":1,\"b\":2}'::jsonb)"
+		const nullRow = "(NULL,0.0000,NULL)"
+		const blank = "('',0.0000,'null'::jsonb)"
+		run("INSERT INTO " + table + " VALUES " + duplicate + "," + nullRow + "," + blank + "," + duplicate)
+		first := digest()
+		if empty.Count != 0 || first.Count != 4 || first.Digest == empty.Digest {
+			t.Fatal("empty or duplicate row count was not represented")
+		}
+		run("TRUNCATE pg_temp." + table)
+		run("INSERT INTO " + table + " VALUES " + blank + "," + duplicate + "," + duplicate + "," + nullRow)
+		if got := digest(); got != first {
+			t.Fatal("digest depends on physical insertion order")
+		}
+		run("UPDATE " + table + " SET value=value+0.0001 WHERE label='旅'")
+		if got := digest(); got.Count != first.Count || got.Digest == first.Digest {
+			t.Fatal("digest lost exact decimal precision")
+		}
+		run("TRUNCATE pg_temp." + table)
+		run("INSERT INTO " + table + " VALUES " + duplicate + "," + duplicate + "," + blank + "," + blank)
+		if got := digest(); got.Count != first.Count || got.Digest == first.Digest {
+			t.Fatal("digest collapsed NULL and empty text or duplicate multiplicity")
+		}
+		run("TRUNCATE pg_temp." + table)
+		run("INSERT INTO " + table + " VALUES " + duplicate + "," + nullRow + "," + blank + ",('旅',9007199254740992.0001,'{\"b\":2,\"a\":1}'::jsonb)")
+		if got := digest(); got != first {
+			t.Fatal("equivalent JSON object order changed canonical digest")
+		}
+		if err := tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if t.Failed() {
+		t.FailNow()
+	}
+	compare("digest oracle fixture rollback", baseline, snapshot(false))
 	// Explicitly model the pre-102 event table in the fixture only, with no
 	// event invitees and every existing event public. No data is discarded.
 	var nonPublic int
