@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -173,6 +174,9 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		if w.Code != status {
 			t.Fatalf("%s %s actor %d: %d want %d: %s", method, path, actor, w.Code, status, w.Body.String())
+		}
+		if method == "GET" && strings.HasSuffix(strings.SplitN(path, "?", 2)[0], "/documents") && w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("document list response cacheable")
 		}
 		return w.Body.Bytes()
 	}
@@ -552,6 +556,70 @@ func TestTravelDocumentsIntegration(t *testing.T) {
 	}
 	if !bytes.Equal(request(0, "GET", d.Attachment.DownloadURL, "", nil, 200), newPDF) {
 		t.Fatal("delete retry harmed foreign document")
+	}
+	// Pagination filters visibility before applying offsets, including ties
+	// and a document ID that is also present in an unrelated trip.
+	pageIDs := []string{
+		"00000000-0000-4000-8000-000000000001",
+		"00000000-0000-4000-8000-000000000002",
+		"00000000-0000-4000-8000-000000000003",
+		"00000000-0000-4000-8000-000000000004",
+		"00000000-0000-4000-8000-000000000005",
+	}
+	for i, spec := range []struct {
+		creator int
+		shared  bool
+		day     string
+	}{
+		{2, true, "2026-12-24"},
+		{1, true, "2026-12-24"},
+		{2, false, "2026-12-25"},
+		{1, false, "2026-12-25"},
+		{2, true, "2026-12-23"},
+	} {
+		exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared,updated_at) VALUES($1,$2::uuid,$3::uuid,$4,'ticket','pagination fixture',$5,$6,$7::timestamptz)", ids[2], secondaryTrip, pageIDs[i], ids[spec.creator], "page-"+fmt.Sprint(i), spec.shared, spec.day)
+	}
+	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared) VALUES($1,$2::uuid,$3::uuid,$1,'ticket','foreign fixture','foreign-booking',TRUE)", ids[0], trip, pageIDs[0])
+	checkPage := func(actor int, path, query string, next int, want ...string) {
+		t.Helper()
+		raw := jsonCall(actor, "GET", path+query, "", 200)
+		var v struct {
+			Items      []travelDocument `json:"items"`
+			NextOffset *int             `json:"nextOffset"`
+		}
+		if e := json.Unmarshal(raw, &v); e != nil || v.Items == nil {
+			t.Fatal("invalid document page", e)
+		}
+		var actual []string
+		for _, item := range v.Items {
+			actual = append(actual, item.ID)
+			i := slices.Index(pageIDs, item.ID)
+			if i < 0 || item.Attachment != nil || item.BookingCode != "page-"+fmt.Sprint(i) {
+				t.Fatal("foreign trip or attachment leaked")
+			}
+		}
+		if !slices.Equal(actual, want) || (next < 0 && v.NextOffset != nil) || (next >= 0 && (v.NextOffset == nil || *v.NextOffset != next)) {
+			t.Fatalf("document page IDs %v want %v, next offset %v want %d", actual, want, v.NextOffset, next)
+		}
+	}
+	checkPage(2, secondaryOwner, "?limit=2", 2, pageIDs[2], pageIDs[0])
+	checkPage(3, secondaryOwner, "?limit=2&offset=2", -1, pageIDs[1], pageIDs[4])
+	checkPage(1, secondaryMember, "?limit=2", 2, pageIDs[3], pageIDs[0])
+	checkPage(1, secondaryMember, "?limit=2&offset=2", -1, pageIDs[1], pageIDs[4])
+	checkPage(1, secondaryMember, "?offset=4", -1)
+	checkPage(2, secondaryOwner, "?limit=100&offset=100000", -1)
+	for _, q := range []string{"?limit=0", "?limit=101", "?limit=bad", "?offset=-1", "?offset=100001", "?offset=bad"} {
+		jsonCall(1, "GET", secondaryMember+q, "", 400)
+	}
+	jsonCall(0, "GET", secondaryMember, "", 404)
+	// Removing the contributor must remove their shared document from the
+	// owner's next list without deleting either creator's existing rows.
+	pageBefore := docsSnapshot()
+	exec("DELETE FROM travel_trip_members WHERE user_id=$1 AND trip_id=$2::uuid AND member_id=$3", ids[2], secondaryTrip, ids[1])
+	checkPage(2, secondaryOwner, "", -1, pageIDs[2], pageIDs[0], pageIDs[4])
+	jsonCall(1, "GET", secondaryMember, "", 404)
+	if docsSnapshot() != pageBefore {
+		t.Fatal("list or revocation changed durable document metadata")
 	}
 	// Deleting a trip cascades metadata and still queues its private file.
 	exec("DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)
