@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/mediax"
 	"github.com/google/uuid"
 )
 
@@ -46,6 +48,7 @@ func TestStoryHighlightCommitRecoveryIntegration(t *testing.T) {
 	s := &server{db: db}
 	mux := http.NewServeMux()
 	for route, h := range map[string]http.HandlerFunc{
+		"GET /api/stories":                   s.listStories,
 		"GET /api/stories/highlights":        s.listStoryHighlights,
 		"GET /api/stories/references":        s.listStoryReferences,
 		"PUT /api/stories/{id}/highlight":    s.changeStoryHighlight,
@@ -249,4 +252,91 @@ func TestStoryHighlightCommitRecoveryIntegration(t *testing.T) {
 	if snapshot() != before {
 		t.Fatal("migration replay changed highlights")
 	}
+	t.Run("historical_mixed_media_order_and_retention", func(t *testing.T) {
+		created := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+		expired := created.Add(24 * time.Hour)
+		var video, image, text int64
+		media := []struct {
+			id         *int64
+			attachment mediax.Attachment
+			title      string
+		}{
+			{&image, mediax.Attachment{StorageRef: "fixture/highlight.png", Name: "Hồ Tây.png", ContentType: "image/png", SizeBytes: 123, Kind: "image"}, "Ảnh"},
+			{&video, mediax.Attachment{StorageRef: "fixture/highlight.mp4", Name: "Hà Nội.mp4", ContentType: "video/mp4", SizeBytes: 456, Kind: "video"}, "Video"},
+		}
+		for _, m := range media {
+			a := m.attachment
+			if err := db.QueryRow(ctx, `INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind,created_at,expires_at,highlight_title)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, owner, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, created, expired, m.title).Scan(m.id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := db.QueryRow(ctx, `INSERT INTO stories(user_id,kind,text_content,text_background,created_at,expires_at,highlight_title)
+ VALUES($1,'text','Bình minh 🌅','berry',$2,$3,'Kỷ niệm') RETURNING id`, owner, created, expired).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		// Make room in the existing full fixture without changing the highlighted media.
+		exec("UPDATE stories SET highlight_title=NULL WHERE id IN (SELECT id FROM stories WHERE user_id=$1 AND highlight_title LIKE 'existing-%' ORDER BY id LIMIT 3)", owner)
+		var expected []int64
+		rows, err := db.Query(ctx, "SELECT id FROM stories WHERE user_id=$1 AND highlight_title IS NOT NULL ORDER BY created_at DESC,id DESC", owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			expected = append(expected, id)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		if len(expected) != 100 || !reflect.DeepEqual(expected[97:], []int64{text, video, image}) {
+			t.Fatalf("invalid historical fixture order: %v", expected)
+		}
+		exec("DELETE FROM stories WHERE user_id=$1 AND highlight_title IS NULL AND expires_at<=NOW()", owner)
+		before := snapshot()
+		for _, actor := range []int{0, 4, 1} {
+			out := read(actor, list)
+			if len(out) != len(expected) {
+				t.Fatalf("actor %d: got %d highlights", actor, len(out))
+			}
+			for i, item := range out {
+				if item.ID != expected[i] {
+					t.Fatalf("actor %d order %d: got %d want %d", actor, i, item.ID, expected[i])
+				}
+			}
+			for i, item := range out[97:] {
+				if !item.CreatedAt.Equal(created) || !item.ExpiresAt.Equal(expired) || item.Author != names[0] {
+					t.Fatalf("historical timestamps or author changed: %+v", item)
+				}
+				if i == 0 {
+					if item.Attachment != nil || item.Text != "Bình minh 🌅" || item.Background != "berry" || item.Title != "Kỷ niệm" {
+						t.Fatalf("text highlight changed: %+v", item)
+					}
+				} else {
+					m := media[2-i]
+					if item.Attachment == nil || *item.Attachment != m.attachment || item.Title != m.title {
+						t.Fatalf("media highlight changed: %+v", item)
+					}
+				}
+			}
+		}
+		// The live story list must not display expired highlights or remove them.
+		var live []story
+		if err := json.Unmarshal(call(4, "GET", "/api/stories?includeText=true", "", 200).Body.Bytes(), &live); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range live {
+			if item.ID == text || item.ID == image || item.ID == video {
+				t.Fatal("expired highlight appeared in live stories")
+			}
+		}
+		if snapshot() != before {
+			t.Fatal("reading live stories changed retained data")
+		}
+	})
 }
