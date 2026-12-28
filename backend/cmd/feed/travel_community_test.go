@@ -960,4 +960,72 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		request(0, "GET", base+"&from="+end+"&to="+today, nil, 400)
 		request(0, "GET", base+"&from=not-a-date", nil, 400)
 	})
+	t.Run("answer pagination preserves reply identity", func(t *testing.T) {
+		questionID := parseID(t, request(0, "PUT", list+"/"+uuid.NewString(), hubInput{Kind: "question", Title: "Answer page fixture", Body: "What should I pack?", PlaceID: "vn-01", TopicKey: "hỏi đáp", Published: true}, 200))
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DELETE FROM travel_hub_entries WHERE owner_id=$1 AND id=$2", ids[0], questionID); err != nil {
+				t.Error(err)
+			}
+		}()
+		// Seed 32 answers in one statement; both ordinary authors and one
+		// helpful answer remain distinct across page boundaries.
+		rows, err := db.Query(ctx, `INSERT INTO travel_hub_answers(entry_id,user_id,client_id,body,helpful)
+			SELECT $1,CASE WHEN n%2=0 THEN $2::bigint ELSE $3::bigint END,gen_random_uuid(),'Reply '||n,n=1
+			FROM generate_series(1,32) n RETURNING id,user_id,body,helpful`, questionID, ids[0], ids[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []hubReply
+		for rows.Next() {
+			var v hubReply
+			if err := rows.Scan(&v.ID, &v.UserID, &v.Body, &v.Helpful); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			if v.UserID == ids[0] {
+				v.Username = names[0]
+			} else {
+				v.Username = names[1]
+			}
+			want = append(want, v)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil || len(want) != 32 {
+			t.Fatal("invalid reply fixture", err)
+		}
+		slices.SortFunc(want, func(a, b hubReply) int {
+			if a.ID > b.ID {
+				return -1
+			}
+			if a.ID < b.ID {
+				return 1
+			}
+			return 0
+		})
+		base := path(questionID) + "/answers"
+		for _, actor := range []int{0, 1} {
+			check := func(query string, expected []hubReply, more bool) {
+				t.Helper()
+				var page struct {
+					Items   []hubReply
+					HasMore bool
+				}
+				if err := json.Unmarshal([]byte(request(actor, "GET", query, nil, 200)), &page); err != nil {
+					t.Fatal(err)
+				}
+				if page.Items == nil || len(page.Items) != len(expected) || page.HasMore != more {
+					t.Fatal("answer page size or continuation changed")
+				}
+				for i, v := range expected {
+					v.Mine = v.UserID == ids[actor]
+					if page.Items[i] != v {
+						t.Fatal("answer identity, text, order or helpful state changed")
+					}
+				}
+			}
+			check(base, want[:30], true)
+			check(base+fmt.Sprintf("?before=%d", want[29].ID), want[30:], false)
+			check(base+fmt.Sprintf("?before=%d", want[31].ID), nil, false)
+		}
+	})
 }
