@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +139,49 @@ func TestTripCardsIntegration(t *testing.T) {
 			t.Fatal("missing stage metadata", card)
 		}
 	}
+	t.Run("live_itinerary_order_and_updates", func(t *testing.T) {
+		const first = "00000000-0000-4000-8000-000000000098"
+		const tied = "00000000-0000-4000-8000-000000000100"
+		const untimed = "00000000-0000-4000-8000-000000000101"
+		const nextPosition = "00000000-0000-4000-8000-000000000102"
+		const nextDay = "00000000-0000-4000-8000-000000000103"
+		exec(`INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,starts_at,name,done,position) VALUES
+			($1,$2,$3,'2026-12-24','fixture','07:45','同じ時間',FALSE,0),
+			($1,$2,$4,'2026-12-24','fixture',NULL,'Không giờ',FALSE,0),
+			($1,$2,$5,'2026-12-24','fixture','06:30','Đến ga',FALSE,1),
+			($1,$2,$6,'2026-12-25','fixture','06:00','Ngày sau',FALSE,0)`, ids[0], trip, tied, untimed, nextPosition, nextDay)
+		verify := func(want []string) []tripCardStage {
+			t.Helper()
+			a, b := read(0), read(1)
+			if !reflect.DeepEqual(a.Stages, b.Stages) || len(a.Stages) != len(want) {
+				t.Fatal("card itinerary differs between participants")
+			}
+			for i, id := range want {
+				if a.Stages[i].ID != id {
+					t.Fatalf("stage %d got %s want %s", i, a.Stages[i].ID, id)
+				}
+			}
+			return a.Stages
+		}
+		stages := verify([]string{first, tied, untimed, nextPosition, nextDay})
+		if stages[1].Name == nil || *stages[1].Name != "同じ時間" || stages[2].StartsAt != nil || stages[3].StartsAt == nil || *stages[3].StartsAt != "06:30" {
+			t.Fatal("wrong tied, untimed, or position metadata")
+		}
+		exec("UPDATE travel_trip_stages SET position=0,starts_at='05:30',done=TRUE,name='Đổi giờ' WHERE user_id=$1 AND trip_id=$2 AND id=$3", ids[0], trip, nextPosition)
+		exec("UPDATE travel_trip_stages SET deleted_at=NOW() WHERE user_id=$1 AND trip_id=$2 AND id=$3", ids[0], trip, tied)
+		stages = verify([]string{nextPosition, first, untimed, nextDay})
+		if !stages[0].Done || stages[0].Name == nil || *stages[0].Name != "Đổi giờ" || stages[0].StartsAt == nil || *stages[0].StartsAt != "05:30" {
+			t.Fatal("existing card did not reflect updated itinerary")
+		}
+		var stored []byte
+		var count int
+		if e := db.QueryRow(ctx, "SELECT payload FROM message_structured_data WHERE message_id=$1", msg.ID).Scan(&stored); e != nil || string(stored) != string(payload) {
+			t.Fatal("reading updated itinerary changed the message payload", e)
+		}
+		if e := db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=$1 AND kind='trip_card'", room).Scan(&count); e != nil || count != 2 {
+			t.Fatal("reading updated itinerary created extra cards", count, e)
+		}
+	})
 	for _, i := range []int{2, 3} {
 		x := read(i)
 		if !x.Available || x.CanInvite || x.CanViewItinerary || x.Title == nil || *x.Title != "Fixture trip" || x.StartDate == nil || *x.StartDate != "2026-12-24" || x.EndDate == nil || x.Destination != nil || x.OwnerID != nil || x.OwnerUsername != nil || x.TripID != nil || len(x.Stages) != 0 {
