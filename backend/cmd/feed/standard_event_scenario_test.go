@@ -104,6 +104,36 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	var sessionKeys []string
+	var rateStart int64
+	rateKeys := func(start, end int64) []string {
+		var keys []string
+		for bucket := start; bucket <= end; bucket++ {
+			for _, uid := range ids {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:feed:event-create:%d:%d", bucket, uid))
+			}
+		}
+		return keys
+	}
+	// Keep actual limits intact until all scenario requests complete.
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := sessionKeys
+		if rateStart != 0 {
+			keys = append(keys, rateKeys(rateStart, time.Now().Unix()/3600)...)
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if e := rdb.Del(cleanup, keys...).Err(); e != nil {
+			t.Error(e)
+			return
+		}
+		if n, e := rdb.Exists(cleanup, keys...).Result(); e != nil || n != 0 {
+			t.Error("standard event fixture keys remain", e)
+		}
+	}()
 	for _, a := range data.Actors {
 		name := marker + "_" + a
 		var uid int64
@@ -112,12 +142,25 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		}
 		ids[a] = uid
 		sid := uuid.NewString()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid),
+		}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("standard event session keys already exist", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+interval '1 hour',$3::uuid)", name, uid, sid)
 		tokens[a], e = authx.Sign(secret, uid, name, a, sid)
 		if e != nil {
 			t.Fatal(e)
 		}
 	}
+	bucket := time.Now().Unix() / 3600
+	if n, e := rdb.Exists(ctx, rateKeys(bucket, bucket)...).Result(); e != nil || n != 0 {
+		t.Fatal("standard event rate keys already exist", e)
+	}
+	rateStart = bucket
 	if e = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','QA itinerary group',$1) RETURNING id", ids["owner"]).Scan(&group); e != nil {
 		t.Fatal(e)
 	}
