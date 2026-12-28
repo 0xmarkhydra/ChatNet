@@ -114,11 +114,23 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 	if len(hosts) == 0 {
 		t.Fatal("no unused security fixture IP rate keys")
 	}
+	accountKeys := func(bucket int64) []string {
+		var keys []string
+		for i, uid := range users {
+			keys = append(keys, fmt.Sprintf("chatnet:rate:login-email:%d:%s@example.invalid", bucket, names[i]),
+				fmt.Sprintf("chatnet:rate:password-change-account:%d:%d", bucket, uid))
+		}
+		return keys
+	}
+	if n, err := rdb.Exists(ctx, accountKeys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("security fixture account rate keys occupied", err)
+	}
 	defer func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
 		var keys []string
 		for b := firstBucket; b <= time.Now().Unix()/600; b++ {
+			keys = append(keys, accountKeys(b)...)
 			for _, ip := range hosts {
 				for _, scope := range ipScopes {
 					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, b, ip))
@@ -126,7 +138,11 @@ func TestSecurityHistoryIntegration(t *testing.T) {
 			}
 		}
 		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
-			t.Error("clean security fixture IP rate keys failed", err)
+			t.Error("clean security fixture rate keys failed", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("security fixture rate keys remain", err)
 		}
 	}()
 	chrome := "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0"
