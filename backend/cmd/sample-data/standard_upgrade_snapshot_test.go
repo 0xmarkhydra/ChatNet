@@ -311,6 +311,16 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO topic_aliases(alias_key,topic_key) VALUES('fixture-travel-alias','du lịch')")
 	exec("INSERT INTO topic_merge_audit(actor_id,source_key,target_key,posts_changed,preferences_changed) VALUES($1,'fixture-travel-alias','du lịch',0,0)", u[3])
 
+	// Preserve queue state and translation history without contacting any storage/provider.
+	exec("INSERT INTO translation_history_settings(user_id,enabled) VALUES($1,TRUE),($2,FALSE)", u[0], u[1])
+	exec("INSERT INTO translation_history(user_id,id,source_text,target_language,translated_text,favorite) VALUES($1,$2,'Đã đến ga','ja','駅に着きました',TRUE),($1,$3,'Hẹn gặp lại','en','See you again',FALSE)", u[0], uuid.NewString(), uuid.NewString())
+	exec("INSERT INTO messages(conversation_id,user_id,channel_id,text,client_id,expires_at,expiry_purged_at,expiry_notified_at) VALUES($1,$2,$3,'','upgrade-expired-message',NOW()-interval '1 day',NOW()-interval '20 hours',NOW()-interval '19 hours')", f.Group, u[0], f.Channel)
+	exec("INSERT INTO expired_message_media(storage_ref,owner_id,state) VALUES('s3://fixture/upgrade-expired-pending',$1,'pending'),('s3://fixture/upgrade-expired-deleted',$1,'deleted'),('s3://fixture/upgrade-document',$1,'shared'),('s3://fixture/upgrade-expired-unowned',$1,'unowned')", u[0])
+	documentID := uuid.NewString()
+	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,storage_ref,file_name,content_type,size_bytes) VALUES($1,$2,$3,$1,'ticket','Synthetic PDF','s3://fixture/upgrade-ticket-old','old.pdf','application/pdf',42)", u[0], tripID, documentID)
+	exec("UPDATE travel_documents SET storage_ref='s3://fixture/upgrade-ticket-current',file_name='new.pdf',size_bytes=44 WHERE user_id=$1 AND trip_id=$2 AND id=$3", u[0], tripID, documentID)
+	exec("INSERT INTO travel_document_file_cleanup(storage_ref,creator_id,next_attempt_at) VALUES('s3://fixture/upgrade-ticket-retry',$1,NOW()+interval '10 minutes')", u[0])
+
 	// Verify the source already matches all current schema backfills before
 	// simulating the old event layout. This is not a claimed production backup.
 	tableNames := func() []string {
@@ -399,6 +409,8 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"feed_moderators": 1, "feed_reports": 2, "moderation_decisions": 1,
 		"message_reports": 1, "market_product_reports": 1, "user_reports": 1,
 		"place_feedback": 2, "topic_aliases": 1, "topic_merge_audit": 1,
+		"translation_history_settings": 2, "translation_history": 2,
+		"expired_message_media": 4, "travel_document_file_cleanup": 2, "travel_documents": 2,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)

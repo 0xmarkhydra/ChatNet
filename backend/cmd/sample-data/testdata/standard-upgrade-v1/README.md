@@ -30,7 +30,9 @@ A separate governed group holds settings, member/channel associations, read
 cursors, expired/revoked invitation metadata, join decisions and audit rows.
 Synthetic report records cover post/comment, message, product and account
 reports, a restored moderation decision, pending/reviewed place feedback and
-a curated topic alias with its audit history.
+a curated topic alias with its audit history. It retains synthetic translation
+history/preferences, expired message media states and document replacement
+cleanup/retry records without making storage or provider calls.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row
