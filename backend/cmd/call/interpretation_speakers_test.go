@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
 	"testing"
 )
@@ -54,6 +55,63 @@ func TestSpeakerWordAnnotationsRejectInvalidOffsetsAndSort(t *testing.T) {
 	}
 	if _, err = speakerWords([]byte(`{"status":"failed"}`), 2); err == nil {
 		t.Fatal("accepted incomplete response")
+	}
+}
+
+func TestSpeakerWordJoiningAcrossLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		words []string
+		want  string
+	}{
+		{"vietnamese", []string{"  Xin", "chào", "bạn", "!"}, "Xin chào bạn!"},
+		{"english_explicit_space", []string{"Good", " morning", ",", "friend", "."}, "Good morning, friend."},
+		{"simplified_chinese_contiguous_words", []string{"你", "好", "世界", "！"}, "你好世界！"},
+		{"traditional_chinese", []string{"臺", "灣", "！"}, "臺灣！"},
+		{"japanese_han_kana", []string{"旅", "行", "です", "。"}, "旅行です。"},
+		{"japanese_katakana", []string{"ホテル", "へ", "。"}, "ホテルへ。"},
+		{"korean", []string{"안녕하세요", "친구", "!"}, "안녕하세요 친구!"},
+		{"mixed_numbers", []string{"Tour", "2025", ":", "東京", "。"}, "Tour 2025: 東京。"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			for _, word := range tc.words {
+				got = appendSpeakerWord(got, word)
+			}
+			if got != tc.want {
+				t.Fatalf("joined words = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSpeakerWordAnnotationCountBoundaries(t *testing.T) {
+	for _, n := range []int{2000, 2001} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			annotations := make([]speakerWord, n)
+			for i := range annotations {
+				annotations[i] = speakerWord{Type: "word_info", Text: fmt.Sprintf("word-%04d", i), Speaker: "fixture", Start: "0.1s", End: "0.2s"}
+			}
+			raw, err := json.Marshal(map[string]any{"status": "completed", "steps": []any{map[string]any{"content": []any{map[string]any{"annotations": annotations}}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := speakerWords(raw, 2)
+			if n > 2000 {
+				if err == nil || got != nil {
+					t.Fatal("oversized transcript returned partial results")
+				}
+				return
+			}
+			if err != nil || len(got) != n {
+				t.Fatalf("transcript count %d, error %v", len(got), err)
+			}
+			for i, word := range got {
+				if word.speakerWord != annotations[i] || word.start != .1 || word.end != .2 {
+					t.Fatalf("word %d not preserved in stable timestamp order", i)
+				}
+			}
+		})
 	}
 }
 
