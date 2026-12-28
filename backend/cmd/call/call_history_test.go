@@ -62,6 +62,21 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	secondSID := uuid.NewString()
+	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[0]+"-second-fixture", viewer, secondSID)
+	secondToken, e := authx.Sign(secret, viewer, names[0], names[0], secondSID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer func() {
+		var keys []string
+		for _, session := range []string{sid, secondSID} {
+			keys = append(keys, fmt.Sprintf("chatnet:auth:session:active:%d:%s", viewer, session), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", viewer, session))
+		}
+		if err := rdb.Del(context.Background(), keys...).Err(); err != nil {
+			t.Error(err)
+		}
+	}()
 	var rooms []int64
 	defer func() { db.Exec(context.Background(), "DELETE FROM conversations WHERE id=ANY($1)", rooms) }()
 	room := func(kind string, members ...int64) int64 {
@@ -119,10 +134,14 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
  SELECT id,$1,'host',created_at,started_at FROM call_sessions WHERE conversation_id=$2 AND id LIKE $3`, viewer, direct, prefix+"old-%")
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	h := authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(s.callHistory))
-	req := func(q string, status int) []byte {
+	req := func(q string, status int, device ...string) []byte {
 		t.Helper()
 		r := httptest.NewRequest("GET", "/api/calls/history"+q, nil).WithContext(ctx)
-		r.Header.Set("Authorization", "Bearer "+token)
+		selected := token
+		if len(device) > 0 {
+			selected = device[0]
+		}
+		r.Header.Set("Authorization", "Bearer "+selected)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != status {
@@ -137,6 +156,7 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 	type entry struct {
 		ID                                string
 		ConversationID                    int64
+		CreatedAt                         time.Time
 		Joined, Declined, Missed, IsGroup bool
 		DurationSeconds, ParticipantCount int64
 	}
@@ -146,10 +166,10 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 		NextBefore   *time.Time
 		NextBeforeID *string
 	}
-	list := func(q string) page {
+	list := func(q string, device ...string) page {
 		t.Helper()
 		var v page
-		if e = json.Unmarshal(req(q, 200), &v); e != nil {
+		if e = json.Unmarshal(req(q, 200, device...), &v); e != nil {
 			t.Fatal(e)
 		}
 		return v
@@ -159,7 +179,7 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 	if len(first.Calls) != 2 || first.Calls[0].ID != directMissed || !first.Calls[0].Missed || first.Calls[1].ID != declined || !first.Calls[1].Declined || first.Calls[1].Missed || first.MissedCount != 1 || first.NextBefore == nil || first.NextBeforeID == nil {
 		t.Fatal(first)
 	}
-	call("005", direct, users[1], stamp.Add(time.Second), "cancelled", false, false)
+	newMissed := call("005", direct, users[1], stamp.Add(time.Second), "cancelled", false, false)
 	second := list(q + "&before=" + url.QueryEscape(first.NextBefore.Format(time.RFC3339Nano)) + "&beforeId=" + url.QueryEscape(*first.NextBeforeID))
 	if len(second.Calls) != 2 || second.Calls[0].ID != joined || !second.Calls[0].Joined || second.Calls[0].DurationSeconds != 120 || second.Calls[1].ID != outgoing || second.Calls[1].Missed || second.MissedCount != 2 {
 		t.Fatal(second)
@@ -185,6 +205,51 @@ func TestCallHistoryFiltersIntegration(t *testing.T) {
 	for _, bad := range []string{"?conversationId=0", "?missed=maybe", "?limit=101", "?before=bad&beforeId=x", "?beforeId=x"} {
 		req(bad, 400)
 	}
+	t.Run("complete_history_across_devices", func(t *testing.T) {
+		var beforeCount int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM call_sessions WHERE conversation_id=$1", direct).Scan(&beforeCount); err != nil || beforeCount != 2005 {
+			t.Fatal("history fixture count", beforeCount, err)
+		}
+		expected := []string{newMissed, directMissed, declined, joined, outgoing}
+		for i := 1; i <= 2000; i++ {
+			expected = append(expected, fmt.Sprintf("%sold-%d", prefix, i))
+		}
+		base := fmt.Sprintf("?conversationId=%d&limit=100", direct)
+		cursor := ""
+		for offset := 0; offset < len(expected); offset += 100 {
+			device := []string{token, secondToken}[(offset/100)%2]
+			p := list(base+cursor, device)
+			end := min(offset+100, len(expected))
+			if len(p.Calls) != end-offset || p.MissedCount != 2 {
+				t.Fatal("page size or global missed count changed", offset, len(p.Calls), p.MissedCount)
+			}
+			for i, c := range p.Calls {
+				index := offset + i
+				if c.ID != expected[index] || c.ConversationID != direct || c.IsGroup {
+					t.Fatal("wrong history identity/order", index, c.ID)
+				}
+				if index >= 5 && (!c.Joined || c.Declined || c.Missed || c.DurationSeconds != 20 || c.ParticipantCount != 1 || !c.CreatedAt.Equal(stamp.Add(-time.Hour-time.Duration(index-4)*time.Minute))) {
+					t.Fatal("old call metadata changed", index)
+				}
+			}
+			last := p.Calls[len(p.Calls)-1]
+			cursor = "&before=" + url.QueryEscape(last.CreatedAt.Format(time.RFC3339Nano)) + "&beforeId=" + url.QueryEscape(last.ID)
+			if end == len(expected) {
+				if p.NextBefore != nil || p.NextBeforeID != nil {
+					t.Fatal("terminal cursor")
+				}
+			} else if p.NextBefore == nil || p.NextBeforeID == nil || !p.NextBefore.Equal(last.CreatedAt) || *p.NextBeforeID != last.ID {
+				t.Fatal("cursor differs from last returned call")
+			}
+		}
+		if empty := list(base+cursor, secondToken); len(empty.Calls) != 0 || empty.NextBefore != nil || empty.NextBeforeID != nil || empty.MissedCount != 2 {
+			t.Fatal("history cursor did not terminate")
+		}
+		var afterCount int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM call_sessions WHERE conversation_id=$1", direct).Scan(&afterCount); err != nil || afterCount != beforeCount {
+			t.Fatal("history read changed stored calls", afterCount, err)
+		}
+	})
 	// Actual plan at an isolated scale. Existing participant/user and conversation/time
 	// indexes are available; record whether the planner needs expensive sorting.
 	exec("ANALYZE call_sessions")
