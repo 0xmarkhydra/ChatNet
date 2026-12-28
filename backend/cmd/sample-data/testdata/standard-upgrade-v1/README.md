@@ -20,6 +20,9 @@ and decided destination polls with distinct votes, accepted/deferred trip
 requests, versioned multi-currency budgets, offline import receipts and wishes.
 Marketplace records include pending, received and cancelled orders with item
 snapshots, tracking history, notification states and a received-order review.
+Social fixtures include profile notes, per-contact labels, a pending friend
+request and its ledger, story audience preferences, and event/post
+notifications with distinct read and dismissal states.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row

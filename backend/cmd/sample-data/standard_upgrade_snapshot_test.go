@@ -249,6 +249,14 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	}
 	exec("INSERT INTO safety_alert_recipients(alert_id,user_id,trusted_version,location_granted) SELECT $1,contact_id,version,FALSE FROM trusted_contacts WHERE owner_id=$2", alertID, u[0])
 	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", f.Event, u[1])
+	exec("INSERT INTO profile_notes(user_id,content,visibility) VALUES($1,'Đi du lịch 🌏','friends'),($2,'旅のメモ','private')", u[0], u[1])
+	exec("INSERT INTO friend_contact_metadata(owner_id,contact_id,nickname,note,favorite) VALUES($1,$2,'Bạn đường','Cùng đi tàu',TRUE),($2,$1,'旅仲間','集合時間',FALSE)", u[0], u[1])
+	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'pending')", u[1], u[3])
+	exec("INSERT INTO friend_request_events(sender_id,recipient_id) VALUES($1,$2)", u[1], u[3])
+	exec("INSERT INTO story_hidden_viewers(owner_id,viewer_id) VALUES($1,$2)", u[1], u[3])
+	exec("INSERT INTO social_event_notifications(event_id,user_id,kind,reminder_version,read_at) VALUES($1,$2,'event_reminder',1,NULL),($1,$2,'event_changed',NULL,NOW())", f.Event, u[1])
+	exec("INSERT INTO activity_notifications(user_id,actor_id,kind,post_id,comment_id,event_id,read_at,dismissed_at) VALUES($1,$2,'reaction',$3,NULL,$3,NULL,NULL),($1,$4,'comment',$3,$5,$5,NOW(),NOW())", u[0], u[1], f.Post, u[2], commentID)
+	exec("INSERT INTO post_mentions(post_id,user_id,read_at,dismissed_at) VALUES($1,$2,NULL,NULL),($1,$3,NOW(),NOW())", f.Post, u[1], u[2])
 
 	// Verify the source already matches all current schema backfills before
 	// simulating the old event layout. This is not a claimed production backup.
@@ -326,6 +334,9 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"travel_import_receipts": 1, "travel_wishes": 2,
 		"market_orders": 3, "market_order_items": 3, "market_order_history": 7,
 		"market_order_notifications": 7, "market_order_reviews": 1,
+		"profile_notes": 2, "friend_contact_metadata": 2, "friend_connections": 4,
+		"friend_request_events": 1, "story_hidden_viewers": 1,
+		"social_event_notifications": 2, "activity_notifications": 2, "post_mentions": 2,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)
