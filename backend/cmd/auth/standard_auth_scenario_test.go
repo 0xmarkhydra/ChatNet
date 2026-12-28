@@ -107,6 +107,63 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 		}
 	}
 	owner, other, emailOnly := actors["owner"], actors["other"], actors["email-only"]
+	// Own exact synthetic subjects, including ticket hashes as they are used.
+	// Keep counters throughout the scenario and across the Redis reconnect.
+	type rateSubject struct {
+		scope, subject string
+		window         int64
+	}
+	rateBuckets := map[rateSubject]int64{}
+	ownRate := func(scope, subject string, window time.Duration) {
+		t.Helper()
+		key := rateSubject{scope, subject, int64(window.Seconds())}
+		if _, ok := rateBuckets[key]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / key.window
+		if n, err := rdb.Exists(ctx, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)).Result(); err != nil || n != 0 {
+			t.Fatal("auth scenario rate key already exists", err)
+		}
+		rateBuckets[key] = bucket
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for subject, start := range rateBuckets {
+			for bucket := start; bucket <= time.Now().Unix()/subject.window; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", subject.scope, bucket, subject.subject))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("auth scenario rate cleanup incomplete", err)
+		}
+	}()
+	rateIP := clientIP(&http.Request{RemoteAddr: ip}, nil)
+	for _, scope := range []string{"login-ip", "2fa-manage-ip", "2fa-verify-ip", "password-change-ip"} {
+		ownRate(scope, rateIP, 10*time.Minute)
+	}
+	for _, subject := range []string{owner.email, other.email, emailOnly.email, "missing_" + owner.name} {
+		ownRate("login-email", subject, 10*time.Minute)
+	}
+	for _, scope := range []string{"2fa-account", "2fa-setup", "password-change-account"} {
+		ownRate(scope, fmt.Sprint(owner.id), 10*time.Minute)
+	}
+	for _, scope := range []string{"qr-start-ip", "qr-poll-ip"} {
+		ownRate(scope, rateIP, qrLoginTTL)
+	}
+	for _, id := range []int64{owner.id, other.id} {
+		for _, scope := range []string{"qr-scan-user", "qr-decision-user"} {
+			ownRate(scope, fmt.Sprint(id), qrLoginTTL)
+		}
+	}
 	sessionKeys := map[string]struct{}{}
 	defer func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
@@ -291,6 +348,7 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 	first, second := ticket(), ticket()
 	verify := func(ticket, code string, want int) reply {
 		t.Helper()
+		ownRate("2fa-ticket", twoFactorHash("ticket", ticket), twoFactorTTL)
 		return decode(post("2fa/verify", "desktop", "", map[string]string{"ticket": ticket, "code": code}, want))
 	}
 	recovered := verify(first, enabled.RecoveryCodes[0], 200)
@@ -298,39 +356,6 @@ func TestStandardAuthScenarioIntegration(t *testing.T) {
 	verify(first, enabled.RecoveryCodes[0], 410)
 	verify(second, enabled.RecoveryCodes[0], 401)
 	status(recovered, 204)
-	// Own only the exact QR rate-limit subjects exercised by this scenario.
-	// Cleanup runs before the deferred Redis close, including bucket rollover.
-	qrIP := clientIP(&http.Request{RemoteAddr: ip}, nil)
-	firstQRBucket := time.Now().Unix() / int64(qrLoginTTL.Seconds())
-	qrRateKeys := func(last int64) []string {
-		var keys []string
-		for bucket := firstQRBucket; bucket <= last; bucket++ {
-			for _, scope := range []string{"qr-start-ip", "qr-poll-ip"} {
-				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, qrIP))
-			}
-			for _, id := range []int64{owner.id, other.id} {
-				for _, scope := range []string{"qr-scan-user", "qr-decision-user"} {
-					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, bucket, id))
-				}
-			}
-		}
-		return keys
-	}
-	if n, err := rdb.Exists(ctx, qrRateKeys(firstQRBucket)...).Result(); err != nil || n != 0 {
-		t.Fatal("QR scenario rate keys already exist", err)
-	}
-	defer func() {
-		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
-		defer done()
-		keys := qrRateKeys(time.Now().Unix() / int64(qrLoginTTL.Seconds()))
-		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
-			t.Error(err)
-			return
-		}
-		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
-			t.Error("QR scenario rate cleanup incomplete", err)
-		}
-	}()
 	// QR approval from the authenticated phone must create one independent session.
 	q := decode(post("qr/start", "qr-web", "", nil, 201))
 	if q.QRCode == "" || q.WebSecret == "" || q.QRCode == q.WebSecret {
