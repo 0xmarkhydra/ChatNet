@@ -45,3 +45,20 @@ Các quyền dưới đây ghi theo Plane SOCCO-199, các cập nhật 28/11 và
 | `mobile/lib/localization.dart` | Liliana, quyền giới hạn key đã duyệt | Chờ bàn giao khi cần sửa locale chung |
 
 Điểm cần duyệt: tên người chịu trách nhiệm cho từng file còn mở, phạm vi và thời điểm bàn giao, SHA baseline khi Slice D kết thúc, thứ tự S06/S10. Không có xác nhận owner trong đợt tài liệu này. Runtime NOT RUN.
+
+## Cập nhật ownership 2026-12-28
+
+Nguồn: `f9400a02`. Trạng thái vẫn là DRAFT.
+
+Bảng ownership ở trên ghi quyền từ tháng 11. Công việc hiện chia theo nhánh, nên bảng đó chỉ còn giá trị lịch sử. Các file `chat_screen_*.dart` không còn tồn tại.
+
+| File / phạm vi | Người ghi hiện tại |
+| --- | --- |
+| `mobile/lib/chat_screen.dart` | `nguyentoanA`, từ 2026-12-24 |
+| `mobile/lib/localization.dart` | Mỗi lần một nhánh, ghi trong comment nhận việc |
+| `home_shell.dart`, `app.dart`, `presentation/soco_bottom_navigation.dart`, `presentation/mobile_shell_state.dart`, `data/chatnet_repositories.dart` | Chưa giao cố định. Nhánh nhận việc khai báo trước khi sửa |
+
+Chờ chủ sản phẩm duyệt:
+
+1. Thứ tự Slice D và Sovo. Đề xuất: hoàn tất Sovo Mobile trước, Slice D bắt đầu sau từ SHA được duyệt. Lý do: giao diện chat và shell đã đổi nhiều so với baseline của bảng, còn nhánh refactor SOLID đang để riêng, chưa gộp. Đề xuất này thay mục 2 ở phần "Xung đột và thứ tự đề xuất".
+2. Bảng ownership trên đây.
