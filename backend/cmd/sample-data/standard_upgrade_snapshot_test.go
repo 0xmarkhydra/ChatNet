@@ -204,6 +204,15 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO saved_custom_places(user_id,place_key,name,note) VALUES($1,'upgrade-place','旅の場所','private synthetic note')", u[0])
 	exec("INSERT INTO travel_journal_notes(user_id,id,day,note,title,trip_owner_id,trip_id,shared) VALUES($1,$2,CURRENT_DATE,'synthetic private journal','旅',$1,$3,FALSE)", u[0], uuid.NewString(), tripID)
 	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared) VALUES($1,$2,$3,$1,'ticket','Synthetic ticket','TEST-ONLY',FALSE)", u[0], tripID, uuid.NewString())
+	openOptionA, openOptionB := uuid.NewString(), uuid.NewString()
+	closedOptionA, closedOptionB := uuid.NewString(), uuid.NewString()
+	exec("INSERT INTO travel_next_polls(user_id,ends_at,decided_option) VALUES($1,NOW()+interval '2 days',NULL),($2,NOW()-interval '1 day',$3)", u[0], u[1], closedOptionA)
+	exec("INSERT INTO travel_next_poll_options(user_id,id,position,place) VALUES($1,$2,0,'Đà Nẵng'),($1,$3,1,'Hà Nội'),($4,$5,0,'東京'),($4,$6,1,'京都')", u[0], openOptionA, openOptionB, u[1], closedOptionA, closedOptionB)
+	exec("INSERT INTO travel_next_poll_votes(user_id,voter_id,option_id) VALUES($1,$2,$3),($1,$4,$5),($2,$1,$6)", u[0], u[1], openOptionA, u[2], openOptionB, closedOptionA)
+	exec("INSERT INTO travel_trip_join_requests(user_id,trip_id,requester_id,status,answered_at) VALUES($1,$2,$3,'accepted',NOW()),($1,$2,$4,'later',NOW())", u[0], tripID, u[1], u[3])
+	exec("INSERT INTO travel_trip_budgets(user_id,trip_id,currency,amount_minor,version) VALUES($1,$2,'VND',2500000,3),($1,$2,'JPY',20000,1)", u[0], tripID)
+	exec("INSERT INTO travel_import_receipts(user_id,id,payload_hash) VALUES($1,$2,decode(repeat('ef',32),'hex'))", u[0], uuid.NewString())
+	exec("INSERT INTO travel_wishes(user_id,code) VALUES($1,'VN'),($1,'JP')", u[0])
 	exec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'private')", u[0])
 	callID := "call_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,ended_at) VALUES($1,$2,$3,'video','cancelled',$4,NOW())", callID, f.Group, u[0], "cn_"+strings.ReplaceAll(uuid.NewString(), "-", ""))
@@ -288,6 +297,9 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"travel_trip_places": 1, "place_reviews": 1,
 		"travel_memories": 2, "travel_hub_entries": 3, "travel_hub_answers": 2,
 		"travel_hub_members": 2, "travel_local_preferences": 2, "travel_notifications": 3,
+		"travel_next_polls": 2, "travel_next_poll_options": 4, "travel_next_poll_votes": 3,
+		"travel_trip_join_requests": 2, "travel_trip_budgets": 2,
+		"travel_import_receipts": 1, "travel_wishes": 2,
 	} {
 		if baseline[name].Count != count {
 			t.Fatalf("extended fixture table %s: %d rows, want %d", name, baseline[name].Count, count)

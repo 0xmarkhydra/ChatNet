@@ -15,7 +15,9 @@ post continuations/topics and topic preferences, cart items, trip places,
 place reviews and travel collections with both place and post items,
 private image/video album metadata, travel questions and helpful answers,
 event/companion listings with accepted and pending participants, local discovery
-preferences, and unread/read/dismissed travel notices.
+preferences, and unread/read/dismissed travel notices. It also covers open
+and decided destination polls with distinct votes, accepted/deferred trip
+requests, versioned multi-currency budgets, offline import receipts and wishes.
 No real user or external media bytes are used.
 
 All base tables in the owned schema are compared by ordered canonical row
