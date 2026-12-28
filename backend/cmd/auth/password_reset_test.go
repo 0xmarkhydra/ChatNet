@@ -120,13 +120,19 @@ func TestPasswordResetIntegration(t *testing.T) {
 	// Keep rate subjects scoped to fixture IPs and email hashes; don't reset
 	// counters while exercising the actual rate limits.
 	rateSubjects := map[[2]string]int64{}
+	rateWindow := func(scope string) int64 {
+		if scope == "2fa-ticket" {
+			return int64(twoFactorTTL.Seconds())
+		}
+		return 600
+	}
 	ownRateSubject := func(scope, subject string) {
 		t.Helper()
 		pair := [2]string{scope, subject}
 		if _, ok := rateSubjects[pair]; ok {
 			return
 		}
-		bucket := time.Now().Unix() / 600
+		bucket := time.Now().Unix() / rateWindow(scope)
 		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
 		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
 			t.Fatal("password reset fixture rate key occupied", err)
@@ -138,7 +144,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 		defer done()
 		var keys []string
 		for pair, start := range rateSubjects {
-			for bucket := start; bucket <= time.Now().Unix()/600; bucket++ {
+			for bucket := start; bucket <= time.Now().Unix()/rateWindow(pair[0]); bucket++ {
 				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", pair[0], bucket, pair[1]))
 			}
 		}
@@ -227,6 +233,8 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	login := func(u user, password string, want int) reply {
 		t.Helper()
+		ownRateSubject("login-email", strings.ToLower(u.Email))
+		ownRateSubject("login-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
 		v := req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
 		if v.Token != "" {
 			claims, err := authx.Parse(s.jwtSecret, v.Token)
@@ -282,6 +290,10 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 
 	m := create()
+	ownRateSubject("2fa-setup", fmt.Sprint(m.ID))
+	ownRateSubject("2fa-account", fmt.Sprint(m.ID))
+	ownRateSubject("2fa-manage-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
+	ownRateSubject("2fa-verify-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
 	initial := login(m, "old-password", 200)
 	setup := req("POST", "/api/auth/2fa/setup", "{}", initial.Token, 200)
 	plain, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
@@ -296,6 +308,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 	if !ticket.Required || ticket.Ticket == "" {
 		t.Fatal("expected pending two-factor session")
 	}
+	ownRateSubject("2fa-ticket", twoFactorHash("ticket", ticket.Ticket))
 	token, code = get(m.Email)
 	reset(token, code, "new-mfa-password", "", 401)
 	reset(token, code, "new-mfa-password", "wrong", 401)
