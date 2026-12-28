@@ -175,7 +175,7 @@
 .call-detail-actions { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
 .call-detail-actions .call-header-actions { justify-content: center; gap: 13px; }
 .call-detail-actions .call-header-actions button {
-  border: 0; border-radius: 12px; background: #2963f0; color: var(--soco-surface);
+  border: 0; border-radius: 12px; background: #2963f0; color: var(--sovo-on-primary);
   padding: 10px 20px; width: 46%; display: flex; align-items: center; justify-content: center;
 }
 .call-detail-actions > button { background: #edf1ff; color: #315fe8; border: 0; padding: 10px; border-radius: 10px; font-weight: 700; }
@@ -209,12 +209,12 @@
 .call-setting-actions { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #edf1f8; padding-top: 25px; }
 .call-setting-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; font-weight: 700; }
 .call-setting-cancel { background: #edf1ff; color: #3060e9; }
-.call-setting-save { background: #2862ed; color: var(--soco-surface); }
+.call-setting-save { background: #2862ed; color: var(--sovo-on-primary); }
 .call-setting-feedback { color: #316bc6; line-height: 1.5; }
 .call-settings-aside { display: flex; flex-direction: column; gap: 15px; }
 .call-settings-aside > section { padding: 21px; }
 .call-settings-aside p { margin: -8px 5px 18px; line-height: 1.6; color: #8c9cb7; font-size: 11px; }
-.call-caption-preview { background: #1b2d4e; color: var(--soco-surface); border-radius: 18px; padding: 18px; display: grid; gap: 12px; min-height: 230px; }
+.call-caption-preview { background: #1b2d4e; color: var(--sovo-on-primary); border-radius: 18px; padding: 18px; display: grid; gap: 12px; min-height: 230px; }
 .call-preview-speaker { display: flex; align-items: center; gap: 10px; }
 .call-preview-avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #526fec; font-weight: 800; }
 .call-preview-speaker > span:last-child { display: grid; gap: 4px; }
@@ -295,7 +295,7 @@
 }
 .call-center-directory .fd-call-conversation-row .call-header-actions button {
   display:grid; place-items:center; width:34px; height:34px;
-  border:0; border-radius:9px; background:transparent; color:var(--soco-blue);
+  border:0; border-radius:9px; background:transparent; color:var(--sovo-accent);
 }
 .call-center-directory .fd-call-conversation-row .call-header-actions button:hover,
 .call-center-directory .fd-list-only .fd-icon-btn:hover { background:#e1ebff; }

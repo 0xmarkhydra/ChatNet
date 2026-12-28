@@ -30,15 +30,15 @@
   border-radius: 9px !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #2b66e8 !important;
+  color: var(--sovo-accent) !important;
   cursor: pointer;
 }
 .modern-shell.app-layout .conversation-rail-menu-trigger:hover,
 .modern-shell.app-layout .conversation-rail-menu-trigger[aria-expanded="true"] {
-  background: #eaf2ff !important;
+  background: var(--sovo-primary-soft) !important;
 }
 .modern-shell.app-layout .conversation-rail-menu-trigger:focus-visible {
-  outline: 2px solid #3674e8 !important;
+  outline: 2px solid var(--sovo-primary) !important;
   outline-offset: 2px !important;
 }
 @media (min-width: 761px) {
@@ -122,9 +122,9 @@
   padding: 8px;
   width: 292px;
   max-width: calc(100vw - 24px);
-  border: 1px solid #dce5f4;
+  border: 1px solid var(--sovo-line);
   border-radius: 15px;
-  color: #263b55;
+  color: var(--sovo-text);
   background: var(--soco-surface);
   box-shadow: 0 14px 35px rgba(27,49,82,.17);
   overflow: auto;
@@ -137,7 +137,7 @@
   padding: 8px 10px 10px;
   font-size: 12px;
   font-weight: 700;
-  color: #70819a;
+  color: var(--sovo-text2);
   letter-spacing: .15px;
 }
 .conversation-rail-menu-classification {
@@ -146,7 +146,7 @@
   gap: 9px;
   padding: 0 2px;
   min-height: 44px;
-  color: #3971dc;
+  color: var(--sovo-accent);
 }
 .conversation-rail-menu-classification > svg {
   flex: 0 0 auto;
@@ -178,14 +178,14 @@
   min-height: 40px !important;
   padding: 8px 9px !important;
   border-radius: 9px !important;
-  color: #263b55 !important;
+  color: var(--sovo-text) !important;
   background: transparent !important;
   gap: 7px !important;
   font-size: 13px !important;
   text-align: left !important;
 }
 .conversation-rail-menu-classification .category-filter-trigger:hover {
-  background: #edf3ff !important;
+  background: var(--sovo-primary-soft) !important;
 }
 .conversation-rail-menu-classification .category-filter-trigger > span,
 .conversation-rail-menu-classification .category-filter-trigger > svg:last-child {
@@ -214,7 +214,7 @@
   border: 0 !important;
   border-radius: 9px !important;
   background: transparent !important;
-  color: #263b55 !important;
+  color: var(--sovo-text) !important;
   text-align: left !important;
   font-size: 13px !important;
   font-weight: 500;
@@ -223,11 +223,11 @@
   gap: 11px;
 }
 .modern-shell.app-layout .conversation-rail-menu-popover .conversation-rail-menu-item:hover {
-  background: #edf3ff !important;
+  background: var(--sovo-primary-soft) !important;
 }
 .conversation-rail-menu-item > svg {
   flex: 0 0 18px;
-  color: #3971dc;
+  color: var(--sovo-accent);
 }
 
 /* The group picker retains the avatar search DOM without remounting it.
@@ -350,5 +350,5 @@
   border: 0;
   background: transparent;
   padding: 0;
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
 }

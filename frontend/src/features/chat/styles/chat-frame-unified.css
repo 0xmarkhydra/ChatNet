@@ -56,11 +56,11 @@
   cursor: pointer;
 }
 .group-channel-sidebar-avatar-back:hover {
-  outline: 2px solid #cadcff;
+  outline: 2px solid var(--sovo-line);
   outline-offset: 2px;
 }
 .group-channel-sidebar-avatar-back:focus-visible {
-  outline: 2px solid #5483e6;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: 3px;
 }
 
@@ -150,8 +150,8 @@
 }
 /* The options menu is reached through the existing chat header ellipsis. */
 .conversation-info-group-menu-trigger[aria-expanded="true"] {
-  background: #e9f1ff !important;
-  color: #2d65ce !important;
+  background: var(--sovo-primary-soft) !important;
+  color: var(--sovo-accent) !important;
 }
 .conversation-info-group-menu {
   display: flex;
@@ -184,8 +184,8 @@
   cursor: pointer;
 }
 .conversation-info-group-menu > button:hover {
-  color: #2867d4;
-  background: #edf4ff;
+  color: var(--sovo-accent);
+  background: var(--sovo-primary-soft);
 }
 .conversation-info-group-menu > button:disabled { opacity: .48; cursor: not-allowed; }
 .conversation-info-group-menu > .conversation-options-danger { color: #b54b5c; }

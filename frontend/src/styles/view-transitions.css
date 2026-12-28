@@ -1,0 +1,36 @@
+/* Screen-to-screen motion (shared/motion/viewTransition.ts sets html[data-vt]).
+ * - "tab": the page rises and fades in; the sidebar and top bar hold still.
+ * - "chat": the tapped row's avatar flies into the chat header.
+ * Browsers without View Transitions, and people who ask for reduced motion, get an instant change. */
+
+:root[data-vt] .app-sidebar { view-transition-name: sovo-sidebar; }
+:root[data-vt] .modern-shell.app-layout > .chatnet-appbar { view-transition-name: sovo-appbar; }
+:root[data-vt="chat-in"] .conversation-panel .chat-head .smart-avatar { view-transition-name: sovo-shared-avatar; }
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(sovo-sidebar),
+  ::view-transition-group(sovo-appbar) { animation-duration: 0s; }
+
+  ::view-transition-old(root) { animation: sovo-vt-leave 150ms cubic-bezier(.4, 0, 1, 1) both; }
+  ::view-transition-new(root) { animation: sovo-vt-enter 280ms cubic-bezier(.2, .8, .2, 1) 40ms both; }
+
+  ::view-transition-group(sovo-shared-avatar) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(.34, 1.3, .5, 1);
+  }
+  ::view-transition-old(sovo-shared-avatar),
+  ::view-transition-new(sovo-shared-avatar) { height: 100%; object-fit: cover; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
+
+@keyframes sovo-vt-leave {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes sovo-vt-enter {
+  from { opacity: 0; transform: translateY(10px) scale(.995); }
+}

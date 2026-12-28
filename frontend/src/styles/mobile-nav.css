@@ -54,7 +54,7 @@
       max(8px, env(safe-area-inset-right))
       max(5px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
-    border-top: 1px solid #e8edf4;
+    border-top: 1px solid var(--sovo-line);
     border-bottom: 0;
     background: rgba(248,250,255,.97);
     backdrop-filter: blur(18px);

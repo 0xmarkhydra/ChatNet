@@ -9,7 +9,7 @@ import { useTravelPassport } from '../hooks/useTravelPassport'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from "react-router-dom";
 import { StoryHighlights } from '../../feed'
-import { SettingsWorkspace } from "../../settings";
+import { AppearancePicker, SettingsWorkspace } from "../../settings";
 import { PencilLine, Download, LogOut, ChevronDown, ChevronRight, Volume2, ArrowLeft, Settings, Images, RefreshCw, Camera, Plus, Ellipsis, Menu, Search } from "lucide-react";
 import { BlockedUsersPanel, type FriendConnection } from "../../contacts";
 import PostComposerLauncher from "@/shared/ui/PostComposerLauncher";
@@ -399,11 +399,7 @@ export default function ProfileSection({
                     )}
                   </div>
                 }
-                appearance={
-                  <p className="settings-workspace-empty-note m-0 rounded-ui-md bg-surface-input p-4.5 text-ui-caption leading-[1.7] text-muted-foreground">
-                    {t("settings.appearanceNote")}
-                  </p>
-                }
+                appearance={<AppearancePicker />}
                 storage={
                   <div className="settings-workspace-account grid gap-3">
                     <p className="settings-workspace-empty-note m-0 rounded-ui-md bg-surface-input p-4.5 text-ui-caption leading-[1.7] text-muted-foreground">

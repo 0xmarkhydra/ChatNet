@@ -29,7 +29,7 @@
   border: 2px dashed var(--chatnet-accent);
   border-radius: 20px;
   padding: 22px;
-  background: white;
+  background: var(--sovo-surface);
   color: var(--chatnet-accent-ink);
   text-align: center;
   box-shadow: 0 12px 35px rgba(24, 56, 110, .12);
@@ -39,7 +39,7 @@
 }
 .chat-file-drop-card span {
   max-width: 290px;
-  color: #59687d;
+  color: var(--sovo-text2);
   font-size: 12px;
   line-height: 1.5;
 }

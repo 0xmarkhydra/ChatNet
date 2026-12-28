@@ -17,7 +17,7 @@
   border: 1px solid rgba(115, 136, 174, 0.22);
   border-radius: 12px;
   background: var(--soco-surface);
-  color: #1e2d45;
+  color: var(--sovo-text);
   text-align: left;
   text-decoration: none;
   box-shadow: 0 2px 8px rgba(18, 34, 70, 0.07);
@@ -35,7 +35,7 @@
   width: 100%;
   aspect-ratio: 1.85;
   overflow: hidden;
-  background: #eef2f8;
+  background: var(--sovo-bg);
 }
 .social-chat-layout .message-link-preview-image img {
   display: block;
@@ -57,7 +57,7 @@
 .social-chat-layout .message-link-preview-title {
   display: -webkit-box;
   overflow: hidden;
-  color: #202d45;
+  color: var(--sovo-text);
   font-size: 14px;
   font-weight: 650;
   line-height: 1.4;
@@ -68,7 +68,7 @@
 .social-chat-layout .message-link-preview-description {
   display: -webkit-box;
   overflow: hidden;
-  color: #69788f;
+  color: var(--sovo-text2);
   font-size: 12.5px;
   line-height: 1.45;
   -webkit-line-clamp: 2;

@@ -62,8 +62,8 @@
     padding: 0;
     border: 0;
     border-radius: 11px;
-    background: #edf3ff;
-    color: #366ed4;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .desktop-conversation-rail-top-category .category-filter-trigger > span,
   .modern-shell.app-layout .desktop-conversation-rail-top-category .category-filter-trigger > svg:last-child,
@@ -180,10 +180,10 @@
     padding: 0;
     margin: 0;
     gap: 0;
-    border: 1px solid #e1eaf9;
+    border: 1px solid var(--sovo-line);
     border-radius: 12px;
-    background: #eaf2ff;
-    color: #376dd1;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -413,16 +413,16 @@
     width: min(230px, calc(100% + 72px));
     min-width: 192px;
     padding: 6px;
-    border: 1px solid #e0e8f7;
+    border: 1px solid var(--sovo-line);
     border-radius: 12px;
     background: var(--soco-surface);
     box-shadow: 0 10px 25px rgba(34, 58, 99, .13);
   }
-  .modern-shell.app-layout .desktop-conversation-rail-divider { width: 100%; background: #ecf1f9; }
+  .modern-shell.app-layout .desktop-conversation-rail-divider { width: 100%; background: var(--sovo-bg); }
   .modern-shell.app-layout .desktop-conversation-rail-scroller { padding-top: 1px; gap: 5px; }
   .modern-shell.app-layout .desktop-conversation-rail-entry.selected,
   .modern-shell.app-layout .desktop-conversation-rail-entry[aria-current="page"] {
-    background: #e9f1ff !important;
+    background: var(--sovo-primary-soft) !important;
   }
   .modern-shell.app-layout .desktop-conversation-rail-selected-check {
     position: absolute;
@@ -434,8 +434,8 @@
     box-sizing: border-box;
     width: 16px;
     height: 16px;
-    color: var(--soco-surface);
-    background: #316dde;
+    color: var(--sovo-on-primary);
+    background: var(--sovo-primary);
     border: 2px solid var(--soco-surface);
     border-radius: 50%;
     box-shadow: 0 1px 4px rgba(34, 79, 157, .28);
@@ -558,16 +558,16 @@
     width: min(226px, calc(100% + 72px));
     min-width: 192px;
     padding: 6px;
-    border: 1px solid #e0e8f7;
+    border: 1px solid var(--sovo-line);
     border-radius: 12px;
     background: var(--soco-surface);
     box-shadow: 0 10px 25px rgba(34, 58, 99, .13);
   }
-  .modern-shell.app-layout .conversation-avatar-rail-divider { width: 100%; background: #ecf1f9; }
+  .modern-shell.app-layout .conversation-avatar-rail-divider { width: 100%; background: var(--sovo-bg); }
   .modern-shell.app-layout .conversation-avatar-rail-scroll { padding-top: 1px; gap: 5px; }
   .modern-shell.app-layout .conversation-avatar-rail-item.selected,
   .modern-shell.app-layout .conversation-avatar-rail-item[aria-current="page"] {
-    background: #e9f1ff;
+    background: var(--sovo-primary-soft);
   }
   .modern-shell.app-layout .conversation-avatar-rail-selected-check {
     position: absolute;
@@ -579,8 +579,8 @@
     box-sizing: border-box;
     width: 16px;
     height: 16px;
-    color: var(--soco-surface);
-    background: #316dde;
+    color: var(--sovo-on-primary);
+    background: var(--sovo-primary);
     border: 2px solid var(--soco-surface);
     border-radius: 50%;
     box-shadow: 0 1px 4px rgba(34, 79, 157, .28);
@@ -631,7 +631,7 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: #2b66e8;
+    color: var(--sovo-accent);
     box-shadow: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -659,7 +659,7 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: #2b66e8;
+    color: var(--sovo-accent);
     box-shadow: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
