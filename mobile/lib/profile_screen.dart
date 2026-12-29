@@ -360,7 +360,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         privacyLoading = false;
-        privacyError = '${_t('ui.couldNotLoadThePrivacySettings')}: $error';
+        privacyError = apiErrorKey(error);
       });
     }
   }
@@ -399,7 +399,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.invalidate(privacyProvider);
       setState(() => privacy = updated);
     } catch (error) {
-      _show('${_t('ui.couldNotSaveThePrivacySettings')}: $error');
+      if (mounted) {
+        _show(
+          '${_t('ui.couldNotSaveThePrivacySettings')}: ${tr(context, apiErrorKey(error))}',
+        );
+      }
     } finally {
       if (mounted) setState(() => privacyBusy = false);
     }
@@ -428,7 +432,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (mounted) {
         setState(() {
           loading = false;
-          error = value.toString();
+          error = apiErrorKey(value);
         });
       }
     }
@@ -561,7 +565,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _show(_t('ui.profileUpdated'));
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -591,7 +595,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         setState(() => profile = {...profile ?? {}, ...updated});
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -619,7 +623,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         widget.onLocaleChanged(updated['appLocale']?.toString() ?? appLocale);
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => preferencesBusy = false);
     }
@@ -634,7 +638,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
       return true;
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
       return false;
     }
   }
@@ -658,7 +662,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               );
               return await _publishStory({'attachment': attachment});
             } catch (error) {
-              _show(error.toString());
+              _showApiError(error);
               return false;
             }
           },
@@ -680,7 +684,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           : objects(value);
       if (mounted) setState(() => blockedUsers = list);
     } catch (error) {
-      if (mounted) setState(() => blockedError = error.toString());
+      if (mounted) setState(() => blockedError = apiErrorKey(error));
     } finally {
       if (mounted) setState(() => blockedBusy = false);
     }
@@ -714,7 +718,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         () => blockedUsers.removeWhere((user) => user['id'] == person['id']),
       );
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
     } finally {
       if (mounted) setState(() => blockedBusy = false);
     }
@@ -760,6 +764,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _show(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _showApiError(Object error) {
+    if (mounted) _show(tr(context, apiErrorKey(error)));
   }
 
   @override
@@ -895,7 +903,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return EmptyState(
         icon: LucideIcons.cloudOff,
         title: _t('ui.couldNotLoadTheProfile'),
-        description: error,
+        description: tr(context, error),
         action: FilledButton(
           onPressed: _retryLoad,
           child: Text(_t('ui.retry')),
@@ -1307,7 +1315,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     onPressed: blockedBusy
                                         ? null
                                         : _loadBlocked,
-                                    child: Text(blockedError),
+                                    child: Text(tr(context, blockedError)),
                                   ),
                                 if (!blockedBusy &&
                                     blockedError.isEmpty &&
@@ -1460,7 +1468,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Column(
             children: [
               Text(
-                privacyError,
+                '${tr(context, 'ui.couldNotLoadThePrivacySettings')}: ${tr(context, privacyError)}',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(

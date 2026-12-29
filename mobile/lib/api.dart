@@ -73,15 +73,34 @@ List<Json> objects(dynamic value) {
   return value.map(object).toList();
 }
 
+enum ApiErrorKind { offline, timeout }
+
 class ApiError implements Exception {
   final String message;
   final int? status;
 
   /// Seconds to wait, when the server says so.
   final int? retryAfter;
-  const ApiError(this.message, [this.status, this.retryAfter]);
+  final ApiErrorKind? kind;
+  const ApiError(this.message, [this.status, this.retryAfter, this.kind]);
   @override
   String toString() => message;
+}
+
+/// UI copy for API failures. Keep server messages available for internal decisions.
+String apiErrorKey(Object error) {
+  if (error is! ApiError) return 'api.failed';
+  return switch (error.kind) {
+    ApiErrorKind.offline => 'api.offline',
+    ApiErrorKind.timeout => 'api.timeout',
+    null => switch (error.status) {
+      401 => 'api.signIn',
+      403 => 'api.denied',
+      429 => 'api.rateLimited',
+      final status? when status >= 500 => 'api.server',
+      _ => 'api.failed',
+    },
+  };
 }
 
 class _ConfirmedRefreshDenial extends ApiError {
@@ -89,14 +108,23 @@ class _ConfirmedRefreshDenial extends ApiError {
 }
 
 class _FeedCreateHttpError extends ApiError implements FeedQueueHttpFailure {
-  const _FeedCreateHttpError(super.message, [super.status, this.retryAfterAt]);
+  const _FeedCreateHttpError(
+    String message, [
+    int? status,
+    this.retryAfterAt,
+    ApiErrorKind? kind,
+  ]) : super(message, status, null, kind);
   @override
   final int? retryAfterAt;
 }
 
 /// Ambiguous outcome eligible for one exact same-key replay, when opted in.
 class _FeedCreateUnconfirmed extends _FeedCreateHttpError {
-  const _FeedCreateUnconfirmed(super.message, [super.status]);
+  const _FeedCreateUnconfirmed(
+    String message, [
+    int? status,
+    ApiErrorKind? kind,
+  ]) : super(message, status, null, kind);
 }
 
 int? _feedRetryAfter(List<String>? values) {
@@ -734,15 +762,22 @@ class Api {
         const message =
             'Mạng quá chậm. Kiểm tra dữ liệu trước khi thử gửi lại.';
         throw idempotencyKey == null
-            ? const ApiError(message)
-            : const _FeedCreateUnconfirmed(message);
+            ? const ApiError(message, null, null, ApiErrorKind.timeout)
+            : const _FeedCreateUnconfirmed(message, null, ApiErrorKind.timeout);
       }
       const message = 'Không kết nối được máy chủ. Bản nháp vẫn được giữ.';
       if (idempotencyKey != null &&
           error.type == DioExceptionType.connectionError) {
-        throw const _FeedCreateUnconfirmed(message);
+        throw const _FeedCreateUnconfirmed(message, null, ApiErrorKind.offline);
       }
-      throw const ApiError(message);
+      throw ApiError(
+        message,
+        null,
+        null,
+        error.type == DioExceptionType.connectionError
+            ? ApiErrorKind.offline
+            : null,
+      );
     }
   }
 
