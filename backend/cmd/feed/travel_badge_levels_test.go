@@ -138,3 +138,92 @@ func TestTravelBadgeMaximumLevelIsReachable(t *testing.T) {
 		}
 	}
 }
+
+func TestTravelBadgeLevelBoundaryMatrix(t *testing.T) {
+	// Product thresholds, independent of the rule table. Every progress
+	// boundary is checked even when two adjacent levels differ by one unit.
+	remote := [5]int{1, 2, 3, 5, 8}
+	city := [5]int{1, 3, 7, 15, 30}
+	food := [5]int{1, 5, 15, 30, 60}
+	goals := map[string][5]int{
+		"halong": remote, "lungcu": remote, "cave": remote, "market": remote,
+		"turtle": city, "hue": city, "hoian": city, "dragon": city, "benthanh": city, "sunrise": city,
+		"pho": food, "coffee": food, "banhmi": food,
+		"terrace": {1, 2, 3, 4, 5}, "nonla": {1, 2, 3, 4, 5}, "drum": {1, 2, 3, 4, 5},
+		"cham": {1, 2, 3, 5, 7}, "pass": {1, 2, 3, 5, 7},
+		"lighthouse": remote, "peak": remote,
+		"tet": {1, 3, 6, 10, 15}, "train": {2, 5, 8, 12, 15},
+		"camp": {1, 3, 6, 10, 20}, "asean": {1, 3, 5, 7, 10},
+		"silk": {1, 3, 5, 8, 12}, "europe": {1, 3, 6, 12, 20},
+		"story": {1, 5, 15, 40, 100}, "moment": {1, 10, 30, 80, 200},
+		"friends": {1, 3, 6, 12, 25}, "green": {1, 3, 5, 7, 10},
+	}
+	// Run in catalogue order so test names and failures are reproducible.
+	for _, rule := range travelBadgeRules {
+		expected, ok := goals[rule.code]
+		if !ok || expected != rule.goals {
+			t.Fatalf("unexpected thresholds for %s: %v", rule.code, rule.goals)
+		}
+		t.Run(rule.code, func(t *testing.T) {
+			values := map[int]bool{0: true}
+			for _, goal := range expected {
+				values[goal-1], values[goal], values[goal+1] = true, true, true
+			}
+			for count := 0; count <= expected[4]+1; count++ {
+				if !values[count] {
+					continue
+				}
+				units := map[string]struct{}{}
+				for i := 0; i < count; i++ {
+					units[strconv.Itoa(i)] = struct{}{}
+				}
+				tally := travelBadgeTally{}
+				companions := 0
+				if rule.code == "friends" {
+					companions = count
+				} else {
+					tally[rule.code] = units
+				}
+				level := 0
+				for _, goal := range expected {
+					if count >= goal {
+						level++
+					}
+				}
+				want := travelBadgeLevel{Code: rule.code, Level: level, Value: count, Goals: expected}
+				owner := tally.levels(companions, true)
+				visitor := tally.levels(companions, false)
+				if len(owner) != len(goals) {
+					t.Fatalf("count %d: owner catalogue length %d", count, len(owner))
+				}
+				for i, b := range owner {
+					if b.Code != travelBadgeRules[i].code || b.Goals != goals[b.Code] {
+						t.Fatalf("count %d: unexpected catalogue entry %+v", count, b)
+					}
+					if b.Code == rule.code {
+						if b != want {
+							t.Fatalf("count %d: got %+v, want %+v", count, b, want)
+						}
+					} else if b.Value != 0 || b.Level != 0 {
+						t.Fatalf("count %d: unrelated badge changed: %+v", count, b)
+					}
+				}
+				if level == 0 {
+					if len(visitor) != 0 {
+						t.Fatalf("count %d: visitor got %+v", count, visitor)
+					}
+				} else if len(visitor) != 1 || visitor[0] != want {
+					t.Fatalf("count %d: visitor got %+v, want %+v", count, visitor, want)
+				}
+				if len(units) != count {
+					t.Fatalf("count %d: progress calculation changed evidence", count)
+				}
+				for i := 0; i < count; i++ {
+					if _, ok := units[strconv.Itoa(i)]; !ok {
+						t.Fatalf("count %d: missing evidence %d", count, i)
+					}
+				}
+			}
+		})
+	}
+}
