@@ -163,7 +163,8 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	q := r.URL.Query()
-	paginated := q.Has("limit") || q.Has("cursor")
+	versioned := q.Get("versioned") == "1"
+	paginated := versioned || q.Has("limit") || q.Has("cursor")
 	limit := 200
 	if q.Has("limit") {
 		n, err := strconv.Atoi(q.Get("limit"))
@@ -189,10 +190,38 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	if paginated {
 		readLimit++
 	}
+	ctx := r.Context()
+	query := s.db.Query
+	var tx pgx.Tx
+	var version string
+	if versioned {
+		var err error
+		tx, err = s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+		defer tx.Rollback(ctx)
+		query = tx.Query
+		// The revision and page must observe the same snapshot. Include visible
+		// membership, ordering, quantities and current product quote fields.
+		err = tx.QueryRow(ctx, `SELECT encode(sha256(convert_to(COALESCE(string_agg(
+ jsonb_build_array(c.product_id,c.quantity,extract(epoch FROM c.updated_at),p.seller_id,
+ p.price_amount,p.price_unit,p.stock,p.status,extract(epoch FROM p.updated_at))::text,
+ E'\n' ORDER BY c.product_id),''),'UTF8')),'hex')
+ FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
+ WHERE c.buyer_id=$1 AND p.moderation_removed_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+ (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))`, marketUser(r)).Scan(&version)
+		if err != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+	}
 	// Page the narrow cart keys before projecting product/media data. The
 	// bounded head is sufficient only when it contains a full visible page
 	// or the entire unblocked cart; otherwise search the whole cart.
-	rows, e := s.db.Query(r.Context(), `WITH blocked_sellers AS MATERIALIZED (
+	rows, e := query(ctx, `WITH blocked_sellers AS MATERIALIZED (
  SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
  UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
  ), head AS MATERIALIZED (
@@ -250,7 +279,17 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
+	rows.Close()
+	if tx != nil {
+		if e = tx.Commit(ctx); e != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+	}
 	response := map[string]any{"items": items}
+	if versioned {
+		response["cartVersion"] = version
+	}
 	if paginated {
 		response["nextCursor"] = next
 	}

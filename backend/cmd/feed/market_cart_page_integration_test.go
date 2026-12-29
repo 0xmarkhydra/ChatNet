@@ -237,6 +237,99 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 	}
 	comparePages(0, 37, wantDense)
 	comparePages(0, 200, wantDense)
+	// Versioned reads must identify one logical cart across all pages.
+	type versionedPage struct {
+		Items       []marketCartLine
+		NextCursor  *string
+		CartVersion string
+	}
+	readVersion := func(actor int, cursor string) versionedPage {
+		t.Helper()
+		query := "?limit=200&versioned=1"
+		if cursor != "" {
+			query += "&cursor=" + url.QueryEscape(cursor)
+		}
+		w := call(actor, query)
+		var page versionedPage
+		if err := json.Unmarshal(w.Body.Bytes(), &page); w.Code != 200 || err != nil || len(page.CartVersion) != 64 || page.Items == nil {
+			t.Fatalf("versioned cart HTTP%d: %v", w.Code, err)
+		}
+		return page
+	}
+	versionedFirst := readVersion(0, "")
+	if versionedFirst.NextCursor == nil {
+		t.Fatal("expected a next page")
+	}
+	all := append([]marketCartLine{}, versionedFirst.Items...)
+	for page := versionedFirst; page.NextCursor != nil; {
+		page = readVersion(0, *page.NextCursor)
+		if page.CartVersion != versionedFirst.CartVersion {
+			t.Fatal("stable cart changed version")
+		}
+		all = append(all, page.Items...)
+	}
+	wantJSON, _ := json.Marshal(wantDense)
+	gotJSON, _ := json.Marshal(all)
+	if !bytes.Equal(gotJSON, wantJSON) {
+		t.Fatal("versioned pages differ from stable cart")
+	}
+	if empty := readVersion(2, ""); len(empty.Items) != 0 || empty.NextCursor != nil {
+		t.Fatal("invalid empty versioned cart")
+	}
+	if w := call(0, "?limit=200"); strings.Contains(w.Body.String(), "\"cartVersion\"") {
+		t.Fatal("legacy paginated response changed shape")
+	}
+	// A second ordinary session changes the same buyer's cart between reads.
+	secondSession := uuid.NewString()
+	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", names[0]+"-second-fixture", buyer, secondSession)
+	secondToken, err := authx.Sign(secret, buyer, names[0], names[0], secondSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", buyer, secondSession),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", buyer, secondSession)).Err(); err != nil {
+			t.Error(err)
+		}
+	}()
+	secondWrite := func(method string, quantity int) {
+		t.Helper()
+		r := httptest.NewRequest(method, fmt.Sprintf("/api/marketplace/cart/%d", entries[1].line.ID), strings.NewReader(fmt.Sprintf("{\"quantity\":%d}", quantity))).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+secondToken)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 204 {
+			t.Fatalf("second session cart %s HTTP%d", method, w.Code)
+		}
+	}
+	secondWrite("PUT", 1)
+	changedPage := readVersion(0, *versionedFirst.NextCursor)
+	if changedPage.CartVersion == versionedFirst.CartVersion {
+		t.Fatal("quantity change did not update cart version")
+	}
+	updated := readVersion(0, "")
+	if updated.CartVersion != changedPage.CartVersion || updated.Items[0].ID != entries[1].line.ID || updated.Items[0].Quantity != 1 {
+		t.Fatal("fresh versioned cart does not reflect second device")
+	}
+	secondWrite("DELETE", 0)
+	deleted := readVersion(0, "")
+	if deleted.CartVersion == updated.CartVersion {
+		t.Fatal("cart removal did not update version")
+	}
+	secondWrite("PUT", 1)
+	inserted := readVersion(0, "")
+	if inserted.CartVersion == deleted.CartVersion {
+		t.Fatal("cart insertion did not update version")
+	}
+	exec("UPDATE market_cart_items SET quantity=$3,updated_at='2021-05-01T00:00:00Z'::timestamptz WHERE buyer_id=$1 AND product_id=$2", buyer, entries[1].line.ID, entries[1].line.Quantity)
+	if restored := readVersion(0, ""); restored.CartVersion != versionedFirst.CartVersion {
+		t.Fatal("restored cart changed version")
+	}
+	exec("UPDATE market_products SET price_amount=price_amount+1 WHERE id=$1", entries[1].line.ID)
+	if repriced := readVersion(0, ""); repriced.CartVersion == versionedFirst.CartVersion {
+		t.Fatal("price change did not update version")
+	}
+	exec("UPDATE market_products SET price_amount=price_amount-1 WHERE id=$1", entries[1].line.ID)
 	small := []marketCartLine{}
 	for _, i := range []int{3, 2, 1} {
 		x := entries[i].line

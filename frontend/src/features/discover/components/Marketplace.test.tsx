@@ -14,7 +14,7 @@ let host: HTMLDivElement
 const previousAct = (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
 
 function response(path: string, products: { id: number; sellerId: number; title: string; description: string; priceAmount: number; priceUnit: string; stock: number; status: 'published' }[] = []) {
-  return Response.json(path === '/api/marketplace/cart?limit=200' ? { items: [] } : path.endsWith('/orders') ? { orders: [] } : { products })
+  return Response.json(path === '/api/marketplace/cart?limit=200&versioned=1' ? { items: [] } : path.endsWith('/orders') ? { orders: [] } : { products })
 }
 
 const product = { id: 42, sellerId: 2, title: 'Bàn học', description: '', priceAmount: 1000, priceUnit: 'VND', stock: 1, status: 'published' as const }
@@ -34,7 +34,7 @@ afterEach(async () => {
 })
 
 describe('Marketplace cart pagination', () => {
-  const firstPage = '/api/marketplace/cart?limit=200'
+  const firstPage = '/api/marketplace/cart?limit=200&versioned=1'
   const nextPage = firstPage + '&cursor=' + encodeURIComponent('2026-12-29T00:00:00Z/501')
   const lines = Array.from({ length: 201 }, (_, i) => ({
     ...product, id: 701 - i, title: 'Cart item ' + i, quantity: 1,
@@ -52,8 +52,8 @@ describe('Marketplace cart pagination', () => {
       if (init?.method === 'POST') throw new Error('Unexpected checkout')
       if (path === firstPage) return Response.json(mode === 'old'
         ? { items: [{ ...product, quantity: 1 }], nextCursor: null }
-        : { items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501' })
-      if (path === nextPage) return mode === 'pending' ? pending : Response.json({ items: lines.slice(200), nextCursor: null })
+        : { items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
+      if (path === nextPage) return mode === 'pending' ? pending : Response.json({ items: lines.slice(200), nextCursor: null, cartVersion: 'stable' })
       return response(path)
     })
     await act(async () => root.render(<Marketplace userId={901} searchQuery="" request={request} />))
@@ -81,11 +81,33 @@ describe('Marketplace cart pagination', () => {
     expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
   })
 
+  it('publishes only the restarted cart when another device changes a quantity during pagination', async () => {
+    let attempt = 0
+    const latest = [{ ...lines[200], title: 'Updated by another device', quantity: 2, stock: 3 }, ...lines.slice(0, 200)]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method && init.method !== 'GET') throw new Error('Unexpected write')
+      if (path === firstPage) {
+        attempt++
+        return Response.json({ items: (attempt === 1 ? lines : latest).slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: attempt === 1 ? 'old' : 'fresh' })
+      }
+      if (path === nextPage) return Response.json({ items: latest.slice(200), nextCursor: null, cartVersion: 'fresh' })
+      return response(path)
+    })
+    await act(async () => root.render(<Marketplace userId={905} searchQuery="" request={request} />))
+    await act(async () => cartTab()?.click())
+    expect(attempt).toBe(2)
+    expect(cartTab()?.textContent).toContain('(201)')
+    expect(host.textContent).toContain('Updated by another device')
+    expect(host.textContent).not.toContain('Cart item 200')
+    expect(checkout()?.disabled).toBe(false)
+    expect(request.mock.calls.filter(([path]) => path.startsWith(firstPage))).toHaveLength(4)
+  })
+
   it('never requests another page or publishes the old cart after an account switch', async () => {
     let resolveOld: ((value: Response) => void) | undefined
     const pending = new Promise<Response>(resolve => { resolveOld = resolve })
     const oldRequest = vi.fn(async (path: string) => {
-      if (path === firstPage) return Response.json({ items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501' })
+      if (path === firstPage) return Response.json({ items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
       if (path === nextPage) return pending
       return response(path)
     })
@@ -466,7 +488,7 @@ describe('Marketplace read fallback', () => {
         if (++attempts === 1) throw new TypeError('ACK lost after commit')
         return Response.json({ id: 81, status: 'payment_pending' })
       }
-      if (path === '/api/marketplace/cart?limit=200') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     try {
@@ -500,7 +522,7 @@ describe('Marketplace read fallback', () => {
         sent.push(payload.idempotencyKey)
         return Response.json({ id: 5001 })
       }
-      if (path === '/api/marketplace/cart?limit=200') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     const intentKey = 'chatnet.checkout-intent.v1:89:2'
@@ -574,7 +596,7 @@ describe('Marketplace read fallback', () => {
         sent.push(body.idempotencyKey)
         return Response.json({ id: 9001 })
       }
-      if (path === '/api/marketplace/cart?limit=200') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     const cartButton = () => [...host.querySelectorAll<HTMLButtonElement>('nav button')]
