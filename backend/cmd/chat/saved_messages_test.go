@@ -127,7 +127,9 @@ func TestSavedMessagesIntegration(t *testing.T) {
 		return items
 	}
 	list = read(2, "?kind=note")
-	if len(list) != 1 || list[0].Text != "edited note" || list[0].SavedKind != "note" {
+	if len(list) != 1 || list[0].Text != "edited note" || list[0].SavedKind != "note" ||
+		list[0].ID != note.ID || list[0].ClientID != "saved-own-note" || list[0].ConversationID != room ||
+		list[0].SenderID != ids[0] || !list[0].CreatedAt.Equal(note.CreatedAt) || list[0].EditedAt == nil {
 		t.Fatalf("synced note %+v", list)
 	}
 	call(0, "PUT", fmt.Sprintf("/api/conversations/%d/read-state", room), `{"unread":true}`, 400)
@@ -173,10 +175,38 @@ func TestSavedMessagesIntegration(t *testing.T) {
 	if err = json.Unmarshal(call(0, "POST", fmt.Sprintf("%s/source/%d", base, source), "", 201), &saved); err != nil || saved.SavedKind != "file" || saved.SavedSourceID == nil || *saved.SavedSourceID != source || len(saved.Attachments) != 1 {
 		t.Fatalf("source copy %+v %v", saved, err)
 	}
+	if saved.Text != "source text" || saved.ConversationID != room || saved.SenderID != ids[0] ||
+		saved.Attachments[0].Name != "fixture.pdf" || saved.Attachments[0].ContentType != "application/pdf" ||
+		saved.Attachments[0].SizeBytes != 10 || saved.Attachments[0].Kind != "file" {
+		t.Fatal("saved copy did not preserve fixture content")
+	}
+	checkSavedFile := func(got message) {
+		t.Helper()
+		if got.ID != saved.ID || got.ConversationID != room || got.SenderID != saved.SenderID ||
+			got.Text != saved.Text || got.SavedKind != saved.SavedKind || got.Deleted ||
+			got.SavedSourceID == nil || *got.SavedSourceID != source || !got.CreatedAt.Equal(saved.CreatedAt) ||
+			len(got.Attachments) != len(saved.Attachments) {
+			t.Fatalf("saved file snapshot changed: message %d", got.ID)
+		}
+		// Download URLs are signed per session; only the durable attachment
+		// identity and metadata must remain the same across devices.
+		for i, attachment := range got.Attachments {
+			expected := saved.Attachments[i]
+			attachment.URL, expected.URL = "", ""
+			if attachment != expected {
+				t.Fatalf("saved attachment %d metadata changed", i)
+			}
+		}
+	}
 	if list = read(2, "?kind=file"); len(list) != 1 || list[0].ID != saved.ID {
 		t.Fatalf("file %+v", list)
 	}
-	call(2, "POST", fmt.Sprintf("%s/source/%d", base, source), "", 200)
+	checkSavedFile(list[0])
+	var retry message
+	if err = json.Unmarshal(call(2, "POST", fmt.Sprintf("%s/source/%d", base, source), "", 200), &retry); err != nil {
+		t.Fatal(err)
+	}
+	checkSavedFile(retry)
 	link := fmt.Sprintf("%s/messages/%d/source", base, saved.ID)
 	call(0, "GET", link, "", 200)
 	call(1, "GET", link, "", 404)
@@ -196,6 +226,7 @@ func TestSavedMessagesIntegration(t *testing.T) {
 	if list = read(2, "?kind=file"); len(list) != 1 || list[0].ID != saved.ID {
 		t.Fatalf("snapshot %+v", list)
 	}
+	checkSavedFile(list[0])
 	call(2, "DELETE", fmt.Sprintf("/api/messages/%d", note.ID), "", 200)
 	if list = read(0, "?kind=note"); len(list) != 1 || list[0].Text != "old note" {
 		t.Fatalf("delete sync %+v", list)
@@ -576,6 +607,9 @@ func TestSavedMessagesIntegration(t *testing.T) {
 				r := want[i]
 				if m.ID != r.id || m.Text != r.text || m.SavedKind != r.kind || m.ClientID != r.client || m.Deleted || m.ConversationID != room {
 					t.Fatalf("saved page row %d did not match ID/content/kind", i)
+				}
+				if r.kind == "file" {
+					checkSavedFile(m)
 				}
 			}
 		}
