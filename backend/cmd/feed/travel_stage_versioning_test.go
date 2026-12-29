@@ -375,6 +375,67 @@ func TestTravelStageVersioningIntegration(t *testing.T) {
 				t.Fatal("offline photo manifest mismatch")
 			}
 		}
+		// Reorder the same four photos, then remove one. A metadata-only
+		// gallery edit must preserve the remaining media and synchronize the
+		// offline manifest with the exact stage version.
+		photos = []mediax.AttachmentInput{photos[3], photos[1], photos[0], photos[2]}
+		photoBody := func(version int64, items []mediax.AttachmentInput) string {
+			t.Helper()
+			b, err := json.Marshal(map[string]any{"day": "2026-12-25", "note": "Scenery revisited", "version": version, "photos": items})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		call(0, "PUT", own+"/"+photoStage, photoBody(2, photos), 204)
+		checkPhotos(getStage(0, own, photoStage), 3, true)
+		checkPhotos(getStage(1, shared, photoStage), 3, true)
+		call(0, "PUT", own+"/"+photoStage, photoBody(0, photos), 204)
+		checkPhotos(getStage(0, own, photoStage), 3, true)
+		tooMany := append(append([]mediax.AttachmentInput(nil), photos...), photos[0])
+		call(0, "PUT", own+"/"+photoStage, photoBody(3, tooMany), 400)
+		checkPhotos(getStage(1, shared, photoStage), 3, true)
+		removed := photos[1].Name
+		photos = []mediax.AttachmentInput{photos[0], photos[2], photos[3]}
+		call(0, "PUT", own+"/"+photoStage, photoBody(3, photos), 204)
+		checkPhotos(getStage(0, own, photoStage), 4, true)
+		checkPhotos(getStage(1, shared, photoStage), 4, true)
+		if err := db.QueryRow(ctx, "SELECT photos, version FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid", ids[0], trip, photoStage).Scan(&persisted.Photos, &persisted.Version); err != nil {
+			t.Fatal(err)
+		}
+		checkPhotos(persisted, 4, false)
+		offline = travelOfflinePackage{}
+		if err := json.Unmarshal(call(0, "GET", owner+"/offline-package", "", 200), &offline); err != nil {
+			t.Fatal(err)
+		}
+		found = false
+		for _, v := range offline.Stages {
+			if v.ID == photoStage {
+				checkPhotos(v, 4, false)
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("edited stage missing offline")
+		}
+		files = map[string]offlineFile{}
+		for _, f := range offline.Files {
+			if f.Resource == "stage" && f.ResourceID == photoStage {
+				if _, dup := files[f.Name]; dup || f.Name == removed {
+					t.Fatal("duplicate or removed photo retained in offline manifest")
+				}
+				files[f.Name] = f
+			}
+		}
+		if len(files) != len(photos) {
+			t.Fatal("edited offline manifest count")
+		}
+		for _, a := range photos {
+			f := files[a.Name]
+			if f.ContentType != a.ContentType || f.SizeBytes != a.SizeBytes || f.MetadataURL != own {
+				t.Fatal("edited offline manifest metadata mismatch")
+			}
+		}
 	})
 }
 
