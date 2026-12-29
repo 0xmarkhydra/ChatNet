@@ -88,9 +88,11 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 	actors := map[string]int64{}
 	tokens := map[string]string{}
 	usernames := map[string]string{}
+	displayNames := map[string]string{}
 	for _, a := range data.Actors {
 		actors[a.Key] = id(t, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$3) RETURNING id", a.Username+"@example.invalid", a.Username, a.DisplayName)
 		usernames[a.Key] = a.Username
+		displayNames[a.Key] = a.DisplayName
 		token, err := authx.Sign(secret, actors[a.Key], a.Username, a.DisplayName)
 		if err != nil {
 			t.Fatal(err)
@@ -227,6 +229,27 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 	postPath := func(key string) string { return fmt.Sprintf("/api/posts/%d", postIDs[key]) }
 	storyPath := func(key string) string { return fmt.Sprintf("/api/stories/%d", storyIDs[key]) }
 	location := map[string]any{"latitude": 11.94, "longitude": 108.43, "accuracy": 20, "capturedAt": time.Now().UTC()}
+	durablePosts := map[string]post{}
+	checkMedia := func(t *testing.T, key string, got, expected []mediax.Attachment) {
+		t.Helper()
+		if len(got) != len(expected) {
+			t.Fatalf("post %s media count changed", key)
+		}
+		for i, a := range got {
+			e := expected[i]
+			// Create responses do not contain the persisted attachment ID.
+			if a.ID <= 0 || (e.ID != 0 && a.ID != e.ID) || a.StorageRef != e.StorageRef || a.Name != e.Name || a.Kind != e.Kind || a.ContentType != e.ContentType || a.SizeBytes != e.SizeBytes {
+				t.Fatalf("post %s attachment %d metadata or order changed", key, i)
+			}
+		}
+	}
+	checkPost := func(t *testing.T, key string, got, expected post) {
+		t.Helper()
+		if got.ID != expected.ID || got.Author != expected.Author || got.AuthorDisplayName != expected.AuthorDisplayName || got.Content != expected.Content || got.Visibility != expected.Visibility || got.Background != expected.Background || !got.CreatedAt.Equal(expected.CreatedAt) || !got.UpdatedAt.Equal(expected.UpdatedAt) || !reflect.DeepEqual(got.CommunityID, expected.CommunityID) || got.CommunityName != expected.CommunityName || !reflect.DeepEqual(got.PublishLocation, expected.PublishLocation) || got.OriginalPost != nil {
+			t.Fatalf("post %s durable projection changed", key)
+		}
+		checkMedia(t, key, got.Attachments, expected.Attachments)
+	}
 	for _, p := range data.Posts {
 		body := map[string]any{"content": p.Content, "visibility": p.Visibility, "attachments": postMedia[p.Key], "publishLocation": location}
 		if p.Community != "" {
@@ -235,20 +258,36 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		var created, replay post
 		decode(t, call(t, p.Author, "POST", "/api/posts", p.Key, body, 201), &created)
 		postIDs[p.Key] = created.ID
-		if created.ID <= 0 || created.Content != p.Content || created.Author != usernames[p.Author] || len(created.Attachments) != len(p.Media) {
-			t.Fatalf("bad create %s: %+v", p.Key, created)
+		wantVisibility := p.Visibility
+		if p.Community != "" {
+			wantVisibility = "private"
+			if created.CommunityID == nil || *created.CommunityID != community || created.CommunityName != data.Community.Title {
+				t.Fatal("community post destination changed")
+			}
+		} else if created.CommunityID != nil || created.CommunityName != "" {
+			t.Fatal("ordinary post has unexpected community")
+		}
+		if created.ID <= 0 || created.Content != p.Content || created.Author != usernames[p.Author] || created.AuthorDisplayName != displayNames[p.Author] || created.Visibility != wantVisibility || created.CreatedAt.IsZero() || !created.UpdatedAt.Equal(created.CreatedAt) || len(created.Attachments) != len(p.Media) {
+			t.Fatalf("bad create %s", p.Key)
+		}
+		if wantVisibility == "public" {
+			l := created.PublishLocation
+			if l == nil || l.Latitude == nil || *l.Latitude != 11.94 || l.Longitude == nil || *l.Longitude != 108.43 || l.Accuracy == nil || *l.Accuracy != 20 || !l.CapturedAt.Equal(location["capturedAt"].(time.Time)) {
+				t.Fatal("public post location changed")
+			}
+		} else if created.PublishLocation != nil {
+			t.Fatal("non-public post has unexpected location")
 		}
 		for i, m := range p.Media {
 			a := assets[m]
 			got := created.Attachments[i]
-			if got.Kind != a.kind || got.ContentType != a.mime || got.SizeBytes != int64(len(a.body)) {
+			if got.Kind != a.kind || got.ContentType != a.mime || got.SizeBytes != int64(len(a.body)) || got.StorageRef != postMedia[p.Key][i].StorageRef || got.Name != a.name {
 				t.Fatalf("media mismatch %s", p.Key)
 			}
 		}
 		decode(t, call(t, p.Author, "POST", "/api/posts", p.Key, body, 201), &replay)
-		if created.ID != replay.ID {
-			t.Fatal("post replay duplicated", p.Key)
-		}
+		checkPost(t, p.Key, replay, created)
+		durablePosts[p.Key] = replay
 		body["content"] = p.Content + " changed"
 		call(t, p.Author, "POST", "/api/posts", p.Key, body, 409)
 		if p.State == "removed" {
@@ -455,8 +494,9 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 				if want == 200 {
 					var item post
 					decode(t, got, &item)
-					if item.ID != postIDs[p.Key] || item.Content != p.Content || item.Author != usernames[p.Author] {
-						t.Fatal("post projection mismatch", p.Key)
+					checkPost(t, p.Key, item, durablePosts[p.Key])
+					if item.Archived != (p.State == "archive_after_repost") {
+						t.Fatal("archive state changed", p.Key)
 					}
 				}
 			}
@@ -469,9 +509,11 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 				if want == 200 {
 					var item post
 					decode(t, got, &item)
-					if item.ID != postIDs[r.Key] || item.RepostKind != r.Kind || item.Content != r.Content || item.OriginalPost == nil || item.OriginalPost.ID != postIDs[r.Source] {
+					source := durablePosts[r.Source]
+					if item.ID != postIDs[r.Key] || item.Author != usernames[r.Author] || item.AuthorDisplayName != displayNames[r.Author] || item.RepostKind != r.Kind || item.Content != r.Content || item.OriginalPost == nil || item.OriginalPost.ID != source.ID || item.OriginalPost.Content != source.Content || item.OriginalPost.Author != source.Author || item.OriginalPost.AuthorDisplayName != source.AuthorDisplayName {
 						t.Fatal("repost projection mismatch", r.Key)
 					}
+					checkMedia(t, r.Source, item.OriginalPost.Attachments, source.Attachments)
 				}
 			}
 		}
@@ -644,18 +686,6 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		}
 		slices.Sort(want)
 		slices.Reverse(want)
-		checkMedia := func(got []mediax.Attachment, expected []mediax.AttachmentInput) {
-			t.Helper()
-			if len(got) != len(expected) {
-				t.Fatalf("media count %d want %d", len(got), len(expected))
-			}
-			for i, a := range got {
-				e := expected[i]
-				if a.ID <= 0 || a.StorageRef != e.StorageRef || a.Name != e.Name || a.Kind != e.Kind || a.ContentType != e.ContentType || a.SizeBytes != e.SizeBytes {
-					t.Fatalf("media metadata or order changed at %d", i)
-				}
-			}
-		}
 		// The expected sequence comes from the fixture's known post IDs, not
 		// from another list response. Different page sizes must partition it
 		// identically, including the mixed-media post and both reposts.
@@ -675,10 +705,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 					}
 					for _, original := range data.Posts {
 						if p.ID == postIDs[original.Key] {
-							if p.Content != original.Content || p.Author != usernames[original.Author] || p.OriginalPost != nil {
-								t.Fatal("original video projection changed", original.Key)
-							}
-							checkMedia(p.Attachments, postMedia[original.Key])
+							checkPost(t, original.Key, p, durablePosts[original.Key])
 						}
 					}
 					for _, repost := range data.Reposts {
@@ -686,7 +713,11 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 							if p.Content != repost.Content || p.Author != usernames[repost.Author] || p.RepostKind != repost.Kind || p.OriginalPost == nil || p.OriginalPost.ID != postIDs[repost.Source] {
 								t.Fatal("repost projection changed", repost.Key)
 							}
-							checkMedia(p.OriginalPost.Attachments, postMedia[repost.Source])
+							source := durablePosts[repost.Source]
+							if p.OriginalPost.Content != source.Content || p.OriginalPost.Author != source.Author || p.OriginalPost.AuthorDisplayName != source.AuthorDisplayName {
+								t.Fatal("original video metadata changed", repost.Source)
+							}
+							checkMedia(t, repost.Source, p.OriginalPost.Attachments, source.Attachments)
 						}
 					}
 				}
