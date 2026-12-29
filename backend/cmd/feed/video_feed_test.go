@@ -129,7 +129,13 @@ func TestVideoFeedIntegration(t *testing.T) {
 	if len(all) != len(want) {
 		t.Fatalf("video results %+v want %v (hidden %d blocked %d image %d)", all, want, hidden, blocked, image)
 	}
-	for _, p := range all {
+	orderedIDs := []int64{repost, stranger, publicFriend, friend}
+	byID := make(map[int64]post, len(all))
+	for i, p := range all {
+		if p.ID != orderedIDs[i] {
+			t.Fatalf("video order at %d: got %d want %d", i, p.ID, orderedIDs[i])
+		}
+		byID[p.ID] = p
 		if !want[p.ID] {
 			t.Fatal("unexpected", p.ID)
 		}
@@ -137,8 +143,28 @@ func TestVideoFeedIntegration(t *testing.T) {
 			t.Fatal("multi attachment", p)
 		}
 	}
-	if len(req(base, 200)) != len(want)+1 {
+	// Compare durable fields across the existing list and page requests;
+	// recommendation order is page-relative, not persisted post data.
+	checkProjection := func(got, expected post) {
+		t.Helper()
+		if got.ID != expected.ID || got.Author != expected.Author || got.AuthorDisplayName != expected.AuthorDisplayName ||
+			got.Content != expected.Content || got.Visibility != expected.Visibility || got.Saved != expected.Saved ||
+			!got.CreatedAt.Equal(expected.CreatedAt) || !got.UpdatedAt.Equal(expected.UpdatedAt) ||
+			got.RepostKind != expected.RepostKind || !reflect.DeepEqual(got.OriginalPost, expected.OriginalPost) ||
+			!reflect.DeepEqual(got.Attachments, expected.Attachments) || !reflect.DeepEqual(got.Topics, expected.Topics) {
+			t.Fatalf("video projection changed for post %d", expected.ID)
+		}
+	}
+	legacy := req(base, 200)
+	if len(legacy) != len(want)+1 {
 		t.Fatal("old list must still include image")
+	}
+	for i, id := range orderedIDs {
+		checkProjection(legacy[i], byID[id])
+	}
+	if legacy[len(orderedIDs)].ID != image || len(legacy[len(orderedIDs)].Attachments) != 1 ||
+		legacy[len(orderedIDs)].Attachments[0].Kind != "image" {
+		t.Fatal("legacy image metadata missing")
 	}
 	following := req(base+"&media=video&scope=following", 200)
 	if len(following) != 3 {
@@ -164,10 +190,14 @@ func TestVideoFeedIntegration(t *testing.T) {
 		if len(page) == 0 {
 			break
 		}
+		if len(page) != min(2, len(orderedIDs)-len(seen)) {
+			t.Fatalf("unexpected page length %d", len(page))
+		}
 		for _, p := range page {
-			if seen[p.ID] || !want[p.ID] {
+			if seen[p.ID] || !want[p.ID] || p.ID != orderedIDs[len(seen)] {
 				t.Fatal("page duplicated/unexpected", p.ID)
 			}
+			checkProjection(p, byID[p.ID])
 			seen[p.ID] = true
 		}
 		before = page[len(page)-1].ID
