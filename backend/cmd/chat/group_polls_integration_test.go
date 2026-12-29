@@ -550,4 +550,76 @@ func TestGroupPollsIntegration(t *testing.T) {
 		t.Fatal("anonymous restored vote exposed identity", count, err)
 	}
 
+	t.Run("note_unicode_boundaries_and_pin_retention", func(t *testing.T) {
+		encode := func(title, body string) string {
+			t.Helper()
+			b, err := json.Marshal(newGroupActivity{Kind: "note", Title: title, Body: body})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		title := strings.Repeat("旅", 200)
+		body := strings.Repeat("à", 4998) + "\n旅"
+		before := snapshot()
+		for _, invalid := range []string{
+			encode(title+"日", body),
+			encode(title, body+"X"),
+			encode("Note", " \t "),
+		} {
+			withEvents(false, func() { call(0, "POST", base, invalid, 400) })
+			if snapshot() != before {
+				t.Fatal("rejected note changed stored activities")
+			}
+		}
+		maxNote := create(encode(" "+title+" ", " "+body+" "))
+		defaultNote := create(encode(" ", "  Khởi hành 09:30 🌍  "))
+		checkNotes := func(pinned bool) {
+			t.Helper()
+			for _, actor := range []int{0, 1, 2, 3} {
+				for _, want := range []struct {
+					id          int64
+					title, body string
+					pin         bool
+				}{
+					{maxNote, title, body, pinned}, {defaultNote, "Ghi chú", "Khởi hành 09:30 🌍", false},
+				} {
+					a := load(actor, want.id)
+					if a.Kind != "note" || a.Title != want.title || a.Body != want.body || (a.PinnedAt != nil) != want.pin ||
+						a.ScheduledAt != nil || a.RemindBeforeMinutes != 0 || len(a.Options) != 0 || len(a.Counts) != 0 || len(a.MyVotes) != 0 || a.MyVote != nil || a.CreatorName != names[0] {
+						t.Fatalf("actor %d changed note %d metadata", actor, want.id)
+					}
+				}
+			}
+		}
+		checkNotes(false)
+		for _, id := range []int64{maxNote, defaultNote} {
+			var created, notifications int
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind='created'),
+ (SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_activity')`, id).Scan(&created, &notifications); err != nil || created != 1 || notifications != 3 {
+				t.Fatalf("note %d creation notifications: %d/%d %v", id, created, notifications, err)
+			}
+		}
+		state := snapshot()
+		pin := path(maxNote, "pin")
+		withEvents(true, func() { call(1, "PUT", pin, "", 200) })
+		checkNotes(true)
+		pinnedState := snapshot()
+		withEvents(false, func() { call(0, "PUT", pin, "", 200) })
+		if snapshot() != pinnedState {
+			t.Fatal("replayed pin changed note")
+		}
+		withEvents(true, func() { call(0, "DELETE", pin, "", 200) })
+		checkNotes(false)
+		if snapshot() != state {
+			t.Fatal("pin/unpin changed saved note content or events")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		checkNotes(false)
+		if snapshot() != state {
+			t.Fatal("migration changed notes")
+		}
+	})
 }
