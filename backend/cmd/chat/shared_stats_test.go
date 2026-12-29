@@ -250,12 +250,15 @@ func TestSharedStatsIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'large stats fixture',$2,true) RETURNING id", room, ids[0]).Scan(&large); err != nil {
 		t.Fatal(err)
 	}
+	var videoIDs []int64
 	for i := 0; i < 30; i++ {
 		when := "2026-01-31T16:00:00Z"
 		if i >= 15 {
 			when = "2026-01-31T18:00:00Z"
 		}
-		attach(msg(0, when, "large video metadata", large), "video", mediax.MaxVideoBytes)
+		id := msg(0, when, "large video metadata", large)
+		videoIDs = append(videoIDs, id)
+		attach(id, "video", mediax.MaxVideoBytes)
 	}
 	attach(msg(0, "2026-02-01T00:00:00Z", "file metadata", large), "file", 17)
 	largePath := fmt.Sprintf("%s/stats?channelId=%d", base, large)
@@ -271,6 +274,53 @@ func TestSharedStatsIntegration(t *testing.T) {
 	largeUTC := get(largePath + "&timeZone=UTC")
 	if largeUTC.Total != largeLocal.Total || len(largeUTC.Months) != 2 || largeUTC.Months[0].Total != (sharedCount{1, 17}) || largeUTC.Months[1].Total != (sharedCount{30, allBytes}) {
 		t.Fatal("UTC large aggregate overflow or misplaced month", largeUTC)
+	}
+	// Reconcile the aggregate with the actual gallery pages, across both
+	// partial and exact-full terminal pages. Equal timestamps must not lose
+	// or duplicate messages; size totals require 64-bit arithmetic.
+	for _, limit := range []int{7, 15, 50} {
+		path := fmt.Sprintf("%s?channelId=%d&kind=media&limit=%d", base, large, limit)
+		var total sharedCount
+		var before int64
+		for offset := 0; ; {
+			request := path
+			if before != 0 {
+				request += fmt.Sprintf("&before=%d", before)
+			}
+			var page sharedContentPage
+			if err := json.Unmarshal(call(1, request, 200), &page); err != nil {
+				t.Fatal(err)
+			}
+			end := min(offset+limit, len(videoIDs))
+			if len(page.Items) != end-offset {
+				t.Fatalf("limit %d offset %d: got %d want %d videos", limit, offset, len(page.Items), end-offset)
+			}
+			for i, item := range page.Items {
+				wantID := videoIDs[len(videoIDs)-1-offset-i]
+				if item.ID != wantID || item.ConversationID != room || item.ChannelID != large || item.SenderID != ids[0] || item.Text != "large video metadata" || len(item.Attachments) != 1 {
+					t.Fatalf("gallery projection mismatch at offset %d", offset+i)
+				}
+				a := item.Attachments[0]
+				if a.ID <= 0 || a.Kind != "video" || a.Name != "fixture" || a.SizeBytes != mediax.MaxVideoBytes || a.ContentType != "application/octet-stream" {
+					t.Fatalf("gallery media metadata mismatch at offset %d", offset+i)
+				}
+				total = addSharedCount(total, sharedCount{1, a.SizeBytes})
+			}
+			offset = end
+			if len(page.Items) < limit {
+				if page.NextBefore != nil || offset != len(videoIDs) {
+					t.Fatal("gallery terminal cursor or count mismatch")
+				}
+				break
+			}
+			if page.NextBefore == nil || *page.NextBefore != page.Items[len(page.Items)-1].ID {
+				t.Fatal("gallery continuation cursor mismatch")
+			}
+			before = *page.NextBefore
+		}
+		if total != largeLocal.ByKind["media"] {
+			t.Fatalf("gallery limit %d total %+v, stats %+v", limit, total, largeLocal.ByKind["media"])
+		}
 	}
 	exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", large, ids[1])
 	call(1, largePath, 404)
