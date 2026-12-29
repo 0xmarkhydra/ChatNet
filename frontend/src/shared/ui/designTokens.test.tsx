@@ -11,8 +11,8 @@ const tailwind = readFileSync(new URL('../../styles/tailwind.css', import.meta.u
 
 describe('shared UI design token contract', () => {
   it.each([
-    ['input', '#f8fafe'],
-    ['page', '#f7f9fd'],
+    ['input', 'var(--sovo-surface-tint)'],
+    ['page', 'var(--sovo-surface-tint)'],
   ])('maps existing %s surface without changing its approved value', (name, value) => {
     expect(theme).toContain(`--soco-surface-${name}: ${value};`)
     expect(tailwind).toContain(`--color-surface-${name}: var(--soco-surface-${name});`)
@@ -27,7 +27,7 @@ describe('shared UI design token contract', () => {
   })
 
   it('preserves the subtle border value and mapping', () => {
-    expect(theme).toContain('--soco-border-subtle: #e8ecf5;')
+    expect(theme).toContain('--soco-border-subtle: var(--sovo-line);')
     expect(tailwind).toContain('--color-border-subtle: var(--soco-border-subtle);')
   })
 

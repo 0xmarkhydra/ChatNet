@@ -26,9 +26,8 @@ describe("AppShellNotices", () => {
   it("keeps the shell siblings and callback behavior without a wrapper", () => {
     const test = renderNotices(true, false, { id: 1, message: "Đã gửi tin nhắn", kind: "success" });
     expect(test.host.children).toHaveLength(2);
-    expect(test.host.firstElementChild?.className).toBe("push-onboarding");
+    expect(test.host.firstElementChild?.matches('section.push-onboarding[aria-live="polite"]')).toBe(true);
     expect(test.host.lastElementChild?.className).toBe("notice toast toast-success");
-    expect(test.host.querySelector('[aria-live="polite"]')).not.toBeNull();
     const later = Array.from(test.host.querySelectorAll("button")).find(button => button.textContent === "Để sau");
     const enable = Array.from(test.host.querySelectorAll("button")).find(button => button.textContent === "Bật thông báo");
     act(() => later?.click());

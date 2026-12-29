@@ -11,6 +11,7 @@ import type { GroupPhotoTarget } from '../utils/groupPhotoTarget'
 import GroupAvatarEditor from './GroupAvatarEditor'
 import ConversationSharedPreview from './ConversationSharedPreview'
 import ConversationDetailsIdentity from './ConversationDetailsIdentity'
+import ConversationTripContext from './ConversationTripContext'
 import ConversationGroupManagementMenu from './ConversationGroupManagementMenu'
 import ConversationManagementSection, { ConversationOptionRow } from './ConversationManagementSection'
 
@@ -46,6 +47,8 @@ type Props = {
   onActivity?: (id: number) => void
   onRefresh?: () => Promise<void>
   onContactSaved?: (id: number, metadata: import('../../contacts').PersonalContactMetadata) => void
+  /** Signed-in username, for the journey card's "both in the same place" note. */
+  viewerUsername?: string
 }
 
 export default function ConversationDetailsPanel(props: Props) {
@@ -61,6 +64,7 @@ function ConversationDetailsPanelScope({
   onChannelsChanged, onChannelDeleted, onLeftGroup, onGroupManagement,
   canCreateChannel, channelCreateBusy, onCreateChannel,
   canEditGroupPhotos, photoBusy, onSavePhoto, onBlock, onUnblock, onClearHistory, activities, onActivity, onRefresh, onContactSaved,
+  viewerUsername,
 }: Props) {
   const trUi = useUiTranslation()
 
@@ -89,6 +93,9 @@ function ConversationDetailsPanelScope({
 
       <ConversationDetailsIdentity conversation={conversation} channel={channel} selectedChannelId={selectedChannelId}
         canEditGroupPhotos={canEditGroupPhotos} photoBusy={photoBusy} onEditPhoto={setPhotoTarget} />
+
+      {!isGroup && conversation.otherUsername && <ConversationTripContext request={request}
+        username={conversation.otherUsername} viewerUsername={viewerUsername} onOpenJourney={onProfile} />}
 
       <ConversationSharedPreview conversationId={conversation.id}
         channelId={isGroup ? selectedChannelId : 0}

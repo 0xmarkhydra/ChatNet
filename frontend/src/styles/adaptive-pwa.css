@@ -93,7 +93,7 @@
     flex: 1 1 auto;
     min-width: 0;
     margin: 0;
-    color: #1b2d4e;
+    color: var(--sovo-text);
     font-size: 20px;
     font-weight: 800;
     letter-spacing: -.4px;
@@ -110,8 +110,8 @@
     padding: 0;
     border: 0;
     border-radius: 12px;
-    background: #edf3ff;
-    color: var(--soco-blue);
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
     cursor: pointer;
   }
   /* Creating a conversation remains available from the top appbar + menu. */
@@ -141,11 +141,11 @@
     min-height: 44px;
     margin: 0;
     padding: 0 12px;
-    border: 1px solid #e9eef8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 12px;
-    background: #f6f8fc;
+    background: var(--sovo-surface-tint);
     box-shadow: none;
-    color: #788ba9;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .social-chat-list-header > .appbar-search-anchor .appbar-search svg {
     flex: 0 0 auto;
@@ -165,10 +165,10 @@
     background: transparent;
     opacity: 1;
     font-size: 16px !important;
-    color: #243650;
+    color: var(--sovo-text);
   }
   .modern-shell.app-layout .social-chat-list-header > .appbar-search-anchor .appbar-search input::placeholder {
-    color: #8c9ab0;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .social-chat-list-header > .appbar-search-anchor .appbar-search:focus-within {
     border-color: #9cb8f7;
@@ -190,10 +190,10 @@
     height: 44px;
     width: 100%;
     padding: 0 12px;
-    border: 1px solid #e9eef8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 12px;
-    background: #f6f8fc;
-    color: #788ba9;
+    background: var(--sovo-surface-tint);
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .social-chat-list-search input {
     min-width: 0;
@@ -205,7 +205,7 @@
     outline: 0;
     background: transparent;
     font-size: 16px;
-    color: #243650;
+    color: var(--sovo-text);
   }
   .modern-shell.app-layout .social-chat-list-search:focus-within {
     border-color: #9cb8f7;
@@ -225,22 +225,22 @@
     flex: 0 0 auto;
     min-height: 35px;
     padding: 0 14px;
-    border: 1px solid #ebeff8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 999px;
     background: var(--soco-surface-page);
-    color: #687b9c;
+    color: var(--sovo-text2);
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
   }
   .modern-shell.app-layout .social-chat-list-filters button.is-active {
-    border-color: #dce7ff;
+    border-color: var(--sovo-line);
     background: transparent;
-    color: var(--soco-blue);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .social-chat-list-filters .social-chat-active-pill {
-    background: #eaf1ff;
+    background: var(--sovo-primary-soft);
     border-radius: 999px;
   }
   .modern-shell.app-layout .social-chat-list > .zalo-conversation-list {
@@ -262,7 +262,7 @@
     border-radius: 12px;
   }
   .modern-shell.app-layout .social-chat-list .zalo-conversation-list .conversation-item:active {
-    background: #edf3ff;
+    background: var(--sovo-primary-soft);
   }
   /* Compact phone chat controls: search + one filter row, no separate heading. */
   .modern-shell.app-layout .social-chat-list {
@@ -319,15 +319,15 @@
     height: 36px;
     min-height: 36px;
     padding: 0;
-    border: 1px solid #e6ecf6;
+    border: 1px solid var(--sovo-line);
     border-radius: 999px;
     background: var(--soco-surface-page);
-    color: #637a9f;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-trigger.is-filtered {
-    border-color: #dce7ff;
-    background: #eaf1ff;
-    color: var(--soco-blue);
+    border-color: var(--sovo-line);
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-tag-icon,
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-trigger > span,
@@ -449,7 +449,7 @@
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: #2563eb;
+    color: var(--sovo-accent);
     cursor: pointer;
   }
   .modern-shell .chatnet-appbar .appbar-mobile-controls .appbar-search-anchor:not(.mobile-search-expanded) .appbar-search,
@@ -468,7 +468,7 @@
     width: 100%;
     padding: 0;
     box-sizing: border-box;
-    background: #fff;
+    background: var(--sovo-surface);
   }
   .modern-shell .chatnet-appbar .appbar-mobile-controls:has(.mobile-search-expanded) .appbar-actions {
     display: none;
@@ -504,7 +504,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: #2563eb;
+    color: var(--sovo-accent);
     cursor: pointer;
   }
   .modern-shell .chatnet-appbar .appbar-mobile-controls .mobile-search-expanded .appbar-search {
@@ -518,9 +518,9 @@
     min-height: 44px;
     margin: 0;
     padding: 0 12px;
-    border: 1px solid #dbe4f5;
+    border: 1px solid var(--sovo-line);
     border-radius: 22px;
-    background: #f3f6fc;
+    background: var(--sovo-bg);
     box-shadow: none;
   }
   .modern-shell .chatnet-appbar .appbar-mobile-controls .mobile-search-expanded .appbar-search input {

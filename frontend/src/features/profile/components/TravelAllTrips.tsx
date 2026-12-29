@@ -1,7 +1,5 @@
-import { Link } from 'react-router-dom'
-import { placeUrl } from '@/shared/api/places'
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Images, MapPin, Pencil, Plane, Plus } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Images, MapPin } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { TravelTrip } from '../api/travelPassport'
@@ -19,9 +17,8 @@ import { tripDays } from '../utils/travelYear'
 import { splitPlaceLabel } from '../utils/travelEntries'
 import { readStages } from '../api/travelResources'
 import { useTravelResources } from '../hooks/useTravelResources'
-import { TripStages } from './TravelResources'
-import { TripRecaps, TripMembers, TripInvitations } from './TravelJournalExtras'
-import type { MediaAttachment } from '@/shared/utils/media'
+import TripDetail from './TripDetail'
+import { TripInvitations } from './TripInvitations'
 
 function TripRow({trip,request,cover,photos,open}:{trip:TravelTrip;request:ProfileRequest;cover?:string;photos:number;open:()=>void}){
  const t=useUiTranslation(),locale=useUiLocale()
@@ -44,13 +41,13 @@ function TripRow({trip,request,cover,photos,open}:{trip:TravelTrip;request:Profi
   <ChevronRight size={18} aria-hidden="true" className="shrink-0"/>
  </li>
 }
-export default function TravelAllTrips({request,username,sessionKey,passport,upload,photosFor,initialSelection}:{initialSelection?:{id:string;day?:string};photosFor?:(destination:string,start:string,end:string)=>TravelMedia[];request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
+export default function TravelAllTrips({request,username,sessionKey,passport,photosFor,initialSelection}:{initialSelection?:{id:string;day?:string};photosFor?:(destination:string,start:string,end:string)=>TravelMedia[];request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;}){
  const t=useUiTranslation(),locale=useUiLocale()
  const coverFor=(destination:string,start:string,end:string)=>photosFor?.(destination,start,end)[0]?.url
  const [today]=useState(()=>new Date().toLocaleDateString('sv'))
  const [sort,setSort]=useState<TripSort>('new'),[year,setYear]=useState(''),[page,setPage]=useState(0)
  const [selection,setSelection]=useState<{id:string;day?:string}|null>(initialSelection??null)
- const [editor,setEditor]=useState<'create'|'edit'|null>(null)
+ const [editor,setEditor]=useState<'edit'|null>(null)
  const {trips,cursor,busy,error,retry:reload,more}=useTravelTripPages(request,username,sessionKey)
  // Sorting and paging need the whole list.
  useEffect(()=>{if(cursor&&!busy&&!error)void more()},[cursor,busy,error,more])
@@ -72,50 +69,17 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
  const sorts=[['new','profile.tripSortNew'],['old','profile.tripSortOld'],['long','profile.tripSortLong']] as const
  const select='min-h-control-touch min-w-0 rounded-ui-md border border-solid border-border-subtle bg-card px-3 text-ui-label! text-foreground'
  const selected=all.find(trip=>trip.id===selection?.id)
- const status=(trip:TravelTrip)=>trip.current?'profile.travelOngoingTrip':isPast(trip)?'profile.travelFinished':'profile.travelPlanned'
- const date=(day:string)=>formatUiDate(day,locale,{dateStyle:'medium',timeZone:'UTC'})
  const canWrite=!!passport.data?.isOwner && !passport.busy && !passport.error
  const refresh=()=>{passport.retry();reload()}
- if (editor && (editor==='create'||selected)) return <section className="grid min-w-0 gap-4">
-  <header className="flex min-w-0 items-center gap-3"><Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>setEditor(null)}><ArrowLeft size={22}/></Button><h2 className="m-0 text-ui-display font-bold">{t(editor==='create'?'profile.previewCreateTrip':'common.edit')}</h2></header>
-  <ProfileTravelManager inline coverFor={coverFor} createOnOpen={editor==='create'} editTrip={editor==='edit'?selected:undefined} coverSrc={selected?coverFor?.(selected.destination,selected.startDate,selected.endDate):undefined} sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:refresh}} onFormClose={()=>setEditor(null)}/>
+ if (editor && selected) return <section className="grid min-w-0 gap-4">
+  <header className="flex min-w-0 items-center gap-3"><Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>setEditor(null)}><ArrowLeft size={22}/></Button><h2 className="m-0 text-ui-display! font-bold">{t('common.edit')}</h2></header>
+  <ProfileTravelManager inline coverFor={coverFor} editTrip={selected} coverSrc={coverFor?.(selected.destination,selected.startDate,selected.endDate)} sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:refresh}} onFormClose={()=>setEditor(null)}/>
  </section>
- if (selected) return <section className="@container grid min-w-0 gap-4">
-  <header className="flex flex-wrap items-center justify-between gap-3">
-    <div className="flex min-w-0 items-center gap-3">
-      <Button variant="ghost" size="icon" aria-label={t('profile.travelTrips')} onClick={()=>{setSelection(null);reload()}}><ArrowLeft size={22}/></Button>
-      <h2 className="m-0 min-w-0 wrap-anywhere text-ui-display font-bold">{selected.title}</h2>
-    </div>
-    <Button variant="outline" disabled={!canWrite} onClick={()=>setEditor('edit')}><Pencil size={16}/>{t('common.edit')}</Button>
-  </header>
-  <div className="relative h-[clamp(210px,23vw,350px)] overflow-hidden rounded-ui-xl border border-border-subtle bg-card">
-    <TravelCover src={coverFor?.(selected.destination,selected.startDate,selected.endDate)} destination={selected.destination} className="absolute inset-0 size-full" />
-  </div>
-  <div className="grid min-w-0 items-start gap-4 @passport-spread:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-    <div className="min-w-0 rounded-ui-xl border border-border-subtle bg-card p-4 sm:p-5">
-      <TripStages key={selected.id+':'+(selection?.day??'')} initialDay={selection?.day??selected.startDate} request={request} trip={selected} username={username} upload={upload}/>
-    </div>
-    <aside className="grid min-w-0 gap-4 rounded-ui-xl border border-border-subtle bg-card p-4 sm:p-5">
-    {!!selected.stops?.length && <section className="grid gap-2">
-    <strong>{t('discover.privateStops')}</strong>
-    {selected.stops.map(stop => <Link key={stop.id} to={placeUrl(stop.id)} className="flex min-h-control-touch items-center gap-2 rounded-ui-md bg-secondary px-3 text-primary no-underline"><MapPin size={16}/>{stop.name}</Link>)}
-   </section>}
-      <div className="grid gap-2">
-        <span className="flex items-center gap-2 text-ui-label font-medium text-primary"><Plane size={18}/>{t(status(selected))}</span>
-        <strong className="flex items-start gap-2 text-ui-body"><CalendarDays size={18} className="shrink-0"/>{date(selected.startDate)} - {date(selected.endDate)}</strong>
-        <span className="flex items-start gap-2 text-ui-label text-muted-foreground"><MapPin size={16} className="shrink-0"/>{selected.destination}</span>
-        <span className="text-ui-caption text-muted-foreground">{t(selected.shared?'profile.tripShared':'profile.passportPrivate')}</span>
-        {selected.lookingForCompanion && <span className="text-ui-label text-primary">{t('profile.travelCompanion')}</span>}
-      </div>
-      <TripMembers key={'members:'+selected.id} request={request} trip={selected}/>
-      <TripRecaps key={'recap:'+selected.id} request={request} trip={selected} username={username}/>
-    </aside>
-  </div>
- </section>
+ if (selected) return <TripDetail key={selected.id} request={request} trip={selected} username={username} today={today} initialDay={selection?.day} photos={photosFor?.(selected.destination,selected.startDate,selected.endDate)??[]} cover={coverOf(selected)} canWrite={canWrite} onBack={()=>{setSelection(null);reload()}} onEdit={()=>setEditor('edit')}/>
  return <section className="@container grid min-w-0 gap-4">
   <header className="flex flex-wrap items-center justify-between gap-3">
-   <h2 className="m-0 text-ui-display font-bold">{t('profile.travelTrips')}</h2>
-   <Button size="lg" disabled={!canWrite} onClick={()=>setEditor('create')}><Plus/>{t('profile.previewCreateTrip')}</Button>
+   <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelTrips')}</h2>
+   <div className="flex flex-wrap items-center gap-2"><TripInvitations request={request}/><ProfileTravelManager createOnOpen onCreated={id=>setSelection({id})} sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:refresh}}/></div>
   </header>
   {featured&&<JourneyTripTicket key={featured.id} trip={featured} request={request} today={today} cover={coverOf(featured)} open={day=>setSelection({id:featured.id,day})}/>}
   {upcoming.length>0&&<section className="grid gap-3">
@@ -148,6 +112,5 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
   {!all.length&&<ProfileTravelCollection list kind="trips" passport={{...passport,busy,error,retry:reload,data:busy||error?null:passport.data}} tripsOverride={all}/>}
   {error&&trips.length>0&&<div role="status" className="flex flex-wrap items-center gap-3 text-ui-label text-muted-foreground">{t('profile.travelUnavailable')}<Button variant="outline" onClick={()=>void more()}>{t('common.retry')}</Button></div>}
   {cursor&&!error&&<p role="status" className="m-0 text-ui-label text-muted-foreground">{t('common.loading')}</p>}
-  <TripInvitations request={request}/>
  </section>
 }

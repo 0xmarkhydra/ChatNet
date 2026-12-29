@@ -37,7 +37,7 @@
     width: 100%;
     padding: 10px 5px 8px;
     box-sizing: border-box;
-    border: 1px solid #e5eaf4;
+    border: 1px solid var(--sovo-line);
     border-radius: 18px;
     background: var(--soco-surface);
     box-shadow: 0 5px 19px rgba(34,59,96,.06);
@@ -50,12 +50,12 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: #597392;
+    color: var(--sovo-text2);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
   .desktop-conversation-rail button:focus-visible {
-    outline: 2px solid #3674e8;
+    outline: 2px solid var(--sovo-primary);
     outline-offset: 2px;
   }
   .desktop-conversation-rail-home {
@@ -63,7 +63,7 @@
     height: 49px;
     border-radius: 15px !important;
     background: var(--chat-rail-action-fill) !important;
-    color: #2a6de0 !important;
+    color: var(--sovo-accent) !important;
   }
   .desktop-conversation-rail-search,
   .desktop-conversation-rail-all {
@@ -72,13 +72,13 @@
     border-radius: 11px;
   }
   .desktop-conversation-rail button:hover {
-    background: #edf4ff;
-    color: #2965d3;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .desktop-conversation-rail-divider {
     flex: 0 0 1px;
     width: 35px;
-    background: #e9eef5;
+    background: var(--sovo-surface2);
   }
   .desktop-conversation-rail-scroller {
     display: flex;
@@ -100,7 +100,7 @@
     position: relative;
     border-radius: 14px;
   }
-  .desktop-conversation-rail-entry.selected { background: #eef4ff !important; }
+  .desktop-conversation-rail-entry.selected { background: var(--sovo-primary-soft) !important; }
   .desktop-conversation-rail-entry .desktop-conversation-rail-marker {
     position: absolute;
     top: 14px;
@@ -111,7 +111,7 @@
     background: transparent;
   }
   .desktop-conversation-rail-entry.selected .desktop-conversation-rail-marker {
-    background: #397aee;
+    background: var(--sovo-primary);
   }
   .modern-shell.app-layout .desktop-conversation-rail-entry .desktop-conversation-rail-avatar {
     display: grid;
@@ -146,10 +146,10 @@
     min-width: 18px;
     box-sizing: border-box;
     padding: 0 3px;
-    border: 1.5px solid white;
+    border: 1.5px solid var(--sovo-surface);
     border-radius: 12px;
     color: white;
-    background: var(--chat-unread-fill, #3478ef);
+    background: var(--chat-unread-fill, var(--sovo-primary));
     font-size: 9px;
     font-weight: 800;
     pointer-events: none;
@@ -169,7 +169,7 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: #edf2fb !important;
+    background: var(--sovo-bg) !important;
   }
   .desktop-conversation-rail-load {
     width: 40px;
@@ -195,7 +195,7 @@
     opacity: 0;
     transform: translate3d(-15px,0,0);
     transition: transform .24s cubic-bezier(.2,.85,.24,1), opacity .2s, visibility .2s;
-    border: 1px solid #e3eaf5;
+    border: 1px solid var(--sovo-line);
     border-radius: 18px;
     background: var(--soco-surface);
     box-shadow: 10px 8px 32px rgba(35,56,91,.17);
@@ -230,8 +230,8 @@
     height: 32px;
     border: 0;
     border-radius: 9px;
-    background: #f0f4fb;
-    color: #607b9d;
+    background: var(--sovo-bg);
+    color: var(--sovo-text2);
     cursor: pointer;
   }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout > .conversation-panel {
@@ -260,7 +260,7 @@
     width: var(--desktop-channels-w);
     height: auto;
     min-height: 0;
-    border: 1px solid #e4ebf6;
+    border: 1px solid var(--sovo-line);
     border-radius: 18px;
     background: var(--soco-surface);
     box-shadow: 9px 5px 25px rgba(34,57,92,.10);
@@ -279,7 +279,7 @@
   .modern-shell.app-layout .avatar-rail-layout .group-channel-sidebar-heading {
     min-height: 69px;
     padding: 13px 11px;
-    border-bottom: 1px solid #edf1f8;
+    border-bottom: 1px solid var(--sovo-line-soft);
     gap: 8px;
   }
   .modern-shell.app-layout .avatar-rail-layout .group-channel-sidebar-intro strong { font-size: 14px; }
@@ -289,9 +289,9 @@
     border-radius: 12px;
   }
   .modern-shell.app-layout .avatar-rail-layout .group-channel-sidebar-row.selected {
-    outline: 1px solid #bfd5ff;
+    outline: 1px solid var(--sovo-line);
     outline-offset: -1px;
-    background: #e8f1ff;
+    background: var(--sovo-primary-soft);
   }
   .modern-shell.app-layout .avatar-rail-layout .group-channel-sidebar-close { display: grid; }
   .modern-shell.app-layout .avatar-rail-layout .group-channel-sidebar-search { margin-top: 10px; }
@@ -381,7 +381,7 @@
     flex: 1 1 0;
     font-size: 17px;
     font-weight: 750;
-    color: #213552;
+    color: var(--sovo-text);
     white-space: nowrap;
     min-width: 0;
   }
@@ -394,8 +394,8 @@
     width: 34px;
     height: 34px;
     border-radius: 10px;
-    background: #edf3ff;
-    color: #386bd5;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-heading-text,
   .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-meta {
@@ -420,7 +420,7 @@
     background: var(--chat-rail-search-fill);
     font: inherit;
     font-size: 13px;
-    color: #273b5b;
+    color: var(--sovo-text);
     transition: opacity .18s ease;
   }
   .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-search-line input {
@@ -485,7 +485,7 @@
   }
   .modern-shell.app-layout .desktop-conversation-rail-meta small {
     font-size: 11px;
-    color: #7d90a7;
+    color: var(--sovo-text2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -496,7 +496,7 @@
   }
   .desktop-conversation-rail .desktop-conversation-rail-empty {
     font-size: 12px;
-    color: #8090a5;
+    color: var(--sovo-text2);
     padding: 10px 5px;
   }
   .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
@@ -580,8 +580,8 @@
     padding: 0;
     border: 0;
     border-radius: 7px;
-    background: #f1f5ff;
-    color: #70829c;
+    background: var(--sovo-bg);
+    color: var(--sovo-text2);
     cursor: pointer;
   }
   .desktop-conversation-rail.is-expanded .desktop-conversation-rail-mute.is-muted {
@@ -629,15 +629,15 @@
     height: 34px;
     padding: 0 10px;
     border-radius: 11px;
-    background: #f1f5fc;
-    color: #6684ab;
+    background: var(--sovo-bg);
+    color: var(--sovo-text2);
     cursor: text;
   }
   .modern-shell.app-layout .desktop-conversation-rail-search-field > svg {
     flex: 0 0 19px;
   }
   .modern-shell.app-layout .desktop-conversation-rail-search-field:focus-within {
-    background: #eaf1fd;
+    background: var(--sovo-primary-soft);
     outline: 1px solid #b9d0f5;
   }
   .modern-shell.app-layout .desktop-conversation-rail-search-line input {
@@ -647,7 +647,7 @@
     height: 100%;
     padding: 0;
     background: transparent;
-    color: #243852;
+    color: var(--sovo-text);
     border: 0;
   }
   .desktop-conversation-rail .desktop-conversation-rail-footer,
@@ -703,7 +703,7 @@
     gap: 0;
     border-radius: 13px;
     background: var(--chat-rail-action-fill);
-    color: #2b70d8;
+    color: var(--sovo-accent);
   }
   .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-trigger > span,
   .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-trigger > svg:last-child,

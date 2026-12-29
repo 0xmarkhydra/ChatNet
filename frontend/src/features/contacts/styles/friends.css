@@ -1,7 +1,7 @@
 .friend-search-panel {
   margin: 0 10px 10px;
   padding: 12px;
-  border: 1px solid #e1e8f2;
+  border: 1px solid var(--sovo-line);
   border-radius: 16px;
   background: var(--soco-surface);
   box-shadow: 0 10px 28px rgba(28, 48, 80, .08);
@@ -25,13 +25,13 @@
 }
 
 .friend-search-title strong {
-  color: #172238;
+  color: var(--sovo-text);
   font-size: 14px;
 }
 
 .friend-search-title small {
   margin-top: 2px;
-  color: #7a879b;
+  color: var(--sovo-text2);
   font-size: 11px;
 }
 
@@ -51,9 +51,9 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 11px;
-  border: 1px solid #dce4ef;
+  border: 1px solid var(--sovo-line);
   border-radius: 13px;
-  background: #f8faff;
+  background: var(--sovo-surface-tint);
 }
 
 .friend-search-input-wrap:focus-within {
@@ -63,7 +63,7 @@
 }
 
 .friend-search-input-wrap > span {
-  color: #2859d8;
+  color: var(--sovo-accent);
   font-size: 20px;
   line-height: 1;
 }
@@ -90,7 +90,7 @@
 
 .friend-search-state {
   padding: 16px 10px;
-  color: #7a879b;
+  color: var(--sovo-text2);
   text-align: center;
   font-size: 12px;
   line-height: 1.45;
@@ -98,7 +98,7 @@
 
 .friend-suggestion-label {
   padding: 4px 4px 2px;
-  color: #66758d;
+  color: var(--sovo-text2);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0;
@@ -121,7 +121,7 @@
 }
 
 .friend-result:hover {
-  background: #f3f7ff;
+  background: var(--sovo-surface-tint);
 }
 
 .friend-request-row {
@@ -139,15 +139,15 @@
   padding: 6px 10px;
   border: 0;
   border-radius: 10px;
-  background: #2859d8;
-  color: var(--soco-surface);
+  background: var(--sovo-primary);
+  color: var(--sovo-on-primary);
   font-size: 11px;
   font-weight: 800;
 }
 
 .friend-request-actions button.secondary {
-  background: #eef2f6;
-  color: #647084;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
 }
 
 .friend-avatar {
@@ -157,8 +157,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(145deg, #e9f0ff, #dfe9ff);
-  color: #2859d8;
+  background: linear-gradient(145deg, var(--sovo-surface2), var(--sovo-primary-soft));
+  color: var(--sovo-accent);
   font-weight: 800;
 }
 
@@ -180,13 +180,13 @@
 }
 
 .friend-result-copy strong {
-  color: #172238;
+  color: var(--sovo-text);
   font-size: 13px;
 }
 
 .friend-result-copy span {
   margin-top: 2px;
-  color: #7a879b;
+  color: var(--sovo-text2);
   font-size: 11px;
 }
 
@@ -194,7 +194,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #6c7a91;
+  color: var(--sovo-text2);
 }
 
 .friend-result-action small {
@@ -203,7 +203,7 @@
 }
 
 .friend-result-action span {
-  color: #2859d8;
+  color: var(--sovo-accent);
   font-size: 24px;
   line-height: 1;
 }
@@ -284,7 +284,7 @@
   overflow: hidden;
   border: 1px solid rgba(224, 231, 241, .92);
   border-radius: 28px;
-  background: rgba(255, 255, 255, .98);
+  background: color-mix(in srgb, var(--sovo-surface) 98%, transparent);
   box-shadow: 0 32px 90px rgba(13, 25, 45, .25);
 }
 
@@ -296,7 +296,7 @@
 
 .connect-eyebrow {
   display: block;
-  color: #2859d8;
+  color: var(--sovo-accent);
   font-size: 10px;
   font-weight: 900;
   letter-spacing: .12em;
@@ -310,15 +310,15 @@
   padding: 12px;
   border: 1px solid #e4eadb;
   border-radius: 18px;
-  background: linear-gradient(135deg, #f9fbf4, #f2f7e8);
+  background: linear-gradient(135deg, var(--sovo-surface-tint), #f2f7e8);
 }
 
 .connect-identity-avatar { width: 48px; height: 48px; border-radius: 50%; }
 .connect-identity-card > div { min-width: 0; }
 .connect-identity-card strong,
 .connect-identity-card span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.connect-identity-card strong { color: #182238; font-size: 14px; }
-.connect-identity-card span { margin-top: 2px; color: #78859a; font-size: 12px; }
+.connect-identity-card strong { color: var(--sovo-text); font-size: 14px; }
+.connect-identity-card span { margin-top: 2px; color: var(--sovo-text2); font-size: 12px; }
 
 .connect-identity-card > button {
   width: 38px;
@@ -326,8 +326,8 @@
   padding: 0;
   border: 0;
   border-radius: 12px;
-  background: #2859d8;
-  color: var(--soco-surface);
+  background: var(--sovo-primary);
+  color: var(--sovo-on-primary);
   font-size: 20px;
 }
 
@@ -339,8 +339,8 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: #edf1f5;
-  color: #718097;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
   font-size: 18px;
 }
 
@@ -359,17 +359,17 @@
   justify-content: center;
   border-radius: 12px;
   background: #eef4e3;
-  color: #2859d8;
+  color: var(--sovo-accent);
 }
 
-.connect-result .friend-result-action.relationship-accepted { background: #eef3f8; color: #52647d; }
-.connect-result .friend-result-action.relationship-outgoing { background: #f3f4f6; color: #7c8797; }
-.connect-result .friend-result-action.relationship-incoming { background: #2859d8; color: var(--soco-surface); }
+.connect-result .friend-result-action.relationship-accepted { background: var(--sovo-bg); color: var(--sovo-text2); }
+.connect-result .friend-result-action.relationship-outgoing { background: var(--sovo-bg); color: var(--sovo-text2); }
+.connect-result .friend-result-action.relationship-incoming { background: var(--sovo-primary); color: var(--sovo-on-primary); }
 .connect-result .friend-result-action small { font-size: 11px; font-weight: 800; }
 
 .friend-search-state strong,
 .friend-search-state span { display: block; }
-.friend-search-state strong { color: #354158; font-size: 13px; }
+.friend-search-state strong { color: var(--sovo-text2); font-size: 13px; }
 .friend-search-state span { margin-top: 4px; }
 
 .connect-loading {
@@ -384,7 +384,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #2859d8;
+  background: var(--sovo-primary);
   animation: connect-dot 1s ease-in-out infinite;
 }
 
@@ -471,7 +471,7 @@
 }
 
 .connect-ios-header strong {
-  color: #111827;
+  color: var(--sovo-text);
   font-size: 21px;
   font-weight: 760;
   letter-spacing: -.025em;
@@ -480,7 +480,7 @@
 
 .connect-ios-header small {
   margin-top: 3px;
-  color: #8e8e93;
+  color: var(--sovo-text2);
   font-size: 12px;
   font-weight: 500;
 }
@@ -491,8 +491,8 @@
   height: 32px;
   border: 0;
   border-radius: 50%;
-  background: #e9e9ee;
-  color: #6e6e73;
+  background: var(--sovo-surface2);
+  color: var(--sovo-text2);
   font-size: 20px;
   font-weight: 500;
 }
@@ -504,29 +504,29 @@
   gap: 8px;
   border: 0;
   border-radius: 12px;
-  background: #ededf2;
+  background: var(--sovo-surface2);
   box-shadow: none;
 }
 
 .connect-search-input:focus-within {
   border: 0;
-  background: #e9e9ef;
+  background: var(--sovo-surface2);
   box-shadow: inset 0 0 0 1px rgba(76, 120, 0, .16);
 }
 
 .connect-search-input > span {
-  color: #8e8e93;
+  color: var(--sovo-text2);
 }
 
 .connect-search-input input {
   height: 44px;
-  color: #1c1c1e;
+  color: var(--sovo-text);
   font-size: 16px !important;
   font-weight: 500;
 }
 
 .connect-search-input input::placeholder {
-  color: #8e8e93;
+  color: var(--sovo-text2);
   opacity: 1;
 }
 
@@ -536,7 +536,7 @@
   height: 26px;
   border-radius: 50%;
   background: #c7c7cc;
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
   font-size: 16px;
 }
 
@@ -562,14 +562,14 @@
 }
 
 .connect-identity-card strong {
-  color: #1c1c1e;
+  color: var(--sovo-text);
   font-size: 14px;
   font-weight: 700;
 }
 
 .connect-identity-card span {
   margin-top: 1px;
-  color: #8e8e93;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 
@@ -588,8 +588,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #ededf2;
-  color: #2859d8;
+  background: var(--sovo-surface2);
+  color: var(--sovo-accent);
   font-size: 17px;
   font-weight: 700;
 }
@@ -612,7 +612,7 @@
 
 .connect-results .friend-suggestion-label {
   padding: 11px 12px 6px;
-  color: #8e8e93;
+  color: var(--sovo-text2);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .01em;
@@ -635,7 +635,7 @@
 
 .connect-result:hover,
 .connect-result:active {
-  background: #f7f7f9 !important;
+  background: var(--sovo-surface-tint) !important;
 }
 
 .connect-result .friend-avatar {
@@ -644,14 +644,14 @@
 }
 
 .connect-result .friend-result-copy strong {
-  color: #1c1c1e;
+  color: var(--sovo-text);
   font-size: 14px;
   font-weight: 700;
 }
 
 .connect-result .friend-result-copy span {
   margin-top: 2px;
-  color: #8e8e93;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 
@@ -662,7 +662,7 @@
   justify-content: center;
   border-radius: 999px;
   background: #edf4e4;
-  color: #2859d8;
+  color: var(--sovo-accent);
 }
 
 .connect-result .friend-result-action small {
@@ -676,18 +676,18 @@
 }
 
 .connect-result .friend-result-action.relationship-accepted {
-  background: #f0f0f3;
-  color: #636366;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
 }
 
 .connect-result .friend-result-action.relationship-outgoing {
-  background: #f0f0f3;
-  color: #8e8e93;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
 }
 
 .connect-result .friend-result-action.relationship-incoming {
-  background: #2859d8;
-  color: var(--soco-surface);
+  background: var(--sovo-primary);
+  color: var(--sovo-on-primary);
 }
 
 .connect-results .friend-search-state {
@@ -696,12 +696,12 @@
 }
 
 .connect-results .friend-search-state strong {
-  color: #3a3a3c;
+  color: var(--sovo-text);
   font-size: 14px;
 }
 
 .connect-results .friend-search-state span {
-  color: #8e8e93;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 
@@ -773,7 +773,7 @@
 .friend-search-state button {
   border: 0;
   background: transparent;
-  color: #4f46e5;
+  color: var(--sovo-accent);
   font-weight: 700;
   cursor: pointer;
 }
@@ -788,10 +788,10 @@
   white-space: nowrap;
   min-height: 38px;
   padding: 8px 10px;
-  border: 1px solid #dbe4ff;
+  border: 1px solid var(--sovo-line);
   border-radius: 12px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--sovo-primary-soft);
+  color: var(--sovo-accent);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -809,7 +809,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-  color: #64748b;
+  color: var(--sovo-text2);
 }
 .friend-profile-avatar { width: 72px; height: 72px; font-size: 24px; }
 .friend-profile-actions { display: flex; width: 100%; gap: 9px; margin-top: 17px; }
@@ -818,21 +818,21 @@
   min-height: 42px;
   border: 0;
   border-radius: 12px;
-  background: #4f46e5;
+  background: var(--sovo-primary);
   color: white;
   font-weight: 700;
 }
-.friend-profile-actions button + button { background: #eef2ff; color: #4338ca; }
+.friend-profile-actions button + button { background: var(--sovo-primary-soft); color: var(--sovo-accent); }
 .account-sessions-panel {
   padding: 12px 16px 18px;
-  background: #f8faff;
-  border-top: 1px solid #e7eafd;
+  background: var(--sovo-surface-tint);
+  border-top: 1px solid var(--sovo-line);
 }
 .account-sessions-panel > p {
   margin: 0 0 12px;
   font-size: 12px;
   line-height: 1.5;
-  color: #667085;
+  color: var(--sovo-text2);
 }
 .account-session-item {
   display: flex;
@@ -840,7 +840,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 0;
-  border-top: 1px solid #e6eafd;
+  border-top: 1px solid var(--sovo-line);
 }
 .account-session-details {
   display: flex;
@@ -853,8 +853,8 @@
 .account-session-details small {
   overflow-wrap: anywhere;
 }
-.account-session-details strong { font-size: 13px; color: #253168; }
-.account-session-details small { font-size: 11px; color: #667085; }
+.account-session-details strong { font-size: 13px; color: var(--sovo-text); }
+.account-session-details small { font-size: 11px; color: var(--sovo-text2); }
 .account-session-item > button { flex-shrink: 0; }
 .account-revoke-others { margin-top: 10px; }
 @media (max-width: 390px) {

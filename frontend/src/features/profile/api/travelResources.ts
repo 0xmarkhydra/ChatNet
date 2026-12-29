@@ -8,7 +8,7 @@ export {
   type Collection, type CollectionItem, type TravelReference, type TravelPage,
 } from '@/shared/api/travelCollections'
 
-export type TripStage = CollectionItem & { day: string; note: string; photos?: MediaAttachment[]; version?: number }
+export type TripStage = CollectionItem & { day: string; note: string; startsAt?: string | null; name?: string | null; photos?: MediaAttachment[]; version?: number }
 export type JournalNote = {photos?: MediaAttachment[]; id:string; day:string; note:string; shared:boolean; updatedAt?:string}
 export type TripMember = {username:string; accepted:boolean}
 export type TripInvitation = {id:string; owner:string; title:string; accepted:boolean}
@@ -123,4 +123,35 @@ export async function saveAlbum(request:ProfileRequest,files:File[],place:string
 }
 export async function removeAlbumItem(request:ProfileRequest,id:string,signal:AbortSignal) {
   await checked(request,albumPath+'/'+encodeURIComponent(id),{method:'DELETE',signal})
+}
+
+export type PackingItem = { id: string; name: string; packed: boolean }
+export type TripExpense = { id: string; name: string; amountMinor: number; currency: string; version: number }
+const isPacking = (v: unknown): v is PackingItem => object(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.packed === 'boolean'
+const isExpense = (v: unknown): v is TripExpense => object(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.amountMinor === 'number' && typeof v.currency === 'string' && typeof v.version === 'number'
+
+export async function readPacking(request: ProfileRequest, id: string, signal: AbortSignal) {
+  const raw: unknown = await (await checked(request, tripRoot(id) + '/packing', { signal })).json()
+  if (!object(raw) || !Array.isArray(raw.items) || !raw.items.every(isPacking)) throw Error('Invalid travel response')
+  return { items: raw.items, nextCursor: null }
+}
+export async function readExpenses(request: ProfileRequest, id: string, signal: AbortSignal, offset = '0') {
+  const raw: unknown = await (await checked(request, tripRoot(id) + '/expenses?limit=100&offset=' + encodeURIComponent(offset), { signal })).json()
+  if (!object(raw) || !Array.isArray(raw.items) || !raw.items.every(isExpense)) throw Error('Invalid travel response')
+  return { items: raw.items, nextCursor: typeof raw.nextOffset === 'number' && raw.nextOffset > 0 ? String(raw.nextOffset) : null }
+}
+/** Splits the amount equally between the signed-in user and the members who accepted the trip. */
+export async function addExpense(request: ProfileRequest, tripId: string, username: string, expense: { id: string; name: string; amountMinor: number; currency: string; day: string }, signal: AbortSignal) {
+  const userId = async (name: string) => {
+    const raw: unknown = await (await checked(request, '/api/users/' + encodeURIComponent(name) + '/profile', { signal })).json()
+    if (!object(raw) || typeof raw.id !== 'number') throw Error('Invalid profile response')
+    return raw.id
+  }
+  const members = (await readMembers(request, tripId, signal)).filter(member => member.accepted)
+  const ids = await Promise.all([username, ...members.map(member => member.username)].map(userId))
+  await checked(request, tripRoot(tripId) + '/expenses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+    body: JSON.stringify({ ...expense, paidBy: ids[0], splitMethod: 'equal', participants: ids.map(id => ({ userId: id })) }) })
+}
+export const removeExpense = async (request: ProfileRequest, tripId: string, expense: TripExpense, signal: AbortSignal) => {
+  await checked(request, tripRoot(tripId) + '/expenses/' + encodeURIComponent(expense.id) + '?version=' + expense.version, { method: 'DELETE', signal })
 }

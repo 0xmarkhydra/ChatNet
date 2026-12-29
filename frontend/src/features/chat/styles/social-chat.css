@@ -47,7 +47,7 @@
   .social-chat-list-title h2 {
     margin: 0;
     padding-top: 1px;
-    color: #1b2d4e;
+    color: var(--sovo-text);
     font-size: 18px;
     font-weight: 760;
     line-height: 25px;
@@ -64,13 +64,13 @@
     padding: 0;
     border: 0;
     border-radius: 11px;
-    background: #eff3ff;
-    color: var(--soco-blue);
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
     cursor: pointer;
   }
 
   .social-chat-new:hover {
-    background: #e2eaff;
+    background: var(--sovo-surface2);
   }
 
   .social-chat-list-search {
@@ -81,11 +81,11 @@
     gap: 10px;
     width: 100%;
     height: 46px;
-    border: 1px solid #eef1f8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 12px;
     padding: 0 14px;
     background: var(--soco-surface-input);
-    color: #8b9ab3;
+    color: var(--sovo-text2);
   }
 
   .social-chat-list-search:focus-within {
@@ -100,13 +100,13 @@
     border: none;
     outline: none;
     background: transparent;
-    color: #243651;
+    color: var(--sovo-text);
     font: inherit;
     font-size: 12px;
   }
 
   .social-chat-list-search input::placeholder {
-    color: #8c9ab0;
+    color: var(--sovo-text2);
   }
   .social-chat-list-search input::-webkit-search-cancel-button {
     cursor: pointer;
@@ -118,13 +118,13 @@
     flex-wrap: wrap;
     gap: 8px;
     margin: 10px 12px;
-    color: #657793;
+    color: var(--sovo-text2);
     font-size: 12px;
   }
   .social-chat-list .conversation-search-status button {
     border: 0;
     background: transparent;
-    color: var(--soco-blue);
+    color: var(--sovo-accent);
     font: inherit;
     font-weight: 650;
     cursor: pointer;
@@ -143,10 +143,10 @@
     box-sizing: border-box;
     min-height: 35px;
     padding: 0 13px;
-    border: 1px solid #edf0f8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 9px;
     background: var(--soco-surface);
-    color: #657793;
+    color: var(--sovo-text2);
     font: inherit;
     font-size: 12px;
     font-weight: 650;
@@ -155,15 +155,15 @@
   }
 
   .social-chat-list-filters button:hover {
-    background: #f4f7fe;
+    background: var(--sovo-surface-tint);
   }
   .social-chat-list-filters button.is-active {
-    border-color: #e3eafd;
+    border-color: var(--sovo-line);
     background: transparent;
-    color: var(--soco-blue);
+    color: var(--sovo-accent);
   }
   .social-chat-list-filters .social-chat-active-pill {
-    background: #eff3ff;
+    background: var(--sovo-primary-soft);
     border-radius: 9px;
   }
 
@@ -225,7 +225,7 @@
     height: 37px;
     margin-left: 0;
     padding: 0;
-    color: #637a9f;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout
     .social-chat-list
@@ -239,7 +239,7 @@
     min-width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #e9edff;
+    background: var(--sovo-surface2);
   }
 
   .modern-shell.app-layout .social-chat-list > .zalo-conversation-list {
@@ -271,14 +271,14 @@
     .zalo-conversation-list
     .conversation-item.active {
     box-shadow: none;
-    background: #eff3ff;
+    background: var(--sovo-primary-soft);
   }
 
   .modern-shell.app-layout
     .social-chat-list
     .zalo-conversation-list
     .conversation-item:hover:not(.active) {
-    background: #f4f7fe;
+    background: var(--sovo-surface-tint);
   }
 
   .modern-shell.app-layout
@@ -300,11 +300,11 @@
   .modern-shell.app-layout .social-chat-list .conversation-copy strong {
     font-size: 13px;
     font-weight: 750;
-    color: #243750;
+    color: var(--sovo-text);
   }
   .modern-shell.app-layout .social-chat-list .conversation-copy span {
     font-size: 11px;
-    color: #8795ac;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .social-chat-list .conversation-copy time {
     font-size: 10px;
@@ -375,7 +375,7 @@
     .chat-head
     .translate-controls
     button:hover {
-    background: #eff3ff;
+    background: var(--sovo-primary-soft);
   }
 
   .modern-shell.app-layout .social-chat-layout .messages {
@@ -384,7 +384,7 @@
     padding: 20px 16px 18px;
   }
   .modern-shell.app-layout .social-chat-layout .message .bubble {
-    border: 1px solid #e8edf6;
+    border: 1px solid var(--sovo-line);
     border-radius: 14px 14px 14px 5px;
     background: var(--soco-surface);
     box-shadow: 0 3px 8px rgba(29, 50, 88, 0.04);
@@ -392,9 +392,9 @@
   .modern-shell.app-layout .social-chat-layout .message.mine .bubble {
     border: none;
     border-radius: 14px 14px 5px 14px;
-    background: linear-gradient(110deg, #2763e9, #8757ec);
+    background: linear-gradient(110deg, var(--sovo-primary), #8757ec);
     box-shadow: none;
-    color: var(--soco-surface);
+    color: var(--sovo-on-primary);
   }
 
   .modern-shell.app-layout .social-chat-layout .media-composer.composer {
@@ -415,14 +415,14 @@
     .media-composer
     > input:not(.hidden-media-input) {
     min-height: 44px;
-    border: 1px solid #edf1f8;
+    border: 1px solid var(--sovo-line-soft);
     border-radius: 12px;
     background: var(--soco-surface-input);
   }
   .modern-shell.app-layout .social-chat-layout .media-composer .send-button {
     min-width: 65px;
     border-radius: 12px;
-    background: linear-gradient(110deg, #2763e9, #8757ec);
+    background: linear-gradient(110deg, var(--sovo-primary), #8757ec);
     box-shadow: none;
   }
 
@@ -511,8 +511,8 @@
   padding: 0;
   border: 0;
   border-radius: 9px;
-  background: #f0f4fd;
-  color: #536b90;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
   cursor: pointer;
 }
 .conversation-details-heading > .sidebar-panel-close:hover,
@@ -520,7 +520,7 @@
   .group-settings-sidebar
   .group-settings-heading
   > .sidebar-panel-close:hover {
-  background: #e6edff;
+  background: var(--sovo-surface2);
   color: #365b99;
 }
 .conversation-details-heading > .sidebar-panel-close:focus-visible,
@@ -560,7 +560,7 @@
     bottom: 8px;
     width: min(304px, 55%);
     padding: 20px 17px;
-    border: 1px solid #e4eaf4;
+    border: 1px solid var(--sovo-line);
     border-radius: 16px;
     background: var(--soco-surface);
     box-shadow: 0 10px 40px rgba(27, 46, 82, 0.18);
@@ -639,7 +639,7 @@
     border: none;
     border-radius: 12px;
     background: var(--soco-surface);
-    color: #8799b4;
+    color: var(--sovo-text2);
     font-size: 11px;
     line-height: 15px;
     text-align: center;
@@ -760,7 +760,7 @@
     min-height: 0;
     object-fit: contain;
     border-radius: 14px;
-    background: #e9edf2;
+    background: var(--sovo-surface2);
   }
   .modern-shell.app-layout .social-chat-layout .media-composer.composer {
     position: relative;
@@ -773,7 +773,7 @@
     margin: 5px 15px 10px 14px;
     padding: 7px 12px;
     gap: 5px;
-    border: 1px solid #dae4f3;
+    border: 1px solid var(--sovo-line);
     border-radius: 16px;
     background: var(--soco-surface);
     box-shadow: none;
@@ -813,14 +813,14 @@
     padding: 0;
     border: none;
     background: transparent;
-    color: #6684b6;
+    color: var(--sovo-text2);
     box-shadow: none;
   }
   .modern-shell.app-layout
     .social-chat-layout
     .media-composer
     > .attach-button {
-    color: var(--soco-blue);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout
     .social-chat-layout
@@ -846,7 +846,7 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    color: #243651;
+    color: var(--sovo-text);
     font-size: 15px;
     line-height: 22px;
   }
@@ -926,7 +926,7 @@
   .modern-shell.app-layout .social-chat-layout .media-composer > button:is(
     .attach-button, .chat-composer-image, .voice-record-trigger
   ):is(:hover, :focus-visible) {
-    background: #e3ebff;
+    background: var(--sovo-surface2);
   }
   .modern-shell.app-layout .social-chat-layout .media-composer > button:is(
     .attach-button, .chat-composer-image, .voice-record-trigger
@@ -974,11 +974,11 @@
   > .bubble,
 .social-chat-layout .messages .message.mine > .bubble,
 .social-chat-layout .messages .message.mine .message-content > .bubble {
-  color: var(--soco-surface);
-  background: linear-gradient(115deg, #1d4ed8, #6538d6);
+  color: var(--sovo-on-primary);
+  background: linear-gradient(115deg, var(--sovo-primary), #6538d6);
 }
 .social-chat-layout .message.mine .message-inline-link {
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
   text-decoration-color: rgba(255, 255, 255, 0.82);
 }
 
@@ -988,8 +988,8 @@
   display: block;
   margin-top: 12px;
   padding-top: 11px;
-  border-top: 1px solid #e7ebf3;
-  color: #62748f;
+  border-top: 1px solid var(--sovo-line);
+  color: var(--sovo-text2);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.65;
@@ -1012,10 +1012,10 @@
   gap: 7px;
   margin-top: 7px;
   padding: 5px 9px;
-  border: 1px solid #e5ecfb;
+  border: 1px solid var(--sovo-line);
   border-radius: 11px;
-  background: #f1f5ff;
-  color: #416bc3;
+  background: var(--sovo-bg);
+  color: var(--sovo-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -1027,7 +1027,7 @@
   cursor: pointer;
 }
 .social-chat-layout .chat-translation-action:hover {
-  background: #e8efff;
+  background: var(--sovo-surface2);
 }
 /* The per-message translation action is an icon outside the bubble, not a text
    chip below it. Its position follows the bubble even when translated text grows. */
@@ -1054,7 +1054,7 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: #6a81aa;
+  color: var(--sovo-text2);
   box-shadow: none;
   transform: translateY(-50%);
 }
@@ -1070,8 +1070,8 @@
   right: calc(100% + 8px);
 }
 .social-chat-layout .messages .message-content > .bubble > .chat-translation-action:hover {
-  background: #e8efff;
-  color: #416bc3;
+  background: var(--sovo-surface2);
+  color: var(--sovo-accent);
 }
 .social-chat-layout .chat-translation-action:focus-visible,
 .social-chat-layout .translation-flip-pill:focus-visible {
@@ -1079,8 +1079,8 @@
   outline-offset: 2px;
 }
 .social-chat-layout .chat-translation-loading {
-  background: #f7f9ff;
-  color: #6c80a0;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   border-color: transparent;
 }
 .social-chat-layout .chat-translation-loading svg {
@@ -1096,22 +1096,22 @@
   margin-top: 7px;
   padding: 6px 11px;
   border-radius: 999px;
-  border-color: #dddafb;
-  background: #f8f9fe;
-  color: #8891a1;
+  border-color: var(--sovo-line);
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
 }
 .social-chat-layout .translation-flip-pill b {
-  color: #637088;
+  color: var(--sovo-text2);
   font-size: 11px;
   letter-spacing: 0.04em;
 }
 .social-chat-layout .translation-flip-pill small {
-  color: #8e98a6;
+  color: var(--sovo-text2);
   font-size: 11px;
 }
 .social-chat-layout .translation-flip-pill .translation-flip-icon,
 .social-chat-layout .translation-flip-pill .translation-flip-swap {
-  color: #8a95a7;
+  color: var(--sovo-text2);
   font-size: 13px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1151,10 +1151,10 @@
   gap: 12px;
   padding: 20px;
   overflow: hidden;
-  border: 1px solid #dbe5f4;
+  border: 1px solid var(--sovo-line);
   border-radius: 22px;
   background: var(--soco-surface);
-  color: #203351;
+  color: var(--sovo-text);
   box-shadow: 0 25px 75px rgba(18, 36, 72, 0.32);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1175,13 +1175,13 @@
   gap: 14px;
 }
 .translation-dialog-modal .translation-hub-heading strong {
-  color: #172f54;
+  color: var(--sovo-text);
   font-size: 18px;
   font-weight: 750;
   line-height: 1.3;
 }
 .translation-dialog-modal .translation-hub-heading small {
-  color: #516582;
+  color: var(--sovo-text2);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1205,46 +1205,46 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: #f1f5fb;
-  color: #526780;
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
   cursor: pointer;
 }
 .translation-dialog-modal .translation-dialog-close:hover {
-  background: #e6edfa;
-  color: #1e40af;
+  background: var(--sovo-surface2);
+  color: var(--sovo-accent);
 }
 .translation-dialog-modal .translation-language-search {
   flex: 0 0 auto;
   min-height: 48px;
   margin: 0;
   padding: 0 13px;
-  border: 1px solid #ccd9ec;
+  border: 1px solid var(--sovo-line);
   border-radius: 13px;
-  background: #f6f8fd;
-  color: #516989;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
 }
 .translation-dialog-modal .translation-language-search:focus-within {
-  border-color: #6088ed;
+  border-color: var(--sovo-primary);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 .translation-dialog-modal .translation-language-search input {
   height: 46px;
   min-width: 0;
-  color: #1f3558;
+  color: var(--sovo-text);
   caret-color: var(--soco-blue);
   font-size: 14px;
 }
 .translation-dialog-modal .translation-language-search input::placeholder {
-  color: #647893;
+  color: var(--sovo-text2);
   opacity: 1;
 }
 .translation-dialog-modal .translation-language-search button {
-  color: #445c7a;
-  background: #e8eef8;
+  color: var(--sovo-text2);
+  background: var(--sovo-surface2);
 }
 .translation-dialog-modal .translation-language-count {
   padding: 0 2px 0;
-  color: #385276;
+  color: var(--sovo-text2);
   gap: 10px;
 }
 .translation-dialog-modal .translation-language-count span {
@@ -1252,7 +1252,7 @@
   font-weight: 700;
 }
 .translation-dialog-modal .translation-language-count small {
-  color: #647894;
+  color: var(--sovo-text2);
   font-size: 10px;
 }
 .translation-dialog-modal .translation-language-list {
@@ -1270,46 +1270,46 @@
 }
 .translation-dialog-modal .translation-language-list > button {
   min-height: 73px;
-  border: 1px solid #e0e7f3;
+  border: 1px solid var(--sovo-line);
   border-radius: 14px;
   background: var(--soco-surface);
-  color: #1e3557;
+  color: var(--sovo-text);
   box-shadow: none;
 }
 .translation-dialog-modal .translation-language-list > button:hover,
 .translation-dialog-modal .translation-language-list > button:focus-visible {
-  background: #f3f7ff;
+  background: var(--sovo-surface-tint);
   border-color: #99b7f8;
   transform: none;
   outline: none;
 }
 .translation-dialog-modal .translation-language-list > button.active {
-  background: #eaf1ff;
-  border-color: #4a7ee9;
+  background: var(--sovo-primary-soft);
+  border-color: var(--sovo-primary);
   box-shadow: inset 3px 0 0 var(--soco-blue);
 }
 .translation-dialog-modal .translation-language-copy strong {
-  color: #172f54;
+  color: var(--sovo-text);
   font-size: 13px;
 }
 .translation-dialog-modal .translation-language-copy small {
-  color: #435978;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 .translation-dialog-modal .translation-language-copy em {
-  color: #627593;
+  color: var(--sovo-text2);
   font-size: 10px;
 }
 .translation-dialog-modal .translation-language-list > button > b {
-  color: #285cce;
+  color: var(--sovo-accent);
   font-size: 10px;
 }
 .translation-dialog-modal .translation-language-list > button > i {
-  color: #164bb4;
+  color: var(--sovo-accent);
   background: #cbdcff;
 }
 .translation-dialog-modal .translation-language-empty {
-  color: #526784;
+  color: var(--sovo-text2);
 }
 .translation-dialog-modal :is(button, input):focus-visible {
   outline: 3px solid rgba(37, 99, 235, 0.33);
@@ -1338,7 +1338,7 @@
 /* The composer is one field container: its children do not create
    additional rectangular surfaces, including on narrow screens. */
 .modern-shell.app-layout .social-chat-layout .media-composer.composer {
-  border: 1px solid #dbe5f3;
+  border: 1px solid var(--sovo-line);
   background: var(--soco-surface);
 }
 .modern-shell.app-layout
@@ -1412,7 +1412,7 @@
   outline: none;
   background: transparent;
   box-shadow: none;
-  color: #243651;
+  color: var(--sovo-text);
   font-family: inherit;
   font-size: 15px;
   line-height: 22px;
@@ -1428,7 +1428,7 @@
 .modern-shell.app-layout .social-chat-layout .message-content .chat-forwarded-caption {
   display: block;
   margin: 0 2px 5px;
-  color: #8190a6;
+  color: var(--sovo-text2);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
@@ -1465,7 +1465,7 @@
     align-items: center;
     gap: 4px;
     padding: 3px;
-    border: 1px solid #e0e6f3;
+    border: 1px solid var(--sovo-line);
     border-radius: 18px;
     background: var(--soco-surface);
     box-shadow: 0 6px 18px rgba(31, 48, 81, .13);
@@ -1519,13 +1519,13 @@
     border: none;
     border-radius: 50%;
     background: var(--soco-surface);
-    color: #61718e;
+    color: var(--sovo-text2);
     cursor: pointer;
   }
   .modern-shell.app-layout .social-chat-layout .chat-message-hover-toolbar > button:hover,
   .modern-shell.app-layout .social-chat-layout .chat-message-hover-toolbar > button:focus-visible {
-    background: #edf2ff;
-    color: #315fd0;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .social-chat-layout .chat-message-hover-toolbar > button:disabled {
     opacity: .45;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
-import { Check, MapPin, Plus, Users, X } from 'lucide-react'
+import { Check, MapPin, Plus, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { SearchField } from '@/shared/ui/search-field'
@@ -9,8 +9,6 @@ import { requestPlaces, type Place } from '@/shared/api/places'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useLatest } from '@/shared/hooks/useLatest'
 import type { ProfileRequest } from '../api/profile'
-import type { TravelTrip } from '../api/travelPassport'
-import type { TripStage } from '../api/travelResources'
 const MapPicker = lazy(() => import('@/shared/ui/PostMapPicker'))
 
 export function TripPlaceSearch({ request, value, onSelect, disabled, selectedLabel }: {
@@ -75,12 +73,12 @@ export function TripDestinationPicker({ request, value, disabled, onChange }: {
   const t=useUiTranslation()
   const [map, setMap]=useState(false)
   const [selected, setSelected]=useState<Place|null>(null)
-  return <div className="grid min-w-0 gap-2">
-    <strong className="text-ui-label">{t('profile.tripDestination')}</strong>
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+    <strong className="col-span-2 text-ui-label">{t('profile.tripDestination')}</strong>
     <TripPlaceSearch request={request} value={value || null} selectedLabel={selected?.name || value} disabled={disabled} onSelect={place=>{setSelected(place);onChange(place?.name ?? '')}}/>
     <Button type="button" variant="outline" disabled={disabled} onClick={()=>setMap(v=>!v)}><MapPin size={18}/>{t('profile.previewMap')}</Button>
-    {map && <Suspense fallback={<p role="status">{t('common.loading')}</p>}><MapPicker verifiedOnly value="" disabled={disabled}
-      onConfirm={pin=>{setSelected(null);onChange(pin.name);setMap(false)}}/></Suspense>}
+    {map && <div className="col-span-2 min-w-0"><Suspense fallback={<p role="status">{t('common.loading')}</p>}><MapPicker verifiedOnly value="" disabled={disabled}
+      onConfirm={pin=>{setSelected(null);onChange(pin.name);setMap(false)}}/></Suspense></div>}
   </div>
 }
 
@@ -106,7 +104,7 @@ export function TripFriendPicker({ request, selected, onChange, disabled, exclud
   const needle=query.trim().toLocaleLowerCase()
   const visible=friends?.filter(f=>!excluded.includes(f.username)&&(!needle||(f.username+' '+f.displayName).toLocaleLowerCase().includes(needle)))??[]
   return <div className="grid min-w-0 gap-2">
-    <div className="flex flex-wrap items-center justify-between gap-2"><strong className="flex items-center gap-2"><Users size={18}/>{t('profile.travelMembers')}</strong><Button type="button" variant="outline" disabled={disabled} onClick={()=>setOpen(v=>!v)}><Plus size={16}/>{t('profile.travelInvite')}</Button></div>
+    <Button type="button" variant="outline" className="w-full" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}><Plus size={16}/>{t('profile.travelInvite')}</Button>
     {selected.length>0&&<div className="flex flex-wrap gap-2">{selected.map(name=><span key={name} className="flex items-center gap-1 rounded-full bg-accent px-2 py-1 text-ui-caption"><UserAvatar username={name} name={name} className="size-6"/>{name}<button type="button" disabled={disabled} aria-label={t('common.clear')+' '+name} onClick={()=>onChange(selected.filter(n=>n!==name))}><X size={14}/></button></span>)}</div>}
     {open&&<div className="grid gap-2 rounded-ui-md border border-border-subtle p-2">
       <Input type="search" aria-label={t('common.ui.searchNameAccount')} placeholder={t('common.ui.searchNameAccount')} value={query} onChange={e=>setQuery(e.target.value)} disabled={disabled}/>
@@ -118,25 +116,4 @@ export function TripFriendPicker({ request, selected, onChange, disabled, exclud
 export function plannerDays(start: string, end: string) {
   const count=Math.floor((Date.parse(end)-Date.parse(start))/86400000)+1
   return Number.isFinite(count)&&count>0&&count<=366 ? Array.from({length:count},(_,i)=>new Date(Date.parse(start)+i*86400000).toISOString().slice(0,10)) : []
-}
-export function TripPlanStages({ request, trip, stages, onChange, disabled }: {
-  request: ProfileRequest; trip: TravelTrip; stages: TripStage[]; onChange: (stages: TripStage[])=>void; disabled: boolean
-}) {
-  const t=useUiTranslation()
-  const days=plannerDays(trip.startDate,trip.endDate)
-  const [day,setDay]=useState('')
-  const current=days.includes(day)?day:days[0]
-  const invalid=stages.some(s=>!days.includes(s.day))
-  function update(id:string, patch:Partial<TripStage>) {onChange(stages.map(s=>s.id===id?{...s,...patch}:s))}
-  return <section className="grid min-w-0 gap-3 border-t border-border-subtle pt-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><strong>{t('profile.previewItinerary')}</strong><Button type="button" variant="outline" disabled={disabled||!current} onClick={()=>onChange([...stages,{id:crypto.randomUUID(),day:current,note:'',placeId:null,postId:null}])}><Plus size={16}/>{t('profile.travelAddStage')}</Button></div>
-    {days.length>0&&<nav className="flex gap-2 overflow-x-auto pb-1">{days.map((d,i)=><Button key={d} type="button" size="sm" variant={current===d?'secondary':'outline'} aria-pressed={current===d} onClick={()=>setDay(d)}>{t('profile.previewDay')} {i+1}</Button>)}</nav>}
-    {current&&<small className="text-muted-foreground">{current}</small>}
-    {invalid&&<p role="alert" className="text-destructive">{t('profile.tripWriteFailed')}</p>}
-    {stages.filter(s=>s.day===current||!days.includes(s.day)).map(s=><article key={s.id} className="grid gap-2 rounded-ui-md border border-border-subtle p-3">
-      <div className="flex items-center gap-2"><select aria-label={t('profile.previewDay')} value={s.day} disabled={disabled} className="min-w-0 flex-1 rounded-ui-md border border-border bg-card p-2" onChange={e=>update(s.id,{day:e.target.value})}>{!days.includes(s.day)&&<option value={s.day}>{s.day}</option>}{days.map(d=><option key={d} value={d}>{d}</option>)}</select><Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={t('common.clear')} onClick={()=>onChange(stages.filter(a=>a.id!==s.id))}><X size={18}/></Button></div>
-      <label className="grid gap-1 text-ui-label">{t('profile.travelNotes')}<Input value={s.note} maxLength={2000} disabled={disabled} onChange={e=>update(s.id,{note:e.target.value})}/></label>
-      <TripPlaceSearch request={request} value={s.placeId} selectedLabel={s.placeName} disabled={disabled} onSelect={p=>update(s.id,{placeId:p?.id??null,placeName:p?.name})}/>
-    </article>)}
-  </section>
 }

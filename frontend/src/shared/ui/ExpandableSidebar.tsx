@@ -12,6 +12,8 @@ export type SidebarItem = {
   count?: number
   keyShortcuts?: string
   describedBy?: string
+  badge?: string
+  disabled?: boolean
 }
 
 // The label's layout is identical in both rail modes; only the collapsed
@@ -116,13 +118,14 @@ export default function ExpandableSidebar({ label, navLabel, items, className, h
       {header}
       <nav className={'app-sidebar-nav relative flex min-h-0 w-sidebar-content flex-1 flex-col gap-1.75 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pointer-events-none group-hover/sidebar:pointer-events-auto group-has-[:focus-visible]/sidebar:pointer-events-auto group-data-[collapsible=false]/sidebar:pointer-events-auto'} aria-label={navLabel} ref={navRef}>
         <span ref={pillRef} aria-hidden="true" className="sidebar-liquid-pill pointer-events-none absolute z-0 box-border left-[var(--sidebar-pill-x,0px)] top-[var(--sidebar-pill-y,0px)] w-[var(--sidebar-pill-w,58px)] h-[var(--sidebar-pill-h,51px)] rounded-ui-md border border-solid border-primary/20 bg-primary/15 shadow-ui-sm opacity-0 [&.is-ready]:opacity-100 motion-safe:transition-[left,top,width,height,opacity] motion-safe:duration-[420ms] motion-safe:ease-[cubic-bezier(.34,1.4,.5,1)] motion-safe:[&.is-sliding[data-direction=down]]:origin-top motion-safe:[&.is-sliding[data-direction=down]]:animate-[app-sidebar-liquid-down_420ms_cubic-bezier(.34,1.4,.5,1)_both] motion-safe:[&.is-sliding[data-direction=up]]:origin-bottom motion-safe:[&.is-sliding[data-direction=up]]:animate-[app-sidebar-liquid-up_420ms_cubic-bezier(.34,1.4,.5,1)_both]"/>
-        {items.map(({ key, label: itemLabel, Icon, active, action, count, keyShortcuts, describedBy }) => (
-          <Button variant="ghost" key={key} aria-label={itemLabel} aria-keyshortcuts={keyShortcuts}
+        {items.map(({ key, label: itemLabel, Icon, active, action, count, keyShortcuts, describedBy, badge, disabled }) => (
+          <Button variant="ghost" key={key} disabled={disabled} aria-label={badge ? `${itemLabel} (${badge})` : itemLabel} aria-keyshortcuts={keyShortcuts}
             aria-describedby={count ? describedBy : undefined}
             className={cn(sidebarLinkClass, active && 'is-active bg-transparent text-primary font-bold hover:bg-transparent')}
             aria-current={active ? 'page' : undefined} ref={active ? activeButtonRef : undefined} onClick={action}>
             <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
             <span className={sidebarLabelClass}>{itemLabel}</span>
+            {badge && <span className={cn('absolute end-3 rounded-full bg-muted px-2 text-ui-caption text-muted-foreground', sidebarCopyClass)} aria-hidden="true">{badge}</span>}
             {count ? <b className={cn(sidebarCountClass, countClassName)} aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
           </Button>
         ))}

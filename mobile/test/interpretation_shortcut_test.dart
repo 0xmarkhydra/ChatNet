@@ -72,7 +72,7 @@ void main() {
         .offset;
     expect(tuck(), Offset.zero);
 
-    // Reading down hides the header, the dock and the button together.
+    // Reading down hides the header and tucks the button away.
     final scroller = find.byKey(const ValueKey('explore-compact-all'));
     final down = await tester.startGesture(tester.getCenter(scroller));
     await down.moveBy(const Offset(0, -24));
@@ -84,11 +84,11 @@ void main() {
     expect(tuck().dx, greaterThan(1));
     expect(find.byKey(shortcutKey).hitTestable(), findsNothing);
 
-    // Scrolling back up brings it back where it was.
+    // Returning to the top brings it back where it was.
     final up = await tester.startGesture(tester.getCenter(scroller));
     await up.moveBy(const Offset(0, 24));
     await tester.pump();
-    await up.moveBy(const Offset(0, 120));
+    await up.moveBy(const Offset(0, 600));
     await tester.pump();
     await up.up();
     await tester.pumpAndSettle();

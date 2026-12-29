@@ -30,5 +30,13 @@ export default {
   "settings.newRequests": "Cho phép lời mời mới",
   "settings.newRequestsHint": "Tắt để ngăn lời mời kết bạn mới từ người khác.",
   "settings.onlineHint": "Ẩn sự hiện diện trong danh sách và kết quả tìm kiếm.",
-  "settings.saveFailed": "Lưu thất bại. Cài đặt trước đó vẫn được giữ."
+  "settings.saveFailed": "Lưu thất bại. Cài đặt trước đó vẫn được giữ.",
+  "settings.themeLabel": "Chế độ màu",
+  "settings.themeIntro": "Chọn giao diện sáng, tối hoặc tự đổi theo thiết bị. Lựa chọn được lưu trên thiết bị này.",
+  "settings.themeSystem": "Theo thiết bị",
+  "settings.themeSystemHint": "Tự đổi sáng hoặc tối giống điện thoại, máy tính của bạn.",
+  "settings.themeLight": "Sáng",
+  "settings.themeLightHint": "Nền sáng, dễ đọc ban ngày.",
+  "settings.themeDark": "Tối",
+  "settings.themeDarkHint": "Nền tối, dịu mắt vào ban đêm.",
 } as const

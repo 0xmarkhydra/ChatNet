@@ -52,7 +52,7 @@
   color: #278b63;
 }
 .conversation-rail-notification-state.is-muted {
-  color: #8190a6;
+  color: var(--sovo-text2);
 }
 .conversation-rail-notification-state svg {
   width: 14px;
@@ -203,7 +203,7 @@
   flex: 0 0 12px;
   width: 12px;
   height: 13px;
-  color: #8d9bad;
+  color: var(--sovo-text2);
   opacity: .8;
 }
 :is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status .conversation-rail-notification-state svg {

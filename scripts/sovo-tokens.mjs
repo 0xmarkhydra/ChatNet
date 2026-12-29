@@ -95,6 +95,7 @@ export function css(tokens) {
     header('/*').replace(/\n\/\*/g, '\n *').replace(/\n$/, '\n */\n') +
     ':root {\n' +
     [
+      '  color-scheme: light;',
       ...colors('light'),
       ...scale('space', 'px'),
       ...scale('radius', 'px'),
@@ -104,9 +105,10 @@ export function css(tokens) {
       ...scale('motion', 'ms'),
     ].join('\n') +
     '\n}\n\n' +
-    '/* Dark roles, ready for a web dark mode; nothing sets data-theme yet. */\n' +
+    '/* Dark roles. The web app sets data-theme from the appearance setting\n' +
+    ' * (light, dark or following the system); see shared/theme/appearance.ts. */\n' +
     ':root[data-theme="dark"] {\n' +
-    colors('dark').join('\n') +
+    ['  color-scheme: dark;', ...colors('dark')].join('\n') +
     '\n}\n'
   );
 }
