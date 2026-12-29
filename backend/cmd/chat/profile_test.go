@@ -202,6 +202,64 @@ func TestProfileUpdateCommitRecoveryIntegration(t *testing.T) {
 	if snapshot() != before || views(renamed) != final {
 		t.Fatal("migration replay changed profile or session data")
 	}
+	// All profile text limits must be measured in runes, not UTF-8 bytes.
+	maxFields := map[string]string{
+		"username":    renamed,
+		"displayName": strings.Repeat("旅", 100),
+		"bio":         strings.Repeat("🌿", 160),
+		"city":        strings.Repeat("界", 100),
+		"workplace":   strings.Repeat("ế", 160),
+		"school":      strings.Repeat("학", 160),
+	}
+	jsonBody := func(fields map[string]string) string {
+		t.Helper()
+		b, e := json.Marshal(fields)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return string(b)
+	}
+	exactFields := func(p profileState, want map[string]string) {
+		t.Helper()
+		if p.Username != want["username"] || p.DisplayName != want["displayName"] || p.Bio != want["bio"] || p.City != want["city"] || p.Workplace != want["workplace"] || p.School != want["school"] {
+			t.Fatal("profile boundary values changed")
+		}
+	}
+	checkFields := func(want map[string]string) {
+		t.Helper()
+		for _, raw := range []string{req(0, "GET", "/api/profile", "", 200), req(2, "GET", "/api/profile", "", 200), req(1, "GET", path(renamed), "", 200)} {
+			var p profileState
+			if e := json.Unmarshal([]byte(raw), &p); e != nil {
+				t.Fatal(e)
+			}
+			exactFields(p, want)
+		}
+	}
+	trimmed := map[string]string{}
+	for k, v := range maxFields {
+		trimmed[k] = "　" + v + " "
+	}
+	exactFields(update(2, jsonBody(trimmed)), maxFields)
+	checkFields(maxFields)
+	maxSnapshot, maxViews := snapshot(), views(renamed)
+	for _, field := range []string{"displayName", "bio", "city", "workplace", "school"} {
+		bad := map[string]string{}
+		for k, v := range maxFields {
+			bad[k] = v
+		}
+		bad[field] += "界"
+		req(0, "PUT", "/api/profile", jsonBody(bad), 400)
+		if snapshot() != maxSnapshot || views(renamed) != maxViews {
+			t.Fatalf("over-limit %s changed profile", field)
+		}
+	}
+	// A legacy client may omit the other fields while explicitly clearing one.
+	maxFields["bio"] = ""
+	exactFields(update(0, jsonBody(map[string]string{"username": renamed, "displayName": maxFields["displayName"], "bio": ""})), maxFields)
+	checkFields(maxFields)
+	restored := map[string]string{"username": renamed, "displayName": second.DisplayName, "bio": second.Bio, "city": second.City, "workplace": second.Workplace, "school": second.School}
+	exactFields(update(2, jsonBody(restored)), restored)
+	checkFields(restored)
 	// Real PNG bytes in a local S3-compatible fixture; no provider outside this test.
 	objects := map[string][]byte{}
 	objectPath := func(owner int64, file string) string {
