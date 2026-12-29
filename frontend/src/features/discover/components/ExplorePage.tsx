@@ -26,6 +26,8 @@ import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
 import DestinationPreview from './DestinationPreview'
+import DiscoverMapHero from './DiscoverMapHero'
+import { DESKTOP_QUERY, useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import '../styles/explore-page.css'
 
 const banners = {
@@ -57,6 +59,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const locale = useUiLocale()
 
   const [params, setParams] = useSearchParams()
+  const desktop = useMediaQuery(DESKTOP_QUERY)
   const [topicFilters,setTopicFilters]=useState<TopicFilters>({})
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null)
   const [remoteTopic, setRemoteTopic] = useState('')
@@ -123,6 +126,16 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     next.delete('place')
     if (value === 'all') next.delete('tab')
     else next.set('tab', value)
+    setParams(next)
+  }
+
+  function searchDestination(query: string) {
+    const next = new URLSearchParams(params)
+    next.set('tab', 'places')
+    for (const key of ['region','category','bookmarks','map']) next.delete(key)
+    next.set('destination', query)
+    offsets.current.delete('places')
+    next.delete('place')
     setParams(next)
   }
 
@@ -199,15 +212,10 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           <active.icon className="shrink-0" size={24} aria-hidden="true" />
           <h2 className="max-w-1/2 text-balance wrap-anywhere">{trUi(active.intro)}</h2>
         </header>}
-      {tab === 'all' && <DestinationPreview request={props.request} search={keyword} onSearch={query => {
-        const next = new URLSearchParams(params)
-        next.set('tab', 'places')
-        for (const key of ['region','category','bookmarks','map']) next.delete(key)
-        next.set('destination', query)
-        offsets.current.delete('places')
-        next.delete('place')
-        setParams(next)
-      }} />}
+      {/* Desktop opens on the map; phones keep the photo row. */}
+      {tab === 'all' && (desktop
+        ? <DiscoverMapHero request={props.request} search={keyword} onSearch={searchDestination} />
+        : <DestinationPreview request={props.request} search={keyword} onSearch={searchDestination} />)}
       {tab === 'all' && <Button variant="outline" className="min-h-control-touch justify-self-start" onClick={() => setTab('places')}>{trUi('discover.findDestination')}</Button>}
 
     {tab === 'recent' ? <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi("common.recent")} onRetry={retry} />}>

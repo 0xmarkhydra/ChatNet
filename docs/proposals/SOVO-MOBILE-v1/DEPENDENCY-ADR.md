@@ -1,6 +1,6 @@
 # Hồ sơ ADR dependency mobile
 
-Trạng thái DRAFT, SOCCO-253 (ARC-003/009/022). Source `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. License và platform theo metadata upstream của phiên bản ghi trong bảng. Không có bằng chứng native build hoặc phê duyệt package mới. Các phiên bản candidate dùng để đánh giá, chưa là version được chọn.
+Trạng thái DRAFT, SOCCO-253 (ARC-003/009/022). Source `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. License và platform theo metadata upstream của phiên bản ghi trong bảng. Đã có bản đo Android arm64 cho các package hiện hữu. Các package mới vẫn chờ duyệt. Các phiên bản candidate dùng để đánh giá, chưa là version được chọn.
 
 ## ADR cho từng package
 
@@ -29,6 +29,23 @@ Trạng thái DRAFT, SOCCO-253 (ARC-003/009/022). Source `8fd4c40916d707ccbd097b
 
 Baseline iOS `mobile/ios/Podfile` đặt platform 14.0; Android lấy minSdk/targetSdk từ Flutter trong `mobile/android/app/build.gradle.kts`. Có platform trên pub.dev chưa chứng minh tương thích với phiên bản cụ thể của toolchain dự án.
 
+Ngày 2026-12-27, SHA `97b1067671808263c22faaa02c330c91392c03d6`, Flutter 3.50.0 và Dart 3.14.0: `flutter build apk --release --analyze-size --target-platform=android-arm64 --no-pub` thành công. APK có 60.642.331 byte, dùng khóa debug theo cấu hình hiện tại. Đây là số đo toàn ứng dụng trên Android, chưa đo delta từng package. iOS chưa chạy vì môi trường Windows.
+
+### Dung lượng Android theo package đã cài
+
+Đã đối chiếu APK 60.642.331 byte với báo cáo `apk-code-size-analysis_01.json` của bản đo trên. Tổng các nút lá trong `lib/arm64-v8a/libapp.so (Dart AOT)` cho biết số byte công cụ gán trực tiếp cho từng package.
+
+| Package | Dart AOT (byte) | Asset riêng (byte) |
+| --- | ---: | ---: |
+| flutter_riverpod | 13.689 | 0 |
+| riverpod | 124.765 | 0 |
+| flutter_map | 196.619 | 2.424 |
+
+Asset riêng của flutter_map là `flutter_map_logo.png`. Các số đo này chưa phản ánh chênh lệch APK khi bỏ một package. Mã dùng chung, tree shaking và nén có thể làm thay đổi kết quả.
+
+- SHA-256 APK `40bbfa36404fa5696e9577e9b1c522a401ef58d8647173e0c088cf394e774651`
+- SHA-256 báo cáo `77906c3563a5b1ff4cdda03d0c1ee48524728f6c19763d62d39feb093360646f`
+
 | Package | Android delta release | iOS delta release | Cách đo và điều kiện |
 | --- | --- | --- | --- |
 | flutter_riverpod | NOT RUN | NOT RUN | Đã nằm trong baseline; đo đóng góp bằng size-analysis, giữ version nếu chưa có lợi ích nâng cấp |
@@ -40,4 +57,4 @@ Baseline iOS `mobile/ios/Podfile` đặt platform 14.0; Android lấy minSdk/tar
 
 Sau khi có phép spike, dùng cùng SHA, Flutter/Dart, build mode, target ABI, assets và min SDK. Đo artifact byte và delta so với baseline bằng `flutter build apk --release --analyze-size --target-platform=android-arm64` và trên macOS `flutter build ios --release --no-codesign --analyze-size`. Ghi SHA, lockfile, output, cấu hình và mã lỗi. Không ký bằng khóa release/đẩy store để đo package. Đo tải trên thiết bị đại diện riêng, kiểm min OS và permission. Chốt budget sau SOCCO-268. Kiểm tra license toàn dependency tree và vulnerability theo runner security trước duyệt.
 
-Không có số đo kích thước đáng tin cậy trong đợt này. Package candidate chưa được thêm vào pubspec.yaml hoặc lockfile. Mỗi quyết định cần người duyệt có tên và ngày trong approval register trước khi thêm package vào dự án.
+Chưa có số đo delta từng package hoặc số đo iOS. Package candidate chưa được thêm vào pubspec.yaml hoặc lockfile. Mỗi quyết định cần người duyệt có tên và ngày trong approval register trước khi thêm package vào dự án.

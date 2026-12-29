@@ -3,6 +3,7 @@ import { isAppLocale } from "../../i18n";
 import { saveAppLocalePreference } from "../../i18n";
 import { savePreferences as savePreferencesRequest, translateText } from "../api/translation";
 import { type ChatTranslationSettings, persistConversationTranslationSettings, type ConversationTranslationSettingsMap } from "../lib/conversationTranslationSettings";
+import { setBilingualView } from "../lib/bilingualView";
 import { type Message } from "../types";
 import { type Session } from "../../../shared/types/session";
 import { type ToastKind } from "../../../shared/utils/toast";
@@ -149,6 +150,10 @@ export function useTranslationActions({
     if (!persistConversationTranslationSettings(session.user.id, updated)) {
       setNotice('Không lưu được cài đặt dịch trên thiết bị này.', 'error');
       return false;
+    }
+    // A display style chosen in the full settings replaces the quick bilingual switch.
+    if (settings.display !== conversationTranslationOverrides[conversationId]?.display) {
+      setBilingualView(session.user.id, conversationId, false);
     }
     setConversationTranslationOverrides(updated);
     setTranslations({});

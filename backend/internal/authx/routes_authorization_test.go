@@ -176,6 +176,36 @@ func cachedSessionHelpers(file *ast.File) map[string]bool {
 		}
 		return true
 	})
+	// A helper may add a check of its own before a cached session helper,
+	// as in session(s.requireX(h)): the session helper still runs first.
+	ast.Inspect(file, func(node ast.Node) bool {
+		assign, ok := node.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+			return true
+		}
+		name, ok := assign.Lhs[0].(*ast.Ident)
+		literal, isFunc := assign.Rhs[0].(*ast.FuncLit)
+		if !ok || !isFunc || len(literal.Type.Params.List) != 1 || len(literal.Type.Params.List[0].Names) != 1 || len(literal.Body.List) != 1 {
+			return true
+		}
+		ret, ok := literal.Body.List[0].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			return true
+		}
+		outer, ok := ret.Results[0].(*ast.CallExpr)
+		if !ok || len(outer.Args) != 1 {
+			return true
+		}
+		helper, ok := outer.Fun.(*ast.Ident)
+		inner, innerOK := outer.Args[0].(*ast.CallExpr)
+		if !ok || !innerOK || !helpers[helper.Name] || len(inner.Args) != 1 {
+			return true
+		}
+		if param, ok := inner.Args[0].(*ast.Ident); ok && param.Name == literal.Type.Params.List[0].Names[0].Name {
+			helpers[name.Name] = true
+		}
+		return true
+	})
 	return helpers
 }
 

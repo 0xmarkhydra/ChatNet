@@ -48,8 +48,9 @@ import { TravelPhotoOpener } from './TravelMediaViewer'
 import TravelPassportBanner from './TravelPassportBanner'
 import JourneyPassportBook from './JourneyPassportBook'
 import TravelAllTrips from './TravelAllTrips'
+import { TripInvitations } from './TripInvitations'
 import TravelJournal from './TravelJournal'
-import { readCollections, readNotes, uploadStagePhotos } from '../api/travelResources'
+import { readCollections, readNotes } from '../api/travelResources'
 import { useTravelResources } from '../hooks/useTravelResources'
 import TravelCollections from './TravelCollections'
 
@@ -65,12 +66,13 @@ const tabs = [
   { id: 'passport', label: 'profile.travelCard', Icon: BookOpen },
 ] as const
 type TravelTab = (typeof tabs)[number]['id']
+// Year in review is still beta: listed in the menu, not openable.
+const isLocked = (id: TravelTab) => id === 'year'
 export function travelTab(value: string | null): TravelTab {
-  return tabs.find((tab) => tab.id === value)?.id ?? 'overview'
+  return tabs.find((tab) => tab.id === value && !isLocked(tab.id))?.id ?? 'overview'
 }
 type Props = {
   onCheckIn: () => void
-  upload?: (files:File[])=>Promise<import('@/shared/utils/media').MediaAttachment[]>
   request: ProfileRequest
   username: string
   displayName?: string
@@ -94,7 +96,6 @@ function TravelPassportBody({
   posts,
   onCheckIn,
   onOpenId,
-  upload,
   displayName = username,
   ...checkins
 }: Props) {
@@ -233,10 +234,12 @@ function TravelPassportBody({
                     'shrink-0 gap-2 px-3 lg:grow',
                     section === id && !query && 'bg-primary/10 font-semibold text-primary',
                   )}
+                  disabled={isLocked(id)}
                   onClick={() => go(id)}
                 >
                   <Icon size={18} />
                   {t(label)}
+                  {isLocked(id) && <span className="rounded-full bg-muted px-2 text-ui-caption">Beta</span>}
                 </Button>
               ))}
           </nav>
@@ -245,7 +248,7 @@ function TravelPassportBody({
               className="relative inset-auto z-20 [&_.app-sidebar-link:not(.is-active)]:text-foreground before:rounded-ui-lg before:border before:border-border-subtle"
               header={<div className="mb-3 flex min-w-0 items-center gap-3 border-0 border-b border-solid border-border-subtle px-2 pb-4"><UserAvatar name={displayName} username={username} size="lg" storyStatus="none"/><div className="min-w-0"><strong dir="auto" className="block truncate text-ui-section" title={displayName}>{displayName}</strong><span className="block truncate text-ui-caption text-muted-foreground">@{username}</span></div></div>}
               countClassName="left-auto right-3 top-1/2 -translate-y-1/2 bg-muted text-muted-foreground"
-              items={tabs.filter(v => v.id !== 'passport' && v.id !== 'collections').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, count: counts[id], active: section === id && !query.trim(), action: () => go(id)}))} />
+              items={tabs.filter(v => v.id !== 'passport' && v.id !== 'collections').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, count: counts[id], active: section === id && !query.trim(), disabled: isLocked(id), badge: isLocked(id) ? 'Beta' : undefined, action: () => go(id)}))} />
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
             {!ownHeading && <h2 className={query.trim() || tab === 'places' ? 'm-0 text-ui-display font-bold' : 'sr-only'}>
@@ -268,7 +271,7 @@ function TravelPassportBody({
                 <JourneyPrivateStatus data={privateData} />
                 {query.trim() ? (
                   <>
-                    <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} onFind={setQuery}
+                    <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor}
                       key="search"
                       passport={passport}
                       privateData={privateData}
@@ -312,6 +315,7 @@ function TravelPassportBody({
                   </>
                 ) : (
                   <>
+                    {tab === 'overview' && <TripInvitations request={request} pendingOnly />}
                     {tab === 'overview' && (
                       <JourneyDashboard request={request} username={username} sessionKey={sessionKey} passport={passport} privateData={privateData} go={go}
                         openTrip={(id, day) => { go('trips'); setTripTarget({ id, day }) }}
@@ -320,8 +324,8 @@ function TravelPassportBody({
                         memoryAction={memoryAction} />
                     )}
                     {tab === 'places' && (
-                      <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} onFind={setQuery}
-                        planAction={destination => <ProfileTravelManager createOnOpen outline destination={destination} sessionKey={sessionKey} request={request} username={username} passport={passport} />}
+                      <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn}
+                        planAction={destination => <ProfileTravelManager createOnOpen outline onCreated={id => { go('trips'); setTripTarget({ id }) }} coverFor={coverFor} destination={destination} sessionKey={sessionKey} request={request} username={username} passport={passport} />}
                         footprints={checkins.busy && !footprints.length ? <JourneyLoading><JourneyCardsSkeleton kind="places"/></JourneyLoading> : <FootprintPlaces places={footprints} target={targetPlace} onOpen={checkins.onOpen} more={checkins.more} />} />
                     )}
                     {tab === 'year' && (
@@ -336,7 +340,7 @@ function TravelPassportBody({
                             <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport} />
                           }
                         />
-                        <JourneyPassportBook passport={passport} username={username} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
+                        <JourneyPassportBook passport={passport} username={username} request={request} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
                         <ProfileTravelCollection passport={passport} kind="badges" />
                         <details className="min-w-0 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
                           <summary className="cursor-pointer text-ui-section font-semibold text-primary">{t('profile.footprint')}</summary>
@@ -345,7 +349,7 @@ function TravelPassportBody({
                       </>
                     )}
                     {tab === 'trips' && (
-                      <TravelAllTrips initialSelection={tripTarget} photosFor={photosFor} key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} upload={upload??(files=>uploadStagePhotos(request,files))} />
+                      <TravelAllTrips initialSelection={tripTarget} photosFor={photosFor} key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} />
                     )}
                     {tab === 'memories' && (
                       <ProfileTravelPlaces key={albumRevision} posts={posts} {...checkins} showMap={false} gallery localAlbum={localAlbum}

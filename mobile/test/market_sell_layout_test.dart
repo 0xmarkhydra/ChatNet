@@ -68,7 +68,7 @@ void main() {
     expect(form.hitTestable(), findsOneWidget);
 
     // Scrolling down hid the header, like on every tab.
-    await tester.drag(key('market-sell-view'), const Offset(0, 400));
+    await tester.drag(key('market-sell-view'), const Offset(0, 1600));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Quay lại').hitTestable());
     await tester.pumpAndSettle();

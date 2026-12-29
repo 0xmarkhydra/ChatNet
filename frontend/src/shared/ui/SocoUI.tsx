@@ -27,21 +27,43 @@ export function SocoSectionHeading({
   )
 }
 
+const DEFAULT_EMPTY_MASCOTS = {
+  chat: '/stickers/sovi/clean/sovi-hi.webp',
+  friends: '/stickers/sovi/clean/sovi-love.webp',
+  search: '/stickers/sovi/clean/meme-dramatic-zoom.webp',
+} as const
+
 export function SocoEmptyState({
   kind = 'search',
   title,
   description,
   action,
+  mascotSrc,
+  showIconOnly = false,
 }: {
   kind?: 'chat' | 'friends' | 'search'
   title: string
   description?: string
   action?: ReactNode
+  mascotSrc?: string
+  showIconOnly?: boolean
 }) {
   const Icon = kind === 'chat' ? MessageCircleMore : kind === 'friends' ? UsersRound : SearchX
+  const artSrc = showIconOnly ? undefined : (mascotSrc ?? DEFAULT_EMPTY_MASCOTS[kind])
   return (
     <div className="soco-empty-state" role="status">
-      <div className="soco-empty-state-icon"><Icon size={27} strokeWidth={1.8} aria-hidden="true" /></div>
+      {artSrc ? (
+        <img
+          src={artSrc}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          className="mb-ui-2 size-20 select-none object-contain"
+        />
+      ) : (
+        <div className="soco-empty-state-icon"><Icon size={27} strokeWidth={1.8} aria-hidden="true" /></div>
+      )}
       <strong>{title}</strong>
       {description && <p>{description}</p>}
       {action && <div className="soco-empty-action">{action}</div>}

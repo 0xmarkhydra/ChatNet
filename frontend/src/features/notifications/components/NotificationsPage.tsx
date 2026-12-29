@@ -2,7 +2,7 @@ import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { useSession } from '../../../shared/context/SessionContext'
-import { AtSign, Bell, Check, MessageCircle, Settings, UserRoundPlus, Users, X } from 'lucide-react'
+import { AtSign, Bell, Check, MessageCircle, Settings, UserRoundPlus, Users, X, MapPinned } from 'lucide-react'
 import type { FriendConnection } from '../../contacts'
 import type { Conversation } from '../../chat'
 import type { PostMentionNotification } from '../../feed'
@@ -156,7 +156,7 @@ export default function NotificationsPage({
               <small className="text-[0.6875rem] text-muted-foreground/75">{displayDate(item.date, locale)}</small>
             </span>
             <span className="grid w-7 shrink-0 place-items-center text-primary" aria-hidden="true">
-              {item.kind === 'friend' ? <UserRoundPlus size={18}/> : item.kind === 'mention' ? <AtSign size={18}/> : <MessageCircle size={18}/>}
+              {item.kind === 'friend' ? <UserRoundPlus size={18}/> : item.mention?.tripId ? <MapPinned size={18}/> : item.kind === 'mention' ? <AtSign size={18}/> : <MessageCircle size={18}/>}
             </span>
             {isUnreadNotificationItem(item) && <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
           </button>
@@ -192,7 +192,7 @@ export default function NotificationsPage({
           <div className="grid gap-3.5 px-0.75 pt-5.25 pb-5 text-ui-caption leading-normal text-muted-foreground [&>p]:m-0 [&_strong]:text-ui-label [&_strong]:text-foreground">
             {selected.mention ? <>
               <p><strong>{selected.subtitle}</strong></p>
-              {selected.mention.conversationId ? <p>{trUi("notifications.openConversation")}</p> : hasNotificationPost(selected.mention) && <p>{trUi("notifications.taggedPostHint")}</p>}
+              {selected.mention.conversationId ? <p>{trUi("notifications.openConversation")}</p> : selected.mention.tripId ? <p>{trUi("notifications.tripHint")}</p> : hasNotificationPost(selected.mention) && <p>{trUi("notifications.taggedPostHint")}</p>}
             </> : selected.kind === 'friend' && selected.friend ? <>
               <p><strong>@{selected.friend.username}</strong></p>
               <p>{typeof selected.friend.mutualGroups === 'number'
@@ -206,12 +206,12 @@ export default function NotificationsPage({
           </div>
           <div className="grid gap-2.25 pt-1.5 pb-5 app-mobile:pb-3">
             {selected.mention ? <>
-              {(selected.mention.conversationId || hasNotificationPost(selected.mention)) && <Button className="np-primary min-h-10.5 w-full whitespace-normal rounded-[0.625rem] px-3 py-2.5" onClick={() => openNotification(selected.key)}>
-                <AtSign size={17}/>{trUi(selected.mention.conversationId ? 'notifications.openConversation' : !selected.mention.kind || selected.mention.kind === 'mention' ? 'notifications.openTaggedPost' : 'common.ui.openPost')}</Button>}
+              {(selected.mention.conversationId || selected.mention.tripId || hasNotificationPost(selected.mention)) && <Button className="np-primary min-h-10.5 w-full whitespace-normal rounded-[0.625rem] px-3 py-2.5" onClick={() => openNotification(selected.key)}>
+                {selected.mention.tripId ? <MapPinned size={17}/> : <AtSign size={17}/>}{trUi(selected.mention.tripId ? 'notifications.openTrips' : selected.mention.conversationId ? 'notifications.openConversation' : !selected.mention.kind || selected.mention.kind === 'mention' ? 'notifications.openTaggedPost' : 'common.ui.openPost')}</Button>}
               {!selected.mention.readAt && <Button variant="secondary" className="min-h-10.5 w-full whitespace-normal rounded-[0.625rem] px-3 py-2.5 text-primary"
                 onClick={() => onReadMention(selected.mention!.id)}><Check size={17}/>{trUi('notifications.markSeen')}</Button>}
               {selected.username && <button type="button" className="border-0 bg-transparent p-2 text-primary"
-                onClick={() => selected.username && onOpenFriend(selected.username)}>{trUi(selected.mention.kind === 'repost' || selected.mention.kind === 'quote' ? 'notifications.posterProfile' : !selected.mention.kind || selected.mention.kind === 'mention' ? 'notifications.taggerProfile' : 'profile.viewProfile')}</button>}
+                onClick={() => selected.username && onOpenFriend(selected.username)}>{trUi(selected.mention.kind === 'repost' || selected.mention.kind === 'quote' ? 'notifications.posterProfile' : selected.mention.tripId ? 'notifications.senderProfile' : !selected.mention.kind || selected.mention.kind === 'mention' ? 'notifications.taggerProfile' : 'profile.viewProfile')}</button>}
             </> : selected.friend ? <>
               <Button className="np-primary min-h-10.5 w-full whitespace-normal rounded-[0.625rem] px-3 py-2.5" disabled={busyFriendIds.has(selected.friend.id)}
                 onClick={() => onAccept(selected.friend!)}><Check size={17}/>{trUi('notifications.acceptRequest')}</Button>

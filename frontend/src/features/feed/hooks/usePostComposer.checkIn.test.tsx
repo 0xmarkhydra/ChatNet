@@ -24,7 +24,7 @@ it('preserves existing drafts and requests GPS only on explicit submission of th
     const [visible,setVisible]=useState(false)
     state=usePostComposer({
       actionLocks:{current:new Set()},feedRevisionRef:{current:0},friends:[],mediaUploading:null,
-      name:'mai',pendingPost:null,tab:'discover',feedCheckInLocation:location,feedCheckInOpen:visible,
+      name:'mai',pendingPost:null,tab:'discover',profileTimelineVisible:false,feedCheckInLocation:location,feedCheckInOpen:visible,
       setFeedCheckInLocation:setLocation,setFeedCheckInOpen:setVisible,setFeedComposerOpen:open,
       setPendingPost:vi.fn(),setPosts:vi.fn(),setProfileComposerOpen:vi.fn(),setProfilePosts:vi.fn(),syncFeedPost:vi.fn(),
     })

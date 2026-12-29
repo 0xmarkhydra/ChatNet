@@ -30,6 +30,7 @@ import { isDesktopBuild } from "../../../platform/desktop";
 import VoiceRecorder from "./VoiceRecorder";
 import { shouldSendChatOnEnter } from "../utils/composerKeyboard";
 import ConversationDetailsPanel from "./ConversationDetailsPanel";
+import { rememberDetailsColumn } from "../lib/detailsColumn";
 import GroupSettingsPanel, { type GroupManagementSection } from "./GroupSettingsPanel";
 import type { GroupPhotoTarget } from "./GroupAvatarEditor";
 import { type ChatTranslationSettings } from "../lib/conversationTranslationSettings";
@@ -1178,7 +1179,8 @@ export default function ChatSection({
                 notificationBusy={notificationBusyId === activeConversation.id}
                 onToggleNotifications={() => { void toggleConversationNotifications(activeConversation) }}
                 onUnblock={() => { if (activeConversation.otherUserId) void unblockContact(activeConversation.otherUserId) }}
-                onClose={() => setConversationDetailsOpen(false)}
+                onClose={() => { rememberDetailsColumn(false); setConversationDetailsOpen(false) }}
+                viewerUsername={session?.user.username}
                 onBlock={() => {
                   if (activeConversation.otherUserId && activeConversation.otherUsername) {
                     void blockContact({

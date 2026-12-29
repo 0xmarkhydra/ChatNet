@@ -15,6 +15,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
     required this.bg,
     required this.surface,
     required this.surface2,
+    required this.surfaceMuted,
     required this.line,
     required this.text,
     required this.text2,
@@ -41,6 +42,9 @@ class SovoColors extends ThemeExtension<SovoColors> {
 
   /// Inputs, date chips, icon backgrounds.
   final Color surface2;
+
+  /// Pinned conversation rows.
+  final Color surfaceMuted;
 
   /// Dividers and card borders.
   final Color line;
@@ -99,6 +103,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
     bg: SovoLight.bg,
     surface: SovoLight.surface,
     surface2: SovoLight.surface2,
+    surfaceMuted: SovoLight.surfaceMuted,
     line: SovoLight.line,
     text: SovoLight.text,
     text2: SovoLight.text2,
@@ -120,6 +125,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
     bg: SovoDark.bg,
     surface: SovoDark.surface,
     surface2: SovoDark.surface2,
+    surfaceMuted: SovoDark.surfaceMuted,
     line: SovoDark.line,
     text: SovoDark.text,
     text2: SovoDark.text2,
@@ -145,6 +151,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
     Color? bg,
     Color? surface,
     Color? surface2,
+    Color? surfaceMuted,
     Color? line,
     Color? text,
     Color? text2,
@@ -164,6 +171,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
     bg: bg ?? this.bg,
     surface: surface ?? this.surface,
     surface2: surface2 ?? this.surface2,
+    surfaceMuted: surfaceMuted ?? this.surfaceMuted,
     line: line ?? this.line,
     text: text ?? this.text,
     text2: text2 ?? this.text2,
@@ -189,6 +197,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
       bg: l(bg, other.bg),
       surface: l(surface, other.surface),
       surface2: l(surface2, other.surface2),
+      surfaceMuted: l(surfaceMuted, other.surfaceMuted),
       line: l(line, other.line),
       text: l(text, other.text),
       text2: l(text2, other.text2),

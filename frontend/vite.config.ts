@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
   // Ignore nested frontend/output snapshots when discovering app dependencies.
   resolve: { dedupe: ['react', 'react-dom'], alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   optimizeDeps: { entries: ['index.html'] },
+  build: { rollupOptions: { input: ['index.html', 'cai-app.html'] } },
   plugins: [
     react(),
     tailwindcss(),

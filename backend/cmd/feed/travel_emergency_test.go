@@ -74,23 +74,24 @@ func TestTravelEmergencyCatalog(t *testing.T) {
 	}
 }
 
-func TestTravelEmergencyIntegration(t *testing.T) {
+func travelTestSession(t *testing.T) (*server, string) {
+	t.Helper()
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
 		t.Skip("isolated PostgreSQL and Redis required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	db, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
-	defer rdb.Close()
+	t.Cleanup(func() { rdb.Close() })
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestTravelEmergencyIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
+	t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
 	sid := uuid.NewString()
 	if _, err = db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", id, sid); err != nil {
 		t.Fatal(err)
@@ -110,6 +111,11 @@ func TestTravelEmergencyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
+	return s, token
+}
+func TestTravelEmergencyIntegration(t *testing.T) {
+	s, token := travelTestSession(t)
+	ctx := t.Context()
 	mux := http.NewServeMux()
 	s.mountTravelPassport(mux)
 	for _, tc := range []struct {

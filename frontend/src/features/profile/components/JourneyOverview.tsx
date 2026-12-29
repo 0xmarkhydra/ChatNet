@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Button } from '@/shared/ui/button'
-import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
 import type { Post } from '../../feed'
 import { checkInEntries, splitPlaceLabel } from '../utils/travelEntries'
@@ -32,7 +30,6 @@ export function groupFootprints(posts: Post[]): Footprint[] {
 export function FootprintPlaces({ places, target, onOpen, more }: { places: Footprint[]; target: string | null; onOpen: (post: Post) => void; more: boolean }) {
   const t = useUiTranslation()
   const locale = useUiLocale()
-  const rail = useRef<HTMLDivElement>(null)
   const selected = useRef<HTMLButtonElement>(null)
   const hasTarget = places.some(place => place.id === target)
   useEffect(() => {
@@ -41,25 +38,28 @@ export function FootprintPlaces({ places, target, onOpen, more }: { places: Foot
     selected.current.focus({ preventScroll: true })
   }, [target, hasTarget])
   if (!places.length) return null
-  return <section className="grid min-w-0 gap-3">
-    <div className="flex items-center justify-between">
-      <h3 className="m-0 text-ui-section font-bold">{t('profile.previewMyFootprints')}</h3>
-      <div className="flex gap-1">
-        {[-1,1].map(direction => <Button key={direction} variant="ghost" size="icon" aria-label={t(direction < 0 ? 'profile.travelPreviousPlaces' : 'profile.travelNextPlaces')} onClick={() => rail.current?.scrollBy({ left: direction * ((rail.current.firstElementChild?.clientWidth ?? 250) + 12), behavior: 'smooth' })}>{direction < 0 ? <ChevronLeft/> : <ChevronRight/>}</Button>)}
-      </div>
-    </div>
-    <div ref={rail} className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @xl:auto-cols-[calc(50%-6px)] @4xl:auto-cols-[calc((100%-24px)/3)]">
-      {places.map(place => { const { name, address } = splitPlaceLabel(place.label); return <button type="button" key={place.id} title={place.label} ref={target === place.id ? selected : undefined} aria-current={target === place.id ? 'location' : undefined} onClick={() => onOpen(place.posts[0])} className={cn('min-w-0 snap-start cursor-pointer overflow-hidden rounded-ui-xl border border-solid bg-card p-0 text-start text-foreground', target === place.id ? 'border-primary ring-2 ring-inset ring-primary' : 'border-border-subtle')}>
-        <div className="relative isolate flex min-h-60 items-end p-4 text-white">
-          <TravelCover dark src={place.url} destination={place.label} className="absolute inset-0 -z-20 size-full"/>
-          <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent"/>
-          <div className="grid min-w-0 gap-1">
-            <strong className="line-clamp-2 wrap-anywhere text-xl font-bold">{name}</strong>
-            {address && <span className="line-clamp-1 wrap-anywhere text-sm text-white/80">{address}</span>}
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-2 p-4 text-sm"><span>{formatUiNumber(place.count,locale)}{more ? '+' : ''} {t('profile.previewCheckIns', { count: place.count })}</span><ChevronRight size={16}/></div>
-      </button> })}
+  const years = new Map<string, Footprint[]>()
+  for (const place of places) {
+    const year = place.posts[0].createdAt.slice(0, 4)
+    years.set(year, [...years.get(year) ?? [], place])
+  }
+  return <section className="@container grid min-w-0 gap-3">
+    <h3 className="m-0 text-ui-section font-bold">{t('profile.previewMyFootprints')}</h3>
+    <div className="grid min-w-0 rounded-ui-xl border border-solid border-border-subtle bg-card px-4">
+      {[...years].map(([year, items]) => <div key={year} className="grid min-w-0 gap-2 border-0 border-b border-solid border-border-subtle py-4 last:border-b-0 @xl:grid-cols-[64px_minmax(0,1fr)]">
+        <h4 className="m-0 text-ui-section font-bold">{year}</h4>
+        <ol className="m-0 grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-y-4 p-0">
+          {items.map(place => { const { name, address } = splitPlaceLabel(place.label); const date = new Date(place.posts[0].createdAt); return <li key={place.id} className="relative min-w-0 before:absolute before:inset-x-0 before:top-9 before:border-0 before:border-t-2 before:border-dashed before:border-border">
+            <button type="button" title={place.label} ref={target === place.id ? selected : undefined} aria-current={target === place.id ? 'location' : undefined} onClick={() => onOpen(place.posts[0])} className={cn('relative grid w-full min-w-0 cursor-pointer justify-items-center gap-0.5 rounded-ui-lg border-0 bg-transparent p-1 text-center text-foreground focus-visible:outline-2 focus-visible:outline-primary', target === place.id && 'bg-primary/10')}>
+              <TravelCover dark src={place.url} destination={place.label} className="size-17 overflow-hidden rounded-full ring-2 ring-primary ring-offset-4 ring-offset-card" />
+              {Number.isFinite(date.getTime()) && <time className="mt-1.5 text-ui-caption font-bold text-primary" dateTime={place.posts[0].createdAt}>{formatUiDate(date, locale, { day: '2-digit', month: '2-digit' })}</time>}
+              <strong className="line-clamp-2 max-w-full wrap-anywhere text-ui-body font-bold">{name}</strong>
+              {address && <span className="max-w-full truncate text-ui-caption text-muted-foreground">{address}</span>}
+              {place.count > 1 && <span className="text-ui-caption text-muted-foreground">{formatUiNumber(place.count, locale)}{more ? '+' : ''} {t('profile.previewCheckIns', { count: place.count })}</span>}
+            </button>
+          </li> })}
+        </ol>
+      </div>)}
     </div>
   </section>
 }

@@ -1,6 +1,6 @@
 // Command seed fills a local ChatNet database with synthetic data (SOCCO-225).
 //
-//	cd backend && DATABASE_URL=postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable \
+//	cd backend && DATABASE_URL=postgres://chatnet:chatnet@127.0.0.1:5432/test_chatnet?sslmode=disable \
 //	  SEED_PASSWORD='<at least 12 characters>' go run ./internal/devseed/seed
 //
 // It applies migrations first, only accepts loopback database hosts and
@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -23,15 +24,17 @@ import (
 )
 
 func main() {
+	clean := flag.Bool("clean", false, "Remove the local seed fixture")
+	flag.Parse()
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
-		dsn = "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
+		dsn = "postgres://chatnet:chatnet@127.0.0.1:5432/test_chatnet?sslmode=disable"
 	}
 	if err := devseed.LoopbackOnly(dsn); err != nil {
 		log.Fatal(err)
 	}
 	password := os.Getenv("SEED_PASSWORD")
-	if password == "" {
+	if !*clean && password == "" {
 		buf := make([]byte, 18)
 		if _, err := rand.Read(buf); err != nil {
 			log.Fatal(err)
@@ -46,6 +49,12 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	if *clean {
+		if err := devseed.Clean(ctx, db); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := database.Migrate(ctx, db); err != nil {
 		log.Fatal(err)
 	}

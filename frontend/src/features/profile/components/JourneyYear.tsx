@@ -22,7 +22,7 @@ type Props = {
   onShare?: () => void
 }
 
-const PAGE = 4
+const PAGE = 6
 const tones = ['text-primary', 'text-success', 'text-warning', 'text-info']
 
 function Stats({ stats, className }: { stats: YearStat[]; className?: string }) {
@@ -132,25 +132,20 @@ export default function JourneyYear({ year, legs, stamps, stats, onOpen, onTrips
       {legs.length > 0 && (
         <section className="grid min-w-0 gap-3">
           <h3 className="m-0 text-ui-section font-semibold">{t('profile.yearLegs')}</h3>
-          <ol className={cn('m-0 grid list-none gap-4 p-0', legs.length > 1 && 'border-0 border-s-2 border-dashed border-primary/30 ps-4')}>
-            {(all ? legs : legs.slice(0, PAGE)).map((leg, i) => (
-              <li key={leg.id} className={cn('flex min-w-0 flex-col gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-2',
-                legs.length > 1 && (i % 2 ? '@2xl:flex-row-reverse' : '@2xl:flex-row'))}>
-                <div className={cn('relative shrink-0 overflow-hidden rounded-ui-lg', legs.length > 1 ? 'h-48 @2xl:w-[44%]' : 'h-72')}>
-                  <TravelCover destination={leg.place || leg.title} src={leg.photos[0]?.url} className="size-full" />
-                  <TravelPhotoOpener items={leg.photos} icon={false} className="absolute inset-0 size-full" />
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-1 px-2 pb-2">
-                  <span className="text-ui-caption text-muted-foreground">{range(leg.start, leg.end)}</span>
-                  <Button variant="ghost" className="h-auto max-w-full justify-start p-0 text-start text-ui-section font-bold whitespace-normal"
-                    onClick={() => leg.trip ? onTrips() : leg.post ? onOpen(leg.post) : onPlaces()}><strong>{leg.title}</strong></Button>
-                  {leg.place !== leg.title && <span className="text-ui-caption text-muted-foreground wrap-anywhere">{leg.place}</span>}
-                  {leg.quote && <q className="line-clamp-2 text-ui-body italic wrap-anywhere">{leg.quote}</q>}
-                  {leg.photos.length > 1 && (
-                    <div className="mt-1 flex gap-1">
-                      {leg.photos.slice(1, 4).map(photo => <TravelCover key={photo.url} src={photo.url} className="h-11 w-13 rounded-ui-sm" />)}
-                    </div>
-                  )}
+          <ol className="m-0 flex list-none flex-wrap gap-3 p-0">
+            {(all ? legs : legs.slice(0, PAGE)).map(leg => (
+              <li key={leg.id} className="relative isolate flex min-h-56 min-w-0 flex-1 basis-64 flex-col items-start justify-between gap-4 overflow-hidden rounded-ui-xl p-3 pb-7 text-white">
+                <TravelCover dark destination={leg.place || leg.title} src={leg.photos[0]?.url} className="absolute inset-0 -z-20 size-full" />
+                <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/20 to-black/10" />
+                <span className="rounded-full bg-black/55 px-3 py-1 text-ui-caption font-semibold">
+                  {range(leg.start, leg.end)}{leg.photos.length > 1 && ' · ' + t('profile.yearPhotoCount', { count: formatUiNumber(leg.photos.length, locale) })}
+                </span>
+                <TravelPhotoOpener items={leg.photos} className="absolute end-3 top-3 z-10" />
+                <div className="grid min-w-0 max-w-full gap-0.5">
+                  <button type="button" className="min-w-0 cursor-pointer border-0 bg-transparent p-0 text-start text-inherit after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-white"
+                    onClick={() => leg.trip ? onTrips() : leg.post ? onOpen(leg.post) : onPlaces()}><strong className="line-clamp-2 text-xl font-bold wrap-anywhere">{leg.title}</strong></button>
+                  {leg.place.split(',')[0] !== leg.title && <span className="truncate text-ui-caption">{leg.place}</span>}
+                  {leg.quote && <q className="line-clamp-2 text-ui-label italic wrap-anywhere">{leg.quote}</q>}
                 </div>
               </li>
             ))}

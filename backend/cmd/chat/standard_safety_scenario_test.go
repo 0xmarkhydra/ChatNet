@@ -503,6 +503,9 @@ func TestStandardSafetyScenarioIntegration(t *testing.T) {
 	}
 	readAlert("safety-contact", noLocation.ID, false)
 	// Re-granting requires a new consent version and explicit new start.
+	// The block ended the friendship, so the pair must befriend again.
+	low, high := orderedUserPair(owner.id, actors["pending-contact"].id)
+	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$3,'accepted')", low, high, owner.id)
 	freshInvite := invite("pending-contact", true, true, 201)
 	contactEvents("pending-contact")
 	accept("pending-contact", versions["pending-contact"], false, true, 409)

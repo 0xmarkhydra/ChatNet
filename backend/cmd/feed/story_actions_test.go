@@ -296,12 +296,12 @@ func TestStoryActionsIntegration(t *testing.T) {
 		}
 		for _, actor := range []int{0, 1} {
 			var got []story
-			if err := json.Unmarshal(call(actor, "GET", "/api/stories/references?ids="+strings.Join(parts, ","), "", 200), &got); err != nil || !reflect.DeepEqual(got, want) {
+			if err := json.Unmarshal(call(actor, "GET", "/api/stories/references?ids="+strings.Join(parts, ","), "", 200), &got); err != nil || !reflect.DeepEqual(storiesUTC(got), want) {
 				t.Fatalf("actor %d older reference batch: %d items, err=%v", actor, len(got), err)
 			}
 			duplicates := append([]string(nil), parts...)
 			duplicates[0] = duplicates[1]
-			if err := json.Unmarshal(call(actor, "GET", "/api/stories/references?ids="+strings.Join(duplicates, ","), "", 200), &got); err != nil || !reflect.DeepEqual(got, want[:49]) {
+			if err := json.Unmarshal(call(actor, "GET", "/api/stories/references?ids="+strings.Join(duplicates, ","), "", 200), &got); err != nil || !reflect.DeepEqual(storiesUTC(got), want[:49]) {
 				t.Fatalf("actor %d duplicate reference batch: %d items, err=%v", actor, len(got), err)
 			}
 		}
@@ -309,4 +309,12 @@ func TestStoryActionsIntegration(t *testing.T) {
 			t.Fatal("reference reads changed persisted stories")
 		}
 	})
+}
+
+// Stories decode in the machine zone; the expected values are in UTC.
+func storiesUTC(items []story) []story {
+	for i := range items {
+		items[i].CreatedAt, items[i].ExpiresAt = items[i].CreatedAt.UTC(), items[i].ExpiresAt.UTC()
+	}
+	return items
 }

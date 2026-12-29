@@ -60,13 +60,13 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
   background: var(--soco-soft-blue);
   cursor: pointer;
 }
 .chat-rail-empty-state > .chat-rail-empty-action:hover {
   background: var(--soco-soft-blue);
-  color: var(--soco-blue);
+  color: var(--sovo-accent);
 }
 .chat-rail-empty-state > .chat-rail-empty-action:focus-visible {
   outline: 2px solid var(--soco-blue);

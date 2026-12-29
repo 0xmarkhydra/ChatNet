@@ -110,6 +110,7 @@ export default {
   "contacts.privacy": "Privacy",
   "contacts.cancelSentNamed": "Cancel request sent to {name}",
   "contacts.blockedHint": "Manage accounts that cannot message you or add you as a friend.",
+  "contacts.blockConfirmNamed": "Block @{name}? You won't be able to message, call or add each other, and you will no longer be friends. Your old private chat stays readable.",
   "contacts.collapse": "Collapse",
   "contacts.viewList": "View list",
   "contacts.noBlocked": "No blocked accounts.",

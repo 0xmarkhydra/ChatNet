@@ -15,12 +15,20 @@ import valley from '@/shared/assets/travel/p4.webp'
 import coast from '@/shared/assets/travel/p1.webp'
 import street from '@/shared/assets/travel/street.webp'
 
-const MiniMap = lazy(async () => {
+// Illustrative positions (longitude + 180, 90 - latitude): the boundary snapshot omits both archipelagos.
+const islands = [
+  { name: 'profile.mapHoangSa', province: '48', label: [292, 74.9], dots: [[291.6, 73.5], [292.3, 73.2], [292.7, 73.7], [291.8, 74], [292.1, 73]] },
+  { name: 'profile.mapTruongSa', province: '56', label: [293.4, 83], dots: [[291.9, 81.4], [292.9, 82.1], [293, 80.2], [293.8, 81.1], [294.4, 79.6], [294.2, 78.6], [295, 79.9]] },
+] as const
+
+export const MiniMap = lazy(async () => {
   const { default: boundaries } = await import('../assets/travel-boundaries.json')
   return {
     default: function MiniMapView({ visited }: { visited: Set<string> }) {
+      const t = useUiTranslation()
+      const [x, y] = boundaries.vietnamViewBox.split(' ')
       return (
-        <svg viewBox={boundaries.vietnamViewBox} aria-hidden="true" className="size-full">
+        <svg viewBox={`${x} ${y} 14.4 17.2`} aria-hidden="true" className="size-full">
           {boundaries.vietnam.map((region) => (
             <path
               key={region.code}
@@ -29,6 +37,12 @@ const MiniMap = lazy(async () => {
               stroke="white"
               className={visited.has(region.code) ? 'fill-primary' : 'fill-primary/25'}
             />
+          ))}
+          {islands.map((group) => (
+            <g key={group.province} className={visited.has(group.province) ? 'fill-primary' : 'fill-primary/45'}>
+              {group.dots.map(([cx, cy]) => <circle key={cx + ',' + cy} cx={cx} cy={cy} r={0.16} />)}
+              <text x={group.label[0]} y={group.label[1]} fontSize={0.75} textAnchor="middle" className="fill-muted-foreground">{t(group.name)}</text>
+            </g>
           ))}
         </svg>
       )
@@ -101,7 +115,7 @@ export function JourneyMedals({ data }: { data: TravelPassport }) {
         {
           code,
           label: t(item.label),
-          art: (className: string) => <JourneyBadgeArt Icon={item.Icon} tint={item.tint} earned className={className} />,
+          art: (className: string) => <JourneyBadgeArt Icon={item.Icon} shape={item.shape} tint={item.tint} earned className={className} />,
         },
       ]
     }),

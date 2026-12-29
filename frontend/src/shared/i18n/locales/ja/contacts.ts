@@ -110,6 +110,7 @@ export default {
   "contacts.privacy": "プライバシー",
   "contacts.cancelSentNamed": "{name} への送信済みリクエストを取り消す",
   "contacts.blockedHint": "あなたにメッセージや友達リクエストを送れないアカウントを管理します。",
+  "contacts.blockConfirmNamed": "@{name} をブロックしますか？互いにメッセージ、通話、友だち追加ができなくなり、友だち関係も解除されます。これまでの個別チャットは引き続き読めます。",
   "contacts.collapse": "折りたたむ",
   "contacts.viewList": "一覧を見る",
   "contacts.noBlocked": "ブロック済みのアカウントはありません。",

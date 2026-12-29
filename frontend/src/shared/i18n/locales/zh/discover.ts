@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "尚未确认保存。请重试同一草稿以免重复。",
   "discover.hubAbandon": "草稿可能已保存。仍要丢弃或编辑吗？",
   "discover.hubEditDraft": "编辑草稿",
-  "discover.hubBlockConfirm": "屏蔽此用户并撤销双方的报名？",
+  "discover.hubBlockConfirm": "屏蔽此用户、撤销双方的报名，并解除好友关系（如有）？",
   "discover.hubBlock": "屏蔽",
   "discover.hubReport": "举报",
   "discover.hubReason": "举报原因",
@@ -298,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "酒店",
   "discover.savedPlaces.cat.attraction": "景点",
   "discover.savedPlaces.cat.shop": "购物",
-  "discover.savedPlaces.cat.other": "其他"
+  "discover.savedPlaces.cat.other": "其他",
+  "discover.mapTitle": "灵感地图",
+  "discover.mapHint": "在地图或列表中选择一个标记来查看地点。",
 } as const

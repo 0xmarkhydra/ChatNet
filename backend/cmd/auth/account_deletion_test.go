@@ -121,6 +121,7 @@ var accountDeletionFKInventory = map[string]string{
 	"user_preferences.user_id":               "c",
 	"user_reports.reported_id":               "c",
 	"user_reports.reporter_id":               "c",
+	"user_sticker_favorites.user_id":         "c",
 	"user_two_factor.user_id":                "c",
 
 	"account_security_events.user_id":           "c",

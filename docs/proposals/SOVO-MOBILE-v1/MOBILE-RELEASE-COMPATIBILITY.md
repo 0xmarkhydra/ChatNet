@@ -21,6 +21,14 @@ Trạng thái DRAFT, cần Product và Engineering duyệt. SOCCO-255, ARC-019, 
 
 Thay đổi breaking cần contract mới và migration kiểu expand/contract. Trước khi loại trường hoặc route cũ, kiểm thử đọc/ghi trên schema cả trước và sau migration. Khi rollback backend, schema và dữ liệu phải còn tương thích với artifact trước. Nếu không, dừng và thực hiện forward recovery theo runbook đã nghiệm thu. Tham chiếu [Contract governance](../../03-interfaces/CONTRACT_GOVERNANCE.md) và [Release management](../../08-operations/RELEASE_MANAGEMENT.md).
 
+## Nghiên cứu cập nhật ứng dụng
+
+- Android có thể dùng [Google Play In-app Updates](https://developer.android.com/guide/playcore/in-app-updates). Chế độ flexible tải trong nền và cho phép tiếp tục dùng ứng dụng. Chế độ immediate yêu cầu người dùng chấp nhận cập nhật và khởi động lại. Google Play xử lý cài đặt. [Tự cập nhật của Google Play](https://support.google.com/googleplay/answer/113412) phụ thuộc cài đặt thiết bị.
+- iOS dùng [App Store Auto Updates](https://support.apple.com/en-us/102629), do người dùng quản lý. Ứng dụng có thể dẫn tới App Store để cập nhật thủ công. [Phát hành theo giai đoạn](https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases) áp dụng cho cập nhật tự động. [Quy tắc 2.5.2](https://developer.apple.com/app-store/review/guidelines/#software-requirements) hạn chế tải và chạy mã thay đổi chức năng.
+- Đề xuất server trả phiên bản mới nhất, phiên bản tối thiểu và liên kết cửa hàng theo nền tảng. So sánh với phiên bản đã cài. Nhắc cập nhật tùy chọn khi còn được hỗ trợ. Chỉ yêu cầu cập nhật khi phiên bản tối thiểu đã được duyệt và bản mới có sẵn cho người dùng.
+- Khi offline hoặc không đọc được chính sách, giữ phiên và dữ liệu chờ. Không chặn đăng nhập chỉ vì kiểm tra phiên bản thất bại. Cần duyệt riêng hành vi khi có sự cố bảo mật. Không tự cập nhật mã ứng dụng ngoài cơ chế phân phối được duyệt.
+- `pubspec.yaml` cung cấp version và build number khi build theo [Flutter Android](https://docs.flutter.dev/deployment/android). Hiện chưa có bằng chứng cấu hình kiểm tra phiên bản trên server hoặc bản phát hành trên cửa hàng. Đề xuất này chưa kích hoạt cập nhật hay thay đổi cấu hình phát hành.
+
 ## Kill switch theo module
 
 Tên module dưới đây là phạm vi điều khiển đề xuất, chưa phải tên biến cấu hình trong repo. Gate server bảo vệ capability có ảnh hưởng dữ liệu, client cập nhật UI từ policy đã xác thực. Mất kết nối policy không tự mở feature mới. Gate không được làm mất dữ liệu, bypass auth hoặc tự giảm mức mã hóa.

@@ -37,6 +37,7 @@ export function createOpenMentionPost({
   async function openMentionPost(mention: PostMentionNotification) {
     if (!isCurrentMentionVisit()) return;
     if (mention.kind?.startsWith('travel_')) {
+      setTab('travel');
       navigate('/travel?tab=trips');
       void readPostMention(mention.id);
       return;

@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "保存は未確認です。重複を防ぐため同じ下書きで再試行してください。",
   "discover.hubAbandon": "下書きが保存済みの可能性があります。破棄または編集しますか？",
   "discover.hubEditDraft": "下書きを編集",
-  "discover.hubBlockConfirm": "このユーザーをブロックし、双方の登録を取り消しますか？",
+  "discover.hubBlockConfirm": "このユーザーをブロックし、双方の登録を取り消して、友だちなら友だち関係も解除しますか？",
   "discover.hubBlock": "ブロック",
   "discover.hubReport": "通報",
   "discover.hubReason": "通報理由",
@@ -298,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "ホテル",
   "discover.savedPlaces.cat.attraction": "観光",
   "discover.savedPlaces.cat.shop": "買い物",
-  "discover.savedPlaces.cat.other": "その他"
+  "discover.savedPlaces.cat.other": "その他",
+  "discover.mapTitle": "インスピレーションマップ",
+  "discover.mapHint": "地図かリストのピンを選ぶと場所を表示します。",
 } as const

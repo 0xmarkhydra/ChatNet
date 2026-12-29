@@ -17,11 +17,11 @@
   gap: 3px;
   max-width: 100%;
   min-width: 0;
-  color: #61758f;
+  color: var(--sovo-text2);
 }
 .group-channel-current-hash {
   flex: 0 0 auto;
-  color: #8192aa;
+  color: var(--sovo-text2);
 }
 .group-channel-current-name {
   display: block;
@@ -47,7 +47,7 @@
   border: 0;
   border-radius: 8px;
   box-shadow: none;
-  color: #617a9c;
+  color: var(--sovo-text2);
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -59,8 +59,8 @@
 }
 .modern-shell.app-layout .group-chat-panel .chat-head .group-channel-picker .group-channel-selector:hover,
 .modern-shell.app-layout .group-chat-panel .chat-head .group-channel-picker .group-channel-selector[aria-expanded="true"] {
-  background-color: #eef3fb;
-  color: #315db2;
+  background-color: var(--sovo-bg);
+  color: var(--sovo-accent);
 }
 .modern-shell .group-chat-panel .group-channel-selector[aria-expanded="true"] svg {
   transform: rotate(180deg);
@@ -77,11 +77,11 @@
   width: 310px;
   max-width: calc(100vw - 28px);
   padding: 9px;
-  border: 1px solid #e7edf6;
+  border: 1px solid var(--sovo-line);
   border-radius: 15px;
   box-shadow: 0 14px 40px rgba(30, 53, 91, .17);
   background: var(--soco-surface);
-  color: #243954;
+  color: var(--sovo-text);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -93,12 +93,12 @@
   padding: 9px 10px 11px;
 }
 .group-channel-dropdown-title {
-  color: #203553;
+  color: var(--sovo-text);
   font-size: 13px;
   font-weight: 750;
 }
 .group-channel-dropdown-heading small {
-  color: #8191a8;
+  color: var(--sovo-text2);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -110,7 +110,7 @@
   padding: 10px;
   border: 0;
   border-radius: 9px;
-  color: #445a77;
+  color: var(--sovo-text2);
   background: transparent;
   font: inherit;
   font-size: 12px;
@@ -119,7 +119,7 @@
 }
 .group-channel-dropdown > button:hover,
 .group-channel-dropdown > button.selected {
-  background: #eef4ff;
+  background: var(--sovo-primary-soft);
   color: #2458a7;
 }
 .group-channel-dropdown > button span:nth-child(2) {
@@ -132,13 +132,13 @@
 .group-channel-menu-unread {
   display:grid; place-items:center; flex-shrink:0;
   min-width:19px; height:19px; padding:1px 4px;
-  border-radius:12px; background:#4c81ea; color:var(--soco-surface);
+  border-radius:12px; background:var(--sovo-primary); color:var(--sovo-on-primary);
   font-size:10px; font-weight:800; font-variant-numeric:tabular-nums;
 }
 .group-channel-creator {
   margin-top: 5px;
   padding-top: 8px;
-  border-top: 1px solid #e8edf5;
+  border-top: 1px solid var(--sovo-line);
 }
 .group-channel-creator button.group-channel-create-trigger {
   display: flex;
@@ -148,24 +148,24 @@
   padding: 10px;
   border: 0;
   border-radius: 9px;
-  background: #f1f5fc;
-  color: #2b5dbb;
+  background: var(--sovo-bg);
+  color: var(--sovo-accent);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 .group-channel-creator button.group-channel-create-trigger:hover {
-  background: #e5edfc;
+  background: var(--sovo-surface2);
 }
 .group-channel-create-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 12px 10px 10px;
-  border: 1px solid #e9eef7;
+  border: 1px solid var(--sovo-line-soft);
   border-radius: 12px;
-  background: #f9fbff;
+  background: var(--sovo-surface-tint);
   min-width: 0;
 }
 .group-channel-create-heading {
@@ -187,8 +187,8 @@
   height: 34px;
   place-items: center;
   border-radius: 10px;
-  color: #3167cb;
-  background: #e7efff;
+  color: var(--sovo-accent);
+  background: var(--sovo-surface2);
 }
 .group-channel-create-intro > div {
   display: flex;
@@ -197,13 +197,13 @@
   min-width: 0;
 }
 .group-channel-create-intro strong {
-  color: #203856;
+  color: var(--sovo-text);
   font-size: 13px;
   font-weight: 750;
   line-height: 1.4;
 }
 .group-channel-create-intro small {
-  color: #7b8ca5;
+  color: var(--sovo-text2);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -217,12 +217,12 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #8090a6;
+  color: var(--sovo-text2);
   cursor: pointer;
 }
 .group-channel-create-heading button.group-channel-create-close:hover {
-  background: #e9eef7;
-  color: #304766;
+  background: var(--sovo-surface2);
+  color: var(--sovo-text2);
 }
 .group-channel-create-field {
   display: flex;
@@ -231,7 +231,7 @@
   min-width: 0;
 }
 .group-channel-create-field > span {
-  color: #364d69;
+  color: var(--sovo-text2);
   font-size: 12px;
   font-weight: 650;
 }
@@ -241,7 +241,7 @@
 .group-channel-create-field small {
   font-size: 10px;
   font-weight: 450;
-  color: #8a99ac;
+  color: var(--sovo-text2);
 }
 .group-channel-creator .group-channel-create-field input,
 .group-channel-creator .group-channel-create-field textarea {
@@ -249,11 +249,11 @@
   width: 100%;
   min-width: 0;
   padding: 10px 11px;
-  border: 1px solid #dfe7f1;
+  border: 1px solid var(--sovo-line);
   border-radius: 9px;
   outline: none;
   background: var(--soco-surface);
-  color: #253955;
+  color: var(--sovo-text);
   font: inherit;
   font-size: 12px;
   line-height: 1.5;
@@ -290,20 +290,20 @@
   cursor: pointer;
 }
 .group-channel-create-actions .group-channel-create-cancel {
-  border: 1px solid #dde5f0;
+  border: 1px solid var(--sovo-line);
   background: var(--soco-surface);
-  color: #62758e;
+  color: var(--sovo-text2);
 }
 .group-channel-create-actions .group-channel-create-cancel:hover {
-  background: #eef3f9;
+  background: var(--sovo-bg);
 }
 .group-channel-create-actions button.group-channel-create-submit {
-  border: 1px solid #2d64c7;
-  background: #2d64c7;
-  color: var(--soco-surface);
+  border: 1px solid var(--sovo-primary);
+  background: var(--sovo-primary);
+  color: var(--sovo-on-primary);
 }
 .group-channel-create-actions button.group-channel-create-submit:hover:not(:disabled) {
-  background: #2355b1;
+  background: var(--sovo-primary);
 }
 .group-channel-create-actions button:disabled {
   opacity: .55;

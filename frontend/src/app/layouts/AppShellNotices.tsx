@@ -29,10 +29,14 @@ export default function AppShellNotices({
   return (
     <>
       {showPushPrompt && (
-        <section className="push-onboarding" aria-label={trUi("common.ui.messageNotifications")} aria-live="polite">
-          <Bell size={22} aria-hidden="true" />
-          <strong>{trUi("common.ui.messageNotificationPrompt")}</strong>
-          <div className="push-onboarding-actions">
+        <section
+          className="push-onboarding gap-x-2 gap-y-1 px-3 py-1"
+          aria-label={trUi("common.ui.messageNotifications")}
+          aria-live="polite"
+        >
+          <Bell size={16} aria-hidden="true" />
+          <strong className="text-ui-label leading-5 font-semibold">{trUi("common.ui.messageNotificationPrompt")}</strong>
+          <div className="push-onboarding-actions *:min-h-control-touch *:px-2.5 *:py-1 *:text-ui-label app-desktop:pointer-fine:*:min-h-control-sm">
             <button type="button" onClick={onDismissPushPrompt} disabled={pushBusy}>{trUi("common.later")}</button>
             <button className="push-onboarding-enable" type="button" onClick={onEnablePush} disabled={pushBusy}>{trUi("common.enableNotice")}</button>
           </div>

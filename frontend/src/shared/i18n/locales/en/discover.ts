@@ -26,7 +26,7 @@ export default {
   "discover.hubRetryDraft": "Save not confirmed. Retry the same draft to avoid duplicates.",
   "discover.hubAbandon": "The draft may already be saved. Discard or edit it anyway?",
   "discover.hubEditDraft": "Edit draft",
-  "discover.hubBlockConfirm": "Block this user and revoke registrations between you?",
+  "discover.hubBlockConfirm": "Block this user, revoke registrations between you and end your friendship if you have one?",
   "discover.hubBlock": "Block",
   "discover.hubReport": "Report",
   "discover.hubReason": "Report reason",
@@ -298,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "Hotel",
   "discover.savedPlaces.cat.attraction": "Attraction",
   "discover.savedPlaces.cat.shop": "Shopping",
-  "discover.savedPlaces.cat.other": "Other"
+  "discover.savedPlaces.cat.other": "Other",
+  "discover.mapTitle": "Inspiration map",
+  "discover.mapHint": "Pick a pin on the map or in the list to see the place.",
 } as const

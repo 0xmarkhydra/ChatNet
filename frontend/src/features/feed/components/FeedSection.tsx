@@ -13,6 +13,7 @@ import { useSeenStories } from "../utils/storySeen";
 import UserAvatar from "../../../shared/ui/UserAvatar";
 
 import FeedPendingPost from "./FeedPendingPost";
+import FeedSpotlight from "./FeedSpotlight";
 import FeedRecoveryPanel from './FeedRecoveryPanel';
 import { feedJournalEnabled } from '../../../shared/lib/feedCreateJournal';
 import { patchPostComments } from '../utils/postCacheMutation';
@@ -81,6 +82,8 @@ export type FeedSectionProps = {
   retryStory: () => void;
   cancelStory: () => void;
   switchTab: (nextTab: Tab) => void;
+  /** Opens a post's detail page (used by the desktop spotlight). */
+  onOpenPost?: (id: number, username?: string) => void;
 };
 
 export default function FeedSection({
@@ -136,6 +139,7 @@ export default function FeedSection({
   retryStory,
   cancelStory,
   switchTab,
+  onOpenPost,
 }: FeedSectionProps) {
   const trUi = useUiTranslation()
   const mobileCamera = useNewsfeedCameraLayout()
@@ -212,6 +216,9 @@ export default function FeedSection({
                   onCreate={() => setStoryDraft({ kind: "choose" })}
                   onOpen={setActiveStoryId}
                 />
+                {!hidden && feedFilter === 'all' && !feedSearchActive && !feedInitialLoading && onOpenPost && (
+                  <FeedSpotlight posts={searchedPosts} onOpen={post => onOpenPost(post.id, post.author)} />
+                )}
                 <div className="flex min-w-0 flex-col gap-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border" aria-busy={feedInitialLoading} data-slot="threads-feed">
                   <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle px-4 py-4">
                     <UserAvatar username={name} name={storyDisplayName} size="md" />

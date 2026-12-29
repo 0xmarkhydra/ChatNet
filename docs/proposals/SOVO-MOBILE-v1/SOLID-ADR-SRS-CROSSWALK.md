@@ -1,6 +1,6 @@
 # Crosswalk Sovo Mobile và refactor SOLID Slice D
 
-Trạng thái DRAFT, chờ Product và Architecture duyệt thứ tự. SOCCO-249, ARC-001/022. Source `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`.
+Trạng thái DRAFT. Product đã duyệt thứ tự Sovo và Slice D ngày 2026-12-28, xem mục cuối. SOCCO-249, ARC-001/022. Source `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`.
 
 Nguồn: [Master Spec](MASTER.md), [SRS hiện hành](../../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md), [ADR index](../../09-decisions/README.md), [quy tắc ownership](../../engineering/AGENT_FILE_OWNERSHIP.md). Các ADR hồi cứu vẫn có trạng thái Draft theo index. Bảng này xác định nội dung cần đối chiếu theo gate, chưa xác nhận nghiệm thu.
 
@@ -45,3 +45,19 @@ Các quyền dưới đây ghi theo Plane SOCCO-199, các cập nhật 28/11 và
 | `mobile/lib/localization.dart` | Liliana, quyền giới hạn key đã duyệt | Chờ bàn giao khi cần sửa locale chung |
 
 Điểm cần duyệt: tên người chịu trách nhiệm cho từng file còn mở, phạm vi và thời điểm bàn giao, SHA baseline khi Slice D kết thúc, thứ tự S06/S10. Không có xác nhận owner trong đợt tài liệu này. Runtime NOT RUN.
+
+## Cập nhật ownership 2026-12-28
+
+Nguồn: `f9400a02`.
+
+Bảng ownership ở trên ghi quyền từ tháng 11. Công việc hiện chia theo nhánh, nên bảng đó chỉ còn giá trị lịch sử. Các file `chat_screen_*.dart` không còn tồn tại.
+
+| File / phạm vi | Người ghi hiện tại |
+| --- | --- |
+| `mobile/lib/chat_screen.dart` | `nguyentoanA`, từ 2026-12-24 |
+| `mobile/lib/localization.dart` | Mỗi lần một nhánh, ghi trong comment nhận việc |
+| `home_shell.dart`, `app.dart`, `presentation/soco_bottom_navigation.dart`, `presentation/mobile_shell_state.dart`, `data/chatnet_repositories.dart` | Chưa giao cố định. Nhánh nhận việc khai báo trước khi sửa |
+
+### Quyết định ngày 2026-12-28
+
+Chủ sản phẩm đã duyệt: hoàn tất Sovo Mobile trước, Slice D bắt đầu sau từ SHA được duyệt. Lý do: giao diện chat và shell đã đổi nhiều so với baseline của bảng, còn nhánh refactor SOLID đang để riêng, chưa gộp. Quyết định này thay mục 2 ở phần "Xung đột và thứ tự đề xuất".

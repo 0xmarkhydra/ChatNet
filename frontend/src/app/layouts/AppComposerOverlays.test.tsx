@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import AppComposerOverlays from "./AppComposerOverlays";
+import type { Post } from "../../features/feed/types";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 vi.mock("../../features/feed/components/FeedComposerOverlay", () => ({
@@ -22,11 +23,13 @@ function renderComposer({
   feedComposerOpen = false,
   profileComposerOpen = false,
   profileTimelineVisible = false,
+  editingPost = null,
 }: {
-  tab?: "feed" | "profile" | "chat" | "travel";
+  tab?: "feed" | "profile" | "chat" | "travel" | "discover";
   feedComposerOpen?: boolean;
   profileComposerOpen?: boolean;
   profileTimelineVisible?: boolean;
+  editingPost?: Post | null;
 } = {}) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -37,7 +40,7 @@ function renderComposer({
       feedComposerOpen={feedComposerOpen}
       profileComposerOpen={profileComposerOpen}
       profileTimelineVisible={profileTimelineVisible}
-      editingPost={null}
+      editingPost={editingPost}
       mediaUploading={null}
       pendingPost={null}
       postComposer={<p>Draft</p>}
@@ -79,4 +82,10 @@ it("opens travel check-ins using the existing profile composer", () => {
   const container = renderComposer({ tab: "travel", profileComposerOpen: true, feedComposerOpen: true });
   expect(container.querySelector('[data-testid="profile-composer"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="feed-composer"]')).toBeNull();
+});
+
+it("shows the feed composer for an edit on any page that lists the post", () => {
+  const post = { id: 7, author: "me", content: "Hello" } as Post;
+  for (const tab of ["discover", "profile", "chat"] as const)
+    expect(renderComposer({ tab, feedComposerOpen: true, editingPost: post }).querySelector('[data-testid="feed-composer"]')).not.toBeNull();
 });

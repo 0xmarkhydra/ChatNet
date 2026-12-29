@@ -90,6 +90,7 @@ func run() error {
 	mux.Handle("/api/group-invites/", chatProxy)
 	mux.Handle("/api/groups/", chatProxy)
 	mux.Handle("/api/chat/", chatProxy)
+	mux.Handle("/api/stickers/", chatProxy)
 	mux.Handle("/api/chat-lock", chatProxy)
 	mux.Handle("/api/chat-lock/", chatProxy)
 	mux.Handle("/api/places/saved", chatProxy)

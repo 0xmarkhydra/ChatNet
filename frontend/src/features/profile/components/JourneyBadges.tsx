@@ -3,7 +3,8 @@ import { useUiTranslation, formatUiNumber, useUiLocale, type UiCopyKey } from '@
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { badgeStyles } from './ProfileTravelCollection'
-import JourneyBadgeArt from './JourneyBadgeArt'
+import JourneyBadgeArt, { tierFills } from './JourneyBadgeArt'
+import { cn } from '@/shared/lib/utils'
 import TravelBadgeArt from './TravelBadgeArt'
 import { travelBadgeProgress } from '../utils/travelBadgeProgress'
 import { travelBadgeCodes, travelBadges, travelLevelNames, type TravelBadge, type TravelBadgeCode } from '../utils/travelBadgeLevels'
@@ -11,7 +12,7 @@ import type { TravelPassport } from '../api/travelPassport'
 
 type Item = {
   code: string; label: UiCopyKey; done: boolean; status: UiCopyKey
-  step: { current: number; total: number } | null; art: (className: string) => ReactNode
+  step: { current: number; total: number } | null; tiers: number; tier: number; art: (className: string) => ReactNode
   leveled?: { code: TravelBadgeCode; badge?: TravelBadge }
 }
 
@@ -34,15 +35,15 @@ export default function JourneyBadges({ data, onAction }: { data: TravelPassport
     const badge = levels.get(code), level = badge?.level ?? 0, goal = badge?.goals[level]
     return {
       code, label: `profile.badge_${code}`, done: level > 0, status: level ? travelLevelNames[level - 1] : 'profile.travelLocked',
-      step: badge && goal ? { current: badge.value, total: goal } : null,
+      step: badge && goal ? { current: badge.value, total: goal } : null, tiers: badge?.goals.length ?? 5, tier: level,
       art: (className) => <TravelBadgeArt code={code} level={level} className={className}/>, leveled: { code, badge },
     }
   }) : []
   const originals = Array.from(badgeStyles, ([code, { Icon, label, shape, tint }]): Item => {
     const done = earned.has(code), step = done ? null : travelBadgeProgress(code, data)
     return {
-      code, label, done, status: done ? 'profile.travelUnlocked' : 'profile.travelLocked', step,
-      art: (className) => <JourneyBadgeArt Icon={Icon} shape={shape} tint={tint} earned={done || !!step && step.current > 0} className={className}/>,
+      code, label, done, status: done ? 'profile.travelUnlocked' : 'profile.travelLocked', step, tiers: 1, tier: done ? 1 : 0,
+      art: (className) => <JourneyBadgeArt Icon={Icon} shape={shape} tint={tint} code={code} earned={done} className={className}/>,
     }
   })
   const all = [...leveled, ...originals]
@@ -65,7 +66,7 @@ export default function JourneyBadges({ data, onAction }: { data: TravelPassport
       <ul className="m-0 grid list-none gap-3 p-0 @xl:grid-cols-2 @3xl:grid-cols-3">
         {near.map(({ code, art, label, current, total }) => <li key={code} className="flex min-w-0 items-center gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
           <button type="button" aria-label={t(label)} onClick={() => setSelected(code)} className="shrink-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary">
-            {art('w-14')}
+            {art('w-19')}
           </button>
           <div className="grid min-w-0 flex-1 justify-items-start gap-1.5">
             <strong className="text-ui-body wrap-anywhere">{t(label)}</strong>
@@ -78,12 +79,13 @@ export default function JourneyBadges({ data, onAction }: { data: TravelPassport
     </section>}
     {sections.map(({ label: heading, items }) => <section key={heading ?? 'levels'} className="grid gap-3">
       {heading && <h3 className="m-0 text-ui-section font-bold">{t(heading)}</h3>}
-      <ul className="m-0 grid list-none grid-cols-2 gap-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-5 @xl:grid-cols-4 @3xl:grid-cols-6">
-        {items.map(({ code, label, status, step, art, done }) => <li key={code} className="grid min-w-0">
-          <button type="button" onClick={() => setSelected(code)} className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-1 text-center text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
-            {art('w-20')}
-            <strong className="text-ui-label wrap-anywhere">{t(label)}</strong>
-            {(done || !step) && <span className="text-ui-caption text-muted-foreground">{t(status)}</span>}
+      <ul className="m-0 grid list-none grid-cols-3 gap-0.5 rounded-ui-xl border border-solid border-border-subtle bg-card p-2 @xl:grid-cols-4 @xl:gap-2 @xl:p-4 @3xl:grid-cols-6">
+        {items.map(({ code, label, status, step, art, done, tier, tiers }) => <li key={code} className="grid min-w-0 odd:[&_[data-emblem]]:-rotate-3 even:[&_[data-emblem]]:rotate-3">
+          <button type="button" onClick={() => setSelected(code)} className="grid min-w-0 cursor-pointer content-start justify-items-center gap-1.5 rounded-ui-lg border-0 bg-transparent px-1 py-2.5 text-center text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+            {art('w-20 @xl:w-23')}
+            <strong className={cn('text-ui-label wrap-anywhere', !done && 'font-medium text-muted-foreground')}>{t(label)}</strong>
+            <span aria-hidden="true" className="flex gap-1">{Array.from({ length: tiers }, (_, i) => <i key={i} className={cn('size-1.5 rounded-full', i < tier ? tierFills[tiers === 1 ? 2 : i] : 'bg-border')}/>)}</span>
+            <span className={step ? 'sr-only' : 'text-ui-caption text-muted-foreground'}>{t(status)}</span>
             {step && <span className="text-ui-caption tabular-nums text-muted-foreground">{number(step.current)} / {number(step.total)}</span>}
           </button>
         </li>)}

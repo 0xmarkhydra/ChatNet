@@ -4,6 +4,7 @@ export type PostMentionNotification = {
   postId: number
   /** Server event name; a newer server may send kinds this client does not know. */
   kind?: string
+  tripOwnerId?: number
   conversationId?: number
   activityId?: number
   commentId?: number

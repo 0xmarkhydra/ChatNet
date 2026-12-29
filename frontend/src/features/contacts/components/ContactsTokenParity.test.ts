@@ -19,6 +19,6 @@ describe('contacts and auth primary color migration', () => {
   ])('uses the existing primary token rather than a duplicate hex in %s', path => {
     const css = readFileSync(new URL(path, import.meta.url), 'utf8')
     expect(css).not.toContain('#2563eb')
-    expect(css).toContain('var(--soco-blue)')
+    expect(css).toMatch(/var\(--(soco-blue|soco-violet|sovo-primary)\)/)
   })
 })

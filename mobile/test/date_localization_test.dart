@@ -38,7 +38,7 @@ void main() {
   });
 
   testWidgets(
-    'every language in the picker has dates and stays left to right',
+    'picker languages have dates and switching locale updates direction',
     (tester) async {
       await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pump(const Duration(seconds: 1));
@@ -54,12 +54,28 @@ void main() {
         languageCatalog.keys,
       );
 
-      final shell = tester.widget<HomeShell>(find.byType(HomeShell));
-      shell.onLocaleChanged('ar');
-      await tester.pump();
-      final context = tester.element(find.byType(HomeShell));
-      expect(Localizations.localeOf(context), const Locale('ar'));
-      expect(Directionality.of(context), TextDirection.ltr);
+      for (final code in [
+        'ar',
+        'ur',
+        'fa',
+        'he',
+        'vi',
+        'en',
+        'zh',
+        'ja',
+        'ko',
+      ]) {
+        tester.widget<HomeShell>(find.byType(HomeShell)).onLocaleChanged(code);
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(HomeShell));
+        expect(Localizations.localeOf(context), Locale(code));
+        final rtl = const {'ar', 'ur', 'fa', 'he'}.contains(code);
+        expect(
+          Directionality.of(context),
+          rtl ? TextDirection.rtl : TextDirection.ltr,
+          reason: code,
+        );
+      }
       await tester.pump(const Duration(seconds: 1));
     },
   );

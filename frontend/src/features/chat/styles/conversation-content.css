@@ -4,16 +4,16 @@
   gap: 12px;
   padding: 14px 18px max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid rgba(100, 116, 139, .16);
-  background: #f6f7fa;
-  color: #64748b;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   min-height: 70px;
 }
-.chat-blocked-composer > svg { flex: 0 0 auto; color: #8b98a9; }
+.chat-blocked-composer > svg { flex: 0 0 auto; color: var(--sovo-text2); }
 .chat-blocked-composer > div { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
-.chat-blocked-composer strong { color: #475569; font-size: 14px; font-weight: 650; }
+.chat-blocked-composer strong { color: var(--sovo-text2); font-size: 14px; font-weight: 650; }
 .chat-blocked-composer span { font-size: 12px; line-height: 1.5; }
 .chat-blocked-composer button {
-  flex: 0 0 auto; border: 1px solid #cbd5e1; background: white; color: #334155;
+  flex: 0 0 auto; border: 1px solid var(--sovo-line); background: var(--sovo-surface); color: var(--sovo-text2);
   border-radius: 9px; padding: 8px 12px; font: inherit; font-size: 12px;
   font-weight: 650; cursor: pointer;
 }
@@ -50,7 +50,7 @@
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .7);
   border-radius: 24px;
-  background: rgba(255, 255, 255, .96);
+  background: color-mix(in srgb, var(--sovo-surface) 96%, transparent);
   box-shadow: 0 24px 70px rgba(18, 28, 42, .2);
 }
 
@@ -95,7 +95,7 @@
   margin: 0 16px 12px;
   padding: 4px;
   border-radius: 14px;
-  background: #eef0f3;
+  background: var(--sovo-surface2);
 }
 
 .shared-content-tabs button {
@@ -171,7 +171,7 @@
   overflow: hidden;
   aspect-ratio: 1;
   border-radius: 12px;
-  background: #eef0f2;
+  background: var(--sovo-surface2);
   text-align: left;
   cursor: zoom-in;
 }
@@ -192,7 +192,7 @@
   padding: 4px 6px;
   border-radius: 8px;
   background: rgba(15, 18, 22, .58);
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -213,7 +213,7 @@
   gap: 11px;
   padding: 11px 12px;
   border-radius: 14px;
-  background: #f6f7f8;
+  background: var(--sovo-surface-tint);
   color: var(--chatnet-text);
   text-decoration: none;
 }
@@ -379,7 +379,7 @@
 .group-invite-friend.selected .group-invite-check {
   border-color: var(--chatnet-accent);
   background: var(--chatnet-accent);
-  color: #172100;
+  color: var(--sovo-text);
 }
 
 .group-invite-empty {

@@ -204,7 +204,7 @@ func TestBlockCommitRecoveryIntegration(t *testing.T) {
 	call(t, 0, http.MethodPost, blockPath, "", 200)
 	events(t, map[int][]string{0: {"friend.updated", "privacy.updated"}, 1: {"friend.updated", "privacy.updated"}})
 	f.count(t, 1, "SELECT count(*) FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", owner, target)
-	f.count(t, 1, "SELECT count(*) FROM friend_connections WHERE user_low=LEAST($1::bigint,$2::bigint) AND user_high=GREATEST($1::bigint,$2::bigint) AND status='accepted'", owner, target)
+	f.count(t, 0, "SELECT count(*) FROM friend_connections WHERE user_low=LEAST($1::bigint,$2::bigint) AND user_high=GREATEST($1::bigint,$2::bigint)", owner, target)
 	f.count(t, 0, "SELECT count(*) FROM user_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)", owner, target)
 	f.count(t, 2, "SELECT count(*) FROM user_follow_notifications WHERE ((user_id=$1 AND actor_id=$2) OR (user_id=$2 AND actor_id=$1)) AND dismissed_at IS NOT NULL", owner, target)
 	f.count(t, 2, "SELECT count(*) FROM user_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)", owner, unrelated)

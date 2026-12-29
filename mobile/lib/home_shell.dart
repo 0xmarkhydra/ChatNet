@@ -227,6 +227,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final delta = switch (notification) {
       ScrollUpdateNotification update => update.scrollDelta ?? 0.0,
       OverscrollNotification overscroll => overscroll.overscroll,
+      // A scroll that comes to rest at the top brings the header back.
+      ScrollEndNotification() => 0.0,
       _ => null,
     };
     if (delta == null) return;
@@ -236,7 +238,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
       _ => false,
     };
     final metrics = notification.metrics;
-    // Every tab, the feed included, hides and reveals the bars the same way.
+    // Remember the list that scrolled, so the back-to-top arrow and the
+    // reverse-gesture check use the page the user is actually reading.
+    final scrolled = notification.context;
+    final position = scrolled == null
+        ? null
+        : Scrollable.maybeOf(scrolled)?.position;
+    if (position != null) _scrollTargets[tab] = position;
+    // Every tab, the feed included, hides and reveals the header the same way.
     if (_scrollChrome.update(
       offset: metrics.pixels - metrics.minScrollExtent,
       scrollRange: metrics.maxScrollExtent - metrics.minScrollExtent,
@@ -258,16 +267,55 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   // A genuine reverse finger drag or upward wheel/trackpad event can occur
-  // while the inbox is clamped at an edge, producing no scroll notification.
-  // Reveal both bars together without changing the list's scroll position.
+  // while the inbox is clamped at its top, producing no scroll notification.
+  // Reveal the header there, but never in the middle of the list.
   void _revealMobileChrome() {
     if (!_hideChromeOnScroll ||
         !mounted ||
         (tab != SocoTab.contacts &&
-            (tab != SocoTab.chat || conversationOpen))) {
+            (tab != SocoTab.chat || conversationOpen)) ||
+        !_atTop(tab)) {
       return;
     }
     if (_scrollChrome.reveal()) setState(() {});
+  }
+
+  /// The list each primary tab last scrolled, for the back-to-top arrow.
+  final Map<SocoTab, ScrollPosition> _scrollTargets = {};
+
+  bool _atTop(SocoTab page) {
+    final position = _scrollTargets[page];
+    if (position == null || !position.hasPixels) return true;
+    return position.pixels <= position.minScrollExtent + 1;
+  }
+
+  /// Tabs whose pages get the back-to-top arrow (the five in the dock).
+  static const _backToTopTabs = {
+    SocoTab.chat,
+    SocoTab.contacts,
+    SocoTab.feed,
+    SocoTab.discover,
+    SocoTab.profile,
+  };
+
+  void _backToTop() {
+    _scrollChrome.reveal();
+    if (tab == SocoTab.feed) {
+      setState(() => feedTopRequest++);
+      return;
+    }
+    setState(() {});
+    final position = _scrollTargets[tab];
+    if (position == null || !position.hasPixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(position.minScrollExtent);
+    } else {
+      position.animateTo(
+        position.minScrollExtent,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   void _select(int index) {
@@ -551,6 +599,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
             headerBuilder: compact ? _feedHeader : null,
+            // While searching, the search box stays put above the results.
+            headerScrolls: compact && !_mobileSearchOpen,
           ),
         ),
         _cachedScreen(
@@ -579,6 +629,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             headerSearch: compact && tab == SocoTab.profile && _mobileSearchOpen
                 ? _expandedHeaderSearch()
                 : null,
+            hideHeader: compact && _chromeHidden && !_mobileSearchOpen,
             onFullscreenChanged: (open) {
               if (mounted && _profileFullscreen != open) {
                 setState(() {
@@ -673,7 +724,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   /// The feed scene. The feed owns the stories, so it passes them in.
+  /// The feed's header scrolls away with the posts and comes back at the
+  /// top (see [FeedScreen.headerScrolls]), so it never slides on its own.
   Widget _feedHeader(Widget? stories) => _headerSlot(
+    hideable: false,
     height: _mobileSearchOpen
         ? MobilePageHeader.height
         : (stories == null
@@ -735,8 +789,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
     required double height,
     required Widget child,
     bool compact = true,
+    bool hideable = true,
   }) {
-    final hidden = compact && _chromeHidden && !_mobileSearchOpen;
+    final hidden = hideable && compact && _chromeHidden && !_mobileSearchOpen;
     final duration = compact && !MediaQuery.disableAnimationsOf(context)
         ? const Duration(milliseconds: 540)
         : Duration.zero;
@@ -1104,7 +1159,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
             : Duration.zero;
-        const chromeCurve = Curves.easeInOutCubic;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final hideBottomNav =
             compact &&
@@ -1222,23 +1276,27 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               tucked: _chromeHidden && !_mobileSearchOpen,
                             ),
                           ),
-                        // While the feed is read with the bars away, a small
+                        // While a page is read with its header away, a small
                         // arrow takes the reader back to the top and brings
-                        // the navigation back with it.
-                        if (compact && tab == SocoTab.feed && !hideBottomNav)
+                        // the header back with it. Same arrow on all five
+                        // dock tabs, the feed's being the model.
+                        if (compact &&
+                            _backToTopTabs.contains(tab) &&
+                            !hideBottomNav)
                           Positioned(
-                            key: const ValueKey('feed-back-to-top-slot'),
-                            // A corner, so it never covers centred content
-                            // such as "Tải thêm" at the end of the list.
+                            key: ValueKey('${tab.name}-back-to-top-slot'),
+                            // A corner above the dock, so it never covers
+                            // centred content such as "Tải thêm".
                             right: 16 + MediaQuery.viewPaddingOf(context).right,
-                            bottom: socoDockMargin(context) + 8,
-                            child: _FeedBackToTop(
+                            bottom: SocoBottomNavigationBar.height + 8,
+                            child: _BackToTop(
+                              key: ValueKey('${tab.name}-back-to-top'),
                               visible: _chromeHidden && !_mobileSearchOpen,
                               duration: chromeDuration,
-                              onPressed: () {
-                                _scrollChrome.reveal();
-                                setState(() => feedTopRequest++);
-                              },
+                              onPressed: _backToTop,
+                              tooltipKey: tab == SocoTab.feed
+                                  ? 'nav.backToTop'
+                                  : 'nav.backToPageTop',
                             ),
                           ),
                         // Fades the page out under the dock so rows passing
@@ -1252,29 +1310,23 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             bottom: 0,
                             height: SocoBottomNavigationBar.height / 2,
                             child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: chromeDuration,
-                                curve: chromeCurve,
-                                opacity: _chromeHidden ? 0 : 1,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      stops: const [0, 0.55],
-                                      colors: [
-                                        context.sovo.surface.withValues(
-                                          alpha: 0,
-                                        ),
-                                        context.sovo.surface,
-                                      ],
-                                    ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0, 0.55],
+                                    colors: [
+                                      context.sovo.surface.withValues(alpha: 0),
+                                      context.sovo.surface,
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        // Share scroll visibility with the header without resizing content.
+                        // The dock stays put while pages scroll; only the
+                        // page header slides away.
                         if (compact && !hideBottomNav)
                           Positioned(
                             // Keyed so toggling the shortcut button above never
@@ -1284,28 +1336,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             left: 0,
                             right: 0,
                             height: SocoBottomNavigationBar.height,
-                            child: IgnorePointer(
-                              ignoring: _chromeHidden,
-                              child: AnimatedSlide(
-                                duration: chromeDuration,
-                                curve: chromeCurve,
-                                offset: _chromeHidden
-                                    ? const Offset(
-                                        0,
-                                        1 + 24 / SocoBottomNavigationBar.height,
-                                      )
-                                    : Offset.zero,
-                                child: AnimatedOpacity(
-                                  duration: chromeDuration,
-                                  curve: chromeCurve,
-                                  opacity: _chromeHidden ? 0 : 1,
-                                  child: ExcludeSemantics(
-                                    excluding: _chromeHidden,
-                                    child: _bottomNavigation(bleed: safeInsets),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            child: _bottomNavigation(bleed: safeInsets),
                           ),
                       ],
                     ),
@@ -1336,15 +1367,18 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// A small round arrow that appears while the feed is read with the bars
-/// away. Tapping it goes back to the top of the feed and returns the bars.
-class _FeedBackToTop extends StatelessWidget {
-  const _FeedBackToTop({
+/// A small round arrow that appears while a page is read with its header
+/// away. Tapping it goes back to the top and returns the header.
+class _BackToTop extends StatelessWidget {
+  const _BackToTop({
+    super.key,
     required this.visible,
     required this.duration,
     required this.onPressed,
+    this.tooltipKey = 'nav.backToPageTop',
   });
 
+  final String tooltipKey;
   final bool visible;
   final Duration duration;
   final VoidCallback onPressed;
@@ -1365,14 +1399,13 @@ class _FeedBackToTop extends StatelessWidget {
             curve: Curves.easeOutCubic,
             opacity: visible ? 1 : 0,
             child: Material(
-              key: const ValueKey('feed-back-to-top'),
               color: c.surface,
               elevation: 3,
               shadowColor: c.elevatedShadow,
               shape: CircleBorder(side: BorderSide(color: c.line)),
               clipBehavior: Clip.antiAlias,
               child: IconButton(
-                tooltip: tr(context, 'nav.backToTop'),
+                tooltip: tr(context, tooltipKey),
                 constraints: const BoxConstraints.tightFor(
                   width: 48,
                   height: 48,

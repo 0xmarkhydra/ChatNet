@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-/// Mirrors the PWA's shared mobile scroll chrome: hide after meaningful
-/// downward content travel, reveal on a deliberate reverse gesture, never
-/// automatically reveal merely because the list reached its last item.
+/// Shared mobile scroll chrome: the page header hides after meaningful
+/// downward content travel and comes back only when the page is scrolled
+/// back to its top (or [reveal] is called, as by the back-to-top arrow).
+/// Scrolling up in the middle of a page keeps the header away.
 class MobileScrollChrome {
   bool hidden = false;
   double _distance = 0;
@@ -64,6 +65,15 @@ class MobileScrollChrome {
     _lastRange = range;
     _lastTop = top;
 
+    // Back at the top of a real page: the header returns, whatever the last
+    // step was. A slow drift onto the top ends with sub-pixel steps, and a
+    // feed of mixed-height posts changes its range on the way; neither may
+    // leave the header away at the top.
+    if (hidden && range > 2 && top <= 1 && delta <= 0) {
+      reveal();
+      return true;
+    }
+
     if (range <= 2) {
       // A viewport resize or an unrelated short list cannot undo a hide.
       // Only a deliberate reverse drag can recover the chrome at an edge.
@@ -94,9 +104,9 @@ class MobileScrollChrome {
     if (delta.abs() < 1) return false;
     final direction = delta > 0 ? 1 : -1;
 
-    // A genuine reverse drag can reveal chrome even at the edge of a short
-    // list. Never interpret ballistic bounce on Chat as that gesture.
-    if (isChat && hidden && direction < 0 && !isUserDrag) {
+    // Never interpret ballistic bounce on Chat as a reverse gesture, unless
+    // the fling has carried the list all the way back to its top.
+    if (isChat && hidden && direction < 0 && !isUserDrag && top > 1) {
       resetMomentum();
       return false;
     }
@@ -109,9 +119,8 @@ class MobileScrollChrome {
     if (!hidden && direction > 0 && top > hideAfter && _distance >= 20) {
       hidden = true;
       resetMomentum();
-    } else if (hidden &&
-        direction < 0 &&
-        (top <= 1 || _distance >= math.min(20.0, math.max(6.0, range * .2)))) {
+    } else if (hidden && direction < 0 && top <= 1) {
+      // Only the top of the page brings the header back.
       reveal();
     }
     return hidden != wasHidden;
