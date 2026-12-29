@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -537,6 +538,42 @@ func TestInterpretationSteadyBackground(t *testing.T) {
 	}
 	if steadyBackground(pcm) {
 		t.Fatal("variable speech energy rejected")
+	}
+}
+
+// This transport cannot reach a provider, even if the noise gate regresses.
+type offlineNoiseTransport func(*http.Request) (*http.Response, error)
+
+func (f offlineNoiseTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestInterpretationSustainedNoiseSkipsProvider(t *testing.T) {
+	original := http.DefaultTransport
+	calls := 0
+	http.DefaultTransport = offlineNoiseTransport(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, fmt.Errorf("provider request is not permitted in this test")
+	})
+	defer func() { http.DefaultTransport = original }()
+	// Use synthetic PCM only. At 15 complete frames the steady-background
+	// gate should reject sustained energy for each language direction.
+	const frame = speakerPCMSecond / 25
+	for _, frames := range []int{15, 25, 125} {
+		for _, amplitude := range []int16{512, 2048, 32767} {
+			pcm := make([]byte, frame*frames)
+			for i := 0; i < len(pcm); i += 2 {
+				binary.LittleEndian.PutUint16(pcm[i:], uint16(amplitude))
+			}
+			for _, ticket := range []interpretationTicket{{Source: "vi", Target: "en"}, {Source: "en", Target: "vi"}, {Source: "ja", Target: "ko"}} {
+				ctx, stop := context.WithCancel(context.Background())
+				stop()
+				turn, err := spokenLanguage(ctx, ticket, pcm)
+				if err != nil || turn != (interpretedTurn{}) || calls != 0 {
+					t.Fatalf("%d frames amplitude %d: expected no interpretation or provider call, got %v", frames, amplitude, err)
+				}
+			}
+		}
 	}
 }
 
