@@ -297,5 +297,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "Khách sạn",
   "discover.savedPlaces.cat.attraction": "Điểm đến",
   "discover.savedPlaces.cat.shop": "Mua sắm",
-  "discover.savedPlaces.cat.other": "Khác"
+  "discover.savedPlaces.cat.other": "Khác",
+  "discover.mapTitle": "Bản đồ cảm hứng",
+  "discover.mapHint": "Chọn một ghim trên bản đồ hoặc trong danh sách để xem nơi đó.",
 } as const

@@ -297,5 +297,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "Hotel",
   "discover.savedPlaces.cat.attraction": "Attraction",
   "discover.savedPlaces.cat.shop": "Shopping",
-  "discover.savedPlaces.cat.other": "Other"
+  "discover.savedPlaces.cat.other": "Other",
+  "discover.mapTitle": "Inspiration map",
+  "discover.mapHint": "Pick a pin on the map or in the list to see the place.",
 } as const

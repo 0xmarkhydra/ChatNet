@@ -356,5 +356,9 @@ export default {
   "feed.events.counts": "{going}명 참석 · {interested}명 관심",
   "feed.events.rsvp.going": "참석",
   "feed.events.rsvp.interested": "관심",
-  "feed.events.rsvp.declined": "불참"
+  "feed.events.rsvp.declined": "불참",
+  "feed.spotlight": "주목",
+  "feed.spotlightLabel": "오늘의 주목",
+  "feed.spotlightRead": "읽기",
+  "feed.spotlightMore": "읽을 만한 글",
 } as const
