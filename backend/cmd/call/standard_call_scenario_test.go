@@ -68,6 +68,8 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 	actors := map[string]actor{}
 	rooms := map[string]int64{}
 	callIDs := map[string]string{}
+	sessionOwners := map[string]int64{}
+	firstBucket := time.Now().Unix() / 60
 	var ids, roomIDs []int64
 	defer func() {
 		for _, q := range []string{"DELETE FROM call_revocations WHERE conversation_id=ANY($1::bigint[])", "DELETE FROM conversations WHERE id=ANY($1::bigint[])"} {
@@ -77,6 +79,23 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		}
 		if _, err := db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", ids); err != nil {
 			t.Error("synthetic account cleanup failed")
+		}
+		var keys []string
+		for session, id := range sessionOwners {
+			keys = append(keys, fmt.Sprintf("chatnet:auth:session:active:%d:%s", id, session), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", id, session))
+		}
+		lastBucket := time.Now().Unix() / 60
+		for bucket := firstBucket; bucket <= lastBucket; bucket++ {
+			for _, id := range ids {
+				for _, scope := range []string{"call-create", "call-invite", "call-join", "call-translation-consent-grant"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:u:%d", scope, bucket, id))
+				}
+			}
+		}
+		if len(keys) > 0 {
+			if e := rdb.Del(context.Background(), keys...).Err(); e != nil {
+				t.Error("synthetic session and rate cleanup failed", e)
+			}
 		}
 		for _, callID := range callIDs {
 			for _, id := range ids {
@@ -100,6 +119,7 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		}
 		ids = append(ids, a.id)
 		sid := uuid.NewString()
+		sessionOwners[sid] = a.id
 		exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour')", sid, a.id, uuid.NewString())
 		a.access, err = authx.Sign(secret, a.id, name, name, sid)
 		if err != nil {
@@ -113,17 +133,13 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	secondID := uuid.NewString()
+	sessionOwners[secondID] = actors["host"].id
 	exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour')", secondID, actors["host"].id, uuid.NewString())
 	secondToken, e := authx.Sign(secret, actors["host"].id, ownerName, ownerName, secondID)
 	if e != nil {
 		t.Fatal(e)
 	}
 	actors["host-second"] = actor{id: actors["host"].id, access: secondToken}
-	defer func() {
-		if e := rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", actors["host"].id, secondID), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", actors["host"].id, secondID)).Err(); e != nil {
-			t.Error(e)
-		}
-	}()
 	for _, spec := range fixture.Conversations {
 		var id int64
 		if err := db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES($1,$2,$3) RETURNING id", spec.Kind, "QA call "+spec.Key, actors["host"].id).Scan(&id); err != nil {
@@ -473,12 +489,15 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 	for _, role := range fixture.Actors {
 		current(role)
 	}
-	// Exact durable rows and participant state before/after re-opening connections.
+	// Force an equal created_at boundary on the three fixture direct calls.
+	exec("UPDATE call_sessions SET created_at=$1 WHERE id=ANY($2::varchar[])", time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond), []string{answered, declined, missed})
+	// Read the durable metadata using the existing participant-state queries.
+	durableCalls := map[string]callSession{}
 	for key, id := range callIDs {
-		var state string
-		var ended *time.Time
+		var stored callSession
+		stored.ID = id
 		var count, left, joined, denied int
-		if err := db.QueryRow(ctx, `SELECT c.status,c.ended_at,count(p.user_id),count(p.left_at),count(p.joined_at),count(p.declined_at) FROM call_sessions c JOIN call_participants p ON p.call_id=c.id WHERE c.id=$1 GROUP BY c.id`, id).Scan(&state, &ended, &count, &left, &joined, &denied); err != nil {
+		if err := db.QueryRow(ctx, `SELECT c.conversation_id,c.created_by,c.media_type,c.status,c.created_at,c.started_at,c.ended_at,count(p.user_id),count(p.left_at),count(p.joined_at),count(p.declined_at) FROM call_sessions c JOIN call_participants p ON p.call_id=c.id WHERE c.id=$1 GROUP BY c.id`, id).Scan(&stored.ConversationID, &stored.CreatedBy, &stored.MediaType, &stored.Status, &stored.CreatedAt, &stored.StartedAt, &stored.EndedAt, &count, &left, &joined, &denied); err != nil {
 			t.Fatal(err)
 		}
 		wantCount, wantJoined, wantDenied := 2, 1, 0
@@ -491,16 +510,17 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 			wantCount = 4
 			wantJoined = 4
 		}
-		if state != specs[key].Final || ended == nil || count != wantCount || left != count || joined != wantJoined || denied != wantDenied {
+		spec := specs[key]
+		if stored.ConversationID != rooms[spec.Room] || stored.CreatedBy != actors["host"].id || stored.MediaType != spec.Media || stored.Status != spec.Final || stored.CreatedAt.IsZero() || stored.EndedAt == nil || count != wantCount || left != count || joined != wantJoined || denied != wantDenied {
 			t.Fatalf("durable call state mismatch %s", key)
 		}
+		durableCalls[id] = stored
 	}
-	// Force an equal created_at boundary on the three fixture direct calls.
-	exec("UPDATE call_sessions SET created_at=$1 WHERE id=ANY($2::varchar[])", time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond), []string{answered, declined, missed})
 	type entry struct {
-		ID                                string
+		callSession
 		Joined, Declined, Missed, IsGroup bool
 		ParticipantCount                  int
+		DurationSeconds                   *int64
 	}
 	type page struct {
 		Calls        []entry
@@ -508,15 +528,39 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 		NextBefore   *time.Time
 		NextBeforeID *string
 	}
-	history := func(role, query string) page {
+	sameTime := func(a, b *time.Time) bool {
+		return a == nil && b == nil || a != nil && b != nil && a.Equal(*b)
+	}
+	decodeHistory := func(data []byte) page {
 		t.Helper()
 		var v page
-		data := request(role, "GET", "/history"+query, "", 200)
 		if bytes.Contains(data, []byte(`"roomName"`)) || bytes.Contains(data, []byte(`"token"`)) {
 			t.Fatal("history leaked media credentials")
 		}
 		decode(data, &v)
+		seen := map[string]bool{}
+		for _, item := range v.Calls {
+			if seen[item.ID] {
+				t.Fatal("duplicate history call")
+			}
+			seen[item.ID] = true
+			stored, ok := durableCalls[item.ID]
+			if !ok || item.ConversationID != stored.ConversationID || item.CreatedBy != stored.CreatedBy || item.MediaType != stored.MediaType || item.Status != stored.Status || !item.CreatedAt.Equal(stored.CreatedAt) || !sameTime(item.StartedAt, stored.StartedAt) || !sameTime(item.EndedAt, stored.EndedAt) {
+				t.Fatal("history metadata differs from durable call")
+			}
+			var seconds int64
+			if item.Joined && stored.StartedAt != nil && stored.EndedAt.After(*stored.StartedAt) {
+				seconds = int64(stored.EndedAt.Sub(*stored.StartedAt) / time.Second)
+			}
+			if item.DurationSeconds == nil || *item.DurationSeconds != seconds {
+				t.Fatal("history duration differs from durable call")
+			}
+		}
 		return v
+	}
+	history := func(role, query string) page {
+		t.Helper()
+		return decodeHistory(request(role, "GET", "/history"+query, "", 200))
 	}
 	query := fmt.Sprintf("?conversationId=%d&limit=1", rooms["direct"])
 	wantIDs := []string{answered, declined, missed}
@@ -540,8 +584,8 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 			}
 			break
 		}
-		if p.NextBefore == nil || p.NextBeforeID == nil {
-			t.Fatal("missing history cursor")
+		if p.NextBefore == nil || p.NextBeforeID == nil || !p.NextBefore.Equal(item.CreatedAt) || *p.NextBeforeID != item.ID {
+			t.Fatal("history cursor differs from page boundary")
 		}
 		query = fmt.Sprintf("?conversationId=%d&limit=1&before=%s&beforeId=%s", rooms["direct"], url.QueryEscape(p.NextBefore.Format(time.RFC3339Nano)), url.QueryEscape(*p.NextBeforeID))
 	}
@@ -551,6 +595,10 @@ func TestStandardCallScenarioIntegration(t *testing.T) {
 	snapshots := map[string][]byte{}
 	for _, role := range fixture.Actors {
 		snapshots[role] = request(role, "GET", "/history?limit=100", "", 200)
+		p := decodeHistory(snapshots[role])
+		if role == "host" && len(p.Calls) != len(durableCalls) {
+			t.Fatal("owner history missing durable calls")
+		}
 	}
 	for _, role := range []string{"blocker", "blocked"} {
 		if p := history(role, "?limit=100"); len(p.Calls) != 0 {
