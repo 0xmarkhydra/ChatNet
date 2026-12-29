@@ -9,6 +9,8 @@ export type TravelTrip = {
   id: string; title: string; destination: string; startDate: string; endDate: string
   stops?: { id:string; name:string }[]
   cover?: { preset?: string; url?: string }
+  /** Write only: a freshly uploaded image replaces the trip cover. */
+  coverImage?: { storageRef: string; name: string; sizeBytes: number; contentType: string; kind: string }
   shared: boolean; current: boolean; lookingForCompanion: boolean
 }
 export type TravelBadgeLevel = { code: string; level: number; value: number; goals: number[] }

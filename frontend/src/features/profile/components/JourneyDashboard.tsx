@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight, Heart, PenLine } from 'lucide-react'
 import { formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
@@ -13,6 +13,7 @@ import { travelBadgeProgress } from '../utils/travelBadgeProgress'
 import { earnedTravelBadges, travelBadgeCodes } from '../utils/travelBadgeLevels'
 import JourneyBadgeArt from './JourneyBadgeArt'
 import { journeyEvents } from './JourneyHighlights'
+import { MiniMap } from './JourneyShowcase'
 import JourneyTripTicket from './JourneyTripTicket'
 import { badgeStyles } from './ProfileTravelCollection'
 import ProfileTravelManager from './ProfileTravelManager'
@@ -78,7 +79,7 @@ export default function JourneyDashboard({ request, username, sessionKey, passpo
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="m-0 text-ui-display font-bold">{t('profile.travelOverview')}</h2>
       <div className="flex flex-wrap gap-2">
-        <ProfileTravelManager createOnOpen outline sessionKey={sessionKey} request={request} username={username} passport={passport} />
+        <ProfileTravelManager createOnOpen outline onCreated={openTrip} coverFor={coverFor} sessionKey={sessionKey} request={request} username={username} passport={passport} />
         {memoryAction}
         <Button variant="outline" size="lg" onClick={() => go('timeline')}><PenLine />{t('profile.travelWrite')}</Button>
       </div>
@@ -98,9 +99,14 @@ export default function JourneyDashboard({ request, username, sessionKey, passpo
           <strong className="text-4xl font-bold tabular-nums">{number(provinces)}</strong>
           <span className="text-ui-caption text-muted-foreground">/ {number(provincesTotal)} {t('profile.visitedProvinces')}</span>
         </p>
-        {provinces != null && provincesTotal != null && provincesTotal > 0 && <div role="img" aria-label={t('profile.visitedProvinces') + ' ' + number(provinces) + ' / ' + number(provincesTotal)} className="grid grid-cols-17 gap-1">
-          {Array.from({ length: Math.min(provincesTotal, 68) }, (_, i) => <span key={i} className={cn('aspect-square rounded-xs', i < provinces ? 'bg-primary' : 'bg-primary/10')} />)}
-        </div>}
+        {data?.provinces != null && <>
+          <div role="img" aria-label={t('profile.visitedProvinces') + ' ' + number(provinces) + ' / ' + number(provincesTotal)} className="h-64">
+            <Suspense fallback={null}>
+              <MiniMap visited={new Set(data.provinces.map(v => v.code))} />
+            </Suspense>
+          </div>
+          <p className="m-0 text-ui-caption text-muted-foreground">{t('profile.travelMapApproximate')} <a href="https://data.humdata.org/dataset/cod-ab-vnm" target="_blank" rel="noreferrer" className="text-primary underline">GSO / OCHA HDX (CC BY-IGO)</a></p>
+        </>}
         <span className="text-ui-caption text-muted-foreground">{t('profile.dashMapHint')}</span>
       </section>
       <section className={card}>

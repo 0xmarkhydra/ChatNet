@@ -46,7 +46,7 @@ it('keeps the trip editor mounted across a realtime passport refresh and complet
   try{
     await act(async()=>root.render(<SessionContext.Provider value={{session,sessionRef:{current:session}}}><Probe/></SessionContext.Provider>))
     const t=createUiTranslator('vi')
-    const save=[...host.querySelectorAll('button')].find(b=>b.type==='submit'&&b.textContent===t('common.save'))!
+    const save=[...host.querySelectorAll('button')].find(b=>b.type==='submit'&&b.textContent===t('profile.tripCreate'))!
     expect(save).toBeDefined()
     expect(save.disabled).toBe(false)
     await act(async()=>save.click())
@@ -70,5 +70,68 @@ it('keeps the trip editor mounted across a realtime passport refresh and complet
     await act(async()=>root.unmount());host.remove()
     if(descriptor)Object.defineProperty(navigator,'locks',descriptor);else Reflect.deleteProperty(navigator,'locks')
     vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals()
+  }
+})
+
+it('opens creation as the planner only and can be reopened after closing', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{},removeItem:()=>{}})
+  const descriptor=Object.getOwnPropertyDescriptor(navigator,'locks')
+  Object.defineProperty(navigator,'locks',{configurable:true,value:{}})
+  const session={sessionId:'trip-dialog',token:'fixture',user:{id:43,username:'owner',displayName:'Owner',email:''}}
+  const request=vi.fn(async()=>Response.json({trips:[],nextCursor:null}))
+  const passport={data:{isOwner:true,visibility:'details'},busy:false,error:false,retry:()=>{}} as unknown as ReturnType<typeof useTravelPassport>
+  const host=document.createElement('div'), root=createRoot(host), t=createUiTranslator('vi')
+  document.body.append(host)
+  const button=(label:string)=>[...document.querySelectorAll('button')].find(b=>b.textContent===label)!
+  try{
+    await act(async()=>root.render(<SessionContext.Provider value={{session,sessionRef:{current:session}}}><ProfileTravelManager createOnOpen request={request} username="owner" sessionKey={session.sessionId} passport={passport}/></SessionContext.Provider>))
+    for(let round=0;round<2;round++){
+      await act(async()=>button(t('profile.previewCreateTrip')).click())
+      const dialog=document.querySelector('[role="dialog"]')!
+      expect(dialog.textContent).toContain(t('profile.tripWhere'))
+      expect(dialog.querySelector('select')!.value).toBe('Ninh Bình')
+      expect(dialog.querySelector('input[type="file"]')).not.toBeNull()
+      expect(dialog.textContent).not.toContain(t('profile.passportVisibility'))
+      await act(async()=>dialog.querySelector<HTMLButtonElement>(`button[aria-label="${t('common.ui.closeDialog')}"]`)!.click())
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    }
+  }finally{
+    await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals()
+    if(descriptor)Object.defineProperty(navigator,'locks',descriptor);else Reflect.deleteProperty(navigator,'locks')
+  }
+})
+
+it('uploads a cover photo and sends it with the new trip', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const records = new Map<string,string>()
+  vi.stubGlobal('localStorage',{getItem:(key:string)=>records.get(key)??null,setItem:(key:string,value:string)=>{records.set(key,value)},removeItem:(key:string)=>{records.delete(key)}})
+  const descriptor=Object.getOwnPropertyDescriptor(navigator,'locks')
+  Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async (_:string,_opts:unknown,callback:(lock:object)=>Promise<unknown>)=>callback({})}})
+  vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:200})))
+  URL.createObjectURL=vi.fn(()=>'blob:cover'); URL.revokeObjectURL=vi.fn()
+  const session={sessionId:'trip-cover',token:'fixture',user:{id:44,username:'owner',displayName:'Owner',email:''}}
+  const trip={id:'f80cf213-80a8-4fc0-979e-b791ccb96ef5',title:'Trip',destination:'Da Nang',startDate:'2026-12-20',endDate:'2026-12-21',shared:false,current:false,lookingForCompanion:false}
+  let sent:Record<string,unknown>|undefined
+  const request=vi.fn(async(path:string,init?:RequestInit)=>{
+    if(path==='/api/media/presign')return Response.json({kind:'image',storageRef:'feed/44/a.png',uploadUrl:'https://upload.test/a'})
+    if(init?.method==='PUT'){sent=JSON.parse(String(init.body));return Response.json(trip)}
+    return Response.json({trips:[],nextCursor:null})
+  })
+  const passport={data:{isOwner:true,visibility:'details'},busy:false,error:false,retry:()=>{}} as unknown as ReturnType<typeof useTravelPassport>
+  const host=document.createElement('div'), root=createRoot(host), t=createUiTranslator('vi')
+  document.body.append(host)
+  try{
+    await act(async()=>root.render(<SessionContext.Provider value={{session,sessionRef:{current:session}}}><ProfileTravelManager inline editTrip={trip} request={request} username="owner" sessionKey={session.sessionId} passport={passport}/></SessionContext.Provider>))
+    const input=host.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input,'files',{value:[new File(['x'],'a.png',{type:'image/png'})]})
+    await act(async()=>{input.dispatchEvent(new Event('change',{bubbles:true}))})
+    expect(host.textContent).toContain(t('common.ui.changeCover'))
+    await act(async()=>[...host.querySelectorAll('button')].find(b=>b.type==='submit'&&b.textContent===t('common.save'))!.click())
+    expect(sent?.coverImage).toEqual({storageRef:'feed/44/a.png',name:'a.png',sizeBytes:1,contentType:'image/png',kind:'image'})
+  }finally{
+    await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals()
+    if(descriptor)Object.defineProperty(navigator,'locks',descriptor);else Reflect.deleteProperty(navigator,'locks')
   }
 })
