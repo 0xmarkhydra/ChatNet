@@ -37,23 +37,23 @@ type travelTrip struct {
 	Cover               *travelTripCover `json:"cover,omitempty"`
 }
 type travelPassport struct {
-	IsOwner          bool               `json:"isOwner"`
-	Visibility       string             `json:"visibility"`
-	CatalogVersion   string             `json:"catalogVersion"`
-	GeographyStatus  string             `json:"geographyStatus"`
-	GeographyVersion string             `json:"geographyVersion,omitempty"`
-	ProvincesVisited *int               `json:"provincesVisited"`
-	ProvincesTotal   *int               `json:"provincesTotal"`
-	CountriesCount   *int               `json:"countriesCount"`
-	Provinces        []travelVisit      `json:"provinces"`
-	Countries        []travelVisit      `json:"countries"`
-	TripsCount       *int               `json:"tripsCount"`
-	TripsThisMonth   *int               `json:"tripsThisMonth"`
-	Trips            []travelTrip       `json:"trips"`
-	CurrentTrip      *travelTrip        `json:"currentTrip"`
-	Badges           []string           `json:"badges"`
-	BadgeLevels      []travelBadgeLevel `json:"badgeLevels"`
-	BadgeProgress    []travelBadge      `json:"badgeProgress,omitempty"`
+	IsOwner          bool                `json:"isOwner"`
+	Visibility       string              `json:"visibility"`
+	CatalogVersion   string              `json:"catalogVersion"`
+	GeographyStatus  string              `json:"geographyStatus"`
+	GeographyVersion string              `json:"geographyVersion,omitempty"`
+	ProvincesVisited *int                `json:"provincesVisited"`
+	ProvincesTotal   *int                `json:"provincesTotal"`
+	CountriesCount   *int                `json:"countriesCount"`
+	Provinces        []travelVisit       `json:"provinces"`
+	Countries        []travelVisit       `json:"countries"`
+	TripsCount       *int                `json:"tripsCount"`
+	TripsThisMonth   *int                `json:"tripsThisMonth"`
+	Trips            []travelTrip        `json:"trips"`
+	CurrentTrip      *travelTrip         `json:"currentTrip"`
+	Badges           []string            `json:"badges"`
+	BadgeLevels      []travelBadgeLevel  `json:"badgeLevels"`
+	BadgeProgress    []travelBadge       `json:"badgeProgress,omitempty"`
 	Level            *travelLevel        `json:"level,omitempty"`
 	PinnedBadge      string              `json:"pinnedBadge,omitempty"`
 	Appearance       *passportAppearance `json:"appearance,omitempty"`
