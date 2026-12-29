@@ -280,9 +280,8 @@ class _SocoAppState extends State<SocoApp> {
         supportedLocales: [
           for (final code in languageCatalog.keys) Locale(code),
         ],
-        // Without GlobalWidgetsLocalizations the layout stays left to right, as
-        // no screen has been designed for right-to-left languages yet.
         localizationsDelegates: const [
+          GlobalWidgetsLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
