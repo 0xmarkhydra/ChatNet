@@ -210,6 +210,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		}
 	}
 	products := map[string]int64{}
+	productCreatedAt := map[string]string{}
 	orders := map[string]int64{}
 	productPath := func(k string) string { return fmt.Sprintf("%s/products/%d", base, products[k]) }
 	cartPath := func(k string) string { return fmt.Sprintf("%s/cart/%d", base, products[k]) }
@@ -227,6 +228,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 			t.Fatal("draft mismatch", draft)
 		}
 		products[p.Key] = draft.ID
+
 		if p.Status != "draft" {
 			call("owner", "POST", productPath(p.Key)+"/publish", nil, 200)
 		}
@@ -244,9 +246,31 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		decode(call(a, "GET", productPath(k), nil, 200), &p)
 		return p
 	}
+	checkImages := func(got marketProduct, key string, preview bool) {
+		t.Helper()
+		want := images[key]
+		if preview && len(want) > 1 {
+			want = want[:1]
+		}
+		if len(got.Images) != len(want) {
+			t.Fatalf("image count for %s: %d want %d", key, len(got.Images), len(want))
+		}
+		for i, img := range got.Images {
+			expected := want[i]
+			if img.Name != expected.Name || img.StorageRef != expected.StorageRef ||
+				img.SizeBytes != expected.SizeBytes || img.Kind != expected.Kind || img.ContentType != expected.ContentType {
+				t.Fatalf("product %s image %d metadata or order changed", key, i)
+			}
+		}
+		if len(want) == 0 && got.ImageURL != "" ||
+			len(want) > 0 && (got.ImageURL == "" || got.ImageURL != got.Images[0].URL) {
+			t.Fatalf("product %s primary image mismatch", key)
+		}
+	}
 	checkProducts := func(final bool) {
 		t.Helper()
 		for _, a := range data.Actors {
+			details := make(map[int64]marketProduct, len(data.Products))
 			for _, p := range data.Products {
 				visible := a == "owner" || (!blocked(a) && p.Status == "published")
 				if !visible {
@@ -264,11 +288,17 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 				if got.ID != products[p.Key] || got.SellerID != ids["owner"] || got.Title != title || got.PriceAmount != price || got.PriceUnit != p.Currency || got.Stock != stock || got.Status != p.Status || got.Category != p.Category || got.Condition != p.Condition || len(got.Images) != p.Images {
 					t.Fatal("product projection mismatch", a, p.Key, got)
 				}
-				for _, img := range got.Images {
-					if img.SizeBytes != int64(len(png)) || img.Kind != "image" || img.ContentType != "image/png" {
-						t.Fatal("product image metadata", p.Key)
-					}
+				if !final && productCreatedAt[p.Key] == "" {
+					// Draft creation returns ID/status only; the first detail
+					// request supplies the persisted creation time.
+					productCreatedAt[p.Key] = got.CreatedAt
 				}
+				if got.Description != "Synthetic catalog "+marker || got.City != "Hà Nội" || got.District != "Hoàn Kiếm" ||
+					got.SellerUsername != marker+"_owner" || got.SellerName != "owner" || got.CreatedAt == "" || got.CreatedAt != productCreatedAt[p.Key] {
+					t.Fatalf("product %s durable profile fields changed", p.Key)
+				}
+				checkImages(got, p.Key, false)
+				details[got.ID] = got
 			}
 			// ID tie-breaker for equal-price products; no currency conversion implied.
 			want := []string{}
@@ -316,9 +346,19 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 					t.Fatal("page exceeded limit")
 				}
 				for _, p := range page.Products {
+					if len(seen) >= len(want) || p.ID != products[want[len(seen)]] {
+						t.Fatal("catalog preview order mismatch")
+					}
+					checkImages(p, want[len(seen)], true)
 					seen = append(seen, p.ID)
-					if p.Status != "published" || len(p.Images) > 1 {
-						t.Fatal("catalog preview mismatch", p)
+					d, ok := details[p.ID]
+					if !ok || p.Status != "published" || len(p.Images) > 1 ||
+						p.Title != d.Title || p.Description != d.Description || p.PriceAmount != d.PriceAmount ||
+						p.PriceUnit != d.PriceUnit || p.Stock != d.Stock || p.Category != d.Category ||
+						p.Condition != d.Condition || p.City != d.City || p.District != d.District ||
+						p.CreatedAt != d.CreatedAt || p.SellerID != d.SellerID || p.SellerName != d.SellerName ||
+						p.SellerUsername != d.SellerUsername {
+						t.Fatalf("catalog preview disagrees with product %d detail", p.ID)
 					}
 				}
 				if page.NextBefore == nil {
