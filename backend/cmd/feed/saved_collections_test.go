@@ -44,6 +44,7 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids [2]int64
+	var names [2]string
 	var tokens [3]string
 	const secret = "saved-test"
 	var keys []string
@@ -58,6 +59,7 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 	}()
 	for i := range ids {
 		name := fmt.Sprintf("sc_%d_%d", time.Now().UnixNano(), i)
+		names[i] = name
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
@@ -89,13 +91,22 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	postSnapshots := map[int64]post{}
 	newPost := func(owner int, content string) int64 {
 		t.Helper()
-		var id int64
-		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'public') RETURNING id", ids[owner], content).Scan(&id); err != nil {
+		p := post{Author: names[owner], AuthorDisplayName: names[owner], Content: content, Visibility: "public"}
+		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'public') RETURNING id,created_at,updated_at", ids[owner], content).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			t.Fatal(err)
 		}
-		return id
+		postSnapshots[p.ID] = p
+		return p.ID
+	}
+	checkPost := func(p post) {
+		t.Helper()
+		want, ok := postSnapshots[p.ID]
+		if !ok || !p.Saved || p.Content != want.Content || p.Author != want.Author || p.AuthorDisplayName != want.AuthorDisplayName || p.Visibility != want.Visibility || !p.CreatedAt.Equal(want.CreatedAt) || !p.UpdatedAt.Equal(want.UpdatedAt) || len(p.Attachments) != 0 || p.OriginalPost != nil {
+			t.Fatal("saved post projection mismatch", p.ID)
+		}
 	}
 	legacy := newPost(0, "legacy")
 	shared := newPost(1, "shared")
@@ -122,12 +133,14 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
+	collectionNames := map[int64]string{}
 	create := func(name string) int64 {
 		t.Helper()
 		var c savedCollection
-		if err := json.Unmarshal(call(0, "POST", base, fmt.Sprintf(`{"name":%q}`, name), 201), &c); err != nil || c.ID <= 0 || c.PostCount != 0 {
+		if err := json.Unmarshal(call(0, "POST", base, fmt.Sprintf(`{"name":%q}`, name), 201), &c); err != nil || c.ID <= 0 || c.PostCount != 0 || c.Name != name {
 			t.Fatalf("created %+v %v", c, err)
 		}
+		collectionNames[c.ID] = name
 		return c.ID
 	}
 	collection := func(id int64) string { return fmt.Sprintf("%s/%d", base, id) }
@@ -144,6 +157,10 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		}
 		result := map[int64]bool{}
 		for _, p := range items {
+			checkPost(p)
+			if result[p.ID] {
+				t.Fatal("duplicate saved post", p.ID)
+			}
 			result[p.ID] = true
 		}
 		return result
@@ -156,7 +173,16 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		}
 		out := map[int64]int64{}
 		for _, c := range items {
+			if name, ok := collectionNames[c.ID]; !ok || c.Name != name {
+				t.Fatal("collection name or identity changed")
+			}
+			if _, exists := out[c.ID]; exists {
+				t.Fatal("duplicate collection")
+			}
 			out[c.ID] = c.PostCount
+		}
+		if len(out) != len(collectionNames) {
+			t.Fatal("collection list lost records")
 		}
 		return out
 	}
@@ -241,6 +267,7 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 	if err := json.Unmarshal(call(2, "POST", base, `{"name":"  Trips  "}`, 201), &first); err != nil || first.ID <= 0 || first.PostCount != 0 || first.Name != "Trips" {
 		t.Fatalf("retry create: %+v %v", first, err)
 	}
+	collectionNames[first.ID] = first.Name
 	a, b := first.ID, create("Work")
 	watched = []int64{a, b}
 	checkPeer()
@@ -251,7 +278,11 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 	fault("saved_collections", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id=%d", ids[0], a), func() {
 		call(0, "PATCH", collection(a), `{"name":"Travel"}`, 503)
 	})
-	call(2, "PATCH", collection(a), `{"name":"Travel"}`, 200)
+	var renamed savedCollection
+	if err := json.Unmarshal(call(2, "PATCH", collection(a), `{"name":"Travel"}`, 200), &renamed); err != nil || renamed != (savedCollection{ID: a, Name: "Travel", PostCount: 0}) {
+		t.Fatal("rename changed collection projection", err)
+	}
+	collectionNames[a] = renamed.Name
 	call(1, "PATCH", collection(a), `{"name":"stolen"}`, 404)
 	call(1, "DELETE", collection(a), "", 404)
 	call(1, "PUT", item(a, shared), "", 404)
@@ -324,6 +355,7 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		call(0, "DELETE", collection(a), "", 503)
 	})
 	call(2, "DELETE", collection(a), "", 204)
+	delete(collectionNames, a)
 	watched = []int64{b}
 	check(saved(2, 0), legacy, own)
 	check(saved(2, b))
@@ -339,20 +371,26 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		create(fmt.Sprintf("Other %d", i))
 	}
 	start := make(chan struct{})
-	results := make(chan int, 2)
+	results := make(chan *httptest.ResponseRecorder, 2)
 	for i := range 2 {
-		go func(i int) { <-start; results <- request(0, "POST", base, fmt.Sprintf(`{"name":"Race %d"}`, i)).Code }(i)
+		go func(i int) { <-start; results <- request(0, "POST", base, fmt.Sprintf(`{"name":"Race %d"}`, i)) }(i)
 	}
 	close(start)
 	success, conflicts := 0, 0
 	for range 2 {
-		switch code := <-results; code {
+		result := <-results
+		switch result.Code {
 		case 201:
 			success++
+			var winner savedCollection
+			if err := json.Unmarshal(result.Body.Bytes(), &winner); err != nil || winner.ID <= 0 || winner.PostCount != 0 || (winner.Name != "Race 0" && winner.Name != "Race 1") {
+				t.Fatal("race winner metadata mismatch", err)
+			}
+			collectionNames[winner.ID] = winner.Name
 		case 409:
 			conflicts++
 		default:
-			t.Fatalf("limit race %d", code)
+			t.Fatalf("limit race %d", result.Code)
 		}
 	}
 	if success != 1 || conflicts != 1 || len(counts()) != 50 {
@@ -368,24 +406,33 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows, err := db.Query(ctx, `INSERT INTO posts(user_id,content,visibility)
- SELECT $1,'Saved journey '||i,'public' FROM generate_series(1,205) i RETURNING id`, ids[0])
+ SELECT $1,'Saved journey '||i,'public' FROM generate_series(1,205) i RETURNING id,content,created_at,updated_at`, ids[0])
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer rows.Close()
 		var large []int64
+		expectedContent := map[string]bool{}
+		for i := 1; i <= 205; i++ {
+			expectedContent[fmt.Sprintf("Saved journey %d", i)] = true
+		}
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
+			p := post{Author: names[0], AuthorDisplayName: names[0], Visibility: "public"}
+			if err := rows.Scan(&p.ID, &p.Content, &p.CreatedAt, &p.UpdatedAt); err != nil {
 				t.Fatal(err)
 			}
-			large = append(large, id)
+			if !expectedContent[p.Content] {
+				t.Fatal("unexpected or duplicate saved journey")
+			}
+			delete(expectedContent, p.Content)
+			postSnapshots[p.ID] = p
+			large = append(large, p.ID)
 		}
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
 		rows.Close()
-		if len(large) != 205 {
+		if len(large) != 205 || len(expectedContent) != 0 {
 			t.Fatal("invalid large collection fixture")
 		}
 		slices.Sort(large)
@@ -407,8 +454,8 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 			}
 			var last int64
 			for _, c := range collections {
-				if c.ID <= last {
-					t.Fatal("collection order changed")
+				if name, ok := collectionNames[c.ID]; c.ID <= last || !ok || c.Name != name {
+					t.Fatal("collection identity, order or name changed")
 				}
 				last = c.ID
 				expected := int64(0)
@@ -447,6 +494,7 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 					t.Fatalf("collection %d page %d: %d %v", c.id, offset, len(page), err)
 				}
 				for i, p := range page {
+					checkPost(p)
 					if p.ID != c.want[offset+i] || !p.Saved {
 						t.Fatalf("collection %d page %d item %d: %d/%d", c.id, offset, i, p.ID, c.want[offset+i])
 					}
