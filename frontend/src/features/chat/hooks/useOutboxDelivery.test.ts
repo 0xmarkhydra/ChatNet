@@ -78,15 +78,102 @@ describe("outbox delivery session races", () => {
     vi.stubGlobal("navigator", { onLine: true });
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mocked.sessionRef.current = { sessionId: "old-session", user: { id: 17 } };
-    mocked.apiFetch.mockImplementation((path: string) => {
+    mocked.apiFetch.mockImplementation((path: string, init?: RequestInit) => {
       if (path.endsWith("/e2ee/status")) {
         return Promise.resolve({
           ok: true,
           json: async () => ({ mode: "legacy", epoch: 0 }),
         });
       }
-      return mocked.postFetch(path);
+      return mocked.postFetch(path, init);
     });
+  });
+
+  it("keeps the exact media and reply payload after a lost ACK and retries in queue order", async () => {
+    const first: QueuedChatMessage = {
+      ...pending, channelId: 8, replyToMessageId: 31,
+      text: "Ảnh chuyến đi",
+      attachments: [{ storageRef: "chat/fixture/photo", name: "photo.jpg", sizeBytes: 345, contentType: "image/jpeg", kind: "image" }],
+    };
+    const second = { ...pending, clientId: "next-client-id", text: "Tin kế tiếp", createdAt: "2026-11-13T00:00:01Z" };
+    const delivery = await createDelivery();
+    delivery.setOutbox([first, second]);
+    const committed = new Map<string, Message>();
+    const sent: unknown[] = [];
+    mocked.postFetch.mockImplementation(async (_path: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      if (!committed.has(body.clientId)) committed.set(body.clientId, {
+        id: 100 + committed.size, conversationId: 12, senderId: 17, clientId: body.clientId,
+      } as Message);
+      if (sent.length === 1) throw new Error("Fixture ACK lost after commit");
+      return { ok: true, json: async () => committed.get(body.clientId) };
+    });
+    try {
+      await delivery.retry();
+      expect(delivery.getOutbox()).toEqual([{ ...first, status: "unconfirmed", error: undefined }, second]);
+      expect(committed.size).toBe(1);
+      await delivery.retry();
+      const firstBody = { text: first.text, attachments: first.attachments, clientId: first.clientId, channelId: 8, replyToMessageId: 31 };
+      expect(sent).toEqual([firstBody, firstBody, { text: second.text, attachments: [], clientId: second.clientId }]);
+      expect(committed.size).toBe(2);
+      expect(delivery.getOutbox()).toEqual([]);
+      expect(delivery.deps.retryOutboxBusyRef.current).toBe(false);
+      await delivery.retry();
+      expect(mocked.postFetch).toHaveBeenCalledTimes(3);
+    } finally { await delivery.cleanup(); }
+  });
+
+  it.each([408, 429, 503])("retains the first queued message on HTTP %i and does not advance the queue", async status => {
+    const next = { ...pending, clientId: "next-client-id" };
+    const delivery = await createDelivery();
+    delivery.setOutbox([pending, next]);
+    mocked.postFetch.mockResolvedValue({ ok: false, status });
+    try {
+      await delivery.retry();
+      expect(delivery.getOutbox()).toEqual([{ ...pending, status: "unconfirmed", error: undefined }, next]);
+      expect(mocked.postFetch).toHaveBeenCalledTimes(1);
+      expect(delivery.setMessages).not.toHaveBeenCalled();
+      expect(delivery.deps.retryOutboxBusyRef.current).toBe(false);
+    } finally { await delivery.cleanup(); }
+  });
+
+  it("keeps a permanently failed message visible but delivers the following valid message", async () => {
+    const next = { ...pending, clientId: "next-client-id" };
+    const delivery = await createDelivery();
+    delivery.setOutbox([pending, next]);
+    mocked.postFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "Fixture invalid input" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 55, conversationId: 12, senderId: 17, clientId: next.clientId }) });
+    try {
+      await delivery.retry();
+      expect(delivery.getOutbox()).toEqual([{ ...pending, status: "failed", error: "Fixture invalid input" }]);
+      expect(mocked.postFetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).clientId))
+        .toEqual([pending.clientId, next.clientId]);
+      await delivery.retry();
+      expect(mocked.postFetch).toHaveBeenCalledTimes(2);
+    } finally { await delivery.cleanup(); }
+  });
+
+  it("does not deliver when offline and coalesces concurrent drain requests on reconnect", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    let finish!: (message: Message) => void;
+    mocked.postFetch.mockResolvedValue({ ok: true, json: () => new Promise<Message>(resolve => { finish = resolve; }) });
+    const delivery = await createDelivery();
+    try {
+      await delivery.retry();
+      expect(mocked.apiFetch).not.toHaveBeenCalled();
+      expect(delivery.getOutbox()).toEqual([pending]);
+      vi.stubGlobal("navigator", { onLine: true });
+      const first = delivery.retry();
+      await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+      await Promise.all(Array.from({ length: 8 }, () => delivery.retry()));
+      expect(mocked.postFetch).toHaveBeenCalledTimes(1);
+      finish({ id: 55, conversationId: 12, senderId: 17, clientId: pending.clientId } as Message);
+      await first;
+      expect(delivery.getOutbox()).toEqual([]);
+      expect(delivery.deps.retryOutboxBusyRef.current).toBe(false);
+      expect(delivery.deps.sendingClientIDs.current.size).toBe(0);
+    } finally { await delivery.cleanup(); }
   });
 
   it("never posts a queued plaintext message to an MLS-encrypted room", async () => {
