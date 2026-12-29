@@ -115,6 +115,7 @@ func (s *server) routes() *http.ServeMux {
 	}
 	mux.HandleFunc("GET /ready", httpx.Ready(s.db, s.redis))
 	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("POST /api/auth/testflight", s.inviteTester)
 	mux.HandleFunc("POST /api/auth/register/start", s.registerStart)
 	mux.HandleFunc("POST /api/auth/register/verify", s.registerVerify)
 	mux.HandleFunc("POST /api/auth/register/resend", s.registerResend)

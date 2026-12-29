@@ -10,6 +10,7 @@ import (
 // missing, malformed, forged, expired or revoked session unless it is listed
 // below with the credential it checks instead.
 var routeExceptions = map[string]routecontract.Exception{
+	"POST /api/auth/testflight":                 {Access: routecontract.Open, Reason: "public SOVO beta invite; fixed group, per-IP, email and global limits"},
 	"GET /health":                               {Access: routecontract.Open, Reason: "load balancer health check"},
 	"GET /ready":                                {Access: routecontract.Open, Reason: "readiness probe"},
 	"POST /api/auth/qr/start":                   {Access: routecontract.Open, Reason: "starts a QR sign-in for a signed-out device"},
