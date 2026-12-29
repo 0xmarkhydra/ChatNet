@@ -681,6 +681,7 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"user_two_factor":            "two-factor fixture",
 		"user_blocks":                "block policy fixture",
 		"user_chat_locks":            "chat lock fixture",
+		"user_sticker_favorites":     "sticker favorite fixture",
 	}
 	for name, reason := range intentionallyEmpty {
 		if v, ok := baseline[name]; !ok || v.Count != 0 {

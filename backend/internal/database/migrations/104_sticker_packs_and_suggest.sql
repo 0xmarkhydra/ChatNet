@@ -41,8 +41,7 @@ ON CONFLICT (slug) DO UPDATE SET
     cover_url = EXCLUDED.cover_url,
     is_official = EXCLUDED.is_official,
     is_active = EXCLUDED.is_active,
-    sort_order = EXCLUDED.sort_order,
-    updated_at = NOW();
+    sort_order = EXCLUDED.sort_order;
 
 INSERT INTO stickers (pack_id, slug, kind, group_key, image_url, meme_vi_url, labels_json, keywords, suggest_phrases, width, height, is_active, sort_order)
 SELECT
