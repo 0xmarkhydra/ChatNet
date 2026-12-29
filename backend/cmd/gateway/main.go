@@ -92,6 +92,7 @@ func run() error {
 	mux.Handle("/api/chat/", chatProxy)
 	mux.Handle("/api/chat-lock", chatProxy)
 	mux.Handle("/api/chat-lock/", chatProxy)
+	mux.Handle("/api/stickers/", chatProxy)
 	mux.Handle("/api/places/saved", chatProxy)
 	mux.Handle("/api/places/saved/", chatProxy)
 	mux.Handle("/api/calls", callProxy)
