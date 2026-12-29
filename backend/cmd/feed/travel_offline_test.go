@@ -192,6 +192,47 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	req(2, "GET", member+"/offline-package", "", etag, 404)
 	req(3, "GET", member+"/offline-package", "", etag, 404)
 	req(-1, "GET", member+"/offline-package", "", etag, 401)
+	// Clients may cache the exact body using strong, weak, or comma-separated
+	// entity tags. Verify ordinary conditional requests without changing data.
+	ownerTag := ow.Header().Get("ETag")
+	if ownerTag != fmt.Sprintf("\"%x\"", sha256.Sum256(ow.Body.Bytes())) {
+		t.Fatal("tag does not describe the exact response")
+	}
+	if !t.Run("offline conditional cache validators", func(t *testing.T) {
+		for _, tc := range []struct {
+			tag    string
+			status int
+		}{
+			{ownerTag, 304},
+			{"W/" + ownerTag, 304},
+			{`"stale", W/` + ownerTag, 304},
+			{ownerTag + `, "stale"`, 304},
+			{"*", 304},
+			{`"stale"`, 200},
+			{`W/"stale", "older"`, 200},
+			{strings.Trim(ownerTag, `"`), 200},
+		} {
+			before := time.Now().UTC().Add(time.Duration(offlineMaxAge) * time.Second).Truncate(time.Second)
+			w := req(0, "GET", owner+"/offline-package", "", tc.tag, tc.status)
+			after := time.Now().UTC().Add(time.Duration(offlineMaxAge) * time.Second).Truncate(time.Second)
+			if w.Header().Get("ETag") != ownerTag || w.Header().Get("Vary") != "Authorization" || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal("conditional response cache metadata mismatch")
+			}
+			expiry, e := time.Parse(time.RFC3339, w.Header().Get("X-Offline-Expires-At"))
+			if e != nil || expiry.Before(before) || expiry.After(after) {
+				t.Fatalf("unexpected offline expiry %v: %v", expiry, e)
+			}
+			if tc.status == 304 {
+				if w.Body.Len() != 0 {
+					t.Fatal("conditional response sent an unchanged body")
+				}
+			} else if w.Body.String() != ow.Body.String() || w.Header().Get("Content-Type") != "application/json" {
+				t.Fatal("stale cache validator did not return the exact package")
+			}
+		}
+	}) {
+		t.FailNow()
+	}
 	// Observe a real reader paused between the stage and document queries,
 	// then commit changes to three sections together. Repeatable read must
 	// return the old coherent package, not old stages mixed with new files.
