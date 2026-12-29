@@ -125,15 +125,33 @@ func TestTravelBadgeMaximumLevelIsReachable(t *testing.T) {
 				t.Errorf("%s has %d regions", rule.code, len(units)-1)
 			}
 		case "terrace", "cham", "nonla", "drum", "pass", "lighthouse", "peak", "green":
-			// The grid must be finer than the smallest radius, 0.5 km.
+			// Preserve the original fine grid, but try a sparse subset first.
+			// If it cannot prove reachability, scan the full grid.
 			sites := map[string]bool{}
-			for lat := 8.0; lat < 23.6; lat += 0.006 {
-				for lon := 103.0; lon < 109.6; lon += 0.006 {
-					sites[rule.evidence(travelBadgeCheckin{point: travelPoint{lon, lat}})] = true
+			for _, stride := range []int{8, 1} {
+			grid:
+				for y, lat := 0, 8.0; lat < 23.6; y, lat = y+1, lat+0.006 {
+					if y%stride != 0 {
+						continue
+					}
+					for x, lon := 0, 103.0; lon < 109.6; x, lon = x+1, lon+0.006 {
+						if x%stride != 0 {
+							continue
+						}
+						if unit := rule.evidence(travelBadgeCheckin{point: travelPoint{lon, lat}}); unit != "" {
+							sites[unit] = true
+						}
+						if len(sites) >= rule.goals[4] {
+							break grid
+						}
+					}
+				}
+				if len(sites) >= rule.goals[4] {
+					break
 				}
 			}
-			if len(sites)-1 < rule.goals[4] {
-				t.Errorf("%s has %d sites for goal %s", rule.code, len(sites)-1, strconv.Itoa(rule.goals[4]))
+			if len(sites) < rule.goals[4] {
+				t.Errorf("%s has %d sites for goal %s", rule.code, len(sites), strconv.Itoa(rule.goals[4]))
 			}
 		}
 	}
