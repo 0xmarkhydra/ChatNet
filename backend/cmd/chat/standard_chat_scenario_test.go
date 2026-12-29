@@ -809,8 +809,10 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 			}
 			checkEvents("", false)
 		}
-		edited := "QA · Đã đổi lịch trình 旅"
-		editBody := map[string]string{"text": edited}
+		// The existing editor measures the trimmed text in UTF-8 bytes.
+		// Exercise the actual boundary using multibyte content and ASCII.
+		edited := strings.Repeat("🌍", 999) + "旅!"
+		editBody := map[string]string{"text": "  " + edited + "  "}
 		checkView(target.Text, "fixture original translation", false)
 		for _, a := range []string{"friend", "stranger"} {
 			call(t, a, "PATCH", targetPath, editBody, 404)
@@ -818,6 +820,14 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		checkEvents("", false)
 		original := snapshot()
+		originalView := view()
+		for _, invalid := range []string{edited + "a", strings.Repeat("🌍", 1001), " \t\n "} {
+			call(t, "owner", "PATCH", targetPath, map[string]string{"text": invalid}, 400)
+			if !slices.Equal(snapshot(), original) || view() != originalView {
+				t.Fatal("invalid edit changed existing message, translation, attachment or reply")
+			}
+			checkEvents("", false)
+		}
 		fault("PATCH", editBody)
 		var updated message
 		decode(t, call(t, "owner", "PATCH", targetPath, editBody, 200), &updated)
