@@ -339,33 +339,74 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	if len(initial) != 2 {
 		t.Fatal("stages missing", initial)
 	}
-	var original travelStage
-	for _, v := range initial {
-		if v.ID == stageIDs["first"] {
-			original = v
+	stageSnapshots := map[string]travelStage{}
+	for i, spec := range data.Stages {
+		v := initial[i]
+		if v.ID != stageIDs[spec.Key] || v.Day != spec.Day || v.Note != spec.Note || v.PlaceID == nil || *v.PlaceID != spec.PlaceID || v.Position == nil || *v.Position != 0 || v.Version != 1 || v.UpdatedBy == nil || *v.UpdatedBy != actors["owner"] || v.UpdatedAt == nil || v.UpdatedAt.IsZero() || v.Deleted || v.StartsAt != nil || v.Name != nil || v.Done == nil || *v.Done || v.PostID != nil || len(v.Photos) != 0 {
+			t.Fatal("initial stage metadata mismatch", spec.Key)
 		}
+		stageSnapshots[v.ID] = v
 	}
-	if original.ID == "" || original.Version < 1 {
-		t.Fatal("missing revision")
-	}
+	original := stageSnapshots[stageIDs["first"]]
 	edit := map[string]any{"day": data.Stages[0].Day, "note": data.Stages[0].EditedNote, "placeId": data.Stages[0].PlaceID, "version": original.Version}
 	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 403)
 	call("owner", "PUT", own+"/members/"+names["friend"]+"/editor", map[string]bool{"canEdit": true}, 200)
 	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 204)
-	call("friend", "PUT", shared+"/stages/"+original.ID, edit, 409)
-	call("owner", "PUT", own+"/stages/"+original.ID, edit, 409)
+	var friendConflict, ownerConflict struct{ Latest *travelStage }
+	decode(call("friend", "PUT", shared+"/stages/"+original.ID, edit, 409), &friendConflict)
+	decode(call("owner", "PUT", own+"/stages/"+original.ID, edit, 409), &ownerConflict)
+	if friendConflict.Latest == nil || !reflect.DeepEqual(friendConflict.Latest, ownerConflict.Latest) {
+		t.Fatal("two devices disagree on latest stage revision")
+	}
+	latest := *friendConflict.Latest
+	wantStage := original
+	editor := actors["friend"]
+	wantStage.Note, wantStage.Version, wantStage.UpdatedBy, wantStage.UpdatedAt = data.Stages[0].EditedNote, original.Version+1, &editor, latest.UpdatedAt
+	if latest.UpdatedAt == nil || latest.UpdatedAt.Before(*original.UpdatedAt) || !reflect.DeepEqual(latest, wantStage) {
+		t.Fatal("stage edit changed unrelated metadata")
+	}
+	stageSnapshots[latest.ID] = latest
 	// Keep a place in the owner's private saved-stops section, distinct from stages.
 	call("owner", "PUT", own+"/places/vn-08", nil, 204)
 
 	packIDs := map[string]string{}
+	packSnapshots := map[string]packingList{}
+	type packingAck struct {
+		Item                    packingItem
+		PackedCount, TotalCount int
+	}
 	for _, v := range data.Packing {
 		packIDs[v.Key] = uuid.NewString()
 		body := map[string]any{"name": v.Name, "packed": v.Packed}
 		p := base(v.Actor) + "/packing/" + packIDs[v.Key]
-		call(v.Actor, "PUT", p, body, 200)
-		call(v.Actor, "PUT", p, body, 200)
+		expected := packSnapshots[v.Actor]
+		item := packingItem{ID: packIDs[v.Key], Name: v.Name, Packed: v.Packed, Position: len(expected.Items)}
+		expected.Items = append(expected.Items, item)
+		expected.TotalCount++
+		if v.Packed {
+			expected.PackedCount++
+		}
+		packSnapshots[v.Actor] = expected
+		want := packingAck{Item: item, PackedCount: expected.PackedCount, TotalCount: expected.TotalCount}
+		for range 2 {
+			var ack packingAck
+			decode(call(v.Actor, "PUT", p, body, 200), &ack)
+			if ack != want {
+				t.Fatal("packing write or replay metadata mismatch", v.Key)
+			}
+		}
 	}
-	call("owner", "PUT", own+"/packing/order", map[string]any{"itemIds": []string{packIDs["owner2"], packIDs["owner1"]}}, 200)
+	var reordered packingList
+	decode(call("owner", "PUT", own+"/packing/order", map[string]any{"itemIds": []string{packIDs["owner2"], packIDs["owner1"]}}, 200), &reordered)
+	wantPacking := packSnapshots["owner"]
+	wantPacking.Items[0], wantPacking.Items[1] = wantPacking.Items[1], wantPacking.Items[0]
+	for i := range wantPacking.Items {
+		wantPacking.Items[i].Position = i
+	}
+	if !reflect.DeepEqual(reordered, wantPacking) {
+		t.Fatal("packing reorder changed item identity or content")
+	}
+	packSnapshots["owner"] = wantPacking
 	call("owner", "PUT", own+"/packing/order", map[string]any{"itemIds": []string{packIDs["owner1"], packIDs["owner1"]}}, 400)
 
 	journalIDs := map[string]string{}
@@ -675,14 +716,8 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 				t.Fatal("duplicate stage", v.ID)
 			}
 			seenStages[v.ID] = true
-			if v.ID == stageIDs["second"] && v.Note != data.Stages[1].Note {
-				t.Fatal("second stage lost")
-			}
-			if v.ID == stageIDs["first"] && (v.Note != data.Stages[0].EditedNote || v.Version != original.Version+1) {
-				t.Fatal("stage lost after migration", v)
-			}
-			if v.ID != stageIDs["first"] && v.ID != stageIDs["second"] {
-				t.Fatal("unexpected stage", v.ID)
+			if want, ok := stageSnapshots[v.ID]; !ok || !reflect.DeepEqual(v, want) {
+				t.Fatal("offline stage metadata mismatch", v.ID)
 			}
 		}
 		expectedPack := map[string]string{}
@@ -706,8 +741,8 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 			}
 			delete(expectedPack, v.ID)
 		}
-		if a == "owner" && (pkg.Packing.Items[0].ID != packIDs["owner2"] || pkg.Packing.Items[1].ID != packIDs["owner1"]) {
-			t.Fatal("packing order lost")
+		if !reflect.DeepEqual(pkg.Packing, packSnapshots[a]) {
+			t.Fatal("offline packing metadata or order changed", a)
 		}
 		seenExpenses := map[string]bool{}
 		for _, v := range pkg.Expenses {
@@ -806,13 +841,14 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	newName := strings.Repeat("旅", 120)
 	patch := map[string]any{"name": " " + newName + "　", "packed": !oldItem.Packed}
 	itemPath := shared + "/packing/" + oldItem.ID
-	call("friend", "PUT", itemPath, patch, 200)
+	var updateAck packingAck
+	decode(call("friend", "PUT", itemPath, patch, 200), &updateAck)
 	w := request("friend", "GET", beforeFriend.path, "", beforeFriend.etag, nil, 200)
 	var updated travelOfflinePackage
 	decode(w.Body.Bytes(), &updated)
 	want := oldItem
 	want.Name, want.Packed = newName, !oldItem.Packed
-	if updated.Packing.TotalCount != 1 || len(updated.Packing.Items) != 1 || updated.Packing.Items[0] != want || updated.Packing.PackedCount != 1 || w.Header().Get("ETag") == beforeFriend.etag || w.Header().Get("ETag") == "" {
+	if updateAck != (packingAck{Item: want, PackedCount: 1, TotalCount: 1}) || updated.Packing.TotalCount != 1 || len(updated.Packing.Items) != 1 || updated.Packing.Items[0] != want || updated.Packing.PackedCount != 1 || w.Header().Get("ETag") == beforeFriend.etag || w.Header().Get("ETag") == "" {
 		t.Fatal("personal packing update mismatch", updated.Packing)
 	}
 	// Compare every unaffected field directly, not only selected counters.
@@ -830,12 +866,20 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		}
 	}
 	afterFriend := cachedPackage{"friend", beforeFriend.path, w.Header().Get("ETag"), bytes.Clone(w.Body.Bytes())}
-	call("friend", "PUT", itemPath, patch, 200)
+	var packingReplay packingAck
+	decode(call("friend", "PUT", itemPath, patch, 200), &packingReplay)
+	if packingReplay != updateAck {
+		t.Fatal("packing edit replay changed receipt")
+	}
 	unchanged(afterFriend)
 	for _, v := range otherPackages {
 		unchanged(v)
 	}
-	call("friend", "PUT", itemPath, map[string]any{"name": oldItem.Name, "packed": oldItem.Packed}, 200)
+	var restoreAck packingAck
+	decode(call("friend", "PUT", itemPath, map[string]any{"name": oldItem.Name, "packed": oldItem.Packed}, 200), &restoreAck)
+	if restoreAck != (packingAck{Item: oldItem, PackedCount: oldPackage.Packing.PackedCount, TotalCount: oldPackage.Packing.TotalCount}) {
+		t.Fatal("packing restore receipt differs from original item")
+	}
 	restored := request("friend", "GET", beforeFriend.path, "", afterFriend.etag, nil, 200)
 	if restored.Header().Get("ETag") != beforeFriend.etag || !bytes.Equal(restored.Body.Bytes(), beforeFriend.body) {
 		t.Fatal("restored packing did not restore exact offline package")
