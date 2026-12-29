@@ -102,7 +102,7 @@ export function PassportCover({ username, material, image, foil = 'sky' }: {
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 left-7 right-4 rounded-ui-md border border-amber-200/40" />
     <div className="absolute inset-0 flex flex-col items-center justify-between py-[9%] pl-5">
       <div className="flex flex-col items-center gap-1 px-4 text-center">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-white/80">Sovo Digital</span>
+        <span className="text-ui-fine font-semibold uppercase tracking-[0.26em] text-white/80">Sovo Digital</span>
         <strong className="text-2xl font-bold uppercase leading-tight tracking-wide">{t('profile.travelCard')}</strong>
       </div>
       <div className="relative grid w-[58%] place-items-center">
@@ -133,7 +133,7 @@ export function IdentityPage({ username, provinces, countries, visibility, tagli
   const t = useUiTranslation()
   const code = username.toUpperCase().replace(/[^A-Z0-9]/g, '<')
   return <><PassportPaper className="bg-[linear-gradient(180deg,#f8fafc_0%,#eef2ff_100%)]">
-    <div className="mb-3 flex items-center justify-between border-b border-slate-200/90 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-700">
+    <div className="mb-3 flex items-center justify-between border-b border-slate-200/90 pb-2 text-ui-micro font-bold uppercase tracking-[0.2em] text-indigo-700">
       <span>Sovo Passport</span>
       <span>VN</span>
     </div>
@@ -229,7 +229,7 @@ export function MemoriesPage({ photos, canEdit, onSelectSlot }: {
   const t = useUiTranslation()
   const bySlot = new Map(photos.map(item => [item.slot, item]))
   return <PassportPaper className="bg-[linear-gradient(180deg,#fdfcf8_0%,#f3efe6_100%)]">
-    <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-700">
+    <div className="mb-1 flex items-center justify-between text-ui-micro font-bold uppercase tracking-[0.2em] text-indigo-700">
       <span>Sovo Moments</span>
       <span className="tabular-nums">{photos.length} / {PHOTO_SLOTS.length}</span>
     </div>
@@ -242,11 +242,11 @@ export function MemoriesPage({ photos, canEdit, onSelectSlot }: {
         if (photo) {
           const hasCaption = photo.caption.length > 0
           const content = <>
-            <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-[2px] bg-slate-200">
+            <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-xs bg-slate-200">
               <img src={photo.url} alt={photo.caption || t('profile.passportPhotoSlot', { slot })} draggable={false} className="size-full object-cover" />
             </div>
             {hasCaption && (
-              <span className="line-clamp-1 h-5 pt-1 text-center text-[10px] font-medium text-slate-700">{photo.caption}</span>
+              <span className="line-clamp-1 h-5 pt-1 text-center text-ui-micro font-medium text-slate-700">{photo.caption}</span>
             )}
           </>
           const frameClass = cn(

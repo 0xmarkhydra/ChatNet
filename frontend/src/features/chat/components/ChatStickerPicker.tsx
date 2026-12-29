@@ -82,7 +82,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const catalogStickers = useMemo(() => packs.flatMap(pack => pack.stickers), [packs])
   const catalogBySlug = useMemo(() => new Map(catalogStickers.map(item => [item.slug, item])), [catalogStickers])
 
-  const saved = tab === 'recent' || tab === 'favorites' ? library[tab] : []
+  const saved = useMemo(() => tab === 'recent' || tab === 'favorites' ? library[tab] : [], [tab, library])
   const savedGiphyIds = saved.filter(id => id.startsWith(giphyPrefix)).map(id => id.slice(giphyPrefix.length)).join(',')
   const remoteKey = JSON.stringify([tab, query, offset, retry, savedGiphyIds])
   const needsRemote = onlineEnabled && (tab === 'discover' || ((tab === 'recent' || tab === 'favorites') && savedGiphyIds !== ''))

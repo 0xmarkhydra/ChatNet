@@ -146,7 +146,7 @@ export default function PassportPhotoDialog({
           <div className="grid place-items-center rounded-ui-lg bg-muted/50 p-3">
             {activeUrl ? (
               <div className={cn(
-                'w-full max-w-[230px] rounded-ui-sm border border-solid border-slate-200 bg-white shadow-sm transition-all',
+                'w-full max-w-57.5 rounded-ui-sm border border-solid border-slate-200 bg-white shadow-sm transition-all',
                 showCaption ? 'p-1.5 pb-1' : 'p-1',
               )}>
                 <div
@@ -155,7 +155,7 @@ export default function PassportPhotoDialog({
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
                   className={cn(
-                    'relative w-full overflow-hidden rounded-[2px] bg-slate-200 select-none',
+                    'relative w-full overflow-hidden rounded-xs bg-slate-200 select-none',
                     activePresetClass,
                     canCrop && 'cursor-grab active:cursor-grabbing touch-none',
                   )}
@@ -182,7 +182,7 @@ export default function PassportPhotoDialog({
                 type="button"
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
-                className="grid aspect-square w-full max-w-[210px] cursor-pointer place-content-center justify-items-center gap-1.5 rounded-ui-lg border-2 border-dashed border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
+                className="grid aspect-square w-full max-w-52.5 cursor-pointer place-content-center justify-items-center gap-1.5 rounded-ui-lg border-2 border-dashed border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
               >
                 <ImagePlus size={28} aria-hidden="true" />
                 <span className="text-ui-label font-medium">{t('profile.passportPhotoAdd')}</span>
