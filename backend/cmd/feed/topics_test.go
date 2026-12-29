@@ -14,7 +14,6 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestNormalizeTopic(t *testing.T) {
@@ -52,14 +51,9 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	// Merging and replaying migrations must not modify the shared topic catalog.
+	db := newVolumeFixturePool(t, nil)
+	var err error
 	secret := "topic-integration-secret"
 	key := fmt.Sprintf("test topic %d", time.Now().UnixNano())
 	ids := make([]int64, 3)
@@ -357,8 +351,59 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	merge := fmt.Sprintf(`{"source":%q,"target":"du lịch"}`, key)
 	request(2, "PUT", "/api/feed/topics/merge", merge, 403)
 	exec("INSERT INTO feed_moderators(user_id) VALUES($1)", ids[2])
-	for i := 0; i < 2; i++ {
-		request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	// A merge affects posts, preferences, aliases and travel community entries
+	// under one transaction. Keep one actual question and its answer in the graph.
+	var entry int64
+	if err := db.QueryRow(ctx, `INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,published)
+ VALUES($1,'00000000-0000-4000-8000-000000000218','question','Hỏi đường','Đi đâu?','vn-01',$2,TRUE)
+ RETURNING id`, ids[0], key).Scan(&entry); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO travel_hub_answers(entry_id,user_id,client_id,body,helpful) VALUES($1,$2,'00000000-0000-4000-8000-000000000219','Đi bộ',TRUE)`, entry, ids[1])
+	snapshot := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+   'posts',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM posts p),
+   'postTopics',(SELECT jsonb_agg(to_jsonb(p) ORDER BY post_id,topic_key) FROM post_topics p),
+   'preferences',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id,topic_key) FROM topic_preferences p),
+   'topics',(SELECT jsonb_agg(to_jsonb(t) ORDER BY key) FROM topics t),
+   'aliases',(SELECT jsonb_agg(to_jsonb(a) ORDER BY alias_key) FROM topic_aliases a),
+   'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM topic_merge_audit a),
+   'entries',(SELECT jsonb_agg(to_jsonb(h) ORDER BY id) FROM travel_hub_entries h),
+   'answers',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM travel_hub_answers a))::text`).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	hubContent := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object('entry',to_jsonb(h)-'topic_key','answers',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM travel_hub_answers a WHERE entry_id=h.id))::text FROM travel_hub_entries h WHERE h.id=$1`, entry).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before, beforeHub := snapshot(), hubContent()
+	func() {
+		exec(`CREATE FUNCTION fixture_topic_audit_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture merge audit commit failure'; END $$`)
+		defer exec("DROP FUNCTION fixture_topic_audit_fault()")
+		exec(`CREATE CONSTRAINT TRIGGER fixture_topic_audit_fault AFTER INSERT ON topic_merge_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_topic_audit_fault()`)
+		defer exec("DROP TRIGGER fixture_topic_audit_fault ON topic_merge_audit")
+		request(2, "PUT", "/api/feed/topics/merge", merge, 503)
+		if snapshot() != before {
+			t.Fatal("failed merge changed topic graph")
+		}
+	}()
+	request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	count(1, "SELECT count(*) FROM travel_hub_entries WHERE id=$1 AND topic_key='du lịch'", entry)
+	if hubContent() != beforeHub {
+		t.Fatal("merge changed travel question or answer content")
+	}
+	after := snapshot()
+	request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	if snapshot() != after {
+		t.Fatal("merge replay changed topic graph")
 	}
 	count(1, "SELECT count(*) FROM topic_merge_audit WHERE source_key=$1", key)
 	count(0, "SELECT count(*) FROM post_topics WHERE topic_key=$1", key)
@@ -416,6 +461,92 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	request(2, "GET", "/api/posts?ranked=1&cursor=invalid", "", 400)
 
+	// Completing onboarding must be atomic and preserve existing choices.
+	const interests = "/api/feed/topics/onboarding"
+	exec("INSERT INTO topic_preferences(user_id,topic_key,preference) VALUES($1,'du lịch','mute'),($1,'phượt','follow')", ids[0])
+	interestSnapshot := func(userIDs []int64) string {
+		t.Helper()
+		var raw string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'preferences',(SELECT jsonb_agg(to_jsonb(p) ORDER BY user_id,topic_key) FROM topic_preferences p WHERE user_id=ANY($1)),
+			'onboarding',(SELECT jsonb_agg(to_jsonb(o) ORDER BY user_id) FROM topic_onboarding o WHERE user_id=ANY($1)))::text`, userIDs).Scan(&raw); e != nil {
+			t.Fatal(e)
+		}
+		return raw
+	}
+	choices := func(actor int, completed bool) map[string]string {
+		t.Helper()
+		var v struct {
+			Completed bool
+			Choices   []struct{ Key, Name, Category, Preference string }
+		}
+		if e := json.Unmarshal(request(actor, "GET", interests, "", 200), &v); e != nil || v.Completed != completed || v.Choices == nil || completed && len(v.Choices) != 0 {
+			t.Fatal("unexpected onboarding state", e)
+		}
+		result := map[string]string{}
+		for _, c := range v.Choices {
+			if _, duplicate := result[c.Key]; duplicate || c.Key == "" || c.Name == "" || c.Category == "" || c.Preference == "mute" {
+				t.Fatal("invalid or muted onboarding choice")
+			}
+			result[c.Key] = c.Preference
+		}
+		return result
+	}
+	initial := choices(0, false)
+	if _, shown := initial["du lịch"]; shown || initial["phượt"] != "follow" {
+		t.Fatal("existing interests not respected")
+	}
+	if _, shown := initial["trekking"]; !shown {
+		t.Fatal("curated interest missing")
+	}
+	choices(1, true)
+	choices(2, true)
+	baseline := interestSnapshot(ids)
+	otherBefore := interestSnapshot(ids[1:])
+	for _, body := range []string{
+		`{"keys":["trekking","unknown invalid topic"]}`,
+		`{"keys":["trekking","##"]}`,
+		`{"keys":null}`,
+		`{"keys":["trekking"],"unknown":true}`,
+		`{"keys":["trekking"]} {}`,
+		`{"keys":["1","2","3","4","5","6","7","8","9","10","11","12","13"]}`,
+	} {
+		request(0, "PUT", interests, body, 400)
+		if interestSnapshot(ids) != baseline {
+			t.Fatal("rejected interests committed partial changes")
+		}
+	}
+	const selection = `{"keys":["TREKKING","# phượt","du lịch","trekking"]}`
+	func() {
+		exec(`CREATE FUNCTION fixture_onboarding_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture onboarding commit failure'; END $$`)
+		defer exec("DROP FUNCTION fixture_onboarding_fault()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER fixture_onboarding_fault AFTER INSERT ON topic_onboarding DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d) EXECUTE FUNCTION fixture_onboarding_fault()", ids[0]))
+		defer exec("DROP TRIGGER fixture_onboarding_fault ON topic_onboarding")
+		request(0, "PUT", interests, selection, 500)
+		if interestSnapshot(ids) != baseline {
+			t.Fatal("failed onboarding commit changed prior interests")
+		}
+	}()
+	choices(0, false)
+	request(0, "PUT", interests, selection, 200)
+	choices(0, true)
+	count(3, "SELECT count(*) FROM topic_preferences WHERE user_id=$1", ids[0])
+	count(1, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key='du lịch' AND preference='mute'", ids[0])
+	count(2, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key IN ('phượt','trekking') AND preference='follow'", ids[0])
+	if interestSnapshot(ids[1:]) != otherBefore {
+		t.Fatal("onboarding changed another account's choices")
+	}
+	committed := interestSnapshot(ids)
+	request(0, "PUT", interests, selection, 200)
+	if interestSnapshot(ids) != committed {
+		t.Fatal("retry changed completed onboarding")
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if interestSnapshot(ids) != committed {
+		t.Fatal("migration replay changed onboarding choices")
+	}
 }
 
 func TestRankedFeedDiversity(t *testing.T) {

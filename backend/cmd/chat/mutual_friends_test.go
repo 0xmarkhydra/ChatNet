@@ -25,7 +25,14 @@ func TestMutualFriendsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	db, e := pgxpool.New(ctx, dsn)
+	cfg, e := pgxpool.ParseConfig(dsn)
+	if e != nil {
+		t.Fatal("invalid disposable database configuration")
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -150,18 +157,30 @@ func TestMutualFriendsIntegration(t *testing.T) {
 	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[0])
 	// 5,000 accepted friends in a disposable database; 50 are mutual with candidate 1.
 	bulk := prefix + "bulk"
-	defer db.Exec(context.Background(), "DELETE FROM users WHERE username LIKE $1", bulk+"%")
+	// The scale-only checks use one transaction, so fixture cleanup needs no
+	// foreign-key cascades. The real HTTP scenarios above stay committed.
+	tx, e := db.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tx.Rollback(context.Background())
+	exec = func(q string, args ...any) {
+		t.Helper()
+		if _, e := tx.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
 	exec("INSERT INTO users(email,username,password_hash,display_name) SELECT $1||n||'@example.invalid',$1||n,'!', $1||n FROM generate_series(1,4997) n", bulk)
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) SELECT LEAST($1::bigint,id),GREATEST($1::bigint,id),$1,'accepted' FROM users WHERE username LIKE $2", ids[0], bulk+"%")
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) SELECT LEAST($1::bigint,id),GREATEST($1::bigint,id),$1,'accepted' FROM (SELECT id FROM users WHERE username LIKE $2 ORDER BY id LIMIT 50) candidates", ids[1], bulk+"%")
 	exec("ANALYZE friend_connections")
 	exec("ANALYZE user_blocks")
 	var n int64
-	if e = db.QueryRow(ctx, "SELECT count(*) FROM friend_connections WHERE status='accepted' AND (user_low=$1 OR user_high=$1)", ids[0]).Scan(&n); e != nil || n != 5000 {
+	if e = tx.QueryRow(ctx, "SELECT count(*) FROM friend_connections WHERE status='accepted' AND (user_low=$1 OR user_high=$1)", ids[0]).Scan(&n); e != nil || n != 5000 {
 		t.Fatal(n, e)
 	}
 	candidates := []int64{ids[1], ids[4]}
-	rows, e := db.Query(ctx, "SELECT id FROM users WHERE username LIKE $1 ORDER BY id LIMIT 48", bulk+"%")
+	rows, e := tx.Query(ctx, "SELECT id FROM users WHERE username LIKE $1 ORDER BY id LIMIT 48", bulk+"%")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -177,11 +196,11 @@ func TestMutualFriendsIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	counts, e := database.MutualFriendsCounts(ctx, db, ids[0], candidates)
+	counts, e := database.MutualFriendsCounts(ctx, tx, ids[0], candidates)
 	if e != nil || counts[ids[1]] == nil || *counts[ids[1]] != 52 || len(counts) != 50 {
 		t.Fatal("batch count", counts, e)
 	}
-	plan, e := db.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+database.MutualFriendsSQL, candidates, ids[0])
+	plan, e := tx.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+database.MutualFriendsSQL, candidates, ids[0])
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -196,4 +215,16 @@ func TestMutualFriendsIntegration(t *testing.T) {
 	if e = plan.Err(); e != nil {
 		t.Fatal(e)
 	}
+	plan.Close()
+	if e = tx.Rollback(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM users WHERE username LIKE $1", bulk+"%").Scan(&n); e != nil || n != 0 {
+		t.Fatal("bulk fixture survived rollback", n, e)
+	}
+	// The five committed HTTP actors and their existing relationships survive.
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM users WHERE id=ANY($1::bigint[])", ids[:]).Scan(&n); e != nil || n != 5 {
+		t.Fatal("committed fixture users changed", n, e)
+	}
+	expect(req(profile(1), 200), ids[1], 2)
 }

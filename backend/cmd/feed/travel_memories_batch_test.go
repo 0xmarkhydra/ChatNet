@@ -85,7 +85,8 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 	f := newImportVolumeFixture(t)
 	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
 	defer cancel()
-	s := &server{db: f.db, redis: f.rdb}
+	const secret = "travel-import-volume"
+	s := &server{db: f.db, redis: f.rdb, jwtSecret: secret}
 	configureAlbumTestStore(t, s)
 	name := fmt.Sprintf("memory_other_%d", time.Now().UnixNano())
 	var other int64
@@ -97,16 +98,55 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 			t.Error(e)
 		}
 	})
-	otherToken, e := authx.Sign("travel-import-volume", other, name, name)
-	if e != nil {
+	var ownerName string
+	if e := f.db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", f.user).Scan(&ownerName); e != nil {
 		t.Fatal(e)
 	}
+	var sessionKeys []string
+	startBucket := time.Now().Unix() / 60
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range []int64{f.user, other} {
+				for _, scope := range []string{"travel-memories-read", "travel-memories-write"} {
+					sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		if len(sessionKeys) > 0 {
+			if e := f.rdb.Del(c, sessionKeys...).Err(); e != nil {
+				t.Error(e)
+			}
+		}
+	})
+	device := func(uid int64, name string) string {
+		t.Helper()
+		sid := uuid.NewString()
+		keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid)}
+		if n, e := f.rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatalf("fixture session collision %d: %v", n, e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
+		if _, e := f.db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+sid, uid, sid); e != nil {
+			t.Fatal(e)
+		}
+		token, e := authx.Sign(secret, uid, name, name, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token
+	}
+	f.token = device(f.user, ownerName)
+	secondToken := device(f.user, ownerName)
+	otherToken := device(other, name)
+	var e error
 	const path = "/api/feed/travel/me/memories"
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+path, s.saveTravelMemories)
 	mux.HandleFunc("GET "+path, s.listTravelMemories)
 	mux.HandleFunc("DELETE "+path+"/{id}", s.deleteTravelMemory)
-	handler := authx.Middleware("travel-import-volume", mux)
+	handler := authx.CachedSessionMiddleware(secret, f.db, f.rdb, mux)
 	sub := f.rdb.Subscribe(ctx, authx.UserChannel(f.user), authx.UserChannel(other))
 	defer sub.Close()
 	for range 2 {
@@ -114,25 +154,36 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	events := sub.Channel()
-	event := func(t *testing.T, n int) {
+	eventFor := func(t *testing.T, n int, recipient int64) {
 		t.Helper()
-		for range n {
-			select {
-			case m := <-events:
-				if m.Channel != authx.UserChannel(f.user) || m.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"resources"}` {
-					t.Fatalf("wrong recipient/event %v", m)
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("missing album event")
-			}
+		// Album invalidations are published synchronously before returning.
+		// A marker also covers both concurrent responses after they complete.
+		marker := "album-fixture-" + uuid.NewString()
+		markerChannel := authx.UserChannel(f.user)
+		wait, stop := context.WithTimeout(ctx, 2*time.Second)
+		defer stop()
+		if count, e := f.rdb.Publish(wait, markerChannel, marker).Result(); e != nil || count != 1 {
+			t.Fatalf("album marker subscribers=%d: %v", count, e)
 		}
-		select {
-		case m := <-events:
-			t.Fatalf("unexpected event %v", m)
-		case <-time.After(80 * time.Millisecond):
+		seen := 0
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal("missing album marker or event", e)
+			}
+			if m.Channel == markerChannel && m.Payload == marker {
+				break
+			}
+			if m.Channel != authx.UserChannel(recipient) || m.Payload != `{"type":"travel.updated","conversationId":0,"travelScope":"resources"}` {
+				t.Fatalf("wrong recipient/event %v", m)
+			}
+			seen++
+		}
+		if seen != n {
+			t.Fatalf("album event count %d want %d", seen, n)
 		}
 	}
+	event := func(t *testing.T, n int) { t.Helper(); eventFor(t, n, f.user) }
 	req := func(token, method, url, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, url, strings.NewReader(body)).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -159,6 +210,9 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 		}
 	}
 	place := "Hà Nội"
+	peerFiles := memoryBatchFiles(other, 1, "peer")
+	send(t, otherToken, "Peer private album", peerFiles, 204)
+	eventFor(t, 1, other)
 	original := memoryBatchFiles(f.user, 12, "original")
 	send(t, f.token, place, original, 204)
 	event(t, 1)
@@ -261,7 +315,136 @@ func TestTravelMemoriesBatchIntegration(t *testing.T) {
 	if e = f.db.QueryRow(ctx, "SELECT place,media=$3::jsonb FROM travel_memories WHERE user_id=$1 AND id=$2", f.user, boundaryID, boundary[0]).Scan(&storedPlace, &mediaMatches); e != nil || storedPlace != longPlace || !mediaMatches {
 		t.Fatalf("boundary mismatch: %v", e)
 	}
-
+	snapshot := func(uid int64, exclude []string) string {
+		t.Helper()
+		var rows string
+		if e := f.db.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]'::jsonb)::text FROM travel_memories m WHERE user_id=$1 AND NOT (id=ANY(COALESCE($2::uuid[],'{}'::uuid[])))`, uid, exclude).Scan(&rows); e != nil {
+			t.Fatal(e)
+		}
+		return rows
+	}
+	view := func(token string) []travelAlbumItem {
+		t.Helper()
+		var page struct {
+			Items      []travelAlbumItem
+			NextCursor *string
+		}
+		w := req(token, "GET", path+"?limit=50", "")
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.NextCursor != nil {
+			t.Fatal("album view unavailable", w.Code)
+		}
+		for i := range page.Items {
+			if page.Items[i].Media.URL == "" {
+				t.Fatal("missing album URL")
+			}
+			page.Items[i].Media.URL = "" // Signed URLs may legitimately renew.
+		}
+		return page.Items
+	}
+	views := func() []string {
+		t.Helper()
+		var out []string
+		for _, token := range []string{f.token, secondToken, otherToken} {
+			buf, e := json.Marshal(view(token))
+			if e != nil {
+				t.Fatal(e)
+			}
+			out = append(out, string(buf))
+		}
+		if out[0] != out[1] {
+			t.Fatal("owner devices disagree")
+		}
+		return out
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, e := f.db.Exec(ctx, q); e != nil {
+			t.Fatal(e)
+		}
+	}
+	fault := func(action, predicate string, attempt func()) {
+		t.Helper()
+		before, foreign, beforeViews := snapshot(f.user, nil), snapshot(other, nil), views()
+		ident := fmt.Sprintf("album_commit_fixture_%d", f.user)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture album commit fault'; END $$")
+		defer func() {
+			if _, e := f.db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+				t.Error(e)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON travel_memories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, action, predicate, ident))
+		defer func() {
+			if _, e := f.db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON travel_memories"); e != nil {
+				t.Error(e)
+			}
+		}()
+		attempt()
+		if snapshot(f.user, nil) != before || snapshot(other, nil) != foreign || !slices.Equal(views(), beforeViews) {
+			t.Fatal("album commit failure changed durable rows or device views")
+		}
+		event(t, 0)
+	}
+	foreign := snapshot(other, nil)
+	if len(view(otherToken)) != 1 {
+		t.Fatal("peer fixture missing")
+	}
+	keep := snapshot(f.user, nil)
+	commitFiles := memoryBatchFiles(f.user, 3, "commit")
+	newIDs := make([]string, len(commitFiles))
+	for i, file := range commitFiles {
+		newIDs[i] = uuid.NewSHA1(uuid.NameSpaceURL, []byte(file.StorageRef)).String()
+	}
+	fault("INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.id='%s'::uuid", f.user, newIDs[2]), func() { send(t, f.token, place, commitFiles, 503) })
+	send(t, secondToken, place, commitFiles, 204)
+	event(t, 1)
+	if snapshot(f.user, newIDs) != keep || snapshot(other, nil) != foreign {
+		t.Fatal("album retry altered existing data")
+	}
+	got := view(secondToken)
+	want := map[string]mediax.Attachment{}
+	for i, id := range newIDs {
+		want[id] = commitFiles[i]
+	}
+	for _, item := range got {
+		if file, ok := want[item.ID]; ok {
+			if item.Media != file || item.Place != place {
+				t.Fatal("retry metadata mismatch")
+			}
+			delete(want, item.ID)
+		}
+	}
+	if len(want) != 0 || len(got) != 26 {
+		t.Fatalf("retry album items=%d missing=%d", len(got), len(want))
+	}
+	views()
+	retried := snapshot(f.user, nil)
+	send(t, f.token, place, commitFiles, 204)
+	event(t, 1)
+	if snapshot(f.user, nil) != retried {
+		t.Fatal("album replay changed rows/timestamps")
+	}
+	target := newIDs[0]
+	fault("DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id='%s'::uuid", f.user, target), func() {
+		if w := req(f.token, "DELETE", path+"/"+target, ""); w.Code != 503 {
+			t.Fatalf("delete fault status %d", w.Code)
+		}
+	})
+	expected := snapshot(f.user, []string{target})
+	if w := req(secondToken, "DELETE", path+"/"+target, ""); w.Code != 204 {
+		t.Fatalf("delete retry status %d", w.Code)
+	}
+	event(t, 1)
+	if snapshot(f.user, nil) != expected || snapshot(other, nil) != foreign || len(view(f.token)) != 25 {
+		t.Fatal("delete retry altered unrelated album entries")
+	}
+	views()
+	if w := req(f.token, "DELETE", path+"/"+target, ""); w.Code != 204 {
+		t.Fatalf("delete replay status %d", w.Code)
+	}
+	event(t, 0)
+	if snapshot(f.user, nil) != expected {
+		t.Fatal("delete replay changed rows")
+	}
 }
 
 func BenchmarkTravelMemoriesBatch(b *testing.B) {

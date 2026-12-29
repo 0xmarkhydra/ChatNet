@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -208,8 +209,95 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT payload::text FROM message_structured_data WHERE message_id=$1", live.ID).Scan(&payload); err != nil || strings.Contains(payload, "12.345678") {
 		t.Fatalf("old point retained %q %v", payload, err)
 	}
+	// An unsuccessful update or stop cannot discard the previous private
+	// point or tell other devices that its state changed.
+	channels := make([]string, len(ids))
+	for i, id := range ids {
+		channels[i] = authx.UserChannel(id)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	checkEvents := func(want bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "location-fixture-" + uuid.NewString()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("location fixture barrier failed", e)
+		}
+		seen := map[string]bool{}
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !want || seen[m.Channel] || m.Channel != channels[0] && m.Channel != channels[1] && m.Channel != channels[2] || json.Unmarshal([]byte(m.Payload), &event) != nil || event.Type != "location.updated" || event.MessageID != live.ID || event.ConversationID != room || event.Message != nil || strings.Contains(m.Payload, "latitude") || strings.Contains(m.Payload, "longitude") {
+				t.Fatal("unexpected, duplicated, or private location event")
+			}
+			seen[m.Channel] = true
+		}
+		if want && len(seen) != 3 {
+			t.Fatal("missing location update event")
+		}
+	}
+	snapshot := func(id int64) string {
+		t.Helper()
+		var raw string
+		if e := db.QueryRow(ctx, "SELECT jsonb_build_object('message',to_jsonb(m),'data',to_jsonb(d))::text FROM messages m JOIN message_structured_data d ON d.message_id=m.id WHERE m.id=$1", id).Scan(&raw); e != nil {
+			t.Fatal(e)
+		}
+		return raw
+	}
+	withFault := func(id int64, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("fixture_location_commit_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture location commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON message_structured_data DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.message_id=%d) EXECUTE FUNCTION %s()", name, id, name))
+		defer exec("DROP TRIGGER " + name + " ON message_structured_data")
+		attempt()
+	}
+	exec("UPDATE message_structured_data SET updated_at=NOW()-INTERVAL '6 seconds' WHERE message_id=$1", live.ID)
+	before := snapshot(live.ID)
+	const newPoint = `{"latitude":3,"longitude":4}`
+	withFault(live.ID, func() { call(0, "PUT", path(live.ID), newPoint, 503) })
+	if snapshot(live.ID) != before {
+		t.Fatal("failed point update changed durable location")
+	}
+	for _, actor := range []int{1, 2} {
+		if l := read(actor, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 1 || *l.Coordinates.Longitude != 2 {
+			t.Fatal("failed update changed visible point")
+		}
+	}
+	checkEvents(false)
+	call(0, "PUT", path(live.ID), newPoint, 204)
+	checkEvents(true)
+	for _, actor := range []int{1, 2} {
+		if l := read(actor, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 3 || *l.Coordinates.Longitude != 4 {
+			t.Fatal("retry did not synchronize point")
+		}
+	}
 	call(1, "DELETE", path(live.ID), "", 404)
+	before = snapshot(live.ID)
+	withFault(live.ID, func() { call(0, "DELETE", path(live.ID), "", 503) })
+	if snapshot(live.ID) != before {
+		t.Fatal("failed stop changed durable location")
+	}
+	if l := read(1, live.ID); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 3 || *l.Coordinates.Longitude != 4 {
+		t.Fatal("failed stop removed current point")
+	}
+	checkEvents(false)
 	call(0, "DELETE", path(live.ID), "", 204)
+	checkEvents(true)
 	call(0, "DELETE", path(live.ID), "", 204)
 	checkInactive(1, live.ID)
 	checkWiped(live.ID)
@@ -217,11 +305,60 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 	clearRate()
 	expired := create("expired", "live_location", 60)
 	exec("UPDATE message_structured_data SET expires_at=NOW()-interval '1 second' WHERE message_id=$1", expired.ID)
+	clearRate()
+	otherExpired := create("other-expired", "live_location", 15)
+	exec("UPDATE message_structured_data SET expires_at=NOW()-interval '1 second' WHERE message_id=$1", otherExpired.ID)
+	clearRate()
+	active := create("active-during-expiry", "live_location", 480)
+	points := []int64{expired.ID, otherExpired.ID, static.ID, active.ID}
+	beforeExpiry := map[int64]string{}
+	for _, id := range points {
+		beforeExpiry[id] = snapshot(id)
+	}
 	checkInactive(1, expired.ID)
+	checkInactive(2, otherExpired.ID)
+	// The worker's failed transaction must not partially wipe the batch;
+	// both expired points remain hidden through the read API regardless.
+	withFault(otherExpired.ID, func() {
+		if e := s.expireLiveLocations(ctx); e == nil {
+			t.Fatal("expiry worker ignored deferred commit failure")
+		}
+	})
+	for _, id := range points {
+		if snapshot(id) != beforeExpiry[id] {
+			t.Fatal("failed expiry changed a durable point")
+		}
+	}
+	for _, id := range []int64{expired.ID, otherExpired.ID} {
+		checkInactive(1, id)
+		checkInactive(2, id)
+		call(3, "GET", path(id), "", 404)
+	}
 	if err = s.expireLiveLocations(ctx); err != nil {
 		t.Fatal(err)
 	}
 	checkWiped(expired.ID)
+	checkWiped(otherExpired.ID)
+	for _, id := range []int64{static.ID, active.ID} {
+		if snapshot(id) != beforeExpiry[id] {
+			t.Fatal("expiry worker wiped protected point")
+		}
+		if l := read(1, id); !l.Active || l.Coordinates == nil || *l.Coordinates.Latitude != 12.345678 || *l.Coordinates.Longitude != 34.567891 {
+			t.Fatal("protected point unavailable after expiry")
+		}
+	}
+	afterExpiry := map[int64]string{}
+	for _, id := range points {
+		afterExpiry[id] = snapshot(id)
+	}
+	if err = s.expireLiveLocations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range points {
+		if snapshot(id) != afterExpiry[id] {
+			t.Fatal("expiry replay changed finalized state")
+		}
+	}
 	clearRate()
 	blocked := create("blocked", "live_location", 480)
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[0])

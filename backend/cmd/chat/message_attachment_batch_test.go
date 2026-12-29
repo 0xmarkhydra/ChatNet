@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/mediax"
 	"chatnet/internal/objectstore"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -176,13 +177,13 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb, jwtSecret: "attachment-test", storage: objectstore.NewFromEnv()}
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/conversations/{id}/messages", authx.Middleware("attachment-test", http.HandlerFunc(s.createMessage)))
-	sub := rdb.Subscribe(ctx, authx.UserChannel(user))
+	channel := authx.UserChannel(user)
+	sub := rdb.Subscribe(ctx, channel)
 	defer sub.Close()
 	if _, e := sub.Receive(ctx); e != nil {
 		t.Fatal(e)
 	}
-	events := sub.Channel()
-	send := func(body string, status int) message {
+	send := func(body string, status int, wantError ...string) message {
 		t.Helper()
 		req := httptest.NewRequest("POST", fmt.Sprintf("/api/conversations/%d/messages", room), strings.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -190,6 +191,9 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 		mux.ServeHTTP(w, req)
 		if w.Code != status {
 			t.Fatalf("status %d want %d: %s", w.Code, status, w.Body.String())
+		}
+		if len(wantError) > 0 && !strings.Contains(w.Body.String(), wantError[0]) {
+			t.Fatal("unexpected failure phase")
 		}
 		var m message
 		if status < 300 {
@@ -199,28 +203,35 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 		}
 		return m
 	}
-	readEvent := func(mid int64) {
+	// The send handler publishes synchronously before returning. A marker
+	// on the same channel checks both missing and extra messages without
+	// sleeping, including rejected requests and idempotent retries.
+	checkEvents := func(mid int64, want []mediax.Attachment) {
 		t.Helper()
-		select {
-		case v := <-events:
-			var ev realtimeEvent
-			if e := json.Unmarshal([]byte(v.Payload), &ev); e != nil || ev.Type != "message" || ev.Message == nil || ev.Message.ID != mid {
-				t.Fatalf("unexpected event %v: %v", v, e)
-			}
-			var count int
-			if e := db.QueryRow(ctx, "SELECT count(*) FROM message_attachments WHERE message_id=$1", mid).Scan(&count); e != nil || count != len(ev.Message.Attachments) {
-				t.Fatalf("event before commit: %d %v", count, e)
-			}
-		case <-time.After(3 * time.Second):
-			t.Fatal("missing event")
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "attachment-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channel, marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
 		}
-	}
-	noEvent := func() {
-		t.Helper()
-		select {
-		case e := <-events:
-			t.Fatalf("unexpected committed event %v", e)
-		case <-time.After(150 * time.Millisecond):
+		seen := false
+		for {
+			v, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.Channel == channel && v.Payload == marker {
+				break
+			}
+			var ev realtimeEvent
+			if mid == 0 || seen || v.Channel != channel || json.Unmarshal([]byte(v.Payload), &ev) != nil || ev.Type != "message" || ev.ConversationID != room || ev.Message == nil || ev.Message.ID != mid || ev.Message.ConversationID != room || ev.Message.SenderID != user {
+				t.Fatal("unexpected or duplicate committed attachment event")
+			}
+			assertAttachmentBatch(t, db, mid, want, ev.Message.Attachments)
+			seen = true
+		}
+		if seen != (mid != 0) {
+			t.Fatal("missing committed attachment event")
 		}
 	}
 	want := attachmentBatchInputs(user, 10)
@@ -252,14 +263,9 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 	for i := range want {
 		refs[i] = want[i].StorageRef
 	}
-	for i, action := range []string{"RAISE EXCEPTION 'fixture failure';", "RETURN NULL;", "NEW.position := 6;"} {
-		if i > 0 {
-			if _, e = db.Exec(ctx, "CREATE OR REPLACE FUNCTION attachment_batch_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.original_name='Tep-5.pdf' THEN "+action+" END IF; RETURN NEW; END $$"); e != nil {
-				t.Fatal(e)
-			}
-		}
-		send(body, 500)
-		noEvent()
+	checkRejected := func() {
+		t.Helper()
+		checkEvents(0, nil)
 		var count int
 		if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE user_id=$1 AND client_id='batch-send'", user).Scan(&count); e != nil || count != 0 {
 			t.Fatalf("partial message %d %v", count, e)
@@ -268,16 +274,40 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 			t.Fatalf("partial attachments %d %v", count, e)
 		}
 	}
+	for i, action := range []string{"RAISE EXCEPTION 'fixture failure';", "RETURN NULL;", "NEW.position := 6;"} {
+		if i > 0 {
+			if _, e = db.Exec(ctx, "CREATE OR REPLACE FUNCTION attachment_batch_reject() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.original_name='Tep-5.pdf' THEN "+action+" END IF; RETURN NEW; END $$"); e != nil {
+				t.Fatal(e)
+			}
+		}
+		send(body, 500)
+		checkRejected()
+	}
 	drop()
+	// All attachment inserts succeed, but a deferred trigger rejects COMMIT.
+	// The retry must reuse the same client ID without any prior partial rows.
+	func() {
+		name := fmt.Sprintf("attachment_batch_commit_%d", user)
+		if _, err := db.Exec(ctx, "CREATE FUNCTION "+name+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture attachment commit failure'; END $$"); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DROP FUNCTION "+name+"()")
+		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON message_attachments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.original_name='Tep-5.pdf' AND NEW.storage_ref LIKE 's3://fixture/chatnet/chat/%d/%%') EXECUTE FUNCTION %s()", name, user, name)); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DROP TRIGGER "+name+" ON message_attachments")
+		send(body, 500, "cannot save message")
+		checkRejected()
+	}()
 	m := send(body, 201)
 	assertAttachmentBatch(t, db, m.ID, want, m.Attachments)
-	readEvent(m.ID)
+	checkEvents(m.ID, want)
 	retry := send(body, 200)
 	if retry.ID != m.ID {
 		t.Fatal("retry duplicated message")
 	}
 	assertAttachmentBatch(t, db, m.ID, want, retry.Attachments)
-	noEvent()
+	checkEvents(0, nil)
 	// Forward a source whose stored metadata and order must be preserved, including legacy >10.
 	for _, n := range []int{5, 11} {
 		a := attachmentBatchInputs(user, n)
@@ -298,7 +328,7 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 		fbody := fmt.Sprintf(`{"clientId":"batch-forward-%d","forwarded":true,"forwardSourceMessageId":%d}`, n, source)
 		fm := send(fbody, 201)
 		assertAttachmentBatch(t, db, fm.ID, a, fm.Attachments)
-		readEvent(fm.ID)
+		checkEvents(fm.ID, a)
 		for i := range a {
 			if a[i].ID == fm.Attachments[i].ID {
 				t.Fatal("reused source attachment ID")
@@ -308,7 +338,7 @@ func TestMessageAttachmentBatchSendIntegration(t *testing.T) {
 		if fr.ID != fm.ID {
 			t.Fatal("duplicate forward")
 		}
-		noEvent()
+		checkEvents(0, nil)
 	}
 }
 

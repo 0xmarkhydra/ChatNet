@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -65,16 +66,16 @@ func TestTravelTripCoverPersistence(t *testing.T) {
 	}
 	const secret = "test-only-trip-cover"
 	user := [2]string{}
+	ids := [2]int64{}
 	token := [2]string{}
 	for i := range user {
 		user[i] = fmt.Sprintf("trip_cover_%d_%d", time.Now().UnixNano(), i)
-		var id int64
 		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
-		  VALUES($1,$2,'test',$2) RETURNING id`, user[i]+"@example.invalid", user[i]).Scan(&id); err != nil {
+		  VALUES($1,$2,'test',$2) RETURNING id`, user[i]+"@example.invalid", user[i]).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
-		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
-		token[i], err = authx.Sign(secret, id, user[i], user[i])
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
+		token[i], err = authx.Sign(secret, ids[i], user[i], user[i])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,4 +144,48 @@ func TestTravelTripCoverPersistence(t *testing.T) {
 	assertCover(summary.Current, "coast")
 	assertCover(call(0, "PUT", tripPath, body(true, `,"clearCover":true`), 200), "")
 	assertList(call(0, "GET", listPath, "", 200), 1, "")
+	configureAlbumTestStore(t, s)
+	imageRef := func(owner int64, filename string) string {
+		return fmt.Sprintf(`,"coverImage":{"name":%q,"storageRef":"s3://album/chatnet/feed/%d/%s"}`, filename, owner, filename)
+	}
+	assertImage := func(raw []byte) {
+		t.Helper()
+		var trip travelTrip
+		if err := json.Unmarshal(raw, &trip); err != nil || trip.Cover == nil || trip.Cover.Preset != "" {
+			t.Fatalf("missing image cover: %v", err)
+		}
+		u, err := url.Parse(trip.Cover.URL)
+		if err != nil || u.Path != fmt.Sprintf("/album/chatnet/feed/%d/cover.jpg", ids[0]) || u.Query().Get("X-Amz-Signature") == "" || strings.Contains(string(raw), "storageRef") {
+			t.Fatal("invalid signed cover or storage reference exposed")
+		}
+	}
+	assertImageList := func(actor int) {
+		t.Helper()
+		var out struct {
+			Trips []json.RawMessage `json:"trips"`
+		}
+		if err := json.Unmarshal(call(actor, "GET", listPath, "", 200), &out); err != nil || len(out.Trips) != 1 {
+			t.Fatalf("missing shared trip: %v", err)
+		}
+		assertImage(out.Trips[0])
+	}
+	assertImage(call(0, "PUT", tripPath, body(true, imageRef(ids[0], "cover.jpg")), 200))
+	assertImageList(1)
+	// Another account's object and a valid video must not replace the image.
+	call(0, "PUT", tripPath, body(true, imageRef(ids[1], "foreign.jpg")), 400)
+	call(0, "PUT", tripPath, body(true, imageRef(ids[0], "cover.mp4")), 400)
+	assertImageList(0)
+	var stored []byte
+	if err := db.QueryRow(ctx, `SELECT cover FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, ids[0], strings.TrimPrefix(tripPath, "/api/feed/travel/me/trips/")).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(stored), "X-Amz-") || !strings.Contains(string(stored), fmt.Sprintf("s3://album/chatnet/feed/%d/cover.jpg", ids[0])) {
+		t.Fatal("persisted cover missing canonical storage reference or includes temporary signature")
+	}
+	assertImage(call(0, "PUT", tripPath, body(false, ""), 200))
+	assertList(call(1, "GET", listPath, "", 200), 0, "")
+	assertImage(call(0, "PUT", tripPath, body(true, ""), 200))
+	assertImageList(1)
+	assertCover(call(0, "PUT", tripPath, body(true, `,"clearCover":true`), 200), "")
+	assertList(call(1, "GET", listPath, "", 200), 1, "")
 }

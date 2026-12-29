@@ -53,6 +53,14 @@ func TestQuickChatSearchIntegration(t *testing.T) {
 		userID := ids[i]
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID)
 	}
+	var conversations []int64
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=ANY($1::bigint[])", conversations); err != nil {
+			t.Error("fixture conversations cleanup", err)
+		}
+	}()
 	makeConversation := func(typ, name string, participants ...int64) int64 {
 		t.Helper()
 		var id int64
@@ -60,6 +68,7 @@ func TestQuickChatSearchIntegration(t *testing.T) {
 			typ, name, ids[0]).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
+		conversations = append(conversations, id)
 		for _, uid := range participants {
 			if _, err := db.Exec(ctx, `INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)`, id, uid); err != nil {
 				t.Fatal(err)

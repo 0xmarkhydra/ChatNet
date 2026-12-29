@@ -13,6 +13,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -154,18 +155,62 @@ func (f *inviteIntegrationFixture) count(t *testing.T, want int, query string, a
 	}
 }
 
+// Subscribe to every actor before the join, then delimit events only after
+// the synchronous handlers return. Pending joins must not leak to any actor.
+func inviteFixtureEvents(t *testing.T, f *inviteIntegrationFixture, group int64) func(bool) {
+	t.Helper()
+	channels := make([]string, len(f.users))
+	for i, id := range f.users {
+		channels[i] = userChannel(id)
+	}
+	sub := f.rdb.Subscribe(f.ctx, channels...)
+	t.Cleanup(func() { sub.Close() })
+	for range channels {
+		if _, err := sub.Receive(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func(joined bool) {
+		t.Helper()
+		expected := map[string]bool{}
+		if joined {
+			for _, channel := range channels[:4] {
+				expected[channel] = true
+			}
+		}
+		ctx, cancel := context.WithTimeout(f.ctx, 3*time.Second)
+		defer cancel()
+		marker := "invite-fixture-" + uuid.NewString()
+		if n, err := f.rdb.Publish(ctx, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		for {
+			msg, err := sub.ReceiveMessage(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var ev realtimeEvent
+			if !expected[msg.Channel] || json.Unmarshal([]byte(msg.Payload), &ev) != nil || ev != (realtimeEvent{Type: "conversation.updated", ConversationID: group}) {
+				t.Fatal("unexpected or duplicate join event")
+			}
+			delete(expected, msg.Channel)
+		}
+		if len(expected) != 0 {
+			t.Fatalf("missing %d join events", len(expected))
+		}
+	}
+}
+
 func TestGroupInviteConcurrentSameUserIntegration(t *testing.T) {
 	f := newInviteIntegrationFixture(t)
 	for _, approval := range []bool{false, true} {
 		t.Run(fmt.Sprintf("approval=%t", approval), func(t *testing.T) {
 			group := f.group(t, approval)
 			a, b := f.invite(t, 0, group, 0), f.invite(t, 0, group, 0)
-			sub := f.rdb.Subscribe(f.ctx, userChannel(f.users[0]))
-			defer sub.Close()
-			if _, err := sub.Receive(f.ctx); err != nil {
-				t.Fatal(err)
-			}
-			events := sub.Channel()
+			checkEvents := inviteFixtureEvents(t, f, group)
 			table := "conversation_members"
 			action, status := "member.joined", "member"
 			if approval {
@@ -236,22 +281,7 @@ func TestGroupInviteConcurrentSameUserIntegration(t *testing.T) {
 			if uses != 1 || audits != 1 {
 				t.Fatalf("one join must consume one use and audit: uses=%d audits=%d", uses, audits)
 			}
-			if !approval {
-				select {
-				case ev := <-events:
-					var event realtimeEvent
-					if ev == nil || json.Unmarshal([]byte(ev.Payload), &event) != nil || event.Type != "conversation.updated" || event.ConversationID != group {
-						t.Fatal("invalid join event")
-					}
-				case <-time.After(2 * time.Second):
-					t.Fatal("missing join event")
-				}
-			}
-			select {
-			case <-events:
-				t.Fatal("duplicate or premature join event")
-			case <-time.After(150 * time.Millisecond):
-			}
+			checkEvents(!approval)
 
 		})
 	}
@@ -428,6 +458,7 @@ func TestGroupInviteApprovalSnapshotIntegration(t *testing.T) {
 	f := newInviteIntegrationFixture(t)
 	group := f.group(t, false)
 	link := f.invite(t, 0, group, 0)
+	checkEvents := inviteFixtureEvents(t, f, group)
 	tx, err := f.db.Begin(f.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -475,4 +506,5 @@ func TestGroupInviteApprovalSnapshotIntegration(t *testing.T) {
 	f.count(t, 0, "SELECT count(*) FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", group, f.users[3])
 	f.count(t, 1, "SELECT count(*) FROM group_join_requests WHERE conversation_id=$1 AND user_id=$2 AND status='pending'", group, f.users[3])
 	f.count(t, 1, "SELECT use_count FROM group_invite_links WHERE id=$1", link.ID)
+	checkEvents(false)
 }

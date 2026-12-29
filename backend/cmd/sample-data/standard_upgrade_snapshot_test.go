@@ -1,0 +1,372 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"chatnet/internal/database"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type upgradeSnapshot struct {
+	Count  int64
+	Digest [32]byte
+}
+
+// Hash sorted canonical row JSON, including duplicates, instead of printing
+// test account credential hashes, precise coordinates or other row contents.
+func upgradeTableSnapshot(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, schema, table string, withoutVisibility bool) (upgradeSnapshot, error) {
+	var n int64
+	var raw string
+	relation := pgx.Identifier{schema, table}.Sanitize()
+	value := "to_jsonb(t)"
+	if withoutVisibility {
+		value += " - 'visibility'"
+	}
+	q := fmt.Sprintf("SELECT count(*),coalesce(jsonb_agg(v ORDER BY v::text)::text,'[]') FROM (SELECT %s v FROM %s t) rows", value, relation)
+	err := db.QueryRow(ctx, q).Scan(&n, &raw)
+	return upgradeSnapshot{n, sha256.Sum256([]byte(raw))}, err
+}
+
+func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
+	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("isolated PostgreSQL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("invalid isolated database configuration")
+	}
+	if cfg.ConnConfig.Host != "127.0.0.1" || (cfg.ConnConfig.Database != "test_d" && cfg.ConnConfig.Database != "chatnet_it") {
+		t.Fatal("upgrade snapshot requires local test_d or chatnet_it")
+	}
+	admin, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal("cannot connect to isolated database")
+	}
+	defer admin.Close()
+	var actualDB string
+	if err := admin.QueryRow(ctx, "SELECT current_database()").Scan(&actualDB); err != nil || actualDB != cfg.ConnConfig.Database {
+		t.Fatal("incorrect isolated database")
+	}
+	schema := "qa_upgrade_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		t.Fatal("cannot create owned schema")
+	}
+	defer func() {
+		c, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		if _, err := admin.Exec(c, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
+			t.Error("cannot drop owned synthetic schema")
+		}
+	}()
+	local := cfg.Copy()
+	local.ConnConfig.RuntimeParams["search_path"] = schema
+	local.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool := func() *pgxpool.Pool {
+		t.Helper()
+		p, err := pgxpool.NewWithConfig(ctx, local.Copy())
+		if err != nil {
+			t.Fatal("cannot open owned schema")
+		}
+		var actual string
+		if err := p.QueryRow(ctx, "SELECT current_schema()").Scan(&actual); err != nil || actual != schema {
+			p.Close()
+			t.Fatal("fixture not scoped to owned schema")
+		}
+		return p
+	}
+	db := pool()
+	defer func() { db.Close() }()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal("fixture bootstrap migration failed")
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("fixture statement failed: %s (%T)", strings.Fields(q)[0], err)
+		}
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal("cannot start fixture transaction")
+	}
+	f, err := seed(ctx, tx, rand.Text())
+	if err != nil {
+		tx.Rollback(ctx)
+		t.Fatalf("sample seed failed (%T)", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal("sample seed commit failed")
+	}
+	u := f.Users
+	var msgID int64
+	if err := db.QueryRow(ctx, "SELECT min(id) FROM messages WHERE conversation_id=$1", f.Group).Scan(&msgID); err != nil {
+		t.Fatal("fixture messages missing")
+	}
+	// Populate the default channel cursors as the current app would, so the
+	// historical backfill does not synthesize missing rows in the source data.
+	exec(`INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id)
+	SELECT $1,cm.user_id,r.id,cm.last_read_message_id FROM conversation_members cm
+	CROSS JOIN (VALUES (0::bigint),($2::bigint)) r(id) WHERE cm.conversation_id=$1 ON CONFLICT DO NOTHING`, f.Group, f.Channel)
+	exec("UPDATE group_channel_reads SET last_read_message_id=$3 WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$4", f.Group, u[1], msgID, f.Channel)
+	exec("UPDATE conversation_members SET cleared_through_message_id=$3,history_hidden=TRUE WHERE conversation_id=$1 AND user_id=$2", f.Group, u[2], msgID)
+	exec("INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-document','旅.pdf','application/pdf',42,'file')", msgID)
+	exec("INSERT INTO posts(user_id,content,visibility,repost_of,repost_kind) VALUES($1,'Vé du lịch ✈','public',$2,'quote')", u[1], f.Post)
+	exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-video','旅行.mp4','video/mp4',64,'video')", f.Post)
+	exec("INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'s3://fixture/upgrade-story','旅行.mp4','video/mp4',64,'video')", u[1])
+	exec("INSERT INTO feed_create_receipts(user_id,operation,idempotency_key,request_hash,resource_id) VALUES($1,'post','upgrade-post',decode(repeat('ab',32),'hex'),$2)", u[0], f.Post)
+	exec("INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,'Đẹp quá! 日本語 🌏')", f.Post, u[2])
+	exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", u[2], f.Post)
+	sessionID := uuid.NewString()
+	// Random fixture hash, never an actual refresh credential.
+	exec("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at,user_agent) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour','synthetic-device')", sessionID, u[0], uuid.NewString())
+	exec("INSERT INTO account_security_events(user_id,kind,browser,device_type,network_hint,new_device) VALUES($1,'login','Fixture','Fixture','192.0.2.0/24',TRUE)", u[0])
+	exec("INSERT INTO saved_places(user_id,place_id) SELECT $1,id FROM places ORDER BY id LIMIT 1", u[0])
+	exec("INSERT INTO saved_custom_places(user_id,place_key,name,note) VALUES($1,'upgrade-place','旅の場所','private synthetic note')", u[0])
+	exec("INSERT INTO travel_journal_notes(user_id,id,day,note,title,trip_owner_id,trip_id,shared) VALUES($1,$2,CURRENT_DATE,'synthetic private journal','旅',$1,$3,FALSE)", u[0], uuid.NewString(), tripID)
+	exec("INSERT INTO travel_documents(user_id,trip_id,id,creator_id,kind,name,booking_code,shared) VALUES($1,$2,$3,$1,'ticket','Synthetic ticket','TEST-ONLY',FALSE)", u[0], tripID, uuid.NewString())
+	exec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'private')", u[0])
+	callID := "call_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,ended_at) VALUES($1,$2,$3,'video','cancelled',$4,NOW())", callID, f.Group, u[0], "cn_"+strings.ReplaceAll(uuid.NewString(), "-", ""))
+	exec("INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at) VALUES($1,$2,'host',NOW(),NOW(),NULL),($1,$3,'participant',NULL,NOW(),NOW())", callID, u[0], u[1])
+	exec("INSERT INTO call_callback_reminders(call_id,user_id,due_at) VALUES($1,$2,NOW()+INTERVAL '15 minutes')", callID, u[1])
+	exec("INSERT INTO trusted_contacts(owner_id,contact_id,friend_low,friend_high,status,requested_safety,requested_location,receive_safety,receive_location,accepted_at) VALUES($1,$2,LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),'accepted',TRUE,TRUE,TRUE,TRUE,NOW())", u[0], u[1])
+	var alertID int64
+	if err := db.QueryRow(ctx, "INSERT INTO safety_alerts(sender_id,client_id,fingerprint,kind) VALUES($1,'synthetic-safe',repeat('c',64),'safe') RETURNING id", u[0]).Scan(&alertID); err != nil {
+		t.Fatal("cannot create synthetic alert")
+	}
+	exec("INSERT INTO safety_alert_recipients(alert_id,user_id,trusted_version,location_granted) SELECT $1,contact_id,version,FALSE FROM trusted_contacts WHERE owner_id=$2", alertID, u[0])
+	exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", f.Event, u[1])
+
+	// Verify the source already matches all current schema backfills before
+	// simulating the old event layout. This is not a claimed production backup.
+	tableNames := func() []string {
+		t.Helper()
+		rows, err := db.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p') ORDER BY c.relname`, schema)
+		if err != nil {
+			t.Fatal("cannot enumerate owned tables")
+		}
+		defer rows.Close()
+		var names []string
+		for rows.Next() {
+			var name string
+			if rows.Scan(&name) != nil {
+				t.Fatal("cannot scan owned table")
+			}
+			names = append(names, name)
+		}
+		if rows.Err() != nil {
+			t.Fatal("cannot enumerate owned tables")
+		}
+		return names
+	}
+	snapshot := func(omitEventVisibility bool) map[string]upgradeSnapshot {
+		t.Helper()
+		result := map[string]upgradeSnapshot{}
+		for _, name := range tableNames() {
+			value, err := upgradeTableSnapshot(ctx, db, schema, name, omitEventVisibility && name == "social_events")
+			if err != nil {
+				t.Fatalf("cannot snapshot %s", name)
+			}
+			result[name] = value
+		}
+		return result
+	}
+	compare := func(label string, before, after map[string]upgradeSnapshot) {
+		t.Helper()
+		if len(before) != len(after) {
+			t.Fatalf("%s table count %d want %d", label, len(after), len(before))
+		}
+		for name, want := range before {
+			got, ok := after[name]
+			if !ok || got != want {
+				t.Errorf("%s table %s: rows %d expected %d; data digest equal=%t", label, name, got.Count, want.Count, got.Digest == want.Digest)
+			}
+		}
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	// Ensure the fixture covers the named domains and all nonempty tables.
+	baseline := snapshot(false)
+	for _, name := range []string{"users", "auth_sessions", "messages", "message_attachments", "group_channel_reads", "posts", "post_attachments", "stories", "feed_create_receipts", "saved_places", "saved_custom_places", "travel_trips", "travel_documents", "travel_expenses", "travel_expense_shares", "market_products", "market_orders", "market_order_history", "social_events", "social_event_rsvps", "call_sessions", "call_participants", "call_callback_reminders", "trusted_contacts", "safety_alerts", "safety_alert_recipients"} {
+		if baseline[name].Count == 0 {
+			t.Fatalf("required domain table %s is empty", name)
+		}
+	}
+	// Same row count but changed content must be detected independently.
+	mut, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal("cannot start digest negative control")
+	}
+	if _, err := mut.Exec(ctx, "UPDATE posts SET content='mutated synthetic value' WHERE id=$1", f.Post); err != nil {
+		mut.Rollback(ctx)
+		t.Fatal("cannot mutate synthetic control")
+	}
+	changed, err := upgradeTableSnapshot(ctx, mut, schema, "posts", false)
+	if err := mut.Rollback(ctx); err != nil {
+		t.Fatal("cannot roll back digest negative control")
+	}
+	if err != nil || changed.Count != baseline["posts"].Count || changed.Digest == baseline["posts"].Digest {
+		t.Fatal("digest failed equal-count corruption control")
+	}
+	compare("negative-control rollback", baseline, snapshot(false))
+	// Explicitly model the pre-102 event table in the fixture only, with no
+	// event invitees and every existing event public. No data is discarded.
+	var nonPublic int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM social_events WHERE visibility<>'public'").Scan(&nonPublic); err != nil || nonPublic != 0 || baseline["event_invitees"].Count != 0 {
+		t.Fatal("refusing to simulate nonempty private-event state")
+	}
+	exec("DROP TABLE " + pgx.Identifier{schema, "event_invitees"}.Sanitize())
+	exec("ALTER TABLE " + pgx.Identifier{schema, "social_events"}.Sanitize() + " DROP COLUMN visibility")
+	pre102 := snapshot(false)
+	type sequenceState struct {
+		Value  int64
+		Called bool
+	}
+	sequenceValues := func() map[string]sequenceState {
+		t.Helper()
+		rows, err := db.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind='S' ORDER BY c.relname`, schema)
+		if err != nil {
+			t.Fatal("cannot enumerate owned sequences")
+		}
+		var names []string
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) != nil {
+				rows.Close()
+				t.Fatal("cannot scan owned sequence")
+			}
+			names = append(names, n)
+		}
+		if rows.Err() != nil {
+			rows.Close()
+			t.Fatal("owned sequence scan failed")
+		}
+		rows.Close()
+		out := map[string]sequenceState{}
+		for _, n := range names {
+			var v sequenceState
+			if err := db.QueryRow(ctx, "SELECT last_value,is_called FROM "+pgx.Identifier{schema, n}.Sanitize()).Scan(&v.Value, &v.Called); err != nil {
+				t.Fatal("cannot read owned sequence")
+			}
+			out[n] = v
+		}
+		return out
+	}
+	sequences := sequenceValues()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal("actual upgrade migration failed")
+	}
+	after102 := snapshot(true)
+	if after102["event_invitees"].Count != 0 {
+		t.Fatal("migration created unexpected event invitees")
+	}
+	delete(after102, "event_invitees")
+	compare("pre-102 preserved columns", pre102, after102)
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM social_events WHERE visibility<>'public'").Scan(&nonPublic); err != nil || nonPublic != 0 {
+		t.Fatal("existing events did not retain public default")
+	}
+	compare("full source restored", baseline, snapshot(false))
+	// Exercise writes that became possible after migration 102, and require
+	// the new private event and invitation to survive startup migrations too.
+	var privateEvent int64
+	if err := db.QueryRow(ctx, "INSERT INTO social_events(creator_id,title,starts_at,visibility) VALUES($1,'synthetic private event',NOW()+INTERVAL '3 days','private') RETURNING id", u[0]).Scan(&privateEvent); err != nil {
+		t.Fatal("new private event creation failed")
+	}
+	exec("INSERT INTO event_invitees(event_id,user_id) VALUES($1,$2)", privateEvent, u[1])
+	afterPrivate := snapshot(false)
+	if afterPrivate["social_events"].Count != baseline["social_events"].Count+1 || afterPrivate["event_invitees"].Count != 1 {
+		t.Fatal("new private event write incorrect")
+	}
+	for name, value := range baseline {
+		if name != "social_events" && name != "event_invitees" && afterPrivate[name] != value {
+			t.Fatalf("private event write changed unrelated table %s", name)
+		}
+	}
+	var oldEventRows int64
+	var oldEventRaw string
+	if err := db.QueryRow(ctx, "SELECT count(*),coalesce(jsonb_agg(v ORDER BY v::text)::text,'[]') FROM (SELECT to_jsonb(t) v FROM "+pgx.Identifier{schema, "social_events"}.Sanitize()+" t WHERE id<>$1) prior", privateEvent).Scan(&oldEventRows, &oldEventRaw); err != nil || (upgradeSnapshot{oldEventRows, sha256.Sum256([]byte(oldEventRaw))}) != baseline["social_events"] {
+		t.Fatal("private event write changed previous events")
+	}
+	baseline = afterPrivate
+	// New connections and two actual concurrent migration attempts exercise
+	// the common multi-service startup path.
+	db.Close()
+	db = pool()
+	second := pool()
+	defer second.Close()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, p := range []*pgxpool.Pool{db, second} {
+		go func(p *pgxpool.Pool) { <-start; results <- database.Migrate(ctx, p) }(p)
+	}
+	close(start)
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Errorf("concurrent migration failed (%T)", err)
+		}
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
+	compare("concurrent replay", baseline, snapshot(false))
+	current := sequenceValues()
+	if len(current) != len(sequences) {
+		t.Fatal("sequence inventory changed")
+	}
+	for name, old := range sequences {
+		now, ok := current[name]
+		if !ok || now.Value < old.Value || (now.Value == old.Value && old.Called && !now.Called) {
+			t.Fatalf("sequence high-water mark regressed: %s", name)
+		}
+	}
+	// The restored DB accepts a new post and its sequence does not collide.
+	var highest, newID int64
+	if err := db.QueryRow(ctx, "SELECT max(id) FROM posts").Scan(&highest); err != nil {
+		t.Fatal("cannot read old post ID")
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,'new fixture after upgrade','private') RETURNING id", u[0]).Scan(&newID); err != nil || newID <= highest {
+		t.Fatal("post-upgrade sequence did not advance")
+	}
+	afterWrite := snapshot(false)
+	if afterWrite["posts"].Count != baseline["posts"].Count+1 {
+		t.Fatal("post-upgrade append count incorrect")
+	}
+	expected := map[string]upgradeSnapshot{}
+	for name, value := range baseline {
+		if name != "posts" {
+			expected[name] = value
+		}
+	}
+	delete(afterWrite, "posts")
+	compare("unrelated tables after append", expected, afterWrite)
+	var priorCount int64
+	var priorRaw string
+	if err := db.QueryRow(ctx, "SELECT count(*),coalesce(jsonb_agg(v ORDER BY v::text)::text,'[]') FROM (SELECT to_jsonb(t) v FROM "+pgx.Identifier{schema, "posts"}.Sanitize()+" t WHERE id<>$1) prior", newID).Scan(&priorCount, &priorRaw); err != nil || (upgradeSnapshot{priorCount, sha256.Sum256([]byte(priorRaw))}) != baseline["posts"] {
+		t.Fatal("append changed prior posts")
+	}
+	populated := 0
+	var total int64
+	for _, v := range baseline {
+		if v.Count > 0 {
+			populated++
+			total += v.Count
+		}
+	}
+	t.Logf("standard upgrade: %d tables (%d nonempty), %d rows, %d sequences, exact full-value digests, pre-102 projection, concurrent replay and append", len(baseline), populated, total, len(sequences))
+}

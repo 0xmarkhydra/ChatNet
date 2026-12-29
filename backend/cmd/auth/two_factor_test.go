@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -129,6 +130,46 @@ func TestTwoFactorIntegration(t *testing.T) {
 	} {
 		mux.Handle(path, authx.Middleware(s.jwtSecret, h))
 	}
+	// Register only synthetic subjects before use and keep all real rate
+	// counters intact until the complete scenario (including races) ends.
+	type rateSubject struct {
+		scope, subject string
+		window         int64
+	}
+	rateBuckets := map[rateSubject]int64{}
+	ownRate := func(scope, subject string, window time.Duration) {
+		t.Helper()
+		id := rateSubject{scope, subject, int64(window.Seconds())}
+		if _, ok := rateBuckets[id]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / id.window
+		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("two-factor fixture rate keys occupied", err)
+		}
+		rateBuckets[id] = bucket
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for id, start := range rateBuckets {
+			for bucket := start; bucket <= time.Now().Unix()/id.window; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", id.scope, bucket, id.subject))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("two-factor fixture rate keys remain", err)
+		}
+	}()
 	var cleanupIDs []int64
 	defer func() {
 		for _, id := range cleanupIDs {
@@ -148,12 +189,20 @@ func TestTwoFactorIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		cleanupIDs = append(cleanupIDs, u.ID)
+		ownRate("login-email", strings.ToLower(u.Email), 10*time.Minute)
+		for _, scope := range []string{"2fa-account", "2fa-setup"} {
+			ownRate(scope, fmt.Sprint(u.ID), 10*time.Minute)
+		}
 		return u, fmt.Sprintf(`{"email":%q,"password":"synthetic-pass"}`, u.Email)
 	}
 	// Use one fresh documentation-range client IP per integration run,
 	// instead of sharing the default httptest address rate bucket.
 	stamp := uint64(time.Now().UnixNano())
 	fixtureIP := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", (stamp>>48)&0xffff, (stamp>>32)&0xffff, (stamp>>16)&0xffff, stamp&0xffff)
+	rateIP := clientIP(&http.Request{RemoteAddr: fixtureIP}, nil)
+	for _, scope := range []string{"login-ip", "2fa-manage-ip", "2fa-verify-ip", "signup-verify-ip"} {
+		ownRate(scope, rateIP, 10*time.Minute)
+	}
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -185,6 +234,9 @@ func TestTwoFactorIntegration(t *testing.T) {
 		var v reply
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatal(err)
+		}
+		if v.Ticket != "" {
+			ownRate("2fa-ticket", twoFactorHash("ticket", v.Ticket), twoFactorTTL)
 		}
 		return v
 	}
@@ -261,6 +313,7 @@ func TestTwoFactorIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ownRate("signup-verify-token", emailTicket, 10*time.Minute)
 	otp := "234567"
 	if err := s.savePending(ctx, emailTicket, pendingSignup{EmailOnly: true, Email: u.Email, Username: u.Username, DisplayName: u.DisplayName, PasswordHash: "!", CodeHash: s.otpHash(emailTicket, otp)}, signupTTL); err != nil {
 		t.Fatal(err)
@@ -360,4 +413,230 @@ func TestTwoFactorIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT COALESCE(sum(attempts),0) FROM account_security_events WHERE user_id=$1 AND kind='login_failed'", v.ID).Scan(&failedAttempts); err != nil || failedAttempts != 9 {
 		t.Fatal("failed second factors", failedAttempts, err)
 	}
+	// A separate account keeps the rollback checks within the real account limiter.
+	t.Run("commit failures preserve credentials and tickets", func(t *testing.T) {
+		faultUser, body := create()
+		access := decode(req("POST", loginPath, body, "", 200)).Token
+		setup := decode(req("POST", base+"/setup", "{}", access, 200))
+		secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(sql string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var state string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+				'factor',(SELECT to_jsonb(f) FROM user_two_factor f WHERE user_id=$1),
+				'tickets',(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY token_hash),'[]') FROM two_factor_login_tickets t WHERE user_id=$1),
+				'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=$1),
+				'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_security_events e WHERE user_id=$1))::text`, faultUser.ID).Scan(&state); err != nil {
+				t.Fatal(err)
+			}
+			return state
+		}
+		fault := func(table, operation, predicate string, attempt func() *httptest.ResponseRecorder) {
+			t.Helper()
+			before := snapshot()
+			name := fmt.Sprintf("two_factor_commit_fixture_%d", faultUser.ID)
+			exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture commit failure'; END $$")
+			defer exec("DROP FUNCTION " + name + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, operation, table, predicate, name))
+			defer exec("DROP TRIGGER " + name + " ON " + table)
+			failed := attempt()
+			v := decode(failed)
+			if failed.Header().Get("Cache-Control") != "no-store" || v.Token != "" || v.Refresh != "" || v.Ticket != "" || v.Encoded != "" || len(v.Recovery) != 0 {
+				t.Fatal("failed two-factor operation exposed credentials")
+			}
+			if snapshot() != before {
+				t.Fatal("failed two-factor operation changed durable state")
+			}
+		}
+		manage := func(path, code string, status int) *httptest.ResponseRecorder {
+			return req("POST", base+path, fmt.Sprintf(`{"code":%q}`, code), access, status)
+		}
+		// Enable must roll back the TOTP consumption and security event together.
+		predicate := fmt.Sprintf("NEW.user_id=%d", faultUser.ID)
+		totp := totpCode(secret, time.Now().Unix()/30, 6)
+		fault("account_security_events", "INSERT", predicate+" AND NEW.kind='two_factor_enabled'", func() *httptest.ResponseRecorder {
+			return manage("/enable", totp, 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); state.Enabled || state.Remaining != 0 {
+			t.Fatal("failed enable visible to client")
+		}
+		enabled := decode(manage("/enable", totp, 200))
+		if !enabled.Enabled || len(enabled.Recovery) != 10 {
+			t.Fatal("enable retry did not return recovery credentials")
+		}
+		// Rotation consumes the old proof and replaces the list atomically.
+		fault("user_two_factor", "UPDATE", predicate, func() *httptest.ResponseRecorder {
+			return manage("/recovery-codes", enabled.Recovery[0], 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); !state.Enabled || state.Remaining != 10 {
+			t.Fatal("failed recovery rotation changed count")
+		}
+		rotated := decode(manage("/recovery-codes", enabled.Recovery[0], 200))
+		if len(rotated.Recovery) != 10 {
+			t.Fatal("rotation retry did not return new codes")
+		}
+		loginTicket := func() string {
+			t.Helper()
+			v := decode(req("POST", loginPath, body, "", 200))
+			if !v.Required || v.Token != "" || v.Refresh != "" || v.Ticket == "" {
+				t.Fatal("two-factor login gate failed")
+			}
+			return v.Ticket
+		}
+		ticket := loginTicket()
+		req("POST", base+"/verify", verifyBody(ticket, enabled.Recovery[1]), "", 401)
+		sessions := countSessions(faultUser.ID)
+		// A failed session commit must leave the same recovery code and ticket usable.
+		fault("auth_sessions", "INSERT", predicate, func() *httptest.ResponseRecorder {
+			return req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 503)
+		})
+		if countSessions(faultUser.ID) != sessions {
+			t.Fatal("failed verification issued a session")
+		}
+		v := decode(req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 200))
+		if v.Token == "" || v.Refresh == "" || countSessions(faultUser.ID) != sessions+1 {
+			t.Fatal("verification retry did not issue exactly one session")
+		}
+		req("POST", base+"/verify", verifyBody(ticket, rotated.Recovery[0]), "", 410)
+		if state := decode(req("GET", base, "", access, 200)); state.Remaining != 9 {
+			t.Fatal("verification retry did not consume exactly one recovery credential")
+		}
+		pending := loginTicket()
+		// Disable must preserve all tickets, consumed-proof state and history on fault.
+		fault("account_security_events", "INSERT", predicate+" AND NEW.kind='two_factor_disabled'", func() *httptest.ResponseRecorder {
+			return manage("/disable", rotated.Recovery[1], 503)
+		})
+		if state := decode(req("GET", base, "", access, 200)); !state.Enabled || state.Remaining != 9 {
+			t.Fatal("failed disable changed two-factor state")
+		}
+		disabled := decode(manage("/disable", rotated.Recovery[1], 200))
+		if disabled.Enabled || disabled.Remaining != 0 || len(disabled.Recovery) != 0 {
+			t.Fatal("disable retry did not clear two-factor credentials")
+		}
+		req("POST", base+"/verify", verifyBody(pending, rotated.Recovery[2]), "", 410)
+		var factors, tickets, enabledEvents, disabledEvents int
+		if err := db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM user_two_factor WHERE user_id=$1),
+			(SELECT count(*) FROM two_factor_login_tickets WHERE user_id=$1),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='two_factor_enabled'),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='two_factor_disabled')`, faultUser.ID).Scan(&factors, &tickets, &enabledEvents, &disabledEvents); err != nil ||
+			factors != 0 || tickets != 0 || enabledEvents != 1 || disabledEvents != 1 {
+			t.Fatal("disable retry did not remove tickets and record actions exactly once", err)
+		}
+		if v := decode(req("POST", loginPath, body, "", 200)); v.Required || v.Token == "" || v.Refresh == "" {
+			t.Fatal("ordinary login not restored")
+		}
+	})
+	t.Run("recovery credentials cannot cross account tickets", func(t *testing.T) {
+		// Separate actors and IP keep this case independent of the rate-limit
+		// exhaustion checks above, without relaxing any real limiter.
+		stamp := uint64(time.Now().UnixNano())
+		fixtureIP = fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stamp>>48, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+		ip := clientIP(&http.Request{RemoteAddr: fixtureIP}, nil)
+		for _, scope := range []string{"login-ip", "2fa-manage-ip", "2fa-verify-ip"} {
+			ownRate(scope, ip, 10*time.Minute)
+		}
+		type actor struct {
+			id             int64
+			access, ticket string
+			codes, hashes  []string
+			step           int64
+			sessions       int
+		}
+		var pair [2]actor
+		state := func(id int64) ([]string, int64) {
+			t.Helper()
+			var hashes []string
+			var step int64
+			if err := db.QueryRow(ctx, "SELECT recovery_hashes,last_totp_step FROM user_two_factor WHERE user_id=$1 AND enabled", id).Scan(&hashes, &step); err != nil {
+				t.Fatal("cannot read enabled factor", err)
+			}
+			return hashes, step
+		}
+		for i := range pair {
+			u, body := create()
+			a := &pair[i]
+			a.id = u.ID
+			a.access = decode(req("POST", loginPath, body, "", 200)).Token
+			setup := decode(req("POST", base+"/setup", "{}", a.access, 200))
+			secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
+			if err != nil {
+				t.Fatal("invalid setup secret")
+			}
+			enabled := decode(req("POST", base+"/enable", fmt.Sprintf(`{"code":%q}`, totpCode(secret, time.Now().Unix()/30, 6)), a.access, 200))
+			if !enabled.Enabled || len(enabled.Recovery) != 10 {
+				t.Fatal("recovery setup failed")
+			}
+			a.codes = enabled.Recovery
+			a.hashes, a.step = state(a.id)
+			if len(a.hashes) != 10 || a.hashes[0] != twoFactorHash("recovery", a.codes[0]) {
+				t.Fatal("recovery state mismatch")
+			}
+			a.sessions = countSessions(a.id)
+			login := decode(req("POST", loginPath, body, "", 200))
+			if !login.Required || login.Token != "" || login.Refresh != "" || login.Ticket == "" || countSessions(a.id) != a.sessions {
+				t.Fatal("first factor issued an unexpected session")
+			}
+			a.ticket = login.Ticket
+		}
+		for _, hash := range pair[0].hashes {
+			if slices.Contains(pair[1].hashes, hash) {
+				t.Fatal("synthetic recovery credentials overlap")
+			}
+		}
+		check := func(a actor, consumed bool) {
+			t.Helper()
+			hashes, step := state(a.id)
+			want, sessions := a.hashes, a.sessions
+			if consumed {
+				want, sessions = a.hashes[1:], sessions+1
+			}
+			if !slices.Equal(want, hashes) || step != a.step || countSessions(a.id) != sessions {
+				t.Fatal("factor or session state changed for wrong account")
+			}
+		}
+		for i, a := range pair {
+			other := pair[1-i]
+			w := req("POST", base+"/verify", verifyBody(a.ticket, other.codes[0]), "", 401)
+			denied := decode(w)
+			if w.Header().Get("Cache-Control") != "no-store" || denied.Token != "" || denied.Refresh != "" || denied.Ticket != "" || len(denied.Recovery) != 0 || strings.Contains(w.Body.String(), other.codes[0]) {
+				t.Fatal("denial exposed credentials")
+			}
+			var attempts int
+			if err := db.QueryRow(ctx, "SELECT attempts FROM two_factor_login_tickets WHERE token_hash=$1 AND user_id=$2", twoFactorHash("ticket", a.ticket), a.id).Scan(&attempts); err != nil || attempts != 1 {
+				t.Fatal("foreign proof did not count against its ticket")
+			}
+			check(a, false)
+			check(other, false)
+		}
+		for _, a := range pair {
+			var failures int
+			if err := db.QueryRow(ctx, "SELECT COALESCE(sum(attempts),0) FROM account_security_events WHERE user_id=$1 AND kind='login_failed'", a.id).Scan(&failures); err != nil || failures != 1 {
+				t.Fatal("failure audit attributed to wrong account")
+			}
+		}
+		for i, a := range pair {
+			granted := decode(req("POST", base+"/verify", verifyBody(a.ticket, a.codes[0]), "", 200))
+			claims, err := authx.Parse(s.jwtSecret, granted.Token)
+			if err != nil || claims.UserID != a.id || claims.SessionID == "" || granted.Refresh == "" {
+				t.Fatal("session issued for wrong account")
+			}
+			var sessions int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid", a.id, claims.SessionID).Scan(&sessions); err != nil || sessions != 1 {
+				t.Fatal("issued session not bound to its account")
+			}
+			req("POST", base+"/verify", verifyBody(a.ticket, a.codes[0]), "", 410)
+			check(a, true)
+			check(pair[1-i], i == 1)
+		}
+	})
 }

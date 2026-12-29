@@ -49,6 +49,31 @@ func TestPrivateChannelTranslationIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			for _, uid := range ids {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:translate:text:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("private translation fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("private translation fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("private translation fixture keys remain", err)
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, args...); e != nil {

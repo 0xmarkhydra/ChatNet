@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	osexec "os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,11 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableFeedReactionDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +42,7 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 		}
 		return
 	}
-	db2, err := pgxpool.New(ctx, dsn)
+	db2, err := pgxpool.NewWithConfig(ctx, cfg.Copy())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +59,17 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	}
 	const secret = "event-notification-fixture"
 	var ids [4]int64
-	var tokens [4]string
+	var tokens [5]string
+	var sessionKeys []string
+	defer func() {
+		if len(sessionKeys) > 0 {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if e := rdb.Del(cleanup, sessionKeys...).Err(); e != nil {
+				t.Error(e)
+			}
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, q, args...); err != nil {
@@ -67,13 +82,26 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		sid := uuid.NewString()
-		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name, ids[i], sid)
-		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
-		if err != nil {
-			t.Fatal(err)
+		device := func(index int, hash string) {
+			t.Helper()
+			sid := uuid.NewString()
+			keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+			if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+				t.Fatalf("session fixture key collision: %d %v", n, e)
+			}
+			sessionKeys = append(sessionKeys, keys...)
+			exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", hash, ids[i], sid)
+			tokens[index], err = authx.Sign(secret, ids[i], name, name, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		device(i, name)
+		if i == 0 {
+			device(4, name+"_second")
 		}
 	}
+	defer beginEventCreateRateFixture(t, ctx, rdb, ids[:])()
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	other := &server{db: db2, redis: rdb, jwtSecret: secret}
 	mux := s.routes()
@@ -140,11 +168,132 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 			}
 		}
 	}
+	subs := make([]*redis.PubSub, len(ids))
+	for i, id := range ids {
+		subs[i] = rdb.Subscribe(ctx, authx.UserChannel(id))
+		defer subs[i].Close()
+		if _, e := subs[i].Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	checkEvents := func(recipients ...int) {
+		t.Helper()
+		for i, sub := range subs {
+			marker := "event-fixture-" + uuid.NewString()
+			deadline, done := context.WithTimeout(ctx, 3*time.Second)
+			if n, e := rdb.Publish(deadline, authx.UserChannel(ids[i]), marker).Result(); e != nil || n != 1 {
+				done()
+				t.Fatalf("event marker subscribers=%d: %v", n, e)
+			}
+			seen := 0
+			for {
+				msg, e := sub.ReceiveMessage(deadline)
+				if e != nil {
+					done()
+					t.Fatal(e)
+				}
+				if msg.Payload == marker {
+					break
+				}
+				var evt struct {
+					Type           string
+					ConversationID int64
+				}
+				if json.Unmarshal([]byte(msg.Payload), &evt) != nil || evt.Type != "feed.notification.updated" || evt.ConversationID != 0 {
+					done()
+					t.Fatal("unexpected event invalidation")
+				}
+				seen++
+			}
+			done()
+			n := 0
+			if slices.Contains(recipients, i) {
+				n = 1
+			}
+			if seen != n {
+				t.Fatalf("event recipient %d got %d want %d", i, seen, n)
+			}
+		}
+	}
+	snapshot := func(id int64) string {
+		t.Helper()
+		var value string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'event',(SELECT to_jsonb(e) FROM social_events e WHERE e.id=$1),
+ 'rsvps',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.user_id) FROM social_event_rsvps r WHERE r.event_id=$1),
+ 'notices',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM social_event_notifications n WHERE n.event_id=$1))::text`, id).Scan(&value); e != nil {
+			t.Fatal(e)
+		}
+		return value
+	}
+	views := func(id int64) []string {
+		t.Helper()
+		var result []string
+		for i := range tokens {
+			result = append(result, string(req(i, "GET", fmt.Sprintf("%s/%d", base, id), "", 200)), string(req(i, "GET", "/api/feed/mentions", "", 200)))
+		}
+		return result
+	}
+	fault := func(id int64, table, event, predicate string, attempt func()) {
+		t.Helper()
+		before, beforeViews := snapshot(id), views(id)
+		ident := fmt.Sprintf("event_fixture_commit_%d", id)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture event commit fault'; END $$")
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+				t.Error(e)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON "+table); e != nil {
+				t.Error(e)
+			}
+		}()
+		attempt()
+		if snapshot(id) != before || !slices.Equal(views(id), beforeViews) {
+			t.Fatal("event commit failure changed state or inbox")
+		}
+		checkEvents()
+	}
+	noticePredicate := func(id int64, kind string, actor int) string {
+		return fmt.Sprintf("NEW.event_id=%d AND NEW.kind='%s' AND NEW.user_id=%d", id, kind, ids[actor])
+	}
+	// A failed RSVP switch must preserve counts and the original going flag.
+	fault(ev.ID, "social_event_rsvps", "UPDATE", fmt.Sprintf("NEW.event_id=%d AND NEW.user_id=%d", ev.ID, ids[1]), func() {
+		req(1, "POST", path+"/rsvp", `{"status":"interested"}`, 503)
+	})
+	rsvp(1, path, "interested")
+	var switched socialEvent
+	if e := json.Unmarshal(req(1, "GET", path, "", 200), &switched); e != nil || switched.MyRSVP != "interested" || switched.GoingCount != 2 || switched.InterestedCount != 2 {
+		t.Fatal("RSVP switch retry incorrect", e)
+	}
+	rsvp(1, path, "going")
+	checkEvents()
 	dispatch()
 	check(ev.ID, "event_reminder", [4]int{})
 	// Service was unavailable at the nominal reminder time. Recover thirty minutes before start.
-	req(0, "PATCH", path, fmt.Sprintf(`{"startsAt":%q,"location":"New"}`, now.Add(30*time.Minute).Format(time.RFC3339)), 200)
+	reschedule := fmt.Sprintf(`{"startsAt":%q,"location":"New"}`, now.Add(30*time.Minute).Format(time.RFC3339))
+	var version int64
+	if e := db.QueryRow(ctx, "SELECT reminder_version FROM social_events WHERE id=$1", ev.ID).Scan(&version); e != nil {
+		t.Fatal(e)
+	}
+	fault(ev.ID, "social_event_notifications", "INSERT", noticePredicate(ev.ID, "event_changed", 1), func() {
+		req(0, "PATCH", path, reschedule, 503)
+	})
+	req(4, "PATCH", path, reschedule, 200)
+	checkEvents(1, 2, 3)
+	var revised int64
+	if e := db.QueryRow(ctx, "SELECT reminder_version FROM social_events WHERE id=$1", ev.ID).Scan(&revised); e != nil || revised != version+1 {
+		t.Fatalf("reschedule revision %d want %d: %v", revised, version+1, e)
+	}
 	check(ev.ID, "event_changed", [4]int{0, 1, 1, 1})
+	fault(ev.ID, "social_event_notifications", "INSERT", noticePredicate(ev.ID, "event_reminder", 1), func() {
+		id, notices, processed, e := s.dispatchSocialEventReminder(ctx)
+		if id != ev.ID || len(notices) != 3 || processed || e == nil || !strings.Contains(e.Error(), "fixture event commit fault") {
+			t.Fatalf("reminder commit outcome event=%d notices=%d processed=%v err=%v", id, len(notices), processed, e)
+		}
+	})
 	// Launch two separate test processes against the same database, as two service instances.
 	executable, err := os.Executable()
 	if err != nil {
@@ -172,14 +321,38 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	}
 	dispatch()
 	check(ev.ID, "event_reminder", [4]int{1, 1, 0, 1})
+	// Fixture child processes commit only. Publish their actual durable IDs
+	// through the real current-audience recheck, without a live push provider.
+	rows, e := db.Query(ctx, "SELECT id FROM social_event_notifications WHERE event_id=$1 AND kind='event_reminder' AND reminder_version=$2 ORDER BY id", ev.ID, revised)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var reminderRows []int64
+	for rows.Next() {
+		var id int64
+		if e = rows.Scan(&id); e != nil {
+			rows.Close()
+			t.Fatal(e)
+		}
+		reminderRows = append(reminderRows, id)
+	}
+	rows.Close()
+	if e = rows.Err(); e != nil || len(reminderRows) != 3 {
+		t.Fatalf("reminder retry rows %d: %v", len(reminderRows), e)
+	}
+	s.publishEventNotifications(ctx, ev.ID, "event_reminder", reminderRows)
+	checkEvents(0, 1, 3)
 	// No-op edit must not repeat notification; reschedule invalidates the previous reminder.
 	req(0, "PATCH", path, `{"location":"New"}`, 200)
+	checkEvents()
 	check(ev.ID, "event_changed", [4]int{0, 1, 1, 1})
 	req(0, "PATCH", path, fmt.Sprintf(`{"startsAt":%q}`, now.Add(3*time.Hour).Format(time.RFC3339)), 200)
+	checkEvents(1, 2, 3)
 	dispatch()
 	check(ev.ID, "event_reminder", [4]int{1, 1, 0, 1})
 	rsvp(3, path, "declined")
 	req(0, "PATCH", path, fmt.Sprintf(`{"startsAt":%q}`, now.Add(45*time.Minute).Format(time.RFC3339)), 200)
+	checkEvents(1, 2)
 	dispatch()
 	dispatch()
 	check(ev.ID, "event_reminder", [4]int{2, 2, 0, 1})
@@ -201,6 +374,7 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	}
 	req(2, "POST", fmt.Sprintf("/api/feed/mentions/%d/read", reminderID), "", 404)
 	req(1, "POST", fmt.Sprintf("/api/feed/mentions/%d/read", reminderID), "", 204)
+	checkEvents(1)
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[0])
 	if err = json.Unmarshal(req(1, "GET", "/api/feed/mentions", "", 200), &inbox); err != nil {
 		t.Fatal(err)
@@ -216,8 +390,17 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	rsvp(1, cp, "going")
 	rsvp(2, cp, "interested")
 	rsvp(3, cp, "declined")
+	fault(cancelled.ID, "social_event_notifications", "INSERT", noticePredicate(cancelled.ID, "event_cancelled", 1), func() {
+		req(0, "DELETE", cp, "", 503)
+	})
+	req(4, "DELETE", cp, "", 200)
+	checkEvents(1, 2)
+	cancelledState := snapshot(cancelled.ID)
 	req(0, "DELETE", cp, "", 200)
-	req(0, "DELETE", cp, "", 200)
+	checkEvents()
+	if snapshot(cancelled.ID) != cancelledState {
+		t.Fatal("cancel replay changed timestamp or notices")
+	}
 	check(cancelled.ID, "event_cancelled", [4]int{0, 1, 1, 0})
 	exec("UPDATE social_events SET starts_at=$2 WHERE id=$1", cancelled.ID, now.Add(20*time.Minute))
 	dispatch()

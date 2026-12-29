@@ -41,6 +41,12 @@ func TestVideoFeedIntegration(t *testing.T) {
 	var ids [4]int64
 	var names [4]string
 	marker := fmt.Sprintf("vf%d", time.Now().UnixNano())
+	topic := "video travel fixture " + marker
+	defer func() {
+		if _, err := db.Exec(context.Background(), "DELETE FROM topics WHERE key=$1", topic); err != nil {
+			t.Errorf("clean fixture topic: %v", err)
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, args...); e != nil {
@@ -58,7 +64,6 @@ func TestVideoFeedIntegration(t *testing.T) {
 		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", ids[0], ids[i])
 	}
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[3], ids[0])
-	topic := "video travel fixture"
 	postID := func(actor int, visibility string, topiced bool, kinds ...string) int64 {
 		t.Helper()
 		var id int64

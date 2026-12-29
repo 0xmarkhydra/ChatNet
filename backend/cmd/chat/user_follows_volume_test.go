@@ -6,15 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
-	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -35,28 +32,9 @@ type followVolumePage struct {
 
 func newFollowVolumeFixture(t testing.TB, n, contacts int) *followVolumeFixture {
 	t.Helper()
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL required")
-	}
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
-		t.Fatal("requires disposable test database")
-	}
 	trace := &conversationQueryTrace{}
-	cfg.ConnConfig.Tracer = trace
 	ctx := context.Background()
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatVolumeFixturePool(t, trace)
 	f := &followVolumeFixture{db: db, trace: trace, s: &server{db: db}, blocked: map[int64]bool{}, followsIn: map[int64]bool{}, followsOut: map[int64]bool{}}
 	prefix := fmt.Sprintf("fv_%d_", time.Now().UnixNano())
 	rows, err := db.Query(ctx, `INSERT INTO users(email,username,password_hash,display_name,avatar_ref)
@@ -91,13 +69,7 @@ func newFollowVolumeFixture(t testing.TB, n, contacts int) *followVolumeFixture 
 	for i, u := range all {
 		ids[i] = u.ID
 	}
-	t.Cleanup(func() {
-		for part := range slices.Chunk(ids, 250) {
-			if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", part); e != nil {
-				t.Error(e)
-			}
-		}
-	})
+
 	f.viewer, f.owner = all[0].ID, all[1].ID
 	f.token, err = authx.Sign("follow-volume", f.viewer, all[0].Username, all[0].DisplayName)
 	if err != nil {

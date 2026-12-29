@@ -33,9 +33,6 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	if e = database.Migrate(ctx, db); e != nil {
 		t.Fatal(e)
 	}
-	if e = database.Migrate(ctx, db); e != nil {
-		t.Fatal(e)
-	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
 	if e = rdb.Ping(ctx).Err(); e != nil {
@@ -107,6 +104,46 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	req(0, "PUT", base+"/sellers/me/introduction", `{"introduction":"Fixture shop"}`, 200)
 	req(1, "PUT", base+"/sellers/me/introduction", `{"introduction":"Other shop"}`, 200)
 	check(1, 0, 0, 0, 0)
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'introductions',(SELECT jsonb_agg(jsonb_build_array(id,market_introduction) ORDER BY id) FROM users WHERE id=ANY($1::bigint[])),
+ 'products',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM market_products p WHERE seller_id=$2),
+ 'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id),'[]') FROM market_orders o WHERE seller_id=$2),
+ 'items',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY i.order_id,i.product_id),'[]') FROM market_order_items i JOIN market_orders o ON o.id=i.order_id WHERE o.seller_id=$2),
+ 'reviews',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY v.order_id),'[]') FROM market_order_reviews v JOIN market_orders o ON o.id=v.order_id WHERE o.seller_id=$2),
+ 'history',(SELECT COALESCE(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]') FROM market_order_history h JOIN market_orders o ON o.id=h.order_id WHERE o.seller_id=$2),
+ 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.id),'[]') FROM market_order_notifications n JOIN market_orders o ON o.id=n.order_id WHERE o.seller_id=$2))::text`, ids[:], ids[0]).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(table, event, predicate string, actor int, method, path, body string) {
+		t.Helper()
+		before := snapshot()
+		name := fmt.Sprintf("fixture_store_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture store commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, event, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		req(actor, method, path, body, 503)
+		if snapshot() != before {
+			t.Fatalf("failed %s %s changed durable marketplace rows", method, path)
+		}
+	}
+	introduction := base + "/sellers/me/introduction"
+	beforeIntroduction := snapshot()
+	failCommit("users", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.market_introduction='Updated shop'", ids[0]), 0, "PUT", introduction, `{"introduction":"Updated shop"}`)
+	check(1, 0, 0, 0, 0)
+	req(0, "PUT", introduction, `{"introduction":"Updated shop"}`, 200)
+	if body := req(2, "GET", seller, "", 200); !strings.Contains(body, "Updated shop") {
+		t.Fatal("successful introduction retry not visible")
+	}
+	req(0, "PUT", introduction, `{"introduction":"Fixture shop"}`, 200)
+	if snapshot() != beforeIntroduction {
+		t.Fatal("unrelated introduction changed")
+	}
 	var product, archived int64
 	if e = db.QueryRow(ctx, "INSERT INTO market_products(seller_id,title,price_amount,price_unit,stock,status) VALUES($1,'Fixture product',100,'VND',10,'published') RETURNING id", ids[0]).Scan(&product); e != nil {
 		t.Fatal(e)
@@ -132,6 +169,11 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	exec("UPDATE market_orders SET status='received' WHERE id=$1", order)
 	check(1, 1, 3, 0, 0)
 	req(1, "POST", review, `{"rating":6}`, 400)
+	failCommit("market_order_reviews", "INSERT", fmt.Sprintf("NEW.order_id=%d", order), 1, "POST", review, `{"rating":5,"comment":"Good"}`)
+	check(2, 1, 3, 0, 0)
+	if body := req(2, "GET", seller+"/reviews", "", 200); strings.Contains(body, "Good") {
+		t.Fatal("failed review became visible")
+	}
 	results := make(chan int, 2)
 	for i := 0; i < 2; i++ {
 		go func() { results <- raw(1, "POST", review, `{"rating":5,"comment":"Good"}`).Code }()
@@ -141,6 +183,12 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 		t.Fatalf("concurrent reviews %d,%d", a, b)
 	}
 	check(2, 1, 3, 1, 5)
+	beforeReview := req(2, "GET", seller+"/reviews", "", 200)
+	failCommit("market_order_reviews", "UPDATE", fmt.Sprintf("NEW.order_id=%d", order), 1, "PATCH", review, `{"rating":4,"comment":"Updated"}`)
+	check(2, 1, 3, 1, 5)
+	if req(2, "GET", seller+"/reviews", "", 200) != beforeReview {
+		t.Fatal("failed edit changed published review")
+	}
 	req(1, "PATCH", review, `{"rating":4,"comment":"Updated"}`, 200)
 	check(2, 1, 3, 1, 4)
 	exec("UPDATE market_order_reviews SET created_at=NOW()-INTERVAL '8 days' WHERE order_id=$1", order)

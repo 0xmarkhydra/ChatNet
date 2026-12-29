@@ -11,6 +11,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -101,7 +102,6 @@ func TestExpireRingingCallsBatchedIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events := sub.Channel(redis.WithChannelSize(1024))
 	qt.queries.Store(0)
 	rt.trips.Store(0)
 	rt.commands.Store(0)
@@ -128,38 +128,58 @@ func TestExpireRingingCallsBatchedIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT left_at FROM call_participants WHERE call_id=$1 AND user_id=$2`, expired[0], users[1]).Scan(&left); err != nil || !left.Equal(originalLeft) {
 		t.Fatalf("original left_at=%v err=%v", left, err)
 	}
-	seen := map[string]bool{}
-	expected := map[string]bool{}
-	for _, id := range expired {
-		for _, channel := range channels {
-			expected[channel+"/"+id] = true
+	// All expiry publishers have returned before this marker is sent. Stop
+	// only after the marker, checking every expected (channel, call) pair.
+	checkEvents := func(callIDs ...string) {
+		t.Helper()
+		expected := map[string]int64{}
+		for _, id := range callIDs {
+			var conv int64
+			for i, fixtureID := range ids {
+				if fixtureID == id {
+					conv = convs[i]
+					break
+				}
+			}
+			if conv == 0 {
+				t.Fatal("unknown fixture call")
+			}
+			for _, channel := range channels {
+				expected[channel+"/"+id] = conv
+			}
 		}
-	}
-	for range len(expected) {
-		select {
-		case msg := <-events:
-			if msg == nil {
-				t.Fatal("event channel closed")
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "expiry-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal("missing expiry marker or committed event", err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
 			}
 			var e callEvent
-			if err := json.Unmarshal([]byte(msg.Payload), &e); err != nil || e.Type != "call.ended" || e.Call == nil || e.Call.Status != "cancelled" || e.Call.EndedAt == nil || e.Call.ID != e.CallID {
-				t.Fatalf("invalid event: %+v err=%v", e, err)
+			if err := json.Unmarshal([]byte(msg.Payload), &e); err != nil || e.Type != "call.ended" || e.Call == nil || e.Call.Status != "cancelled" || e.Call.EndedAt == nil || e.Call.ID != e.CallID || e.Call.RoomName != "" {
+				t.Fatal("invalid expiry event", err)
 			}
 			key := msg.Channel + "/" + e.CallID
-			if !expected[key] || seen[key] {
-				t.Fatalf("unexpected or duplicate event %s", key)
+			conv, ok := expected[key]
+			if !ok || e.ConversationID != conv || e.Call.ConversationID != conv {
+				t.Fatalf("unexpected or duplicate expiry event %s", key)
 			}
-			seen[key] = true
-		case <-ctx.Done():
-			t.Fatal("missing committed events")
+			delete(expected, key)
+		}
+		if len(expected) != 0 {
+			t.Fatalf("missing %d expiry events", len(expected))
 		}
 	}
+	checkEvents(expired...)
 	s.expireRingingCalls(ctx)
-	select {
-	case msg := <-events:
-		t.Fatalf("unexpected duplicate after retry: %v", msg)
-	case <-time.After(100 * time.Millisecond):
-	}
+	checkEvents()
 	// Force the durable revocation enqueue to fail for one fixture call; the entire transaction must roll back.
 	failA, failB := create("ringing", old), create("ringing", old)
 	fn := pgx.Identifier{prefix + "_fail"}.Sanitize()
@@ -170,33 +190,14 @@ func TestExpireRingingCallsBatchedIntegration(t *testing.T) {
 	defer db.Exec(context.Background(), "DROP TRIGGER IF EXISTS "+tr+" ON call_revocations")
 	s.expireRingingCalls(ctx)
 	check([]string{failA, failB}, "ringing", 0, 4)
-	select {
-	case msg := <-events:
-		t.Fatalf("event before commit: %v", msg)
-	case <-time.After(100 * time.Millisecond):
-	}
+	checkEvents()
 	exec("DROP TRIGGER " + tr + " ON call_revocations")
 	s.expireRingingCalls(ctx)
 	check([]string{failA, failB}, "cancelled", 2, 0)
-	for range 4 {
-		select {
-		case msg := <-events:
-			if msg == nil {
-				t.Fatal("event channel closed after retry")
-			}
-			var e callEvent
-			if err := json.Unmarshal([]byte(msg.Payload), &e); err != nil || (e.CallID != failA && e.CallID != failB) || e.Type != "call.ended" {
-				t.Fatalf("invalid retry event %+v err=%v", e, err)
-			}
-			key := msg.Channel + "/" + e.CallID
-			if seen[key] {
-				t.Fatalf("duplicate retry event %s", key)
-			}
-			seen[key] = true
-		case <-ctx.Done():
-			t.Fatal("missing retry event")
-		}
-	}
+	checkEvents(failA, failB)
+	s.expireRingingCalls(ctx)
+	checkEvents()
+
 }
 
 func TestReapExpiredCallsStopsOnCancelledContext(t *testing.T) {

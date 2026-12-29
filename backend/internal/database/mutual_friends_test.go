@@ -82,12 +82,6 @@ func TestMutualFriendsGraphOracleIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(context.Background())
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := tx.Exec(ctx, q, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
 	ids := make([]int64, 8)
 	prefix := fmt.Sprintf("mf_graph_oracle_%d_", time.Now().UnixNano())
 	for i := range ids {
@@ -101,9 +95,10 @@ func TestMutualFriendsGraphOracleIntegration(t *testing.T) {
 		t.Helper()
 		n := len(g.friends)
 		active := ids[:n]
-		// Reuse the same private transaction and accounts; no global table reset.
-		exec("DELETE FROM friend_connections WHERE user_low=ANY($1::bigint[]) AND user_high=ANY($1::bigint[])", ids)
-		exec("DELETE FROM user_blocks WHERE blocker_id=ANY($1::bigint[]) AND blocked_id=ANY($1::bigint[])", ids)
+		// Reuse the same private transaction and accounts; batch only fixture writes.
+		var batch pgx.Batch
+		batch.Queue("DELETE FROM friend_connections WHERE user_low=ANY($1::bigint[]) AND user_high=ANY($1::bigint[])", ids)
+		batch.Queue("DELETE FROM user_blocks WHERE blocker_id=ANY($1::bigint[]) AND blocked_id=ANY($1::bigint[])", ids)
 		var lows, highs, requesters []int64
 		var statuses []string
 		for i := range active {
@@ -128,7 +123,7 @@ func TestMutualFriendsGraphOracleIntegration(t *testing.T) {
 			}
 		}
 		if len(lows) > 0 {
-			exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) SELECT * FROM unnest($1::bigint[],$2::bigint[],$3::bigint[],$4::text[])", lows, highs, requesters, statuses)
+			batch.Queue("INSERT INTO friend_connections(user_low,user_high,requested_by,status) SELECT * FROM unnest($1::bigint[],$2::bigint[],$3::bigint[],$4::text[])", lows, highs, requesters, statuses)
 		}
 		var blockers, blocked []int64
 		for i := range active {
@@ -140,7 +135,10 @@ func TestMutualFriendsGraphOracleIntegration(t *testing.T) {
 			}
 		}
 		if len(blockers) > 0 {
-			exec("INSERT INTO user_blocks(blocker_id,blocked_id) SELECT * FROM unnest($1::bigint[],$2::bigint[])", blockers, blocked)
+			batch.Queue("INSERT INTO user_blocks(blocker_id,blocked_id) SELECT * FROM unnest($1::bigint[],$2::bigint[])", blockers, blocked)
+		}
+		if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+			t.Fatal(err)
 		}
 		page := make([]int64, 0, 2*n+3)
 		page = append(page, 0, -1)

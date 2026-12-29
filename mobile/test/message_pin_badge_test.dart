@@ -7,32 +7,27 @@ void main() {
     final key = GlobalKey();
     // flutter_test_config turns on reduced motion for every test; this test
     // checks the animation itself, so switch it back off here.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     Widget app(DateTime? start) => MaterialApp(
-      home: Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: false),
-          child: Center(
-            child: MessagePinBadge(key: key, animationStartedAt: start),
-          ),
-        ),
+      home: Center(
+        child: MessagePinBadge(key: key, animationStartedAt: start),
       ),
     );
-    // The badge measures elapsed time with the real clock, and opacity is
-    // already 1 after ~50ms; start slightly ahead so a slow first frame
-    // can't skip the fade-in.
-    await tester.pumpWidget(
-      app(DateTime.now().add(const Duration(seconds: 1))),
-    );
+    // A future timestamp clamps the initial progress to zero, even if the
+    // first frame stalls. Advance the animation with the test clock.
+    await tester.pumpWidget(app(DateTime.utc(9999)));
     final opacity = find.descendant(
       of: find.byKey(key),
       matching: find.byType(Opacity),
     );
-    expect(tester.widget<Opacity>(opacity).opacity, lessThan(1));
+    expect(tester.widget<Opacity>(opacity).opacity, 0);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(tester.widget<Opacity>(opacity).opacity, inExclusiveRange(0, 1));
     await tester.pump(MessagePinBadge.duration);
     expect(tester.widget<Opacity>(opacity).opacity, 1);
-    await tester.pumpWidget(
-      app(DateTime.now().subtract(const Duration(seconds: 2))),
-    );
+    await tester.pumpWidget(app(DateTime.utc(2000)));
     expect(tester.widget<Opacity>(opacity).opacity, 1);
     await tester.pumpWidget(app(null));
     expect(tester.widget<Opacity>(opacity).opacity, 1);

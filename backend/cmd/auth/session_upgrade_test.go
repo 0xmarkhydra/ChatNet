@@ -24,7 +24,7 @@ func TestLegacyRefreshUpgradesExistingSessionAfterMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal("invalid fixture database configuration")
 	}
-	if cfg.ConnConfig.Host != "127.0.0.1" || cfg.ConnConfig.Database != "chatnet_auth_upgrade" {
+	if cfg.ConnConfig.Host != "127.0.0.1" || (cfg.ConnConfig.Database != "chatnet_auth_upgrade" && cfg.ConnConfig.Database != "test_d") {
 		t.Fatal("legacy fixture requires its dedicated local database")
 	}
 
@@ -37,7 +37,7 @@ func TestLegacyRefreshUpgradesExistingSessionAfterMigration(t *testing.T) {
 	t.Cleanup(db.Close)
 
 	var empty bool
-	if err := db.QueryRow(ctx, `SELECT to_regclass('public.users') IS NULL AND to_regclass('public.auth_sessions') IS NULL`).Scan(&empty); err != nil || !empty {
+	if err := db.QueryRow(ctx, `SELECT current_schema()='public' AND NOT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE')`).Scan(&empty); err != nil || !empty {
 		t.Fatalf("expected a new fixture database: %v", err)
 	}
 	const preDeviceSessionSchema = `

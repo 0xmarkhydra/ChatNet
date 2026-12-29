@@ -294,13 +294,26 @@ func TestUserSearchFoldPositionParityIntegration(t *testing.T) {
  SELECT count(*) FROM unnest($1::text[]) u(value)
  WHERE strpos(` + searchx.FoldSQL(column) + `,(SELECT folded FROM search_term))
  IS DISTINCT FROM ` + userSearchPositionSQL(column, asciiFast)
-			for _, needle := range terms {
-				var mismatches int
-				if err = db.QueryRow(ctx, query, values, needle).Scan(&mismatches); err != nil {
-					t.Fatalf("%s ASCII=%v needle %q: %v", column, asciiFast, needle, err)
+			// Bound the batch; each needle retains its own query and assertion.
+			for chunk := range slices.Chunk(terms, 8) {
+				var batch pgx.Batch
+				for _, needle := range chunk {
+					batch.Queue(query, values, needle)
 				}
-				if mismatches != 0 {
-					t.Fatalf("%s ASCII=%v needle %q: %d position mismatches", column, asciiFast, needle, mismatches)
+				results := db.SendBatch(ctx, &batch)
+				for _, needle := range chunk {
+					var mismatches int
+					if err = results.QueryRow().Scan(&mismatches); err != nil {
+						_ = results.Close()
+						t.Fatalf("%s ASCII=%v needle %q: %v", column, asciiFast, needle, err)
+					}
+					if mismatches != 0 {
+						_ = results.Close()
+						t.Fatalf("%s ASCII=%v needle %q: %d position mismatches", column, asciiFast, needle, mismatches)
+					}
+				}
+				if err = results.Close(); err != nil {
+					t.Fatal(err)
 				}
 			}
 		}

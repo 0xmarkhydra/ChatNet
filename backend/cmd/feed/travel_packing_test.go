@@ -32,9 +32,6 @@ func TestTravelPackingIntegration(t *testing.T) {
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal("repeat migration", err)
-	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
 	if e := rdb.Ping(ctx).Err(); e != nil {
@@ -48,7 +45,7 @@ func TestTravelPackingIntegration(t *testing.T) {
 	}
 	const secret = "packing-fixture"
 	var ids [3]int64
-	var names, tokens [3]string
+	var names, tokens, sessions [3]string
 	for i := range ids {
 		names[i] = fmt.Sprintf("packing_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); err != nil {
@@ -56,12 +53,39 @@ func TestTravelPackingIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				owned = append(owned, fmt.Sprintf("chatnet:rate:feed:travel-packing-write:%d:%d", bucket, uid))
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("packing fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("packing fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("packing fixture keys remain", err)
+		}
+	}()
 	trip := uuid.NewString()
 	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,'packing fixture','fixture','2026-12-24','2026-12-25')", ids[0], trip)
 	defer db.Exec(context.Background(), "DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)

@@ -45,22 +45,37 @@ class SafetyRecords {
   /// Emergency numbers matter most without a network, so keep the last copy.
   Future<List<Json>> emergency(String country) async {
     final key = 'travel:emergency:$country';
+    List<Json> contactsFor(Json data) {
+      final version = data['version'];
+      if (data['countryCode'] != country ||
+          version is! String ||
+          version.trim().isEmpty) {
+        throw const ApiError('Invalid emergency catalogue');
+      }
+      return objects(data['contacts']);
+    }
+
+    final Json data;
     try {
-      final data = object(
+      data = object(
         await api.request('GET', '/api/feed/travel/emergency/$country'),
       );
-      final contacts = objects(data['contacts']);
-      try {
-        await api.storage.write(key: key, value: jsonEncode(contacts));
-      } catch (_) {
-        // The numbers still show; only the offline copy is missing.
+    } catch (error) {
+      if (error is ApiError && (error.status ?? 500) < 500) {
+        if (error.status == 404) await api.storage.delete(key: key);
+        rethrow;
       }
-      return contacts;
-    } catch (_) {
       final saved = await api.storage.read(key: key);
       if (saved == null) rethrow;
-      return objects(jsonDecode(saved));
+      return contactsFor(object(jsonDecode(saved)));
     }
+    final contacts = contactsFor(data);
+    try {
+      await api.storage.write(key: key, value: jsonEncode(data));
+    } catch (_) {
+      // The numbers still show; only the offline copy is missing.
+    }
+    return contacts;
   }
 
   Future<({List<Json> outgoing, List<Json> incoming})> contacts() async {

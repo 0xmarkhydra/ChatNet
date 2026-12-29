@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -63,6 +65,29 @@ func newImportVolumeFixture(t testing.TB) *importVolumeFixture {
 	t.Cleanup(func() {
 		if _, err = db.Exec(ctx, "DELETE FROM users WHERE id=$1", f.user); err != nil {
 			t.Error(err)
+		}
+	})
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:feed:travel-private-write:%d:%d", bucket, f.user))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("travel import fixture keys occupied", err)
+	}
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("travel import fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("travel import fixture keys remain", err)
 		}
 	})
 	f.token, err = authx.Sign("travel-import-volume", f.user, name, name)
@@ -173,13 +198,153 @@ func TestTravelImportVolumeAtomicIntegration(t *testing.T) {
 	}
 	raw, _ := json.Marshal(input)
 	id := uuid.NewString()
+	const secret = "travel-import-volume"
+	ctx, stop := context.WithTimeout(f.ctx, 60*time.Second)
+	defer stop()
+	var peer int64
+	var ownerName string
+	peerName := "import_peer_" + uuid.NewString()
+	if e := f.db.QueryRow(ctx, "SELECT username FROM users WHERE id=$1", f.user).Scan(&ownerName); e != nil {
+		t.Fatal(e)
+	}
+	if e := f.db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", peerName+"@example.invalid", peerName).Scan(&peer); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() {
+		if _, e := f.db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", peer); e != nil {
+			t.Error(e)
+		}
+	})
+	var keys []string
+	startBucket := time.Now().Unix() / 60
+	t.Cleanup(func() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range []int64{f.user, peer} {
+				for _, scope := range []string{"travel-private-read", "travel-private-write"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		if len(keys) > 0 {
+			if e := f.rdb.Del(c, keys...).Err(); e != nil {
+				t.Error(e)
+			}
+		}
+	})
+	device := func(uid int64, name string) string {
+		t.Helper()
+		sid := uuid.NewString()
+		sessionKeys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid)}
+		if n, e := f.rdb.Exists(ctx, sessionKeys...).Result(); e != nil || n != 0 {
+			t.Fatalf("fixture cache collision %d: %v", n, e)
+		}
+		keys = append(keys, sessionKeys...)
+		if _, e := f.db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+sid, uid, sid); e != nil {
+			t.Fatal(e)
+		}
+		token, e := authx.Sign(secret, uid, name, name, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token
+	}
+	tokens := []string{device(f.user, ownerName), device(f.user, ownerName), device(peer, peerName)}
+	s := &server{db: f.db, redis: f.rdb, jwtSecret: secret}
+	mux := http.NewServeMux()
+	const base = "/api/feed/travel/me"
+	mux.HandleFunc("PUT "+base+"/import/{id}", s.importTravelLocal)
+	mux.HandleFunc("GET "+base+"/notes", s.listTravelNotes)
+	mux.HandleFunc("GET "+base+"/notes/{id}", s.getTravelNote)
+	mux.HandleFunc("PUT "+base+"/notes/{id}", s.putTravelNote)
+	mux.HandleFunc("DELETE "+base+"/notes/{id}", s.deleteTravelNote)
+	mux.HandleFunc("GET "+base+"/wishes", s.listTravelWishes)
+	mux.HandleFunc("DELETE "+base+"/wishes/{code}", s.changeTravelWish)
+	handler := authx.CachedSessionMiddleware(secret, f.db, f.rdb, mux)
+	req := func(actor int, method, path string, body []byte, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(string(body))).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("actor %d %s %s status %d want %d: %s", actor, method, path, w.Code, status, w.Body.String())
+		}
+		return w
+	}
+	importPath := base + "/import/" + id
+	peerInput := travelImportInput{Notes: []travelImportNote{{ID: input.Notes[0].ID, Content: "Independent peer note 旅"}}, Codes: []string{input.Codes[0]}}
+	peerRaw, _ := json.Marshal(peerInput)
+	req(2, "PUT", importPath, peerRaw, 204)
+	sub := f.rdb.Subscribe(ctx, authx.UserChannel(f.user), authx.UserChannel(peer))
+	defer sub.Close()
+	for range 2 {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	events := func(scope string) {
+		t.Helper()
+		marker := "travel-import-fixture-" + uuid.NewString()
+		channel := authx.UserChannel(f.user)
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if n, e := f.rdb.Publish(wait, channel, marker).Result(); e != nil || n != 1 {
+			t.Fatalf("import marker subscribers %d: %v", n, e)
+		}
+		seen := 0
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channel && m.Payload == marker {
+				break
+			}
+			if scope == "" || m.Channel != channel || m.Payload != fmt.Sprintf(`{"type":"travel.updated","conversationId":0,"travelScope":%q}`, scope) {
+				t.Fatalf("unexpected import event %v", m)
+			}
+			seen++
+		}
+		want := 0
+		if scope != "" {
+			want = 1
+		}
+		if seen != want {
+			t.Fatalf("import event count %d want %d", seen, want)
+		}
+	}
+	snapshot := func(uid int64) string {
+		t.Helper()
+		var data string
+		if e := f.db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'notes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM travel_journal_notes n WHERE n.user_id=$1),
+ 'wishes',(SELECT jsonb_agg(to_jsonb(w) ORDER BY w.code) FROM travel_wishes w WHERE w.user_id=$1),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM travel_import_receipts r WHERE r.user_id=$1))::text`, uid).Scan(&data); e != nil {
+			t.Fatal(e)
+		}
+		return data
+	}
+	views := func() []string {
+		t.Helper()
+		var out []string
+		for actor := range tokens {
+			out = append(out, req(actor, "GET", base+"/notes?limit=100", nil, 200).Body.String(), req(actor, "GET", base+"/wishes", nil, 200).Body.String())
+		}
+		if out[0] != out[2] || out[1] != out[3] {
+			t.Fatal("owner devices differ")
+		}
+		return out
+	}
+	peerBefore := snapshot(peer)
 	// A conflict in the middle must roll back earlier inserts, all wishes
 	// and its receipt, so the same import can safely be retried.
 	conflict := input.Notes[50].ID
 	if _, err := f.db.Exec(f.ctx, "INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2::uuid,CURRENT_DATE,'preexisting',false)", f.user, conflict); err != nil {
 		t.Fatal(err)
 	}
-	w := f.request(id, raw)
+	w := req(0, "PUT", importPath, raw, 409)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "travel note id conflict") {
 		t.Fatalf("conflict status %d", w.Code)
 	}
@@ -194,22 +359,86 @@ func TestTravelImportVolumeAtomicIntegration(t *testing.T) {
 	if _, err := f.db.Exec(f.ctx, "INSERT INTO travel_wishes(user_id,code) VALUES($1,$2)", f.user, input.Codes[0]); err != nil {
 		t.Fatal(err)
 	}
-	f.trace.queries.Store(0)
-	if w = f.request(id, raw); w.Code != 204 {
-		t.Fatalf("import status %d", w.Code)
+	events("")
+	before, beforeViews := snapshot(f.user), views() // Warm both genuine owner session caches.
+	ident := fmt.Sprintf("travel_import_commit_fixture_%d", f.user)
+	if _, e := f.db.Exec(ctx, "CREATE FUNCTION "+ident+"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture import commit fault'; END $$"); e != nil {
+		t.Fatal(e)
 	}
+	defer func() {
+		if _, e := f.db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+			t.Error(e)
+		}
+	}()
+	if _, e := f.db.Exec(ctx, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON travel_wishes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d AND NEW.code='%s') EXECUTE FUNCTION %s()", ident, f.user, input.Codes[len(input.Codes)-1], ident)); e != nil {
+		t.Fatal(e)
+	}
+	func() {
+		defer func() {
+			if _, e := f.db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON travel_wishes"); e != nil {
+				t.Error(e)
+			}
+		}()
+		req(0, "PUT", importPath, raw, 503)
+		if snapshot(f.user) != before || snapshot(peer) != peerBefore || !slices.Equal(views(), beforeViews) {
+			t.Fatal("import commit failure changed rows or device views")
+		}
+		events("")
+	}()
+	f.trace.queries.Store(0)
+	req(1, "PUT", importPath, raw, 204)
 	if q := f.trace.queries.Load(); q > 5 {
 		t.Fatalf("import used %d SQL executions, want at most 5", q)
 	}
+	events(travelScopePrivate)
 	f.check(t, input)
-	if w = f.request(id, raw); w.Code != 204 {
-		t.Fatal("identical import not replayable")
+	committed := snapshot(f.user)
+	committedViews := views()
+	req(0, "PUT", importPath, raw, 204)
+	events("")
+	f.check(t, input)
+	if snapshot(f.user) != committed || snapshot(peer) != peerBefore || !slices.Equal(views(), committedViews) {
+		t.Fatal("import replay changed prior rows or views")
 	}
-	f.check(t, input)
 	input.Notes[0].Content = "changed request"
 	changed, _ := json.Marshal(input)
-	if w = f.request(id, changed); w.Code != 409 {
-		t.Fatal("receipt accepted changed payload")
+	req(0, "PUT", importPath, changed, 409)
+	events("")
+	if snapshot(f.user) != committed {
+		t.Fatal("modified request changed receipt or rows")
+	}
+	var edited, deleted privateTravelNote
+	notePath := func(i int) string { return base + "/notes/" + input.Notes[i].ID }
+	if json.Unmarshal(req(1, "GET", notePath(0), nil, 200).Body.Bytes(), &edited) != nil || json.Unmarshal(req(1, "GET", notePath(1), nil, 200).Body.Bytes(), &deleted) != nil {
+		t.Fatal("imported version unavailable")
+	}
+	version := func(v privateTravelNote) string {
+		return "?version=" + url.QueryEscape(v.UpdatedAt.UTC().Format(time.RFC3339Nano))
+	}
+	req(1, "PUT", notePath(0)+version(edited), []byte(`{"content":"Updated offline 旅"}`), 200)
+	events(travelScopeJournal)
+	req(1, "DELETE", notePath(1)+version(deleted), nil, 204)
+	events(travelScopeJournal)
+	req(1, "DELETE", base+"/wishes/"+input.Codes[0], nil, 204)
+	events(travelScopeWishes)
+	afterChanges, afterViews := snapshot(f.user), views()
+	req(0, "PUT", importPath, raw, 204)
+	events("")
+	if snapshot(f.user) != afterChanges || snapshot(peer) != peerBefore || !slices.Equal(views(), afterViews) {
+		t.Fatal("delayed import retry resurrected or overwrote data")
+	}
+	var final, foreign privateTravelNote
+	if json.Unmarshal(req(0, "GET", notePath(0), nil, 200).Body.Bytes(), &final) != nil || final.Content != "Updated offline 旅" {
+		t.Fatal("edit lost")
+	}
+	req(0, "GET", notePath(1), nil, 404)
+	if json.Unmarshal(req(2, "GET", notePath(0), nil, 200).Body.Bytes(), &foreign) != nil || foreign.Content != peerInput.Notes[0].Content {
+		t.Fatal("peer note overwritten")
+	}
+	req(2, "GET", notePath(1), nil, 404)
+	var remaining, rc int
+	if e := f.db.QueryRow(ctx, "SELECT (SELECT count(*) FROM travel_wishes WHERE user_id=$1 AND code=$2),(SELECT count(*) FROM travel_import_receipts WHERE user_id=$1)", f.user, input.Codes[0]).Scan(&remaining, &rc); e != nil || remaining != 0 || rc != 1 {
+		t.Fatal("wish or receipt changed", remaining, rc, e)
 	}
 }
 

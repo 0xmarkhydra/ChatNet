@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -36,20 +38,25 @@ type Summary struct {
 	AlreadySeeded bool             `json:"alreadySeeded"`
 }
 
-// LoopbackOnly rejects any database URL whose host is not a loopback address.
+// LoopbackOnly checks the effective connection parameters before migrations.
 func LoopbackOnly(dsn string) error {
-	u, err := url.Parse(dsn)
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return errors.New("invalid database URL")
 	}
-	host := u.Hostname()
-	if host == "localhost" {
-		return nil
+	return checkTarget(cfg)
+}
+
+func checkTarget(cfg *pgx.ConnConfig) error {
+	if !strings.HasPrefix(cfg.Database, "test_") {
+		return errors.New("seed requires a test_ database")
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return nil
+	for _, host := range append([]*pgconn.FallbackConfig{{Host: cfg.Host}}, cfg.Fallbacks...) {
+		if host.Host != "localhost" && !net.ParseIP(host.Host).IsLoopback() {
+			return fmt.Errorf("refusing to seed non-loopback host %q", host.Host)
+		}
 	}
-	return fmt.Errorf("refusing to seed non-loopback host %q", host)
+	return nil
 }
 
 // Seed creates the data set in one transaction. Running it again is a no-op
@@ -57,6 +64,9 @@ func LoopbackOnly(dsn string) error {
 func Seed(ctx context.Context, db *pgxpool.Pool, password string) (Summary, error) {
 	if len(password) < 12 {
 		return Summary{}, errors.New("seed password must be at least 12 characters")
+	}
+	if err := checkTarget(db.Config().ConnConfig); err != nil {
+		return Summary{}, err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -72,28 +82,37 @@ func Seed(ctx context.Context, db *pgxpool.Pool, password string) (Summary, erro
 		return Summary{}, err
 	}
 
-	sum := Summary{UserIDs: map[string]int64{}}
-	ids := make([]int64, len(Users))
-	for i, u := range Users {
-		var created bool
-		err := tx.QueryRow(ctx, `
-			INSERT INTO users(email,username,password_hash,display_name)
-			VALUES($1,$2,$3,$4)
-			ON CONFLICT(username) DO UPDATE SET username=EXCLUDED.username
-			RETURNING id, xmax = 0`, u.Username+"@example.invalid", u.Username, string(hash), u.Name).Scan(&ids[i], &created)
-		if err != nil {
-			return Summary{}, fmt.Errorf("user %s: %w", u.Username, err)
-		}
-		if !created {
-			sum.AlreadySeeded = true
-		}
-		sum.UserIDs[u.Username] = ids[i]
+	if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS devseed_fixture (
+ singleton boolean PRIMARY KEY CHECK(singleton), users bigint[] NOT NULL, rooms bigint[] NOT NULL, order_id bigint NOT NULL)`); err != nil {
+		return Summary{}, err
 	}
-	if sum.AlreadySeeded {
+	sum := Summary{UserIDs: map[string]int64{}}
+	var ids []int64
+	err = tx.QueryRow(ctx, "SELECT users FROM devseed_fixture WHERE singleton").Scan(&ids)
+	if err == nil {
+		if len(ids) != len(Users) {
+			return Summary{}, errors.New("incomplete seed fixture")
+		}
+		sum.AlreadySeeded = true
+		for i, u := range Users {
+			sum.UserIDs[u.Username] = ids[i]
+		}
 		if err := existing(ctx, tx, ids, &sum); err != nil {
 			return Summary{}, err
 		}
 		return sum, tx.Commit(ctx)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return Summary{}, err
+	}
+	ids = make([]int64, len(Users))
+	for i, u := range Users {
+		err := tx.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
+ VALUES($1,$2,$3,$4) RETURNING id`, u.Username+"@example.invalid", u.Username, string(hash), u.Name).Scan(&ids[i])
+		if err != nil {
+			return Summary{}, fmt.Errorf("user %s: %w", u.Username, err)
+		}
+		sum.UserIDs[u.Username] = ids[i]
 	}
 
 	for i := 0; i < len(ids); i++ {
@@ -167,6 +186,29 @@ func Seed(ctx context.Context, db *pgxpool.Pool, password string) (Summary, erro
 	if _, err := tx.Exec(ctx, `INSERT INTO comments(post_id,user_id,content) VALUES($1,$2,$3)`, firstPost, ids[2], "Bình luận seed 👍"); err != nil {
 		return Summary{}, err
 	}
+	trip, expense := uuid.New(), uuid.New()
+	batch := &pgx.Batch{}
+	batch.Queue(`INSERT INTO group_channels(conversation_id,name,created_by) VALUES($1,'Du lịch',$2)`, sum.GroupID, ids[0])
+	batch.Queue(`INSERT INTO group_activities(conversation_id,creator_id,kind,title,options) VALUES($1,$2,'poll','Đi đâu cuối tuần?','["Huế","Đà Nẵng"]')`, sum.GroupID, ids[0])
+	batch.Queue(`INSERT INTO stories(user_id,kind,text_content,text_background,expires_at) VALUES($1,'text','Hẹn gặp ở Huế','berry',now()+interval '24 hours')`, ids[1])
+	batch.Queue(`INSERT INTO social_events(creator_id,title,starts_at) VALUES($1,'Cà phê cuối tuần',now()+interval '1 day')`, ids[0])
+	batch.Queue(`INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2,'Ba ngày ở Huế','Huế',current_date,current_date+2)`, ids[0], trip)
+	batch.Queue(`INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2,$3,true)`, ids[0], trip, ids[1])
+	batch.Queue(`INSERT INTO travel_expenses(user_id,trip_id,id,creator_id,paid_by,name,amount_minor,currency,day,split_method,create_hash) VALUES($1,$2,$3,$1,$1,'Bữa trưa',120000,'VND',current_date,'equal',repeat('a',64))`, ids[0], trip, expense)
+	batch.Queue(`INSERT INTO travel_expense_shares(user_id,trip_id,expense_id,participant_id,amount_minor) VALUES($1,$2,$3,$1,60000),($1,$2,$3,$4,60000)`, ids[0], trip, expense, ids[1])
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return Summary{}, err
+	}
+	_, err = tx.Exec(ctx, `WITH product AS (
+ INSERT INTO market_products(seller_id,title,price_amount,price_unit,stock,status) VALUES($1,'Balo du lịch',250000,'VND',4,'published') RETURNING id,title,price_amount
+ ), purchase AS (
+ INSERT INTO market_orders(buyer_id,seller_id,idempotency_key,amount_total,price_unit,inventory_reserved) VALUES($2,$1,'devseed-order',250000,'VND',true) RETURNING id
+ ), line AS (
+ INSERT INTO market_order_items(order_id,product_id,title,unit_price,quantity) SELECT purchase.id,product.id,product.title,product.price_amount,1 FROM purchase,product
+ ) INSERT INTO devseed_fixture SELECT true,$3,$4,id FROM purchase`, ids[0], ids[1], ids, []int64{sum.DirectID, sum.GroupID})
+	if err != nil {
+		return Summary{}, err
+	}
 	return sum, tx.Commit(ctx)
 }
 
@@ -180,4 +222,31 @@ func existing(ctx context.Context, tx pgx.Tx, ids []int64, sum *Summary) error {
 		return err
 	}
 	return tx.QueryRow(ctx, `SELECT count(*) FROM posts WHERE user_id = ANY($1)`, ids).Scan(&sum.Posts)
+}
+
+// Clean removes only the recorded fixture, never accounts matched by name.
+func Clean(ctx context.Context, db *pgxpool.Pool) error {
+	if err := checkTarget(db.Config().ConnConfig); err != nil {
+		return err
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('chatnet-devseed'))"); err != nil {
+		return err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, "SELECT to_regclass('devseed_fixture') IS NOT NULL").Scan(&exists); err != nil || !exists {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM market_orders WHERE id=(SELECT order_id FROM devseed_fixture);
+ DELETE FROM conversations WHERE id IN (SELECT unnest(rooms) FROM devseed_fixture);
+ DELETE FROM users WHERE id IN (SELECT unnest(users) FROM devseed_fixture);
+ DELETE FROM devseed_fixture`)
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

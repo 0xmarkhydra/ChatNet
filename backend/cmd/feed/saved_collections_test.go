@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -24,7 +26,11 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableFeedReactionDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,16 +44,43 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids [2]int64
-	var tokens [2]string
+	var tokens [3]string
+	const secret = "saved-test"
+	var keys []string
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if len(keys) > 0 {
+			if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	for i := range ids {
 		name := fmt.Sprintf("sc_%d_%d", time.Now().UnixNano(), i)
 		if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		tokens[i], err = authx.Sign("saved-test", ids[i], name, name)
-		if err != nil {
-			t.Fatal(err)
+		device := func(index int) {
+			t.Helper()
+			sid := uuid.NewString()
+			sessionKeys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+			if n, err := rdb.Exists(ctx, sessionKeys...).Result(); err != nil || n != 0 {
+				t.Fatalf("fixture session collision %d: %v", n, err)
+			}
+			keys = append(keys, sessionKeys...)
+			if _, err := db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+sid, ids[i], sid); err != nil {
+				t.Fatal(err)
+			}
+			tokens[index], err = authx.Sign(secret, ids[i], name, name, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		device(i)
+		if i == 0 {
+			device(2)
 		}
 	}
 	exec := func(q string, args ...any) {
@@ -68,12 +101,12 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 	shared := newPost(1, "shared")
 	own := newPost(0, "own")
 	exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", ids[0], legacy)
-	s := &server{db: db, redis: rdb}
+	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	const base = "/api/feed/saved-collections"
-	for path, h := range map[string]http.HandlerFunc{"GET " + base: s.listSavedCollections, "POST " + base: s.changeSavedCollection, "PATCH " + base + "/{id}": s.changeSavedCollection, "DELETE " + base + "/{id}": s.changeSavedCollection, "PUT " + base + "/{id}/posts/{postId}": s.changeSavedCollectionPost, "DELETE " + base + "/{id}/posts/{postId}": s.changeSavedCollectionPost, "GET /api/posts": s.list, "POST /api/posts/{id}/save": s.toggleSave} {
-		mux.Handle(path, authx.Middleware("saved-test", h))
-	}
+	s.registerSavedCollections(mux)
+	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(s.list)))
+	mux.Handle("POST /api/posts/{id}/save", authx.CachedSessionMiddleware(secret, db, rdb, http.HandlerFunc(s.toggleSave)))
 	request := func(actor int, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
@@ -138,21 +171,106 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 			}
 		}
 	}
+	snapshot := func(user int64) string {
+		t.Helper()
+		var rows string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'collections',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM saved_collections c WHERE c.user_id=$1),
+ 'saved',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.post_id) FROM saved_posts p WHERE p.user_id=$1),
+ 'items',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.collection_id,i.post_id) FROM saved_collection_items i WHERE i.user_id=$1))::text`, user).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	var peer savedCollection
+	if err := json.Unmarshal(call(1, "POST", base, `{"name":"Trips"}`, 201), &peer); err != nil || peer.ID <= 0 {
+		t.Fatalf("peer collection: %+v %v", peer, err)
+	}
+	call(1, "PUT", item(peer.ID, shared), "", 204)
+	peerBefore := snapshot(ids[1])
+	checkPeer := func() {
+		t.Helper()
+		if snapshot(ids[1]) != peerBefore {
+			t.Fatal("peer collection or saved post changed")
+		}
+		check(saved(1, 0), shared)
+		check(saved(1, peer.ID), shared)
+	}
+	var watched []int64
+	views := func() []string {
+		t.Helper()
+		var result []string
+		for _, actor := range []int{0, 2, 1} {
+			result = append(result, string(call(actor, "GET", base, "", 200)), string(call(actor, "GET", "/api/posts?scope=saved&limit=100", "", 200)))
+			collections := watched
+			if actor == 1 {
+				collections = []int64{peer.ID}
+			}
+			for _, id := range collections {
+				result = append(result, string(call(actor, "GET", fmt.Sprintf("/api/posts?scope=saved&collection=%d", id), "", 200)))
+			}
+		}
+		return result
+	}
+	fault := func(table, event, predicate string, attempt func()) {
+		t.Helper()
+		before, foreign, beforeViews := snapshot(ids[0]), snapshot(ids[1]), views()
+		ident := fmt.Sprintf("saved_collection_commit_fixture_%d", ids[0])
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture saved collection commit fault'; END $$")
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); err != nil {
+				t.Error(err)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON "+table); err != nil {
+				t.Error(err)
+			}
+		}()
+		attempt()
+		if snapshot(ids[0]) != before || snapshot(ids[1]) != foreign || !slices.Equal(views(), beforeViews) {
+			t.Fatal("failed commit altered saved rows or device views")
+		}
+	}
 	check(saved(0, 0), legacy)
-	a, b := create("  Trips  "), create("Work")
+	fault("saved_collections", "INSERT", fmt.Sprintf("NEW.user_id=%d", ids[0]), func() {
+		call(0, "POST", base, `{"name":"  Trips  "}`, 503)
+	})
+	var first savedCollection
+	if err := json.Unmarshal(call(2, "POST", base, `{"name":"  Trips  "}`, 201), &first); err != nil || first.ID <= 0 || first.PostCount != 0 || first.Name != "Trips" {
+		t.Fatalf("retry create: %+v %v", first, err)
+	}
+	a, b := first.ID, create("Work")
+	watched = []int64{a, b}
+	checkPeer()
 	call(0, "POST", base, `{"name":"trips"}`, 409)
 	call(0, "POST", base, `{"name":""}`, 400)
 	call(0, "POST", base, fmt.Sprintf(`{"name":%q}`, strings.Repeat("x", 61)), 400)
 	call(0, "PATCH", collection(a), `{"name":"WORK"}`, 409)
-	call(0, "PATCH", collection(a), `{"name":"Travel"}`, 200)
+	fault("saved_collections", "UPDATE", fmt.Sprintf("NEW.user_id=%d AND NEW.id=%d", ids[0], a), func() {
+		call(0, "PATCH", collection(a), `{"name":"Travel"}`, 503)
+	})
+	call(2, "PATCH", collection(a), `{"name":"Travel"}`, 200)
 	call(1, "PATCH", collection(a), `{"name":"stolen"}`, 404)
 	call(1, "DELETE", collection(a), "", 404)
 	call(1, "PUT", item(a, shared), "", 404)
 	call(1, "DELETE", item(a, shared), "", 404)
 	call(1, "GET", fmt.Sprintf("/api/posts?scope=saved&collection=%d", a), "", 404)
 	call(0, "GET", fmt.Sprintf("/api/posts?scope=public&collection=%d", a), "", 400)
+	fault("saved_collection_items", "INSERT", fmt.Sprintf("NEW.user_id=%d AND NEW.collection_id=%d AND NEW.post_id=%d", ids[0], a, shared), func() {
+		call(0, "PUT", item(a, shared), "", 503)
+	})
+	check(saved(2, 0), legacy)
+	call(2, "PUT", item(a, shared), "", 204)
+	check(saved(2, a), shared)
+	check(saved(2, 0), legacy, shared)
+	retried := snapshot(ids[0])
 	call(0, "PUT", item(a, shared), "", 204)
-	call(0, "PUT", item(a, shared), "", 204)
+	if snapshot(ids[0]) != retried {
+		t.Fatal("duplicate put changed saved rows")
+	}
+	checkPeer()
 	call(0, "PUT", item(b, shared), "", 204)
 	call(0, "PUT", item(a, own), "", 204)
 	check(saved(0, a), shared, own)
@@ -176,15 +294,45 @@ func TestSavedCollectionsIntegration(t *testing.T) {
 		t.Fatalf("blocked counts %v", c)
 	}
 	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[0])
+	fault("saved_collection_items", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.collection_id=%d AND OLD.post_id=%d", ids[0], a, shared), func() {
+		call(0, "DELETE", item(a, shared), "", 503)
+	})
+	call(2, "DELETE", item(a, shared), "", 204)
+	check(saved(2, a), own)
+	check(saved(2, 0), legacy, shared, own)
+	removed := snapshot(ids[0])
 	call(0, "DELETE", item(a, shared), "", 204)
+	if snapshot(ids[0]) != removed {
+		t.Fatal("duplicate delete changed saved rows")
+	}
+	checkPeer()
 	check(saved(0, a), own)
 	check(saved(0, b), shared)
 	call(0, "PUT", item(a, shared), "", 204)
-	call(0, "POST", fmt.Sprintf("/api/posts/%d/save", shared), "", 200)
+	fault("saved_posts", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.post_id=%d", ids[0], shared), func() {
+		call(0, "POST", fmt.Sprintf("/api/posts/%d/save", shared), "", 500)
+	})
+	call(2, "POST", fmt.Sprintf("/api/posts/%d/save", shared), "", 200)
+	check(saved(2, a), own)
+	check(saved(2, b))
+	check(saved(2, 0), legacy, own)
+	checkPeer()
 	check(saved(0, a), own)
 	check(saved(0, b))
 	check(saved(0, 0), legacy, own)
-	call(0, "DELETE", collection(a), "", 204)
+	fault("saved_collections", "DELETE", fmt.Sprintf("OLD.user_id=%d AND OLD.id=%d", ids[0], a), func() {
+		call(0, "DELETE", collection(a), "", 503)
+	})
+	call(2, "DELETE", collection(a), "", 204)
+	watched = []int64{b}
+	check(saved(2, 0), legacy, own)
+	check(saved(2, b))
+	deleted := snapshot(ids[0])
+	call(0, "DELETE", collection(a), "", 404)
+	if snapshot(ids[0]) != deleted {
+		t.Fatal("repeated collection delete changed saved rows")
+	}
+	checkPeer()
 	check(saved(0, 0), legacy, own)
 	call(0, "GET", fmt.Sprintf("/api/posts?scope=saved&collection=%d", a), "", 404)
 	for i := 1; i < 49; i++ {

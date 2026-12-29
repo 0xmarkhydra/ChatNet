@@ -25,7 +25,11 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableFeedReactionDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +42,31 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb}
 	var ids [3]int64
 	var names, tokens [3]string
+	start := time.Now()
+	defer func() {
+		clean, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for _, id := range ids {
+			if id == 0 {
+				continue
+			}
+			for _, scope := range []string{"travel-memories-write", "travel-private-write", "travel-note-write", "travel-trip", "travel-member-write", "travel-stage-write", "travel-invite-write", "post"} {
+				window := int64(60)
+				if scope == "post" {
+					window = 600
+				}
+				for bucket := start.Unix() / window; bucket <= time.Now().Unix()/window; bucket++ {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, id))
+				}
+			}
+		}
+		if len(keys) > 0 {
+			if err := rdb.Del(clean, keys...).Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	for i := range ids {
 		names[i] = fmt.Sprintf("travel_rt_%d_%d", time.Now().UnixNano(), i)
 		if err := db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'test',$2) RETURNING id", names[i]+"@example.invalid", names[i]).Scan(&ids[i]); err != nil {
@@ -56,7 +85,6 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events := sub.Channel()
 	expectEvents := func(scope string, actors, noticeActors []int) {
 		t.Helper()
 		type expected struct{ channel, payload string }
@@ -67,25 +95,32 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 		for _, i := range noticeActors {
 			wanted[expected{authx.UserChannel(ids[i]), `{"type":"feed.notification.updated","conversationId":0}`}] = true
 		}
-		for len(wanted) > 0 {
-			select {
-			case msg := <-events:
-				if msg == nil {
-					t.Fatal("missing event")
-				}
-				key := expected{msg.Channel, msg.Payload}
-				if !wanted[key] {
-					t.Fatalf("unexpected recipient or payload: %v", msg)
-				}
-				delete(wanted, key)
-			case <-time.After(2 * time.Second):
-				t.Fatalf("missing recipients for %s: %v", scope, wanted)
-			}
+		// All invalidations above complete their Redis publishes before the
+		// handler returns. A marker on this subscription orders the exact
+		// recipient assertions without a fixed quiet-period sleep.
+		marker := "travel-realtime-fixture-" + uuid.NewString()
+		wait, stop := context.WithTimeout(ctx, 2*time.Second)
+		defer stop()
+		markerChannel := authx.UserChannel(ids[0])
+		if n, err := rdb.Publish(wait, markerChannel, marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d: %v", n, err)
 		}
-		select {
-		case msg := <-events:
-			t.Fatalf("unexpected or duplicate event: %v", msg)
-		case <-time.After(80 * time.Millisecond):
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatalf("missing event or marker for %s: %v; pending %v", scope, err, wanted)
+			}
+			if msg.Channel == markerChannel && msg.Payload == marker {
+				break
+			}
+			key := expected{msg.Channel, msg.Payload}
+			if !wanted[key] {
+				t.Fatalf("unexpected or duplicate event: %v", msg)
+			}
+			delete(wanted, key)
+		}
+		if len(wanted) != 0 {
+			t.Fatalf("missing recipients for %s: %v", scope, wanted)
 		}
 	}
 	expect := func(scope string, actors ...int) { t.Helper(); expectEvents(scope, actors, nil) }

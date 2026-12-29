@@ -100,6 +100,8 @@ class _Api extends DemoApi {
     },
     '$_base/stages': {'stages': <Json>[]},
     '/api/feed/travel/emergency/JP': {
+      'countryCode': 'JP',
+      'version': 'v1',
       'contacts': [
         {'kind': 'police', 'label': 'Cảnh sát', 'phone': '110'},
       ],
@@ -489,6 +491,20 @@ void main() {
     );
   });
 
+  testWidgets('a place name containing a country does not select it', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      (api) => TravelSafetyScreen(
+        api: api,
+        trip: {..._trip, 'destination': 'Vườn Nhật Bản, Hà Nội'},
+      ),
+    );
+    expect(find.text('Gọi khẩn cấp ở Nhật Bản'), findsNothing);
+    expect(find.text('110'), findsNothing);
+  });
+
   testWidgets('safety picks the trip country and starts a real share', (
     tester,
   ) async {
@@ -605,6 +621,32 @@ void main() {
     await records.emergency('JP');
     api.offline = true;
     expect((await records.emergency('JP')).single['phone'], '110');
+    await expectLater(records.emergency('KR'), throwsA(isA<ApiError>()));
+  });
+
+  test('a missing country invalidates its offline emergency numbers', () async {
+    final api = _Api();
+    addTearDown(api.dispose);
+    final records = SafetyRecords(api);
+    await records.emergency('JP');
+    api.routes.remove('/api/feed/travel/emergency/JP');
+    await expectLater(records.emergency('JP'), throwsA(isA<ApiError>()));
+    api.offline = true;
+    await expectLater(records.emergency('JP'), throwsA(isA<ApiError>()));
+  });
+
+  test('rejects another country in live and cached emergency data', () async {
+    final api = _Api();
+    addTearDown(api.dispose);
+    final records = SafetyRecords(api);
+    final wrong = api.routes['/api/feed/travel/emergency/JP'];
+    api.routes['/api/feed/travel/emergency/KR'] = wrong;
+    await expectLater(records.emergency('KR'), throwsA(isA<ApiError>()));
+    await api.storage.write(
+      key: 'travel:emergency:KR',
+      value: jsonEncode(wrong),
+    );
+    api.offline = true;
     await expectLater(records.emergency('KR'), throwsA(isA<ApiError>()));
   });
 

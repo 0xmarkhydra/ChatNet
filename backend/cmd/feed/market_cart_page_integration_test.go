@@ -193,4 +193,72 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", buyer, ids[5])
 	blocked[5] = true
 	checkDense()
+
+	// Exercise writes with the sparse cart, retaining the dense buyer's rows.
+	mutate := func(actor int, method string, id int64, body string, status int) {
+		t.Helper()
+		r := httptest.NewRequest(method, fmt.Sprintf("/api/marketplace/cart/%d", id), strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+tokens[actor])
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("cart %s actor=%d HTTP%d want%d", method, actor, w.Code, status)
+		}
+	}
+	snapshot := func(includeSparse bool) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'cart',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY buyer_id,product_id),'[]') FROM market_cart_items c WHERE buyer_id=ANY($1::bigint[]) AND ($2 OR buyer_id<>$3)),
+ 'products',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM market_products p WHERE seller_id=ANY($1::bigint[])),
+ 'orders',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id),'[]') FROM market_orders o WHERE buyer_id=ANY($1::bigint[])))::text`, ids[:], includeSparse, sparse).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	failCommit := func(event, row, method string, id int64, body string) {
+		t.Helper()
+		before := snapshot(true)
+		name := fmt.Sprintf("fixture_cart_commit_%d", sparse)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture cart commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON market_cart_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s.buyer_id=%d AND %s.product_id=%d) EXECUTE FUNCTION %s()", name, event, row, sparse, row, id, name))
+		defer exec("DROP TRIGGER " + name + " ON market_cart_items")
+		mutate(1, method, id, body, 500)
+		if snapshot(true) != before {
+			t.Fatalf("cart %s commit failure changed durable rows", event)
+		}
+	}
+	newID, existingID := entries[4].line.ID, entries[3].line.ID
+	beforeNonSparse := snapshot(false)
+	failCommit("INSERT", "NEW", "PUT", newID, `{"quantity":2}`)
+	compare(1, small)
+	mutate(1, "PUT", newID, `{"quantity":2}`, 204)
+	added := entries[4].line
+	added.Quantity = 2
+	small = append([]marketCartLine{added}, small...)
+	compare(1, small)
+	failCommit("UPDATE", "NEW", "PUT", existingID, `{"quantity":1}`)
+	compare(1, small)
+	mutate(1, "PUT", existingID, `{"quantity":1}`, 204)
+	changed := small[1]
+	changed.Quantity = 1
+	small[0], small[1] = changed, added
+	compare(1, small)
+	failCommit("DELETE", "OLD", "DELETE", existingID, "")
+	compare(1, small)
+	beforeOther := snapshot(true)
+	mutate(2, "DELETE", existingID, "", 204)
+	if snapshot(true) != beforeOther {
+		t.Fatal("unrelated buyer changed another cart")
+	}
+	mutate(1, "DELETE", existingID, "", 204)
+	mutate(1, "DELETE", existingID, "", 204)
+	small = small[1:]
+	compare(1, small)
+	compare(2, nil)
+	if snapshot(false) != beforeNonSparse {
+		t.Fatal("successful cart mutations changed another cart, products or orders")
+	}
+	checkDense()
 }

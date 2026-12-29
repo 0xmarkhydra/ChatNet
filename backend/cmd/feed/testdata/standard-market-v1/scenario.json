@@ -1,0 +1,22 @@
+{
+  "version":1,
+  "actors":["owner","friend","stranger","blocked","reverse","member"],
+  "blocks":[["owner","blocked"],["reverse","owner"]],
+  "shopIntroduction":"QA · Đồ dùng chuyến đi",
+  "products":[
+    {"key":"camera","title":"QA · Máy ảnh du lịch","category":"electronics","condition":"like_new","price":120000,"currency":"VND","stock":4,"status":"published","images":2},
+    {"key":"adapter","title":"QA · Bộ chuyển ổ cắm","category":"electronics","condition":"new","price":50000,"currency":"VND","stock":1,"status":"published","images":1},
+    {"key":"raincoat","title":"QA · Áo mưa dự thảo","category":"fashion","condition":"new","price":80000,"currency":"VND","stock":2,"status":"draft","images":0},
+    {"key":"archived","title":"QA · Vé cũ đã ẩn","category":"esim_tickets","condition":"unspecified","price":30000,"currency":"VND","stock":1,"status":"archived","images":0},
+    {"key":"bag","title":"QA · Túi du lịch","category":"fashion","condition":"used","price":120000,"currency":"VND","stock":3,"status":"published","images":0},
+    {"key":"usd","title":"QA · Dây đeo dự phòng","category":"sports","condition":"new","price":25,"currency":"USD","stock":2,"status":"published","images":0}
+  ],
+  "orders":[
+    {"key":"received","buyer":"friend","lines":{"camera":2,"adapter":1},"amount":290000,"currency":"VND","history":["pending_confirmation","confirmed","shipping","received"],"tracking":"QA-TRACK-123","notices":{"owner":["pending_confirmation"],"friend":["confirmed","shipping","received"]}},
+    {"key":"cancelled","buyer":"member","lines":{"camera":2},"amount":240000,"currency":"VND","history":["pending_confirmation","cancelled"],"notices":{"owner":["pending_confirmation","cancelled"],"member":["cancelled"]}}
+  ],
+  "priceEdit":{"product":"camera","title":"QA · Máy ảnh du lịch đã sửa","price":150000},
+  "finalStock":{"camera":2,"adapter":0,"raincoat":2,"archived":1,"bag":3,"usd":2},
+  "review":{"rating":5,"editedRating":4,"comment":"QA · Đồ dùng tốt 旅","editedComment":"QA · Đã nhận hàng 🌿"},
+  "reorder":{"added":{"camera":2},"unavailable":{"adapter":1}}
+}

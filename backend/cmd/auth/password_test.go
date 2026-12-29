@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -77,6 +78,8 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	codes := make(chan string, 16)
 	var notices atomic.Int32
 	var failNotice atomic.Bool
+	var failCodeFor atomic.Int64
+	var rejectedCodes atomic.Int32
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Subject, Text string }
 		if json.NewDecoder(r.Body).Decode(&b) != nil {
@@ -85,6 +88,23 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		}
 		code := regexp.MustCompile(`[0-9]{6}`).FindString(b.Text)
 		if code != "" {
+			if id := failCodeFor.Load(); id != 0 {
+				keys, err := rdb.Keys(r.Context(), fmt.Sprintf("chatnet:password-change:%d:*", id)).Result()
+				if err != nil || len(keys) != 1 {
+					t.Error("expected a single pending password challenge when attempting delivery")
+					w.WriteHeader(500)
+					return
+				}
+				// Simulate a verification attempt while delivery is in flight.
+				if err := rdb.Set(r.Context(), keys[0]+":attempts", 1, signupTTL).Err(); err != nil {
+					t.Error("cannot create fixture attempt")
+					w.WriteHeader(500)
+					return
+				}
+				rejectedCodes.Add(1)
+				w.WriteHeader(503)
+				return
+			}
 			codes <- code
 		} else {
 			notices.Add(1)
@@ -106,7 +126,58 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		"POST /api/auth/2fa/setup": s.twoFactorSetup, "POST /api/auth/2fa/enable": s.twoFactorEnable} {
 		mux.Handle(path, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
+	type rateSubject struct {
+		scope, subject string
+		window         int64
+	}
+	rateBuckets := map[rateSubject]int64{}
+	ownRate := func(scope, subject string, window time.Duration) {
+		t.Helper()
+		id := rateSubject{scope, subject, int64(window.Seconds())}
+		if _, ok := rateBuckets[id]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / id.window
+		if n, e := rdb.Exists(ctx, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)).Result(); e != nil || n != 0 {
+			t.Fatal("password fixture rate keys occupied", e)
+		}
+		rateBuckets[id] = bucket
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for id, start := range rateBuckets {
+			for b := start; b <= time.Now().Unix()/id.window; b++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", id.scope, b, id.subject))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("password fixture rate keys remain", err)
+		}
+	}()
 	var cleanup []int64
+	sessionKeys := map[string]struct{}{}
+	defer func() {
+		ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		keys := make([]string, 0, len(sessionKeys))
+		for k := range sessionKeys {
+			keys = append(keys, k)
+		}
+		if len(keys) > 0 {
+			if err := rdb.Del(ctx, keys...).Err(); err != nil {
+				t.Error("clean password change fixture session keys failed")
+			}
+		}
+	}()
 	defer func() {
 		for _, id := range cleanup {
 			db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
@@ -128,6 +199,10 @@ func TestPasswordChangeIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		cleanup = append(cleanup, u.ID)
+		ownRate("login-email", strings.ToLower(u.Email), 10*time.Minute)
+		for _, scope := range []string{"2fa-account", "2fa-setup", "password-change-account", "password-code-account"} {
+			ownRate(scope, fmt.Sprint(u.ID), 10*time.Minute)
+		}
 		return u
 	}
 	type reply struct {
@@ -146,11 +221,60 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatal(err)
 		}
+		if v.Ticket != "" {
+			ownRate("2fa-ticket", twoFactorHash("ticket", v.Ticket), twoFactorTTL)
+		}
+		// A password proof token is not a session; require the refresh pair.
+		if v.Refresh != "" && v.Access != "" {
+			claims, err := authx.Parse(s.jwtSecret, v.Access)
+			if err != nil || claims.SessionID == "" {
+				t.Fatal("invalid issued password fixture session")
+			}
+			owned := false
+			for _, id := range cleanup {
+				if id == claims.UserID {
+					owned = true
+					break
+				}
+			}
+			if !owned {
+				t.Fatal("issued session does not belong to password fixture")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				sessionKeys[fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, claims.UserID, claims.SessionID)] = struct{}{}
+			}
+		}
 		return v
 	}
+	stamp := uint64(time.Now().UnixNano())
+	remote := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stamp>>48, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+	ip := clientIP(&http.Request{RemoteAddr: remote}, nil)
+	firstBucket := time.Now().Unix() / 600
+	ipScopes := []string{"login-ip", "password-code-ip", "password-change-ip", "signup-verify-ip", "2fa-manage-ip", "2fa-verify-ip"}
+	var initialKeys []string
+	for _, scope := range ipScopes {
+		initialKeys = append(initialKeys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, firstBucket, ip))
+	}
+	if n, err := rdb.Exists(ctx, initialKeys...).Result(); err != nil || n != 0 {
+		t.Fatal("password fixture IP rate keys not empty", err)
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for b := firstBucket; b <= time.Now().Unix()/600; b++ {
+			for _, scope := range ipScopes {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, b, ip))
+			}
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("clean password fixture IP rate keys failed", err)
+		}
+	}()
 	req := func(method, path, body, access string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.RemoteAddr = remote
 		if access != "" {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
@@ -162,7 +286,11 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		return w
 	}
 	login := func(u user, password string, want int) *httptest.ResponseRecorder {
-		return req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		w := req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		if want == 200 {
+			decode(w)
+		}
+		return w
 	}
 	base := "/api/auth/password"
 	getCode := func(access string) (string, string) {
@@ -214,6 +342,19 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	if status := decode(req("GET", base, "", vAccess, 200)); status.HasPassword || status.ChangedAt != nil {
 		t.Fatal("email-only password status incorrect")
 	}
+	// A transport failure must not leave a usable proof or attempt counter.
+	failCodeFor.Store(v.ID)
+	unavailable := req("POST", base+"/code", "{}", vAccess, 502)
+	failCodeFor.Store(0)
+	if rejectedCodes.Load() != 1 || decode(unavailable).Access != "" || unavailable.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("failed code delivery returned invalid response")
+	}
+	if keys, err := rdb.Keys(ctx, fmt.Sprintf("chatnet:password-change:%d:*", v.ID)).Result(); err != nil || len(keys) != 0 {
+		t.Fatal("failed delivery left a password challenge or attempt counter")
+	}
+	if status := decode(req("GET", base, "", vAccess, 200)); status.HasPassword || status.ChangedAt != nil {
+		t.Fatal("failed email delivery changed password state")
+	}
 	token, code := getCode(vAccess)
 	req("PUT", base, emailProof(token, code, "new-pass-other"), first.Access, 401)
 	signToken, _ := randomURL(32)
@@ -249,6 +390,7 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	}
 	req("PUT", base, emailProof(expired, expiredCode, "expired-password"), first.Access, 401)
 	emailToken, _ := randomURL(32)
+	ownRate("signup-verify-token", emailToken, 10*time.Minute)
 	emailCode := "234567"
 	if err := s.savePending(ctx, emailToken, pendingSignup{EmailOnly: true, Email: u.Email, Username: u.Username, DisplayName: u.DisplayName, PasswordHash: "!", CodeHash: s.otpHash(emailToken, emailCode)}, signupTTL); err != nil {
 		t.Fatal(err)
@@ -281,8 +423,162 @@ func TestPasswordChangeIntegration(t *testing.T) {
 	req("POST", "/api/auth/2fa/verify", fmt.Sprintf(`{"ticket":%q,"code":%q}`, pending.Ticket, enabled.Recovery[1]), "", 410)
 	req("PUT", base, withMFA("new-password", "other-password", enabled.Recovery[0]), active, 401)
 	login(m, "old-password", 401)
-	if got := decode(login(m, "new-password", 200)); !got.Required {
+	got := decode(login(m, "new-password", 200))
+	if !got.Required {
 		t.Fatal("password change disabled 2FA")
 	}
 	req("GET", base, "", active, 200)
+	claims, err := authx.Parse(s.jwtSecret, other.Access)
+	if err != nil {
+		t.Fatal("invalid revoked fixture session")
+	}
+	if ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", claims.UserID, claims.SessionID)).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("password change marker must outlive access token", err)
+	}
+	t.Run("two MFA sessions contend to change one password", func(t *testing.T) {
+		// Reuse the enrolled account. A distinct recovery code creates the
+		// second session before both request different new passwords.
+		second := decode(req("POST", "/api/auth/2fa/verify", fmt.Sprintf(`{"ticket":%q,"code":%q}`, got.Ticket, enabled.Recovery[1]), "", 200))
+		if second.Access == "" || second.Refresh == "" {
+			t.Fatal("second session missing")
+		}
+		pending := decode(login(m, "new-password", 200))
+		if !pending.Required || pending.Ticket == "" {
+			t.Fatal("pending login missing")
+		}
+		var hashes []string
+		var step int64
+		if err := db.QueryRow(ctx, "SELECT recovery_hashes,last_totp_step FROM user_two_factor WHERE user_id=$1 AND enabled", m.ID).Scan(&hashes, &step); err != nil || len(hashes) != 8 {
+			t.Fatal("unexpected pre-race recovery state", err)
+		}
+		var auditBefore int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='password_changed'", m.ID).Scan(&auditBefore); err != nil {
+			t.Fatal(err)
+		}
+		failNotice.Store(false)
+		beforeNotice := notices.Load()
+		access := [2]string{active, second.Access}
+		passwords := [2]string{"concurrent-pass-a", "concurrent-pass-b"}
+		proofs := [2]string{enabled.Recovery[2], enabled.Recovery[3]}
+		var claims [2]*authx.Claims
+		for i := range claims {
+			claims[i], err = authx.Parse(s.jwtSecret, access[i])
+			if err != nil || claims[i].UserID != m.ID {
+				t.Fatal("invalid race session")
+			}
+			req("GET", base, "", access[i], 200)
+		}
+		if claims[0].SessionID == claims[1].SessionID {
+			t.Fatal("fixture sessions identical")
+		}
+		wait, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		holder, err := db.Begin(wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer holder.Rollback(context.Background())
+		var locked int64
+		if err := holder.QueryRow(wait, "SELECT id FROM users WHERE id=$1 FOR UPDATE", m.ID).Scan(&locked); err != nil || locked != m.ID {
+			t.Fatal("could not hold account row", err)
+		}
+		var pid int
+		if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		type result struct {
+			index int
+			w     *httptest.ResponseRecorder
+		}
+		results := make(chan result, 2)
+		for i := range access {
+			go func(i int) {
+				r := httptest.NewRequest("PUT", base, strings.NewReader(withMFA("new-password", passwords[i], proofs[i]))).WithContext(wait)
+				r.RemoteAddr = remote
+				r.Header.Set("Authorization", "Bearer "+access[i])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				results <- result{i, w}
+			}(i)
+		}
+		observed := false
+		for wait.Err() == nil {
+			var count, direct int
+			err = db.QueryRow(wait, `SELECT count(*),count(*) FILTER(WHERE $1::int=ANY(pg_blocking_pids(pid)))
+				FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+				AND query LIKE '%FROM users WHERE id=$1 FOR UPDATE%'`, pid).Scan(&count, &direct)
+			if err != nil {
+				break
+			}
+			if count >= 2 && direct >= 1 {
+				observed = true
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if observed && err == nil {
+			err = holder.Commit(wait)
+		} else {
+			_ = holder.Rollback(context.Background())
+		}
+		var replies [2]*httptest.ResponseRecorder
+		for range replies {
+			select {
+			case res := <-results:
+				replies[res.index] = res.w
+			case <-wait.Done():
+				t.Fatal("password changes did not finish")
+			}
+		}
+		if !observed || err != nil {
+			t.Fatal("did not observe both account-lock waits", err)
+		}
+		winner := -1
+		for i, w := range replies {
+			switch w.Code {
+			case 200:
+				if winner != -1 {
+					t.Fatal("both password changes succeeded")
+				}
+				winner = i
+			case 401:
+				if w.Header().Get("Cache-Control") != "no-store" || decode(w).Access != "" {
+					t.Fatal("denial exposed credentials")
+				}
+			default:
+				t.Fatal("unexpected password race response", w.Code)
+			}
+		}
+		if winner < 0 {
+			t.Fatal("no password change succeeded")
+		}
+		loser := 1 - winner
+		var hash string
+		if err := db.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1", m.ID).Scan(&hash); err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(passwords[winner])) != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(passwords[loser])) == nil {
+			t.Fatal("password does not match winning request")
+		}
+		var after []string
+		var afterStep int64
+		consumed := twoFactorHash("recovery", proofs[winner])
+		want := slices.DeleteFunc(slices.Clone(hashes), func(v string) bool { return v == consumed })
+		if err := db.QueryRow(ctx, "SELECT recovery_hashes,last_totp_step FROM user_two_factor WHERE user_id=$1 AND enabled", m.ID).Scan(&after, &afterStep); err != nil || len(want) != len(hashes)-1 || !slices.Equal(after, want) || afterStep != step {
+			t.Fatal("losing recovery proof consumed or 2FA state changed", err)
+		}
+		var sessions, audits int
+		var remaining string
+		if err := db.QueryRow(ctx, "SELECT count(*),COALESCE(min(session_id::text),'') FROM auth_sessions WHERE user_id=$1", m.ID).Scan(&sessions, &remaining); err != nil || sessions != 1 || remaining != claims[winner].SessionID {
+			t.Fatal("winning session not exclusively preserved", err)
+		}
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM account_security_events WHERE user_id=$1 AND kind='password_changed'", m.ID).Scan(&audits); err != nil || audits != auditBefore+1 || notices.Load() != beforeNotice+1 {
+			t.Fatal("password race created missing or duplicate audit/notice", err)
+		}
+		req("GET", base, "", access[winner], 200)
+		req("GET", base, "", access[loser], 401)
+		req("POST", "/api/auth/2fa/verify", fmt.Sprintf(`{"ticket":%q,"code":%q}`, pending.Ticket, enabled.Recovery[4]), "", 410)
+		login(m, "new-password", 401)
+		login(m, passwords[loser], 401)
+		if reply := decode(login(m, passwords[winner], 200)); !reply.Required || reply.Access != "" {
+			t.Fatal("winner bypassed 2FA")
+		}
+	})
 }

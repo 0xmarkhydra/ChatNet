@@ -458,7 +458,7 @@ class _GroupNotificationsScreenState extends State<GroupNotificationsScreen> {
       final rows = objects(await widget.api.request('GET', '$_base/channels'));
       await Future.wait([
         for (final row in rows)
-          if ((row['id'] as num?)?.toInt() case final id? when id > 0)
+          if ((row['id'] as num?)?.toInt() case final id? when id >= 0)
             widget.api
                 .request('GET', '$_base/channels/$id/notifications')
                 .then(
@@ -567,7 +567,9 @@ class _GroupNotificationsScreenState extends State<GroupNotificationsScreen> {
                 SovoRow(
                   icon: LucideIcons.hash,
                   color: SovoTileColors.slate,
-                  title: '${channel['name'] ?? ''}',
+                  title: channel['id'] == 0
+                      ? tr(context, 'inbox.general')
+                      : '${channel['name'] ?? ''}',
                   trailing: Switch(
                     key: ValueKey('group-notify-channel-${channel['id']}'),
                     value: channelMuted[channel['id']] != true,

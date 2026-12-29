@@ -62,95 +62,125 @@ func TestExpiryMediaLockOrderIntegration(t *testing.T) {
 			t.Error(e)
 		}
 	})
-	// Hold the middle lock while the checker receives reverse-sorted input with duplicates.
-	held, e := db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer held.Rollback(ctx)
-	if e = lockExpiryMedia(ctx, held, b); e != nil {
-		t.Fatal(e)
-	}
-	checker, e := db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer checker.Rollback(ctx)
-	var pid int
-	if e = checker.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); e != nil {
-		t.Fatal(e)
-	}
-	done := make(chan error, 1)
-	go func() { done <- checkExpiryMedia(ctx, checker, expiryMediaAttachments(c, b, a, a)) }()
-	// Observe the actual advisory-lock wait, not an arbitrary sleep.
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		var waiting bool
-		if e = db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=$1 AND locktype='advisory' AND NOT granted)", pid).Scan(&waiting); e != nil {
-			t.Fatal(e)
-		}
-		if waiting {
-			break
-		}
-		select {
-		case e := <-done:
-			t.Fatalf("checker did not wait: %v", e)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("no advisory lock wait")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	probe, e := db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer probe.Rollback(ctx)
-	try := func(ref string, want bool) {
+	probe := func(t *testing.T, refs []string, want []bool) {
 		t.Helper()
-		var got bool
-		if e := probe.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('chatnet:expiry-media:' || $1::text,0))", ref).Scan(&got); e != nil || got != want {
-			t.Fatalf("try %s got %v wanted %v: %v", ref, got, want, e)
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		for i, ref := range refs {
+			var got bool
+			if err = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('chatnet:expiry-media:' || $1::text,0))", ref).Scan(&got); err != nil || got != want[i] {
+				t.Fatalf("try %s got %v wanted %v: %v", ref, got, want[i], err)
+			}
+		}
+		if err = tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
 		}
 	}
-	try(a, false) // acquired before waiting
-	try(c, true)  // never acquired a later lock out of order
-	if e = probe.Rollback(ctx); e != nil {
-		t.Fatal(e)
-	}
-	// The waiting checker must see the state committed by the holder after lock acquisition.
-	if _, e = held.Exec(ctx, "INSERT INTO expired_message_media(storage_ref,owner_id,state) VALUES($1,1,'pending')", b); e != nil {
-		t.Fatal(e)
-	}
-	if e = held.Commit(ctx); e != nil {
-		t.Fatal(e)
-	}
-	select {
-	case e = <-done:
-		if !errors.Is(e, errExpiredMedia) {
-			t.Fatalf("reused newly pending ref: %v", e)
+	all := []string{a, b, c}
+	// Exercise both outcomes of the contended scalar fallback, including a pending
+	// ref that becomes reusable only after the holder commits its shared state.
+	for _, state := range []string{"pending", "shared"} {
+		t.Run(state, func(t *testing.T) {
+			if state == "shared" {
+				// Seed the old committed state even when this subtest runs alone.
+				if _, e := db.Exec(ctx, "INSERT INTO expired_message_media(storage_ref,owner_id,state) VALUES($1,1,'pending') ON CONFLICT(storage_ref) DO UPDATE SET state='pending'", b); e != nil {
+					t.Fatal(e)
+				}
+			}
+			held, e := db.Begin(ctx)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer held.Rollback(ctx)
+			var holderPID int
+			if e = held.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holderPID); e != nil {
+				t.Fatal(e)
+			}
+			if e = lockExpiryMedia(ctx, held, b); e != nil {
+				t.Fatal(e)
+			}
+			checker, e := db.Begin(ctx)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer checker.Rollback(ctx)
+			var pid int
+			if e = checker.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); e != nil {
+				t.Fatal(e)
+			}
+			checkCtx, stop := context.WithCancel(ctx)
+			done := make(chan error, 1)
+			go func() { done <- checkExpiryMedia(checkCtx, checker, expiryMediaAttachments(c, b, a, a)) }()
+			joined := false
+			defer func() {
+				stop()
+				if !joined {
+					<-done
+				}
+			}()
+			// Wait for this exact holder to block the checker on an advisory lock.
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				var waiting bool
+				if e = db.QueryRow(ctx, "SELECT $2::int=ANY(pg_blocking_pids($1)) AND EXISTS(SELECT 1 FROM pg_locks WHERE pid=$1 AND locktype='advisory' AND NOT granted)", pid, holderPID).Scan(&waiting); e != nil {
+					t.Fatal(e)
+				}
+				if waiting {
+					break
+				}
+				select {
+				case e := <-done:
+					joined = true
+					t.Fatalf("checker did not wait: %v", e)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no advisory lock wait")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			probe(t, all, []bool{false, false, true})
+			// The checker must see the new state after the holder commits, never the old snapshot.
+			if _, e = held.Exec(ctx, "INSERT INTO expired_message_media(storage_ref,owner_id,state) VALUES($1,1,$2) ON CONFLICT(storage_ref) DO UPDATE SET state=EXCLUDED.state", b, state); e != nil {
+				t.Fatal(e)
+			}
+			if e = held.Commit(ctx); e != nil {
+				t.Fatal(e)
+			}
+			select {
+			case e = <-done:
+				joined = true
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if state == "pending" {
+				if !errors.Is(e, errExpiredMedia) {
+					t.Fatalf("reused newly pending ref: %v", e)
+				}
+				if e = checker.Rollback(ctx); e != nil {
+					t.Fatal(e)
+				}
+			} else {
+				if e != nil {
+					t.Fatalf("shared ref rejected after holder commit: %v", e)
+				}
+				probe(t, all, []bool{false, false, false})
+				if e = checker.Commit(ctx); e != nil {
+					t.Fatal(e)
+				}
+			}
+			probe(t, all, []bool{true, true, true})
+			t.Logf("observed holder wait, committed %s state, verified lock release", state)
+		})
+		if t.Failed() {
+			return
 		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	if e = checker.Rollback(ctx); e != nil {
-		t.Fatal(e)
-	}
-	// Rollback releases every held prefix lock.
-	probe, e = db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer probe.Rollback(ctx)
-	try(a, true)
-	try(b, true)
-	try(c, true)
-	if e = probe.Rollback(ctx); e != nil {
-		t.Fatal(e)
 	}
 	// The reverse order also remains deadlock-free with concurrent checkers.
-	if _, e = db.Exec(ctx, "UPDATE expired_message_media SET state='shared' WHERE storage_ref=$1", b); e != nil {
+	if _, e := db.Exec(ctx, "UPDATE expired_message_media SET state='shared' WHERE storage_ref=$1", b); e != nil {
 		t.Fatal(e)
 	}
 	start := make(chan struct{})
@@ -172,12 +202,12 @@ func TestExpiryMediaLockOrderIntegration(t *testing.T) {
 	}
 	close(start)
 	for range 2 {
-		if e = <-results; e != nil {
+		if e := <-results; e != nil {
 			t.Fatal(e)
 		}
 	}
 	// The uncontended bulk path must hold all unique advisory locks until commit.
-	checker, e = db.Begin(ctx)
+	checker, e := db.Begin(ctx)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -185,28 +215,11 @@ func TestExpiryMediaLockOrderIntegration(t *testing.T) {
 	if e = checkExpiryMedia(ctx, checker, expiryMediaAttachments(c, b, a, b)); e != nil {
 		t.Fatal(e)
 	}
-	probe, e = db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer probe.Rollback(ctx)
-	try(a, false)
-	try(b, false)
-	try(c, false)
-	if e = probe.Rollback(ctx); e != nil {
-		t.Fatal(e)
-	}
+	probe(t, all, []bool{false, false, false})
 	if e = checker.Commit(ctx); e != nil {
 		t.Fatal(e)
 	}
-	probe, e = db.Begin(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer probe.Rollback(ctx)
-	try(a, true)
-	try(b, true)
-	try(c, true)
+	probe(t, all, []bool{true, true, true})
 
 }
 

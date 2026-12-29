@@ -110,12 +110,20 @@ func TestEmailAuthIntegration(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
 	t.Cleanup(func() { _ = rdb.Close() })
 	codes := make(chan string, 10)
+	var rejectMail atomic.Bool
+	failedMail := make(chan struct{ key, code string }, 2)
 	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Text string }
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		codes <- regexp.MustCompile(`[0-9]{6}`).FindString(body.Text)
+		code := regexp.MustCompile(`[0-9]{6}`).FindString(body.Text)
+		if rejectMail.Load() {
+			failedMail <- struct{ key, code string }{r.Header.Get("Idempotency-Key"), code}
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		codes <- code
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer mail.Close()
@@ -136,7 +144,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	}
 	email := suffix + "@example.com"
 	defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", email)
-	start := func() (string, string) {
+	start := func(email string) (string, string) {
 		t.Helper()
 		w := call(s.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, strings.ToUpper(email)), http.StatusAccepted)
 		var result struct{ VerificationToken string }
@@ -150,7 +158,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 		t.Helper()
 		return call(s.registerVerify, "/api/auth/email/verify", fmt.Sprintf(`{"token":%q,"code":%q}`, token, code), status)
 	}
-	token, code := start()
+	token, code := start(email)
 	var count int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", email).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("account created before verification: %d, %v", count, err)
@@ -180,7 +188,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	if _, err := db.Exec(ctx, "UPDATE users SET password_hash=$1,display_name='Old Name' WHERE email=$2", string(hash), email); err != nil {
 		t.Fatal(err)
 	}
-	token, code = start()
+	token, code = start(email)
 	result = verify(token, code, http.StatusOK)
 	var returning struct{ User user }
 	if err := json.Unmarshal(result.Body.Bytes(), &returning); err != nil {
@@ -191,7 +199,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	}
 	call(s.login, "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":"old-password"}`, email), http.StatusOK)
 
-	token, code = start()
+	token, code = start(email)
 	wrong := "000000"
 	if code == wrong {
 		wrong = "111111"
@@ -213,7 +221,7 @@ func TestEmailAuthIntegration(t *testing.T) {
 	verify(token, wrong, http.StatusGone)
 	verify(token, newCode, http.StatusGone)
 
-	token, code = start()
+	token, code = start(email)
 	if err := rdb.PExpire(ctx, signupPendingKey(token), time.Millisecond).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +273,300 @@ func TestEmailAuthIntegration(t *testing.T) {
 	if ok, err := s.replacePending(ctx, token, pending.CodeHash, pending); err != nil || ok {
 		t.Fatalf("resend resurrected consumed OTP: %v", err)
 	}
+	// Both failure points consume the one-time OTP. Recovery requires a new
+	// challenge, and must never create a duplicate identity or phantom session.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noCredentials := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		var response map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &response) != nil || response["token"] != nil ||
+			response["refreshToken"] != nil || response["ticket"] != nil || response["user"] != nil {
+			t.Fatal("failed email verification exposed credentials")
+		}
+	}
+	type verified struct {
+		Token, RefreshToken string
+		User                user
+	}
+	checkSuccess := func(w *httptest.ResponseRecorder, email string) verified {
+		t.Helper()
+		var v verified
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || v.Token == "" || v.RefreshToken == "" || v.User.Email != email {
+			t.Fatal("fresh OTP did not grant a session")
+		}
+		claims, err := authx.Parse(s.jwtSecret, v.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if active, err := authx.SessionActive(ctx, db, claims); err != nil || !active {
+			t.Fatal("fresh OTP session not active")
+		}
+		var accounts, sessions, events int
+		if err := db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM users WHERE email=$1),
+			(SELECT count(*) FROM auth_sessions WHERE user_id=$2),
+			(SELECT count(*) FROM account_security_events WHERE user_id=$2 AND kind='login')`, email, v.User.ID).Scan(&accounts, &sessions, &events); err != nil ||
+			accounts != 1 || sessions != 1 || events != 1 {
+			t.Fatal("fresh OTP did not create exactly one account, session and login event")
+		}
+		return v
+	}
+	if !t.Run("account commit failure requires fresh OTP", func(t *testing.T) {
+		address := suffix + "-account-fault@example.invalid"
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+		challenge, proof := start(address)
+		name := "email_account_commit_" + suffix
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture account commit fault'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		func() {
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.email='%s') EXECUTE FUNCTION %s()", name, address, name))
+			defer exec("DROP TRIGGER " + name + " ON users")
+			noCredentials(verify(challenge, proof, 500))
+			var n int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", address).Scan(&n); err != nil || n != 0 {
+				t.Fatal("failed account creation persisted identity")
+			}
+			noCredentials(verify(challenge, proof, 410))
+		}()
+		fresh, next := start(address)
+		checkSuccess(verify(fresh, next, 200), address)
+		noCredentials(verify(fresh, next, 410))
+	}) {
+		return
+	}
+	if !t.Run("session commit failure preserves verified identity", func(t *testing.T) {
+		address := suffix + "-session-fault@example.invalid"
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+		challenge, proof := start(address)
+		name := "email_session_commit_" + suffix
+		exec(fmt.Sprintf("CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS(SELECT 1 FROM users WHERE id=NEW.user_id AND email='%s') THEN RAISE EXCEPTION 'fixture session commit fault'; END IF; RETURN NULL; END $$", name, address))
+		defer exec("DROP FUNCTION " + name + "()")
+		var prior user
+		func() {
+			exec("CREATE CONSTRAINT TRIGGER " + name + " AFTER INSERT ON auth_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION " + name + "()")
+			defer exec("DROP TRIGGER " + name + " ON auth_sessions")
+			noCredentials(verify(challenge, proof, 503))
+			var verifiedAt bool
+			var sessions, events int
+			if err := db.QueryRow(ctx, `SELECT id,email,username,display_name,created_at,email_verified_at IS NOT NULL,
+				(SELECT count(*) FROM auth_sessions WHERE user_id=u.id),
+				(SELECT count(*) FROM account_security_events WHERE user_id=u.id) FROM users u WHERE email=$1`, address).Scan(
+				&prior.ID, &prior.Email, &prior.Username, &prior.DisplayName, &prior.CreatedAt, &verifiedAt, &sessions, &events); err != nil ||
+				!verifiedAt || prior.ID <= 0 || sessions != 0 || events != 0 {
+				t.Fatal("failed session creation lost verified identity or persisted session/history")
+			}
+			noCredentials(verify(challenge, proof, 410))
+		}()
+		fresh, next := start(address)
+		v := checkSuccess(verify(fresh, next, 200), address)
+		if v.User.ID != prior.ID || v.User.Username != prior.Username || v.User.DisplayName != prior.DisplayName || !v.User.CreatedAt.Equal(prior.CreatedAt) {
+			t.Fatal("fresh OTP replaced identity")
+		}
+		noCredentials(verify(fresh, next, 410))
+	}) {
+		return
+	}
+
+	// The password signup path must not issue an OTP for an existing identity,
+	// and two verified challenges racing for one username cannot both win.
+	const legacyStart = "/api/auth/register/start"
+	const legacyVerify = "/api/auth/register/verify"
+	legacyName := suffix + "-legacy"
+	addresses := [2]string{suffix + "-legacy-a@example.invalid", suffix + "-legacy-b@example.invalid"}
+	for _, address := range addresses {
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	}
+	legacyBody := func(address, name string, i int) string {
+		return fmt.Sprintf(`{"email":%q,"username":%q,"password":%q,"displayName":%q}`, address, name, fmt.Sprintf("fixture-password-%d", i), fmt.Sprintf("Legacy fixture %d", i))
+	}
+	for _, body := range []string{legacyBody(strings.ToUpper(email), legacyName, 0), legacyBody(addresses[0], strings.ToUpper(session.User.Username), 0)} {
+		w := call(s.registerStart, legacyStart, body, http.StatusConflict)
+		noCredentials(w)
+		var response map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &response) != nil || response["verificationToken"] != nil || len(codes) != 0 {
+			t.Fatal("duplicate signup issued an OTP or verification token")
+		}
+	}
+	var challenges, proofs [2]string
+	for i, address := range addresses {
+		w := call(s.registerStart, legacyStart, legacyBody(address, strings.ToUpper(legacyName), i), http.StatusAccepted)
+		var response struct{ VerificationToken string }
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.VerificationToken == "" {
+			t.Fatal("missing legacy challenge", err)
+		}
+		challenges[i] = response.VerificationToken
+		t.Cleanup(func() { _ = s.clearPending(ctx, response.VerificationToken) })
+		proofs[i] = <-codes
+	}
+	if challenges[0] == challenges[1] {
+		t.Fatal("signup challenges shared a token")
+	}
+	var rows int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE username=$1 OR email=ANY($2::text[])", legacyName, addresses[:]).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("account persisted before successful verification", rows, err)
+	}
+	startRace := make(chan struct{})
+	results := make(chan struct {
+		i int
+		w *httptest.ResponseRecorder
+	}, 2)
+	for i := range challenges {
+		go func() {
+			<-startRace
+			w := httptest.NewRecorder()
+			s.registerVerify(w, httptest.NewRequest(http.MethodPost, legacyVerify, strings.NewReader(fmt.Sprintf(`{"token":%q,"code":%q}`, challenges[i], proofs[i]))))
+			results <- struct {
+				i int
+				w *httptest.ResponseRecorder
+			}{i, w}
+		}()
+	}
+	close(startRace)
+	var responses [2]*httptest.ResponseRecorder
+	for range challenges {
+		result := <-results
+		responses[result.i] = result.w
+	}
+	winner, conflicts := -1, 0
+	for i, response := range responses {
+		switch response.Code {
+		case http.StatusCreated:
+			if winner != -1 {
+				t.Fatal("both legacy challenges created accounts")
+			}
+			winner = i
+			v := checkSuccess(response, addresses[winner])
+			var storedHash string
+			if v.User.Username != legacyName || v.User.DisplayName != fmt.Sprintf("Legacy fixture %d", winner) {
+				t.Fatal("wrong verified signup identity")
+			}
+			if err := db.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1", v.User.ID).Scan(&storedHash); err != nil ||
+				bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(fmt.Sprintf("fixture-password-%d", winner))) != nil {
+				t.Fatal("verified account lost winning password")
+			}
+		case http.StatusConflict:
+			conflicts++
+			noCredentials(response)
+		default:
+			t.Fatalf("unexpected legacy verification status %d", response.Code)
+		}
+	}
+	if winner < 0 || conflicts != 1 {
+		t.Fatal("expected exactly one verified identity and one conflict")
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE username=$1 OR email=ANY($2::text[])", legacyName, addresses[:]).Scan(&rows); err != nil || rows != 1 {
+		t.Fatal("duplicate identity persisted", rows, err)
+	}
+	for i := range challenges {
+		noCredentials(call(s.registerVerify, legacyVerify, fmt.Sprintf(`{"token":%q,"code":%q}`, challenges[i], proofs[i]), http.StatusGone))
+	}
+
+	// A rejected mail must leave no initial challenge or account. Resend
+	// failures must retain the existing OTP attempt budget and permit recovery.
+	address := suffix + "-mail-fault@example.invalid"
+	defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	rejectMail.Store(true)
+	noCredentials(call(s.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, address), http.StatusBadGateway))
+	failed := <-failedMail
+	key, ok := strings.CutPrefix(failed.key, "chatnet-signup-otp-")
+	if !ok || len(key) <= 17 || key[len(key)-17] != '-' {
+		t.Fatal("invalid synthetic mail idempotency key")
+	}
+	tokenPart := key[:len(key)-17]
+	if !tokenRE.MatchString(tokenPart) || !codeRE.MatchString(failed.code) {
+		t.Fatal("invalid synthetic mail idempotency key")
+	}
+	t.Cleanup(func() { _ = s.clearPending(ctx, tokenPart) })
+	if n, err := rdb.Exists(ctx, signupPendingKey(tokenPart), signupAttemptsKey(tokenPart)).Result(); err != nil || n != 0 {
+		t.Fatal("failed initial email left a challenge", n, err)
+	}
+	noCredentials(verify(tokenPart, failed.code, http.StatusGone))
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", address).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("failed mail persisted account", rows, err)
+	}
+	rejectMail.Store(false)
+	fresh, proof := start(address)
+	if fresh == tokenPart {
+		t.Fatal("fresh signup reused failed challenge")
+	}
+	wrong = "000000"
+	if proof == wrong {
+		wrong = "111111"
+	}
+	noCredentials(verify(fresh, wrong, http.StatusUnauthorized))
+	rejectMail.Store(true)
+	noCredentials(call(s.registerResend, "/api/auth/email/resend", fmt.Sprintf(`{"token":%q}`, fresh), http.StatusBadGateway))
+	failed = <-failedMail
+	if !strings.HasPrefix(failed.key, "chatnet-signup-otp-"+fresh+"-") {
+		t.Fatal("failed resend used wrong challenge")
+	}
+	if attempts := rdb.Get(ctx, signupAttemptsKey(fresh)).Val(); attempts != "1" {
+		t.Fatal("mail failure reset OTP attempt budget")
+	}
+	rejectMail.Store(false)
+	call(s.registerResend, "/api/auth/email/resend", fmt.Sprintf(`{"token":%q}`, fresh), http.StatusOK)
+	recovered := <-codes
+	if attempts := rdb.Get(ctx, signupAttemptsKey(fresh)).Val(); attempts != "1" {
+		t.Fatal("successful retry reset OTP attempt budget")
+	}
+	checkSuccess(verify(fresh, recovered, 200), address)
+	noCredentials(verify(fresh, recovered, http.StatusGone))
+
+	// A pending OTP survives a planned pepper rotation only during its
+	// configured grace window. The actual Redis script consumes it once.
+	graceAddress := suffix + "-rotation-grace@example.invalid"
+	expiredAddress := suffix + "-rotation-expired@example.invalid"
+	for _, address := range []string{graceAddress, expiredAddress} {
+		defer db.Exec(ctx, "DELETE FROM users WHERE email=$1", address)
+	}
+	graceToken, graceCode := start(graceAddress)
+	expiredToken, expiredCode := start(expiredAddress)
+	rotated := *s
+	rotated.otpPepper = "rotated-fixture-pepper"
+	rotated.otpRotation = authx.NewSecretRotation([]string{s.otpPepper}, time.Now().Add(time.Hour))
+	rotatedVerify := func(token, code string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		return call(rotated.registerVerify, "/api/auth/email/verify", fmt.Sprintf(`{"token":%q,"code":%q}`, token, code), status)
+	}
+	checkSuccess(rotatedVerify(graceToken, graceCode, 200), graceAddress)
+	noCredentials(rotatedVerify(graceToken, graceCode, http.StatusGone))
+	noCredentials(verify(graceToken, graceCode, http.StatusGone))
+	if n, err := rdb.Exists(ctx, signupPendingKey(graceToken), signupAttemptsKey(graceToken)).Result(); err != nil || n != 0 {
+		t.Fatal("rotated OTP was not consumed", n, err)
+	}
+	rotated.otpRotation = authx.NewSecretRotation([]string{s.otpPepper}, time.Now().Add(-time.Second))
+	for i := 1; i <= maxOTPAttempts; i++ {
+		want := http.StatusUnauthorized
+		if i == maxOTPAttempts {
+			want = http.StatusGone
+		}
+		noCredentials(rotatedVerify(expiredToken, expiredCode, want))
+		if i < maxOTPAttempts && rdb.Get(ctx, signupAttemptsKey(expiredToken)).Val() != fmt.Sprint(i) {
+			t.Fatal("retired-key rejection did not consume attempt budget")
+		}
+	}
+	noCredentials(rotatedVerify(expiredToken, expiredCode, http.StatusGone))
+	if n, err := rdb.Exists(ctx, signupPendingKey(expiredToken), signupAttemptsKey(expiredToken)).Result(); err != nil || n != 0 {
+		t.Fatal("exhausted retired OTP keys remained", n, err)
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE email=$1", expiredAddress).Scan(&rows); err != nil || rows != 0 {
+		t.Fatal("retired OTP created account past grace window", rows, err)
+	}
+	// Recovery uses a newly issued challenge with the current pepper.
+	w := call(rotated.registerStart, "/api/auth/email/start", fmt.Sprintf(`{"email":%q}`, expiredAddress), http.StatusAccepted)
+	var rotatedChallenge struct{ VerificationToken string }
+	if err := json.Unmarshal(w.Body.Bytes(), &rotatedChallenge); err != nil || rotatedChallenge.VerificationToken == "" || rotatedChallenge.VerificationToken == expiredToken {
+		t.Fatal("missing fresh rotated challenge", err)
+	}
+	t.Cleanup(func() { _ = rotated.clearPending(ctx, rotatedChallenge.VerificationToken) })
+	proof = <-codes
+	checkSuccess(rotatedVerify(rotatedChallenge.VerificationToken, proof, 200), expiredAddress)
+	noCredentials(rotatedVerify(rotatedChallenge.VerificationToken, proof, http.StatusGone))
 }
 
 func TestRegisterRejectsPasswordBeyondBcryptLimit(t *testing.T) {

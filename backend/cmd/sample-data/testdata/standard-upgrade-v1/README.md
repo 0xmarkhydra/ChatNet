@@ -1,0 +1,19 @@
+# Standard upgrade snapshot v1
+
+Run TestStandardUpgradeSnapshotIntegration using local disposable test_d or
+chatnet_it. A newly named isolated schema uses production database.Migrate
+and the existing sample-data seed. The test adds synthetic cross-domain
+relations, including repost, attachment metadata, story, read cursor, receipt,
+session, saved places, journal/documents, call/reminder and safety grant.
+No real user or external media bytes are used.
+
+All base tables in the owned schema are compared by ordered canonical row
+JSON and SHA-256 digest plus exact row count, without printing values or
+credential hashes. Sequence high-water marks cannot regress. A controlled
+same-count mutation in a rolled-back transaction confirms that the digest
+oracle detects value changes. The simulated pre-102 event table is restored
+by actual migration with the public visibility default; all existing columns
+are compared. Reopen clients and run two concurrent real migrations, then
+compare all restored tables bit-for-bit again. Finally append a new post and
+verify its ID advances while all prior rows remain. Only the owned schema
+is removed. No production backup or external storage restoration is claimed.

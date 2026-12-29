@@ -16,6 +16,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -27,7 +28,11 @@ func TestSavedMessagesIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := disposableChatDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,12 +238,28 @@ func TestSavedMessagesIntegration(t *testing.T) {
 			t.Fatal("missing import event")
 		}
 	}
+	var markerSeq int
 	noEvent := func() {
 		t.Helper()
-		select {
-		case m := <-events:
-			t.Fatalf("unexpected import event %s: %s", m.Channel, m.Payload)
-		case <-time.After(100 * time.Millisecond):
+		// Import publishes synchronously before returning. Mark both channels
+		// to check for duplicate or misdirected events without fixed sleeps.
+		for _, id := range ids {
+			markerSeq++
+			channel := authx.UserChannel(id)
+			marker := fmt.Sprintf("saved-fixture-marker-%d-%d", id, markerSeq)
+			if n, e := rdb.Publish(ctx, channel, marker).Result(); e != nil || n != 1 {
+				t.Fatalf("marker subscriber count %d: %v", n, e)
+			}
+			select {
+			case m := <-events:
+				if m == nil || m.Channel != channel || m.Payload != marker {
+					t.Fatalf("unexpected import event before marker: %v", m)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(2 * time.Second):
+				t.Fatal("missing import marker")
+			}
 		}
 	}
 	type item struct {
@@ -405,5 +426,105 @@ func TestSavedMessagesIntegration(t *testing.T) {
 	}
 	event()
 	noEvent()
+
+	// The outer transaction must also roll back after a successful statement
+	// (including a released bulk savepoint) if its deferred constraint fails.
+	snapshot := func() string {
+		t.Helper()
+		var value string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'rooms',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM conversations c WHERE c.id IN ($1,$2)),
+ 'members',(SELECT jsonb_agg(to_jsonb(cm) ORDER BY cm.conversation_id,cm.user_id) FROM conversation_members cm WHERE cm.conversation_id IN ($1,$2)),
+ 'messages',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM messages m WHERE m.conversation_id IN ($1,$2)),
+ 'attachments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM message_attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id IN ($1,$2)))::text`, room, sourceRoom).Scan(&value); e != nil {
+			t.Fatal(e)
+		}
+		return value
+	}
+	filters := []string{"?kind=note", "?kind=location", "?kind=translation"}
+	projection := func() [2][3]string {
+		t.Helper()
+		var lists [2][3]string
+		for i, actor := range []int{0, 2} {
+			for j, filter := range filters {
+				lists[i][j] = string(call(actor, "GET", messages+filter, "", 200))
+			}
+		}
+		return lists
+	}
+	for _, size := range []int{3, 100} {
+		t.Logf("deferred outer commit failure, %d input items", size)
+		batch := []item{items[0]} // Already committed by the parallel import.
+		for i := 1; i < size; i++ {
+			batch = append(batch, item{fmt.Sprintf("recovery-%d-%d", size, i), fmt.Sprintf("Khôi phục %d 東京 %d", size, i), []string{"note", "location", "translation"}[i%3]})
+		}
+		hash := sha256.Sum256([]byte(batch[len(batch)-1].ID))
+		faultID := "si-" + hex.EncodeToString(hash[:])[:60]
+		ident := pgx.Identifier{fmt.Sprintf("saved_fixture_%d_%d", room, size)}.Sanitize()
+		beforeRows, beforeAPI, beforeCount := snapshot(), projection(), rowCount()
+		func() {
+			exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture saved import commit fault'; END $$")
+			defer func() {
+				if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+					t.Error(e)
+				}
+			}()
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON messages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.user_id=%d AND NEW.client_id='%s') EXECUTE FUNCTION %s()", ident, room, ids[0], faultID, ident))
+			defer func() {
+				if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON messages"); e != nil {
+					t.Error(e)
+				}
+			}()
+			call(0, "POST", base+"/import", encode(batch), 503)
+			if got := snapshot(); got != beforeRows || rowCount() != beforeCount || projection() != beforeAPI {
+				t.Fatal("deferred import failure changed durable state or device view")
+			}
+			call(1, "GET", messages, "", 403)
+			noEvent()
+		}()
+		if t.Failed() {
+			return
+		}
+		checkImport(2, batch, size-1, 1)
+		event()
+		noEvent()
+		if rowCount() != beforeCount+size-1 {
+			t.Fatal("retry did not insert exactly the missing items")
+		}
+		wantIDs := make(map[int64]item, size-1)
+		for _, v := range batch[1:] {
+			key := sha256.Sum256([]byte(v.ID))
+			fp := sha256.Sum256([]byte(v.Kind + "\x00" + v.Text))
+			var id int64
+			var text, kind, fingerprint string
+			if e := db.QueryRow(ctx, "SELECT id,text,saved_kind,request_fingerprint FROM messages WHERE conversation_id=$1 AND user_id=$2 AND client_id=$3", room, ids[0], "si-"+hex.EncodeToString(key[:])[:60]).Scan(&id, &text, &kind, &fingerprint); e != nil || text != v.Text || kind != v.Kind || fingerprint != hex.EncodeToString(fp[:]) {
+				t.Fatalf("recovered item mismatch: %v", e)
+			}
+			wantIDs[id] = v
+		}
+		for _, actor := range []int{0, 2} {
+			seen := make(map[int64]bool, len(wantIDs))
+			for _, filter := range filters {
+				for _, m := range read(actor, filter) {
+					if v, ok := wantIDs[m.ID]; ok {
+						if seen[m.ID] || m.Text != v.Text || m.SavedKind != v.Kind {
+							t.Fatal("duplicate or changed item in device view")
+						}
+						seen[m.ID] = true
+					}
+				}
+			}
+			if len(seen) != len(wantIDs) {
+				t.Fatalf("device %d sees %d/%d recovered items", actor, len(seen), len(wantIDs))
+			}
+		}
+		call(1, "GET", messages, "", 403)
+		committedRows, committedAPI := snapshot(), projection()
+		checkImport(0, batch, 0, size)
+		noEvent()
+		if snapshot() != committedRows || projection() != committedAPI {
+			t.Fatal("replay changed committed state or device view")
+		}
+	}
 
 }

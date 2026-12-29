@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"chatnet/internal/authx"
-	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -52,28 +50,11 @@ type commentVolumeFixture struct {
 
 func newCommentVolumeFixture(t testing.TB, n int) *commentVolumeFixture {
 	t.Helper()
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL required")
-	}
-	cfg, e := pgxpool.ParseConfig(dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
-		t.Fatal("requires test database")
-	}
 	trace := &commentVolumeTrace{}
-	cfg.ConnConfig.Tracer = trace
 	ctx := context.Background()
-	db, e := pgxpool.NewWithConfig(ctx, cfg)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(db.Close)
-	if e = database.Migrate(ctx, db); e != nil {
-		t.Fatal(e)
-	}
+	db := newVolumeFixturePool(t, trace)
+	var e error
+
 	f := &commentVolumeFixture{db: db, trace: trace}
 	users := make([]int64, 4)
 	for i := range users {
@@ -81,12 +62,6 @@ func newCommentVolumeFixture(t testing.TB, n int) *commentVolumeFixture {
 		if e = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&users[i]); e != nil {
 			t.Fatal(e)
 		}
-		id := users[i]
-		t.Cleanup(func() {
-			if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id); e != nil {
-				t.Error(e)
-			}
-		})
 	}
 	f.owner, f.viewer = users[0], users[1]
 	f.token, e = authx.Sign("comment-volume", f.viewer, "viewer", "viewer")
