@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -110,7 +111,15 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	own := "/api/feed/travel/me/collections/" + id
 	visitor := "/api/feed/travel/passports/" + names[0] + "/collections"
 	read := visitor + "/" + id + "/items"
-	request(0, "PUT", own, `{"title":"My places"}`, 200)
+	checkCollection := func(raw, title, visibility string, count int64) {
+		t.Helper()
+		var got travelCollection
+		want := travelCollection{ID: id, Title: title, Visibility: visibility, Shared: visibility == "public", PlaceCount: count, OwnerID: ids[0], OwnerUsername: names[0]}
+		if err := json.Unmarshal([]byte(raw), &got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal("collection metadata mismatch", err)
+		}
+	}
+	checkCollection(request(0, "PUT", own, `{"title":"My places"}`, 200), "My places", "private", 0)
 	if strings.Contains(request(1, "GET", visitor, "", 200), id) {
 		t.Fatal("private collection leaked")
 	}
@@ -125,23 +134,43 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	body := fmt.Sprintf(`{"postId":%d,"placeId":null}`, postID)
 	request(0, "PUT", own+"/items/"+postItem, body, 204)
 	request(1, "DELETE", own+"/items/"+item, "", 204)
-	if got := request(0, "GET", read, "", 200); !strings.Contains(got, item) || !strings.Contains(got, postItem) {
-		t.Fatal("owner items missing", got)
+	placeID := "vn-01"
+	placeEntry := travelCollectionItem{ID: item, PlaceID: &placeID, PlaceName: "Hà Nội"}
+	postEntry := travelCollectionItem{ID: postItem, PostID: &postID}
+	checkItems := func(raw string, expected ...travelCollectionItem) {
+		t.Helper()
+		var page struct {
+			Items      []travelCollectionItem
+			NextCursor *string
+		}
+		if err := json.Unmarshal([]byte(raw), &page); err != nil || page.NextCursor != nil || !reflect.DeepEqual(page.Items, expected) {
+			t.Fatal("collection item identity, order or reference mismatch", err)
+		}
 	}
+	checkItems(request(0, "GET", read, "", 200), placeEntry, postEntry)
 	// A Unicode rename must not replace collection identity or its items.
 	// Invalid edits leave the last accepted title and both references exact.
 	originalItems := request(0, "GET", read, "", 200)
+	checkItems(originalItems, placeEntry, postEntry)
 	title := strings.Repeat("旅🌍", 60)
 	rename := func(value string, status int) string {
 		t.Helper()
 		return request(0, "PUT", own, fmt.Sprintf(`{"title":%q,"shared":false}`, value), status)
 	}
-	var renamed travelCollection
-	if err := json.Unmarshal([]byte(rename("  "+title+"  ", 200)), &renamed); err != nil || renamed.ID != id || renamed.Title != title || renamed.Shared {
-		t.Fatal("collection rename lost identity or exact Unicode title", err)
-	}
-	rename(title, 200)
+	checkCollection(rename("  "+title+"  ", 200), title, "private", 1)
+	checkCollection(rename(title, 200), title, "private", 1)
 	renamedList := request(0, "GET", visitor, "", 200)
+	var collectionList struct {
+		Collections []travelCollection
+		NextCursor  *string
+	}
+	if err := json.Unmarshal([]byte(renamedList), &collectionList); err != nil || collectionList.NextCursor != nil || len(collectionList.Collections) != 1 {
+		t.Fatal("collection list mismatch", err)
+	}
+	expectedCollection := travelCollection{ID: id, Title: title, Visibility: "private", PlaceCount: 1, OwnerID: ids[0], OwnerUsername: names[0]}
+	if !reflect.DeepEqual(collectionList.Collections[0], expectedCollection) {
+		t.Fatal("collection list differs from rename receipt")
+	}
 	for _, invalid := range []string{title + "旅", "　 "} {
 		// JSON encoding preserves the ordinary input string and its limit.
 		rename(invalid, 400)
@@ -155,22 +184,16 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	if request(0, "GET", visitor, "", 200) != renamedList || request(0, "GET", read, "", 200) != originalItems {
 		t.Fatal("migration replay changed renamed collection or its items")
 	}
-	request(0, "PUT", own, `{"title":"My places","shared":true}`, 200)
-	if got := request(1, "GET", read, "", 200); !strings.Contains(got, item) || strings.Contains(got, postItem) {
-		t.Fatal("shared collection post privacy", got)
-	}
+	checkCollection(request(0, "PUT", own, `{"title":"My places","shared":true}`, 200), "My places", "public", 1)
+	checkItems(request(1, "GET", read, "", 200), placeEntry)
 	if _, err = db.Exec(ctx, "UPDATE posts SET visibility='public' WHERE id=$1", postID); err != nil {
 		t.Fatal(err)
 	}
-	if got := request(1, "GET", read, "", 200); !strings.Contains(got, postItem) {
-		t.Fatal("public post missing", got)
-	}
+	checkItems(request(1, "GET", read, "", 200), placeEntry, postEntry)
 	if _, err = db.Exec(ctx, "UPDATE posts SET visibility='private' WHERE id=$1", postID); err != nil {
 		t.Fatal(err)
 	}
-	if got := request(1, "GET", read, "", 200); strings.Contains(got, postItem) {
-		t.Fatal("revoked post leaked", got)
-	}
+	checkItems(request(1, "GET", read, "", 200), placeEntry)
 	request(0, "PUT", own, `{"title":"My places","shared":false}`, 200)
 	request(1, "GET", read, "", 404)
 	request(0, "PUT", own, `{"title":"My places","shared":true}`, 200)
@@ -247,11 +270,12 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	first := request(0, "POST", "/api/posts", recap, 201)
 	again := request(0, "POST", "/api/posts", recap, 201)
 	var a, b post
-	if json.Unmarshal([]byte(first), &a) != nil || json.Unmarshal([]byte(again), &b) != nil || a.ID != b.ID || a.ID == 0 {
-		t.Fatal("recap replay created duplicate", first, again)
+	if json.Unmarshal([]byte(first), &a) != nil || json.Unmarshal([]byte(again), &b) != nil || a.ID <= 0 || a.Content != "My recap" || a.Author != names[0] || a.AuthorDisplayName != names[0] || a.Visibility != "private" || a.CreatedAt.IsZero() || b.ID != a.ID || b.Content != a.Content || b.Author != a.Author || b.AuthorDisplayName != a.AuthorDisplayName || b.Visibility != a.Visibility || !b.CreatedAt.Equal(a.CreatedAt) || !b.UpdatedAt.Equal(a.UpdatedAt) {
+		t.Fatal("recap replay changed durable post")
 	}
-	if !strings.Contains(request(0, "GET", trip+"/recaps", "", 200), fmt.Sprint(a.ID)) {
-		t.Fatal("recap link missing")
+	var recaps []int64
+	if err := json.Unmarshal([]byte(request(0, "GET", trip+"/recaps", "", 200)), &recaps); err != nil || len(recaps) != 1 || recaps[0] != a.ID {
+		t.Fatal("recap link missing or duplicated", err)
 	}
 	if strings.Contains(request(1, "GET", trip+"/recaps", "", 200), fmt.Sprint(a.ID)) {
 		t.Fatal("private recap leaked")
