@@ -188,4 +188,44 @@ func TestTravelTripCoverPersistence(t *testing.T) {
 	assertImageList(1)
 	assertCover(call(0, "PUT", tripPath, body(true, `,"clearCover":true`), 200), "")
 	assertList(call(1, "GET", listPath, "", 200), 1, "")
+	t.Run("replace_image_with_preset_and_replay", func(t *testing.T) {
+		assertImage(call(0, "PUT", tripPath, body(true, imageRef(ids[0], "cover.jpg")), 200))
+		for _, preset := range []string{"heritage", "highlands", "coast"} {
+			ext := fmt.Sprintf(`,"coverPreset":%q`, preset)
+			assertCover(call(0, "PUT", tripPath, body(true, ext), 200), preset)
+			// A legacy client omitting cover data must retain a replaced
+			// preset rather than restoring the prior image or clearing it.
+			assertCover(call(0, "PUT", tripPath, body(true, ""), 200), preset)
+			assertList(call(0, "GET", listPath, "", 200), 1, preset)
+			assertList(call(1, "GET", listPath, "", 200), 1, preset)
+			var raw string
+			if err := db.QueryRow(ctx, `SELECT cover::text FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, ids[0], strings.TrimPrefix(tripPath, "/api/feed/travel/me/trips/")).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var stored map[string]string
+			if err := json.Unmarshal([]byte(raw), &stored); err != nil || len(stored) != 1 || stored["preset"] != preset {
+				t.Fatal("preset replacement retained old image data", err)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, `SELECT to_jsonb(t)::text FROM travel_trips t WHERE user_id=$1 AND id=$2::uuid`, ids[0], strings.TrimPrefix(tripPath, "/api/feed/travel/me/trips/")).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		before := snapshot()
+		for i := 0; i < 2; i++ {
+			if err := database.Migrate(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if snapshot() != before {
+			t.Fatal("migration replay changed trip metadata or cover")
+		}
+		for _, actor := range []int{0, 1} {
+			assertList(call(actor, "GET", listPath, "", 200), 1, "coast")
+		}
+	})
 }
