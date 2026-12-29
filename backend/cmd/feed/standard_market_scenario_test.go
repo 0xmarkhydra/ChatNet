@@ -880,4 +880,78 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 			t.Fatalf("durable rows %s got %d want %d err=%v", v.query, count, v.want, e)
 		}
 	}
+
+	// Restocking a previously unavailable line should make an old order
+	// reorderable again without rewriting the historical invoice or review.
+	historical := map[string]json.RawMessage{}
+	decode([]byte(snapshot(t)), &historical)
+	receivedBefore := call("friend", "GET", orderPath("received"), nil, 200)
+	cancelledBefore := call("member", "GET", orderPath("cancelled"), nil, 200)
+	restockPrice := int64(60000)
+	call("owner", "PATCH", productPath("adapter"), map[string]any{"stock": 2, "priceAmount": restockPrice}, 200)
+	stock("adapter", 2)
+	type reorderLine struct {
+		ProductID int64 `json:"productId"`
+		Quantity  int   `json:"quantity"`
+	}
+	for range 2 {
+		var result struct{ Added, Unavailable []reorderLine }
+		decode(call("friend", "POST", orderPath("received")+"/reorder", nil, 200), &result)
+		if len(result.Unavailable) != 0 || len(result.Added) != 2 {
+			t.Fatal("restock reorder mismatch", result)
+		}
+		got := map[int64]int{}
+		for _, row := range result.Added {
+			got[row.ProductID] = row.Quantity
+		}
+		if got[products["camera"]] != 2 || got[products["adapter"]] != 1 {
+			t.Fatal("restocked reorder quantities", got)
+		}
+	}
+	cartState := func(cameraStatus string) {
+		t.Helper()
+		checkCart("friend", map[string]int{"camera": 2, "adapter": 1})
+		var v struct{ Items []marketCartLine }
+		decode(call("friend", "GET", base+"/cart", nil, 200), &v)
+		for _, row := range v.Items {
+			switch row.ID {
+			case products["camera"]:
+				if row.Status != cameraStatus || row.PriceAmount != data.PriceEdit.Price || row.Title != data.PriceEdit.Title || row.Stock != 2 {
+					t.Fatal("camera cart projection mismatch", row)
+				}
+			case products["adapter"]:
+				if row.Status != "published" || row.PriceAmount != restockPrice || row.Stock != 2 {
+					t.Fatal("adapter cart projection mismatch", row)
+				}
+			default:
+				t.Fatal("unexpected cart product", row.ID)
+			}
+		}
+	}
+	cartState("published")
+	call("owner", "POST", productPath("camera")+"/unpublish", nil, 200)
+	cartState("archived")
+	decode(call("stranger", "GET", sellerPath, nil, 200), &shop)
+	if shop.ActiveCount != 3 || shop.SoldCount != 3 || shop.ReviewCount != 1 {
+		t.Fatal("unpublish altered past sales or review", shop)
+	}
+	call("owner", "POST", productPath("camera")+"/publish", nil, 200)
+	cartState("published")
+	decode(call("stranger", "GET", sellerPath, nil, 200), &shop)
+	if shop.ActiveCount != 4 || shop.SoldCount != 3 || shop.ReviewCount != 1 || shop.AverageRating == nil || *shop.AverageRating != float64(data.Review.EditedRating) {
+		t.Fatal("republish altered past sales or review", shop)
+	}
+	final := map[string]json.RawMessage{}
+	decode([]byte(snapshot(t)), &final)
+	for _, key := range []string{"orders", "items", "history", "notices", "reviews"} {
+		if !bytes.Equal(final[key], historical[key]) {
+			t.Fatal("restock or republish changed historical", key)
+		}
+	}
+	if !bytes.Equal(receivedBefore, call("friend", "GET", orderPath("received"), nil, 200)) || !bytes.Equal(cancelledBefore, call("member", "GET", orderPath("cancelled"), nil, 200)) {
+		t.Fatal("historical order view changed")
+	}
+	stock("camera", 2)
+	stock("adapter", 2)
+	fanout("restock-republish", nil)
 }
