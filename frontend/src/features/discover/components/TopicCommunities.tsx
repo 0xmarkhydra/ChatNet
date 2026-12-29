@@ -196,6 +196,7 @@ export default function TopicCommunities({ filters, onFiltersChange, request, qu
     </div>}
     {selected ? <><div className="grid gap-2 rounded-xl border border-border bg-card p-4">
       <h3 className="text-lg font-bold text-primary"># {selected.name}</h3>
+      <Link className="inline-flex min-h-control-touch items-center text-ui-label font-medium text-primary underline" to={'/discover?' + new URLSearchParams({tab:'travel',topic:selected.key})}>{tr('discover.hubNav')}</Link>
       {selected.description && <p className="text-sm text-muted-foreground">{selected.description}</p>}
       {selected.postCount >= 0 && <small className="text-muted-foreground">{tr('feed.topicStats', { posts: selected.postCount, authors: selected.authorCount })}</small>}
       <div className="flex flex-wrap gap-2">

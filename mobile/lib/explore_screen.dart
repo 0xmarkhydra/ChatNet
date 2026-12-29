@@ -14,6 +14,7 @@ import 'features/places/presentation/saved_places_screen.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
+import 'features/discover/presentation/widgets/explore_entry_links.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
@@ -23,6 +24,7 @@ import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/mobile_header_search.dart';
 import 'presentation/profile_timeline.dart';
 import 'presentation/explore_topic_communities.dart';
 import 'core/theme/sovo_hues.dart';
@@ -46,8 +48,8 @@ class ExploreScreen extends StatefulWidget {
     this.interpretationRequest = 0,
     this.interpretationBottomInset = 0,
     this.onCategoryChanged,
+    this.onOpenInterpretation,
     this.onBack,
-    this.onSearchRequested,
     this.headerSearch,
     this.destination = '',
     this.onOpenMarket,
@@ -65,6 +67,11 @@ class ExploreScreen extends StatefulWidget {
   final double interpretationBottomInset;
   final ValueChanged<ExploreCategory>? onCategoryChanged;
 
+  /// When set, the Phiên dịch tab opens the same live interpretation modal
+  /// as the floating button instead of switching to an inline interpreter,
+  /// so the current category stays underneath.
+  final VoidCallback? onOpenInterpretation;
+
   /// Shown only when Khám phá is opened as a secondary screen. As a bottom
   /// tab (IA-001) it has no back button.
   final VoidCallback? onBack;
@@ -74,7 +81,6 @@ class ExploreScreen extends StatefulWidget {
 
   /// Opens the shared header search on compact layouts, where the shell
   /// hides its toolbar on this tab.
-  final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
 
   /// Travel Mode destination, empty while Travel Mode is off.
@@ -127,6 +133,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     _compactSearch.clear();
     widget.onSearchScopeChanged?.call();
     setState(() {});
+    _searchFocusChanged();
   }
 
   final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
@@ -137,6 +144,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool suggestionsLoading = false;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
+  final _compactSearchFocus = FocusNode();
+  // Keeps the box (and its focus) when it moves into the header's top row.
+  final _compactSearchBox = GlobalKey();
+
+  /// Like the other tabs, a tapped search box moves to the top of the header.
+  bool _searchOnTop = false;
   bool suggestionsLoadFailed = false;
 
   List<Json> get peopleItems =>
@@ -174,6 +187,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _compactSearch.text = widget.query;
+    _compactSearchFocus.addListener(_searchFocusChanged);
     if (widget.interpretationRequest > 0) {
       category = ExploreCategory.interpretation;
     }
@@ -181,8 +195,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   void dispose() {
+    _compactSearchFocus.dispose();
     _compactSearch.dispose();
     super.dispose();
+  }
+
+  void _searchFocusChanged() {
+    if (!mounted) return;
+    // A query keeps the box on top after the keyboard closes.
+    final onTop = _compactSearchFocus.hasFocus || _query.isNotEmpty;
+    if (onTop != _searchOnTop) setState(() => _searchOnTop = onTop);
+  }
+
+  void _closeSearch() {
+    _compactSearchFocus.unfocus();
+    if (_query.isNotEmpty) _clearQuery();
+    setState(() => _searchOnTop = false);
   }
 
   Future<void> _loadTrending() async {
@@ -381,6 +409,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _select(ExploreCategory next) {
+    if (next == ExploreCategory.interpretation &&
+        widget.onOpenInterpretation != null) {
+      FocusScope.of(context).unfocus();
+      widget.onOpenInterpretation!();
+      return;
+    }
     if (category == next) return;
     FocusScope.of(context).unfocus();
     _activate(next);
@@ -989,6 +1023,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : _scroll('all', [
               _hero(),
               _shortcuts(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -1124,13 +1165,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool get _showsPlace =>
       category == ExploreCategory.all &&
       _query.isEmpty &&
-      MediaQuery.sizeOf(context).height >= 680;
+      MobilePageHeader.fitsTabScene(context);
 
   Widget _compactHeader(bool showSearch) => MobilePageHeader(
     title: tr(context, 'nav.exploreTab'),
     scene: SkyScene.explore,
-    sceneHeight: _sceneHeight(showSearch),
-    expandedSearch: widget.headerSearch,
+    sceneHeight: _sceneHeight,
+    expandedSearch:
+        widget.headerSearch ??
+        (showSearch && _searchOnTop ? _topSearch() : null),
     leading: widget.onBack == null
         ? null
         : IconButton(
@@ -1139,16 +1182,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             onPressed: widget.onBack,
             icon: const AppIcon(LucideIcons.arrowLeft),
           ),
-    actions: [
-      if (widget.onSearchRequested != null)
-        IconButton(
-          key: const ValueKey('explore-search'),
-          tooltip: tr(context, 'common.search'),
-          onPressed: widget.onSearchRequested,
-          icon: const AppIcon(LucideIcons.search, size: 22),
-        ),
-      _mapButton(),
-    ],
+    actions: [_mapButton()],
     body: Padding(
       padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
       child: Column(
@@ -1156,7 +1190,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: [
           if (_showsPlace)
             SizedBox(
-              height: 102,
+              height: 92,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1184,93 +1218,41 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ],
               ),
             ),
-          if (showSearch)
-            SizedBox(
-              key: const ValueKey('explore-search-slot'),
-              height: SocoTokens.touch,
-              child: _searchField(),
-            ),
         ],
       ),
     ),
+    search: showSearch && !_searchOnTop
+        ? KeyedSubtree(
+            key: const ValueKey('explore-search-slot'),
+            child: _searchField(),
+          )
+        : null,
   );
 
-  double _sceneHeight(bool showSearch) => _showsPlace
-      ? 256
-      : showSearch
-      ? 152
-      : MobilePageHeader.shortScene;
-
-  Widget _mapButton() {
-    final label = tr(context, 'map.openMap');
-    const ink = SovoHues.blue700;
-    // Narrow phones keep the icon only, so the title stays readable.
-    if (MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(10) > 12) {
-      return IconButton(
-        key: const ValueKey('explore-map'),
-        tooltip: label,
-        style: skyButtonStyle(solid: true),
-        onPressed: _openMap,
-        icon: const AppIcon(LucideIcons.map, size: 22),
-      );
-    }
-    return FilledButton.icon(
-      key: const ValueKey('explore-map'),
-      onPressed: _openMap,
-      style: FilledButton.styleFrom(
-        backgroundColor: SkyColors.ink,
-        foregroundColor: ink,
-        minimumSize: const Size(0, SocoTokens.touch),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: const StadiumBorder(),
-        textStyle: const TextStyle(
-          fontFamily: 'Be Vietnam Pro',
-          fontSize: SocoTokens.body,
-          fontWeight: FontWeight.w600,
-        ),
+  /// The search box on the header's top row, with a back action, as on the
+  /// Chat, Contacts and Feed tabs.
+  Widget _topSearch() => Row(
+    children: [
+      MobileSearchAction(
+        key: const ValueKey('explore-search-close'),
+        back: true,
+        onPressed: _closeSearch,
       ),
-      icon: const AppIcon(LucideIcons.map, color: ink),
-      label: Text(label),
-    );
-  }
+      const SizedBox(width: 6),
+      Expanded(child: _searchField()),
+    ],
+  );
 
-  Widget _compactSectionTitle(
-    String title,
-    String action,
-    VoidCallback onTap,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: SocoTokens.subtitle,
-              fontWeight: FontWeight.w700,
-              color: context.sovo.text,
-            ),
-          ),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 44),
-            padding: EdgeInsets.zero,
-          ),
-          onPressed: onTap,
-          child: Text(
-            action,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: context.sovo.accent,
-            ),
-          ),
-        ),
-      ],
-    ),
+  /// Scene height without the search row.
+  double get _sceneHeight =>
+      _showsPlace ? MobilePageHeader.tabScene : MobilePageHeader.shortScene;
+
+  Widget _mapButton() => IconButton(
+    key: const ValueKey('explore-map'),
+    tooltip: tr(context, 'map.openMap'),
+    style: skyButtonStyle(solid: true),
+    onPressed: _openMap,
+    icon: const AppIcon(LucideIcons.map, size: SocoTokens.iconMd),
   );
 
   BoxDecoration get _card => BoxDecoration(
@@ -1576,53 +1558,99 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  /// Looks like the search box of Chat and Contacts: same height, fill,
+  /// border, icon and type. Explore types in place and keeps its clear and
+  /// scope buttons, sized to the shorter box.
   Widget _searchField() {
-    final mutedInk = context.sovo.text2;
-    final line = context.sovo.line;
-    return TextField(
-      key: const ValueKey('explore-compact-search'),
-      controller: _compactSearch,
-      onChanged: (_) => setState(() {}),
-      textInputAction: TextInputAction.search,
-      style: const TextStyle(fontSize: 15),
-      decoration: InputDecoration(
-        hintText: tr(context, 'explore.searchHint'),
-        hintStyle: TextStyle(color: mutedInk, fontSize: 15),
-        prefixIcon: AppIcon(LucideIcons.search, color: mutedInk),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_query.isNotEmpty)
-              IconButton(
-                key: const ValueKey('explore-clear'),
-                tooltip: tr(context, 'explore.clear'),
-                onPressed: _clearQuery,
-                icon: AppIcon(LucideIcons.x, color: mutedInk),
-              ),
-            PopupMenuButton<ExploreCategory>(
-              key: const ValueKey('explore-filter'),
-              tooltip: tr(context, 'explore.scope'),
-              icon: AppIcon(LucideIcons.slidersHorizontal, color: mutedInk),
-              initialValue: category,
-              onSelected: _select,
-              itemBuilder: (context) => [
-                for (final view in ExploreCategory.values)
-                  if (view != ExploreCategory.interpretation)
-                    PopupMenuItem(value: view, child: Text(titles[view.index])),
-              ],
+    final hint = MobilePageHeader.searchHint(context);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: MobilePageHeader.searchRadius,
+      borderSide: BorderSide(color: color),
+    );
+    const trailing = BoxConstraints.tightFor(
+      width: 36,
+      height: MobilePageHeader.searchHeight,
+    );
+    return SizedBox(
+      key: _compactSearchBox,
+      height: MobilePageHeader.searchHeight,
+      child: TextField(
+        key: const ValueKey('explore-compact-search'),
+        controller: _compactSearch,
+        focusNode: _compactSearchFocus,
+        onChanged: (_) => setState(() {}),
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        style: TextStyle(fontSize: SocoTokens.body, color: context.sovo.text),
+        decoration: InputDecoration(
+          hintText: tr(context, 'explore.searchHint'),
+          hintStyle: TextStyle(color: hint, fontSize: SocoTokens.body),
+          isDense: true,
+          // Same glass, colour and place as the other tabs' search box.
+          prefixIcon: const Padding(
+            padding: EdgeInsets.only(left: 14, right: 10),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: SocoIcon(SocoIconType.search, size: 19),
             ),
-          ],
-        ),
-        filled: true,
-        fillColor: context.sovo.surface,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-          borderSide: BorderSide(color: context.sovo.accent),
+          ),
+          prefixIconColor: IconTheme.of(context).color,
+          prefixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+            maxHeight: MobilePageHeader.searchHeight,
+          ),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_query.isNotEmpty)
+                IconButton(
+                  key: const ValueKey('explore-clear'),
+                  tooltip: tr(context, 'explore.clear'),
+                  constraints: trailing,
+                  padding: EdgeInsets.zero,
+                  onPressed: _clearQuery,
+                  icon: AppIcon(LucideIcons.x, size: 18, color: hint),
+                ),
+              PopupMenuButton<ExploreCategory>(
+                key: const ValueKey('explore-filter'),
+                tooltip: tr(context, 'explore.scope'),
+                constraints: const BoxConstraints(minWidth: 160),
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                icon: SizedBox.fromSize(
+                  size: trailing.biggest,
+                  child: Center(
+                    child: AppIcon(
+                      LucideIcons.slidersHorizontal,
+                      size: 18,
+                      color: hint,
+                    ),
+                  ),
+                ),
+                initialValue: category,
+                onSelected: _select,
+                itemBuilder: (context) => [
+                  for (final view in ExploreCategory.values)
+                    if (view != ExploreCategory.interpretation)
+                      PopupMenuItem(
+                        value: view,
+                        child: Text(titles[view.index]),
+                      ),
+                ],
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minHeight: MobilePageHeader.searchHeight,
+          ),
+          contentPadding: EdgeInsets.zero,
+          filled: true,
+          fillColor: MobilePageHeader.searchFill(context),
+          border: border(MobilePageHeader.searchLine(context)),
+          enabledBorder: border(MobilePageHeader.searchLine(context)),
+          focusedBorder: border(context.sovo.accent),
         ),
       ),
     );
@@ -1686,7 +1714,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (groups.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
-        _compactSectionTitle(
+        exploreCompactSectionTitle(
+          context,
           tr(context, 'explore.featured'),
           tr(context, 'explore.viewAll'),
           () => _select(ExploreCategory.communities),
@@ -1771,6 +1800,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           children: [
             if (needle.isEmpty) ...[
               _compactShortcuts(),
+              explorePlaceEntry(context, widget.api, widget.onOpenPost),
+              exploreTravelCommunityEntry(
+                context,
+                widget.api,
+                widget.onOpenConversation,
+                widget.onOpenPost,
+              ),
               _link(tr(context, 'explore.scan'), _scanNearby),
               Padding(
                 padding: const EdgeInsets.only(top: 10, bottom: 6),
@@ -1812,7 +1848,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ],
-            _compactSectionTitle(
+            exploreCompactSectionTitle(
+              context,
               tr(context, 'explore.familiar'),
               tr(context, 'explore.viewAll'),
               () => _select(ExploreCategory.people),
@@ -1857,7 +1894,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             if (topics.isNotEmpty) ...[
-              _compactSectionTitle(
+              exploreCompactSectionTitle(
+                context,
                 tr(context, 'explore.trending'),
                 tr(context, 'explore.more'),
                 () => _select(ExploreCategory.communities),
@@ -1888,8 +1926,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final showSearch = category != ExploreCategory.interpretation;
-    final headerHeight = widget.headerSearch == null
-        ? _sceneHeight(showSearch)
+    final headerHeight =
+        widget.headerSearch == null && !(showSearch && _searchOnTop)
+        ? _sceneHeight + (showSearch ? MobilePageHeader.searchRow : 0)
         : MobilePageHeader.height;
     return Material(
       color: context.sovo.bg,
@@ -1935,8 +1974,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       index: category.index,
                       count: ExploreCategory.values.length,
                       velocity: details.primaryVelocity ?? 0,
-                      onSelected: (index) =>
-                          _select(ExploreCategory.values[index]),
+                      onSelected: (index) {
+                        final next = ExploreCategory.values[index];
+                        // A swipe never opens the interpreter modal; only a
+                        // tap on its tab does.
+                        if (next == ExploreCategory.interpretation &&
+                            widget.onOpenInterpretation != null) {
+                          return;
+                        }
+                        _select(next);
+                      },
                     )
                   : null,
               child: IndexedStack(

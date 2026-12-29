@@ -14,9 +14,9 @@
   gap: 8px;
   padding: 0 11px;
   height: 38px;
-  border: 1px solid #dce5f3;
+  border: 1px solid var(--sovo-line);
   border-radius: 10px;
-  color: #64748b;
+  color: var(--sovo-text2);
 }
 .chat-emoji-picker-search:focus-within { border-color: #648ef5; box-shadow: 0 0 0 2px #648ef521; }
 .chat-emoji-picker-search input {
@@ -28,7 +28,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: #243651;
+  color: var(--sovo-text);
   font-size: 14px;
 }
 .chat-emoji-picker-categories {
@@ -36,7 +36,7 @@
   justify-content: space-between;
   gap: 2px;
   padding: 8px 0 5px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--sovo-line-soft);
 }
 .chat-emoji-picker-categories button {
   flex: 1 1 0;
@@ -50,10 +50,10 @@
   cursor: pointer;
 }
 .chat-emoji-picker-categories button.selected,
-.chat-emoji-picker-categories button:hover { background: #eaf1ff; }
+.chat-emoji-picker-categories button:hover { background: var(--sovo-primary-soft); }
 .chat-emoji-picker-heading {
   padding: 9px 3px 6px;
-  color: #65758e;
+  color: var(--sovo-text2);
   font-size: 12px;
   font-weight: 650;
 }
@@ -80,9 +80,9 @@
 }
 .chat-emoji-picker-grid button.selected,
 .chat-emoji-picker-grid button:hover,
-.chat-emoji-picker-grid button:focus-visible { background: #edf2ff; }
+.chat-emoji-picker-grid button:focus-visible { background: var(--sovo-primary-soft); }
 .chat-emoji-picker button:focus-visible { outline: 2px solid var(--soco-blue); outline-offset: -2px; }
-.chat-emoji-picker-empty { grid-column: 1 / -1; padding: 22px 6px; text-align: center; color: #77859b; font-size: 13px; }
+.chat-emoji-picker-empty { grid-column: 1 / -1; padding: 22px 6px; text-align: center; color: var(--sovo-text2); font-size: 13px; }
 /* Portal to document.body: avoid clipping by scroll/overflow in chat panels. */
 .chat-composer-plus-popover {
   position: fixed;
@@ -91,10 +91,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 9px;
-  border: 1px solid #dce5f3;
+  border: 1px solid var(--sovo-line);
   border-radius: 18px;
   background: var(--soco-surface);
-  color: #243651;
+  color: var(--sovo-text);
   box-shadow: 0 16px 48px rgba(23, 43, 77, .24);
 }
 .chat-composer-plus-title {
@@ -102,7 +102,7 @@
   padding: 8px 12px 10px;
   font-size: 13px;
   font-weight: 700;
-  color: #526785;
+  color: var(--sovo-text2);
 }
 .chat-composer-plus-option {
   display: flex;
@@ -114,16 +114,16 @@
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: #243651;
+  color: var(--sovo-text);
   font-size: 14px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
-.chat-composer-plus-option svg { color: #386bca; flex-shrink: 0; }
+.chat-composer-plus-option svg { color: var(--sovo-accent); flex-shrink: 0; }
 .chat-composer-plus-option:hover,
 .chat-composer-plus-option:focus-visible,
-.chat-composer-plus-heading button:hover { background: #edf2ff; }
+.chat-composer-plus-heading button:hover { background: var(--sovo-primary-soft); }
 .chat-composer-plus-popover button:focus-visible { outline: 2px solid var(--soco-blue); outline-offset: -2px; }
 .chat-composer-plus-heading {
   display: flex;
@@ -141,14 +141,14 @@
   padding: 0;
   border: 0;
   border-radius: 9px;
-  color: #526785;
+  color: var(--sovo-text2);
   background: transparent;
   cursor: pointer;
 }
 /* The desktop plus is the sole entry point; no extra emoji toolbar icon. */
 .modern-shell.app-layout .social-chat-layout .media-composer > .chat-plus-trigger[aria-expanded='true'] {
-  color: var(--soco-blue);
-  background: #edf2ff;
+  color: var(--sovo-accent);
+  background: var(--sovo-primary-soft);
 }
 .message-context-sheet.reaction-only .chat-emoji-picker {
   width: 100%;
@@ -181,8 +181,8 @@
     padding: 0;
     border: 0;
     border-radius: 12px;
-    background: #edf2ff;
-    color: #3b68d5;
+    background: var(--sovo-primary-soft);
+    color: var(--sovo-accent);
   }
   .modern-shell.app-layout .social-chat-layout .media-composer > .chat-plus-trigger > svg:not(.chat-composer-plus) {
     display: none;

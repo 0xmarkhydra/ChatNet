@@ -377,6 +377,9 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	if !s.allowCommunityWrite(w, r, "create", claims.UserID, 15, time.Hour) {
+		return
+	}
 	var body struct {
 		Name        string                  `json:"name"`
 		Usernames   []string                `json:"usernames"`
@@ -385,6 +388,7 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		Rules       string                  `json:"rules"`
 		Visibility  string                  `json:"visibility"`
 		Avatar      *mediax.AttachmentInput `json:"avatar"`
+		PlaceID     string                  `json:"placeId"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -454,12 +458,15 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.PlaceID != "" && !validCommunityPlace(w, r, tx, body.PlaceID) {
+		return
+	}
 	var id int64
 	var createdAt time.Time
 	if err := tx.QueryRow(r.Context(), `
-		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility,group_avatar_ref)
-		VALUES('group',$1,$2,$3,$4,$5,$6,$7) RETURNING id,created_at`,
-		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility, avatarRef).Scan(&id, &createdAt); err != nil {
+		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility,group_avatar_ref,group_place_id)
+		VALUES('group',$1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')) RETURNING id,created_at`,
+		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility, avatarRef, body.PlaceID).Scan(&id, &createdAt); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
 		return
 	}

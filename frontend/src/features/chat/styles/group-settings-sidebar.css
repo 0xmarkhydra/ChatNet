@@ -45,12 +45,12 @@
   min-height: 74px;
   margin: 0 -14px 15px;
   padding: 16px 16px 12px;
-  border-bottom: 1px solid #e9eef9;
-  background: rgba(255,255,255,.96);
+  border-bottom: 1px solid var(--sovo-line-soft);
+  background: color-mix(in srgb, var(--sovo-surface) 96%, transparent);
   backdrop-filter: blur(14px);
 }
 .modern-shell .group-settings-sidebar .group-settings-heading strong {
-  color: #172646;
+  color: var(--sovo-text);
   font-size: 18px;
   font-weight: 800;
 }
@@ -60,14 +60,14 @@
   width: 36px;
   min-width: 36px;
   height: 36px;
-  border: 1px solid #e1e8f7;
+  border: 1px solid var(--sovo-line);
   border-radius: 11px;
-  background: #f1f5ff;
-  color: #3a5dca;
+  background: var(--sovo-bg);
+  color: var(--sovo-accent);
   cursor: pointer;
 }
 .modern-shell .group-settings-sidebar .group-settings-heading > .group-member-back:focus-visible {
-  outline: 2px solid #6366f1;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: 2px;
 }
 .modern-shell .group-settings-sidebar .group-admin-tools,
@@ -179,10 +179,10 @@
   min-height: 42px;
   width: 100%;
   padding: 10px 14px;
-  border: 1px solid #d7e1fb;
+  border: 1px solid var(--sovo-line);
   border-radius: 12px;
-  color: var(--soco-surface);
-  background: #4267db;
+  color: var(--sovo-on-primary);
+  background: var(--sovo-primary);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -202,18 +202,18 @@
   min-height: 72px;
   margin: 12px 0 20px;
   padding: 12px;
-  border: 1px solid #e4eaf7;
+  border: 1px solid var(--sovo-line);
   border-radius: 16px;
   background: var(--soco-surface);
-  color: #1c3158;
+  color: var(--sovo-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
   box-shadow: 0 2px 12px rgba(32,55,100,.035);
 }
 .modern-shell .group-settings-sidebar .group-members-preview:hover {
-  background: #f6f8ff;
-  border-color: #d0defe;
+  background: var(--sovo-surface-tint);
+  border-color: var(--sovo-line);
 }
 .modern-shell .group-settings-sidebar .group-members-preview-icon {
   display: grid;
@@ -222,8 +222,8 @@
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: #edf2ff;
-  color: #4267db;
+  background: var(--sovo-primary-soft);
+  color: var(--sovo-accent);
 }
 .modern-shell .group-settings-sidebar .group-members-preview-copy {
   flex: 1;
@@ -236,14 +236,14 @@
   font-weight: 750;
 }
 .modern-shell .group-settings-sidebar .group-members-preview-copy small {
-  color: #71809b;
+  color: var(--sovo-text2);
   font-size: 11px;
 }
 .modern-shell .group-settings-sidebar .group-members-preview-open {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: #4267db;
+  color: var(--sovo-accent);
   font-size: 12px;
   font-weight: 750;
   flex: none;
@@ -269,7 +269,7 @@
   min-height: 68px;
   gap: 10px;
   padding: 11px 4px;
-  border-bottom: 1px solid #eef1f8;
+  border-bottom: 1px solid var(--sovo-line-soft);
 }
 .modern-shell .group-settings-sidebar .group-member-directory-row.menu-open {
   z-index: 5;
@@ -291,7 +291,7 @@
 }
 .modern-shell .group-settings-sidebar .group-member-directory-row .group-member-copy span {
   font-size: 11px;
-  color: #7483a0;
+  color: var(--sovo-text2);
 }
 .modern-shell .group-settings-sidebar .group-member-menu-anchor {
   position: relative;
@@ -305,14 +305,14 @@
   height: 36px;
   border: 0;
   border-radius: 11px;
-  color: #62728f;
+  color: var(--sovo-text2);
   background: transparent;
   cursor: pointer;
 }
 .modern-shell .group-settings-sidebar .group-member-more:hover,
 .modern-shell .group-settings-sidebar .group-member-more[aria-expanded="true"] {
-  color: #375bd3;
-  background: #eef3ff;
+  color: var(--sovo-accent);
+  background: var(--sovo-primary-soft);
 }
 .modern-shell .group-settings-sidebar .group-member-menu {
   position: absolute;
@@ -324,7 +324,7 @@
   min-width: 194px;
   max-width: min(265px, 75vw);
   padding: 5px;
-  border: 1px solid #e1e8f6;
+  border: 1px solid var(--sovo-line);
   border-radius: 13px;
   background: var(--soco-surface);
   box-shadow: 0 12px 34px rgba(27,45,93,.16);
@@ -343,7 +343,7 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: #35425d;
+  color: var(--sovo-text2);
   font: inherit;
   font-size: 12px;
   font-weight: 550;
@@ -351,8 +351,8 @@
   cursor: pointer;
 }
 .modern-shell .group-settings-sidebar .group-member-menu button:hover:not(:disabled) {
-  background: #f0f4ff;
-  color: #3157ce;
+  background: var(--sovo-bg);
+  color: var(--sovo-accent);
 }
 .modern-shell .group-settings-sidebar .group-member-menu button.danger {
   color: #c34242;
@@ -368,7 +368,7 @@
 .modern-shell .group-settings-sidebar .group-invite-submit:focus-visible,
 .modern-shell .group-settings-sidebar .group-member-more:focus-visible,
 .modern-shell .group-settings-sidebar .group-member-menu button:focus-visible {
-  outline: 2px solid #4368db;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: 2px;
 }
 @media (max-width: 760px) {
@@ -438,10 +438,10 @@
   cursor: pointer;
 }
 .modern-shell .group-settings-sidebar .group-member-profile:hover {
-  background: #f3f6ff;
+  background: var(--sovo-bg);
 }
 .modern-shell .group-settings-sidebar .group-member-profile:focus-visible {
-  outline: 2px solid #4267db;
+  outline: 2px solid var(--sovo-primary);
   outline-offset: 1px;
 }
 .modern-shell .group-settings-sidebar .group-member-profile .group-member-avatar {

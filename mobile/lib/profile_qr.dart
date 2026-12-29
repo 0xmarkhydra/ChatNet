@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -94,7 +95,47 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
   final cardKey = GlobalKey();
   bool reading = false;
 
+  bool _leaving = false;
+
   String get url => '${Api.siteUrl}/?connect=${widget.username}';
+
+  @override
+  void initState() {
+    super.initState();
+    scanner.addListener(_releaseUnusedCamera);
+  }
+
+  /// `scanner.stop()` does nothing while the camera is still starting, so this
+  /// also runs on every scanner change and catches a camera that opens late.
+  void _releaseUnusedCamera() {
+    if ((_leaving || !camera) && scanner.value.isRunning) {
+      unawaited(scanner.stop());
+    }
+  }
+
+  void _leave() {
+    _leaving = true;
+    _releaseUnusedCamera();
+  }
+
+  /// Disposing the scanner while it starts would leave the camera on with
+  /// nobody to stop it, so wait for the start to finish first.
+  Future<void> _disposeScanner() async {
+    if (scanner.value.isStarting) {
+      final started = Completer<void>();
+      void check() {
+        if (!scanner.value.isStarting && !started.isCompleted) {
+          started.complete();
+        }
+      }
+
+      scanner.addListener(check);
+      await started.future;
+      scanner.removeListener(check);
+    }
+    scanner.removeListener(_releaseUnusedCamera);
+    await scanner.dispose();
+  }
 
   Widget _cameraError(BuildContext context, MobileScannerException error) {
     final title = tr(
@@ -221,8 +262,9 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
 
   @override
   void dispose() {
+    _leave();
+    unawaited(_disposeScanner());
     controller.dispose();
-    scanner.dispose();
     super.dispose();
   }
 
@@ -308,12 +350,15 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
             padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
           ),
         ),
-        onPressed: () => setState(() {
-          mode = value;
-          camera = value == 'scan';
-          match = '';
-          messageKey = '';
-        }),
+        onPressed: () {
+          setState(() {
+            mode = value;
+            camera = value == 'scan';
+            match = '';
+            messageKey = '';
+          });
+          _releaseUnusedCamera();
+        },
         child: Text(label),
       ),
     ),
@@ -461,90 +506,99 @@ class _ProfileQrPageState extends State<_ProfileQrPage> {
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: const ValueKey('profile-qr-page'),
-    backgroundColor: SovoHues.skyDusk,
-    body: Stack(
-      children: [
-        const Positioned.fill(
-          child: SkyBackdrop(scene: SkyScene.chat, waveHeight: 0),
-        ),
-        SafeArea(
-          child: Column(
-            children: [
-              IconButtonTheme(
-                data: IconButtonThemeData(style: skyBarButtonStyle),
-                child: Padding(
-                  padding: const EdgeInsets.all(SocoTokens.space1),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: tr(context, 'common.back'),
-                        onPressed: () => Navigator.pop(context),
-                        icon: const AppIcon(LucideIcons.chevronLeft),
-                      ),
-                      Expanded(
-                        child: Text(
-                          tr(context, 'qr.title'),
-                          style: const TextStyle(
-                            color: SkyColors.ink,
-                            fontSize: SocoTokens.section,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    SocoTokens.space6,
-                    SocoTokens.space2,
-                    SocoTokens.space6,
-                    SocoTokens.space6,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: SocoTokens.space2,
-                        children: [
-                          _mode('mine', tr(context, 'qr.mine')),
-                          _mode('scan', tr(context, 'qr.scan')),
-                        ],
-                      ),
-                      const SizedBox(height: SocoTokens.space4),
-                      ...mode == 'mine' ? _mine(context) : _scan(context),
-                      if (messageKey.isNotEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(top: SocoTokens.space3),
-                          padding: const EdgeInsets.all(SocoTokens.space3),
-                          decoration: BoxDecoration(
-                            color: SkyColors.glassStrong,
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusMd,
-                            ),
-                          ),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              tr(context, messageKey),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: SkyColors.ink),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => PopScope(
+    // Turn the camera off as soon as the user leaves by any route (back button,
+    // system back, swipe), not after the page transition ends.
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _leave();
+    },
+    child: Scaffold(
+      key: const ValueKey('profile-qr-page'),
+      backgroundColor: SovoHues.skyDusk,
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: SkyBackdrop(scene: SkyScene.chat, waveHeight: 0),
           ),
-        ),
-      ],
+          SafeArea(
+            child: Column(
+              children: [
+                IconButtonTheme(
+                  data: IconButtonThemeData(style: skyBarButtonStyle),
+                  child: Padding(
+                    padding: const EdgeInsets.all(SocoTokens.space1),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: tr(context, 'common.back'),
+                          onPressed: () => Navigator.pop(context),
+                          icon: const AppIcon(LucideIcons.chevronLeft),
+                        ),
+                        Expanded(
+                          child: Text(
+                            tr(context, 'qr.title'),
+                            style: const TextStyle(
+                              color: SkyColors.ink,
+                              fontSize: SocoTokens.section,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      SocoTokens.space6,
+                      SocoTokens.space2,
+                      SocoTokens.space6,
+                      SocoTokens.space6,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: SocoTokens.space2,
+                          children: [
+                            _mode('mine', tr(context, 'qr.mine')),
+                            _mode('scan', tr(context, 'qr.scan')),
+                          ],
+                        ),
+                        const SizedBox(height: SocoTokens.space4),
+                        ...mode == 'mine' ? _mine(context) : _scan(context),
+                        if (messageKey.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(
+                              top: SocoTokens.space3,
+                            ),
+                            padding: const EdgeInsets.all(SocoTokens.space3),
+                            decoration: BoxDecoration(
+                              color: SkyColors.glassStrong,
+                              borderRadius: BorderRadius.circular(
+                                SocoTokens.radiusMd,
+                              ),
+                            ),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                tr(context, messageKey),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: SkyColors.ink),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

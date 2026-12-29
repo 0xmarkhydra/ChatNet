@@ -271,7 +271,7 @@ function TravelPassportBody({
                 <JourneyPrivateStatus data={privateData} />
                 {query.trim() ? (
                   <>
-                    <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} onFind={setQuery}
+                    <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor}
                       key="search"
                       passport={passport}
                       privateData={privateData}
@@ -324,7 +324,7 @@ function TravelPassportBody({
                         memoryAction={memoryAction} />
                     )}
                     {tab === 'places' && (
-                      <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} onFind={setQuery}
+                      <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn}
                         planAction={destination => <ProfileTravelManager createOnOpen outline onCreated={id => { go('trips'); setTripTarget({ id }) }} coverFor={coverFor} destination={destination} sessionKey={sessionKey} request={request} username={username} passport={passport} />}
                         footprints={checkins.busy && !footprints.length ? <JourneyLoading><JourneyCardsSkeleton kind="places"/></JourneyLoading> : <FootprintPlaces places={footprints} target={targetPlace} onOpen={checkins.onOpen} more={checkins.more} />} />
                     )}

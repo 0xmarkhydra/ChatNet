@@ -9,6 +9,7 @@ import { userLabel } from "../../../shared/utils/userLabel";
 import ConversationCategories, { CategoryBadge } from "./ConversationCategories";
 import { SocoEmptyState, SocoTextAction } from "../../../shared/ui/SocoUI";
 import { formatConversationTime } from "../../../shared/utils/format";
+import { withViewTransition } from "../../../shared/motion/viewTransition";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type useSlidingPill from "../../../shared/ui/useSlidingPill";
 import type { useMessageLongPress } from "../hooks/useMessageLongPress";
@@ -216,21 +217,26 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                     }}>
                     <button type="button"
                       className={`conversation-item ${activeConversationId === conversation.id ? 'active' : ''} ${conversation.pinnedAt ? 'is-pinned' : ''}`}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (suppressConversationClick.current === conversation.id) {
                           suppressConversationClick.current = null
                           return
                         }
-                        if (conversationListSearch.active) {
-                          setConversations((current) => current.some((item) => item.id === conversation.id)
-                            ? current : [...current, conversation]);
+                        const open = () => {
+                          if (conversationListSearch.active) {
+                            setConversations((current) => current.some((item) => item.id === conversation.id)
+                              ? current : [...current, conversation]);
+                          }
+                          setChatSearchJump(null)
+                          setQuickSearchOpen(false)
+                          setActiveConversationId(conversation.id)
+                          setTranslations({})
+                          setTranslationOriginals({})
+                          setTranslationMenuOpen(false)
                         }
-                        setChatSearchJump(null)
-                        setQuickSearchOpen(false)
-                        setActiveConversationId(conversation.id)
-                        setTranslations({})
-                        setTranslationOriginals({})
-                        setTranslationMenuOpen(false)
+                        // The row's avatar flies into the chat header (skipped for reduced motion).
+                        if (activeConversationId === conversation.id) open()
+                        else withViewTransition(open, { kind: 'chat', shared: event.currentTarget })
                       }}
                     >
                       <ConversationAvatar conversation={conversation} className="conversation-avatar" />

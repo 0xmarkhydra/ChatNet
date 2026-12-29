@@ -181,6 +181,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	if s.redis == nil {
+		return
+	}
 	channelID := event.ChannelID
 	if event.Message != nil {
 		channelID = event.Message.ChannelID

@@ -30,5 +30,13 @@ export default {
   "settings.newRequests": "允许新请求",
   "settings.newRequestsHint": "关闭以阻止其他人发送新的好友请求。",
   "settings.onlineHint": "在列表和搜索结果中隐藏在线状态。",
-  "settings.saveFailed": "保存失败，之前的设置已保留。"
+  "settings.saveFailed": "保存失败，之前的设置已保留。",
+  "settings.themeLabel": "颜色模式",
+  "settings.themeIntro": "选择浅色或深色外观，或跟随设备。设置仅保存在此设备上。",
+  "settings.themeSystem": "跟随设备",
+  "settings.themeSystemHint": "随手机或电脑自动切换浅色和深色。",
+  "settings.themeLight": "浅色",
+  "settings.themeLightHint": "明亮背景，适合白天阅读。",
+  "settings.themeDark": "深色",
+  "settings.themeDarkHint": "深色背景，夜间更护眼。",
 } as const

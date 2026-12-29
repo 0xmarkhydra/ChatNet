@@ -18,7 +18,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(InboxStoriesStrip)).height, 136);
+    expect(tester.getSize(find.byType(InboxStoriesStrip)).height, 92);
     expect(find.byKey(const ValueKey('inbox-story-add')), findsOneWidget);
     expect(find.byType(InkWell), findsOneWidget);
   });

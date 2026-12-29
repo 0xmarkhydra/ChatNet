@@ -73,7 +73,7 @@ func (s *server) travelCompanions(w http.ResponseWriter, r *http.Request) {
  SELECT u.id,u.username,COALESCE(u.display_name,''),t.destination,t.start_date::text,t.end_date::text
  FROM travel_trips t JOIN users u ON u.id=t.user_id
  JOIN travel_passport_settings ps ON ps.user_id=u.id AND ps.visibility='details'
- WHERE t.shared AND t.current_trip AND t.looking_for_companion
+ WHERE u.searchable_by_username AND t.shared AND t.current_trip AND t.looking_for_companion
  AND (NOW() AT TIME ZONE 'UTC')::date BETWEEN t.start_date AND t.end_date
  AND u.id<>$2 AND ($1::bigint=0 OR u.id<$1)
  AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))

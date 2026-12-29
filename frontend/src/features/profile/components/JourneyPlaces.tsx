@@ -38,7 +38,6 @@ export default function JourneyPlaces({
   request,
   onOpenId,
   footprints,
-  onFind,
   planAction,
 }: {
   photosFor?: (destination:string)=>TravelMedia[]
@@ -49,7 +48,6 @@ export default function JourneyPlaces({
   onOpenId?: (id: number) => void
   onCheckIn: () => void
   footprints?: ReactNode
-  onFind: (name: string) => void
   planAction?: (destination: string) => ReactNode
 }) {
   const t = useUiTranslation(),
@@ -104,7 +102,7 @@ export default function JourneyPlaces({
           </Button>
         ))}
       </div>
-      {atlasView && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} onFind={onFind} planAction={planAction} />}
+      {atlasView && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} planAction={planAction} />}
       {atlasView && !!passport.catalog && <JourneySuggestions visited={new Set(seen.keys())} privateData={privateData} onOpen={setSelectedCode} />}
       {atlasView && footprints}
       {filter === 1 && <JourneyWishlist places={saved.filter(code => !seen.has(code)).map(code => ({ code, label: list.get(code)?.label ?? code }))} visited={new Set(seen.keys())} privateData={privateData} onOpen={setSelectedCode} planAction={planAction}

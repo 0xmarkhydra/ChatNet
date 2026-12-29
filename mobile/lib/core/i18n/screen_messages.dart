@@ -1,7 +1,10 @@
+import 'travel_community_messages.dart';
+
 /// Copy for screens added in the Sovo redesign. Kept local (like the media
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    ...travelCommunityVi,
     'chatx.reportLimit':
         'Bạn đã gửi quá nhiều báo cáo hôm nay. Hãy thử lại vào ngày mai.',
     'chatx.report': 'Báo cáo',
@@ -1333,8 +1336,6 @@ const screenMessages = <String, Map<String, String>>{
         'Chưa xác nhận đăng bài. Thử lại cùng bản nháp để tránh đăng trùng.',
     'discover.placeCredits':
         'Nguồn · GSO / OCHA / HDX (CC BY-IGO) · Wikidata (CC0)',
-    'discover.places': 'Địa điểm',
-    'discover.placeHint': 'Tìm điểm đến và bài viết địa phương',
     'discover.placeQuery': 'Tìm tên địa điểm, tỉnh hoặc thành phố',
     'discover.province': 'Tỉnh, thành',
     'discover.area': 'Khu vực',
@@ -1716,6 +1717,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Bỏ khỏi bộ sưu tập',
   },
   'en': {
+    ...travelCommunityEn,
     'chatx.reportLimit':
         'You have sent too many reports today. Try again tomorrow.',
     'chatx.report': 'Report',
@@ -3049,8 +3051,6 @@ const screenMessages = <String, Map<String, String>>{
         'Publication is unconfirmed. Retry the same draft to avoid duplicates.',
     'discover.placeCredits':
         'Data · GSO / OCHA / HDX (CC BY-IGO) · Wikidata (CC0)',
-    'discover.places': 'Places',
-    'discover.placeHint': 'Find destinations and local posts',
     'discover.placeQuery': 'Search places, provinces or cities',
     'discover.province': 'Province or city',
     'discover.area': 'Area',
@@ -3431,6 +3431,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelItemDelete': 'Remove from collection',
   },
   'zh': {
+    ...travelCommunityZh,
     'chatx.reportLimit': '今天的举报次数已达上限，请明天再试。',
     'chatx.report': '举报',
     'chatx.reportMessage': '举报消息',
@@ -4676,8 +4677,6 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelRecapRetry': '发布尚未确认。重试同一草稿以避免重复。',
     'discover.placeCredits':
         '来源 · GSO / OCHA / HDX (CC BY-IGO) · Wikidata (CC0)',
-    'discover.places': '地点',
-    'discover.placeHint': '查找目的地和当地帖子',
     'discover.placeQuery': '搜索地点、省或城市',
     'discover.province': '省市',
     'discover.area': '区域',
@@ -4945,6 +4944,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '第 {i} 页，共 {n} 页',
   },
   'ja': {
+    ...travelCommunityJa,
     'chatx.reportLimit': '本日の報告回数の上限に達しました。明日もう一度お試しください。',
     'chatx.report': '報告',
     'chatx.reportMessage': 'メッセージを報告',
@@ -6200,8 +6200,6 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelRecapRetry': '投稿は未確認です。同じ下書きで再試行すると重複を防げます。',
     'discover.placeCredits':
         '出典 · GSO / OCHA / HDX (CC BY-IGO) · Wikidata (CC0)',
-    'discover.places': 'スポット',
-    'discover.placeHint': '目的地や現地の投稿を探す',
     'discover.placeQuery': '地名、地域、都市を検索',
     'discover.province': '省・都市',
     'discover.area': 'エリア',
@@ -6469,6 +6467,7 @@ const screenMessages = <String, Map<String, String>>{
     'profile.storyFrame': '{n} 枚中 {i} 枚目',
   },
   'ko': {
+    ...travelCommunityKo,
     'chatx.reportLimit': '오늘 신고 횟수를 초과했습니다. 내일 다시 시도하세요.',
     'chatx.report': '신고',
     'chatx.reportMessage': '메시지 신고',
@@ -7725,8 +7724,6 @@ const screenMessages = <String, Map<String, String>>{
     'profile.travelRecapRetry': '게시가 확인되지 않았습니다. 같은 초안을 재시도하여 중복을 방지하세요.',
     'discover.placeCredits':
         '출처 · GSO / OCHA / HDX (CC BY-IGO) · Wikidata (CC0)',
-    'discover.places': '장소',
-    'discover.placeHint': '여행지와 현지 게시물 찾기',
     'discover.placeQuery': '장소, 지역, 도시 검색',
     'discover.province': '시·도',
     'discover.area': '지역',

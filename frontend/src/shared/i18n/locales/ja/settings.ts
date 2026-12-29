@@ -30,5 +30,13 @@ export default {
   "settings.newRequests": "新しいリクエストを許可",
   "settings.newRequestsHint": "オフにすると他の人からの新しい友達リクエストを防ぎます。",
   "settings.onlineHint": "一覧や検索結果でオンライン状態を非表示にします。",
-  "settings.saveFailed": "保存に失敗しました。以前の設定は保持されています。"
+  "settings.saveFailed": "保存に失敗しました。以前の設定は保持されています。",
+  "settings.themeLabel": "カラーモード",
+  "settings.themeIntro": "ライトまたはダークを選ぶか、端末の設定に合わせます。この端末に保存されます。",
+  "settings.themeSystem": "端末に合わせる",
+  "settings.themeSystemHint": "スマートフォンやパソコンに合わせてライトとダークを切り替えます。",
+  "settings.themeLight": "ライト",
+  "settings.themeLightHint": "明るい背景で、昼間に読みやすい表示です。",
+  "settings.themeDark": "ダーク",
+  "settings.themeDarkHint": "暗い背景で、夜でも目にやさしい表示です。",
 } as const

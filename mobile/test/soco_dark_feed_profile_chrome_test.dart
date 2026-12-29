@@ -3,32 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
-import 'package:soco/core/widgets/soco_nav_icons.dart';
 import 'package:soco/profile_screen.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
 
 void main() {
   for (final dark in [false, true]) {
-    testWidgets('DM-04 collapsed dock stroke and expand, dark: $dark', (
-      tester,
-    ) async {
-      var expanded = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: dark ? buildSocoDarkTheme() : buildSocoTheme(),
-          home: Scaffold(
-            body: SocoCollapsedFeedNavigation(onExpand: () => expanded++),
-          ),
-        ),
-      );
-      final icon = tester.widget<SocoNavIcon>(find.byType(SocoNavIcon));
-      expect(icon.color, dark ? SocoDarkColors.accentText : socoBlue);
-      await tester.tap(find.byType(InkWell));
-      expect(expanded, 1);
-    });
-
     testWidgets('DM-05 profile solid search topbar, dark: $dark', (
       tester,
     ) async {

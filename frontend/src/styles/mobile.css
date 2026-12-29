@@ -8,7 +8,7 @@ body,
 }
 
 html {
-  background: #eef3fb;
+  background: var(--sovo-bg);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -28,12 +28,12 @@ select {
 
 @media (max-width: 760px) {
   :root {
-    background: white;
+    background: var(--sovo-surface);
   }
 
   body {
     min-height: 100dvh;
-    background: white;
+    background: var(--sovo-surface);
   }
 
   .app-shell {
@@ -52,7 +52,7 @@ select {
       max(14px, env(safe-area-inset-right))
       10px
       max(14px, env(safe-area-inset-left));
-    background: white;
+    background: var(--sovo-surface);
   }
 
   .topbar > div:first-child {
@@ -92,7 +92,7 @@ select {
     min-height: 0;
     flex: 1;
     border: 0;
-    border-top: 1px solid #e7ecf4;
+    border-top: 1px solid var(--sovo-line);
     border-radius: 0;
     box-shadow: none;
   }
@@ -179,7 +179,7 @@ select {
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    background: rgba(255, 255, 255, .96);
+    background: color-mix(in srgb, var(--sovo-surface) 96%, transparent);
     backdrop-filter: blur(16px);
   }
 
@@ -283,7 +283,7 @@ select {
       max(10px, env(safe-area-inset-right))
       max(9px, env(safe-area-inset-bottom))
       max(10px, env(safe-area-inset-left));
-    background: rgba(255,255,255,.98);
+    background: color-mix(in srgb, var(--sovo-surface) 98%, transparent);
   }
 
   .composer input {

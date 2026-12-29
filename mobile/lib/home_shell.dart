@@ -2,7 +2,6 @@ import 'package:soco/core/theme/sovo_colors.dart';
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,14 +17,10 @@ import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
-import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
-import 'features/profile/presentation/active_trip.dart';
-import 'features/profile/presentation/travel_passport_summary_screen.dart';
-import 'features/profile/presentation/travel_screen.dart' show openTravelTrip;
 import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
@@ -81,8 +76,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     searchController.addListener(_searchTextChanged);
-    unawaited(_restoreDestination());
-    unawaited(_loadActiveTrip());
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
@@ -193,6 +186,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
   int createFolderRequest = 0;
   int chatHomeRequest = 0;
   int createPostRequest = 0;
+  int feedTopRequest = 0;
   int openPostRequest = 0;
   int? requestedPostId;
   int newFriendRequest = 0;
@@ -211,29 +205,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
       _hideChromeOnScroll &&
       _scrollChrome.hidden &&
       !(tab == SocoTab.chat && _topicPickerOpen);
-  bool get _usesCollapsibleFeedNavigation =>
-      tab == SocoTab.feed && !feedCommunitiesOpen;
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
   // The compact dock moves between wrappers when changing tabs. Keep the
   // same navigation element so its active-tab animation can continue.
   final _compactDockContentKey = GlobalKey(debugLabel: 'compact-dock-content');
-  PointerScrollEvent? _feedWheel;
   late final TextEditingController searchController = TextEditingController();
-
-  void _onFeedPointerSignal(PointerSignalEvent signal) {
-    if (signal is! PointerScrollEvent ||
-        signal.scrollDelta.dy.abs() <= signal.scrollDelta.dx.abs()) {
-      return;
-    }
-    _feedWheel = signal;
-    // Scrollable resolves the signal during dispatch. Do not let a later
-    // layout correction or a nested horizontal scroller reuse it.
-    scheduleMicrotask(() {
-      if (identical(_feedWheel, signal)) _feedWheel = null;
-    });
-  }
 
   void _onMobileScroll(
     ScrollNotification notification, {
@@ -249,6 +227,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final delta = switch (notification) {
       ScrollUpdateNotification update => update.scrollDelta ?? 0.0,
       OverscrollNotification overscroll => overscroll.overscroll,
+      // A scroll that comes to rest at the top brings the header back.
+      ScrollEndNotification() => 0.0,
       _ => null,
     };
     if (delta == null) return;
@@ -257,24 +237,23 @@ class HomeShellState extends ConsumerState<HomeShell> {
       OverscrollNotification overscroll => overscroll.dragDetails != null,
       _ => false,
     };
-    final wheelDelta = _feedWheel?.scrollDelta.dy;
-    final isDirectFeedWheel =
-        _usesCollapsibleFeedNavigation &&
-        notification is ScrollUpdateNotification &&
-        !isUserDrag &&
-        wheelDelta != null &&
-        wheelDelta.sign == delta.sign &&
-        delta.abs() <= wheelDelta.abs() + .01;
-    if (isDirectFeedWheel) _feedWheel = null;
     final metrics = notification.metrics;
+    // Remember the list that scrolled, so the back-to-top arrow and the
+    // reverse-gesture check use the page the user is actually reading.
+    final scrolled = notification.context;
+    final position = scrolled == null
+        ? null
+        : Scrollable.maybeOf(scrolled)?.position;
+    if (position != null) _scrollTargets[tab] = position;
+    // Every tab, the feed included, hides and reveals the header the same way.
     if (_scrollChrome.update(
       offset: metrics.pixels - metrics.minScrollExtent,
       scrollRange: metrics.maxScrollExtent - metrics.minScrollExtent,
       delta: delta,
       isUserDrag: isUserDrag,
-      isDirectWheel: isDirectFeedWheel,
       isChat: tab == SocoTab.chat || tab == SocoTab.contacts,
-      hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
+      // The feed's tall story header waits a little longer before hiding.
+      hideOffset: tab == SocoTab.feed ? 48 : null,
       source: source,
     )) {
       // Scroll notifications arrive during layout; rebuild after this frame.
@@ -288,16 +267,55 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   // A genuine reverse finger drag or upward wheel/trackpad event can occur
-  // while the inbox is clamped at an edge, producing no scroll notification.
-  // Reveal both bars together without changing the list's scroll position.
+  // while the inbox is clamped at its top, producing no scroll notification.
+  // Reveal the header there, but never in the middle of the list.
   void _revealMobileChrome() {
     if (!_hideChromeOnScroll ||
         !mounted ||
         (tab != SocoTab.contacts &&
-            (tab != SocoTab.chat || conversationOpen))) {
+            (tab != SocoTab.chat || conversationOpen)) ||
+        !_atTop(tab)) {
       return;
     }
     if (_scrollChrome.reveal()) setState(() {});
+  }
+
+  /// The list each primary tab last scrolled, for the back-to-top arrow.
+  final Map<SocoTab, ScrollPosition> _scrollTargets = {};
+
+  bool _atTop(SocoTab page) {
+    final position = _scrollTargets[page];
+    if (position == null || !position.hasPixels) return true;
+    return position.pixels <= position.minScrollExtent + 1;
+  }
+
+  /// Tabs whose pages get the back-to-top arrow (the five in the dock).
+  static const _backToTopTabs = {
+    SocoTab.chat,
+    SocoTab.contacts,
+    SocoTab.feed,
+    SocoTab.discover,
+    SocoTab.profile,
+  };
+
+  void _backToTop() {
+    _scrollChrome.reveal();
+    if (tab == SocoTab.feed) {
+      setState(() => feedTopRequest++);
+      return;
+    }
+    setState(() {});
+    final position = _scrollTargets[tab];
+    if (position == null || !position.hasPixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(position.minScrollExtent);
+    } else {
+      position.animateTo(
+        position.minScrollExtent,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   void _select(int index) {
@@ -315,10 +333,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
       if (reselectedChat) chatHomeRequest++;
       if (destination == SocoTab.profile) profileVisitRequest++;
     });
-    // Trips are edited from the profile, so refresh when returning to Chat.
-    if (destination == SocoTab.chat && !reselectedChat) {
-      unawaited(_loadActiveTrip());
-    }
   }
 
   bool _shellCanPop(bool compact) =>
@@ -339,231 +353,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
     // The market opens from Khám phá, so back returns there first.
     _select(
       tab == SocoTab.market ? SocoTab.discover.index : SocoTab.chat.index,
-    );
-  }
-
-  String _destination = '';
-  String get _destinationKey => 'sovo.destination.${widget.api.user['id']}';
-
-  Future<void> _restoreDestination() async {
-    final key = _destinationKey;
-    try {
-      final value = widget.api.isDemo
-          ? widget.api.user['demoDestination'] as String?
-          : await widget.api.storage.read(key: key);
-      if (mounted && key == _destinationKey && value != null) {
-        setState(() => _destination = value);
-      }
-    } catch (_) {
-      if (mounted) _showTravelError();
-    }
-  }
-
-  void _showTravelError() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(tr(context, 'chat.localError'))));
-  }
-
-  /// Trip in progress. Travel Mode shows it and opens today's plan.
-  ActiveTrip? _activeTrip;
-  int _activeTripLoad = 0;
-
-  Future<void> _loadActiveTrip() async {
-    final load = ++_activeTripLoad;
-    final generation = widget.api.generation;
-    final ActiveTrip? trip;
-    try {
-      trip = await loadActiveTrip(widget.api);
-    } catch (_) {
-      // Keep what is shown; a failed refresh should not hide a known trip.
-      return;
-    }
-    if (!mounted ||
-        load != _activeTripLoad ||
-        generation != widget.api.generation) {
-      return;
-    }
-    setState(() => _activeTrip = trip);
-  }
-
-  Future<void> _openActiveTrip(ActiveTrip trip) async {
-    await openTravelTrip(
-      context,
-      widget.api,
-      trip.trip,
-      focusStageId: trip.todayStageId,
-    );
-    if (mounted) unawaited(_loadActiveTrip());
-  }
-
-  String _todayLabel(ActiveTrip trip) {
-    final day = trip.day, total = trip.total;
-    if (day == null || total == null) return tr(context, 'travel.todayPlan');
-    return tr(
-      context,
-      'travel.today',
-    ).replaceAll('{day}', '$day').replaceAll('{total}', '$total');
-  }
-
-  Future<void> _travelMode() async {
-    var destination = _destination;
-    final key = _destinationKey;
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(tr(context, 'travel.hub')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              initialValue: destination,
-              maxLength: 60,
-              decoration: InputDecoration(
-                labelText: tr(context, 'travel.destination'),
-              ),
-              onChanged: (value) => destination = value.trim(),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.languages),
-              title: Text(tr(context, 'calls.ambientTab')),
-              onTap: () => Navigator.pop(context, 'interpret'),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.mapPin),
-              title: Text(tr(context, 'travel.explore')),
-              onTap: () => Navigator.pop(context, 'discover'),
-            ),
-            ListTile(
-              leading: const AppIcon(LucideIcons.globe),
-              title: Text(tr(context, 'profile.travelPassport')),
-              onTap: () => Navigator.pop(context, 'passport'),
-            ),
-            if (_destination.isNotEmpty)
-              TextButton(
-                onPressed: () {
-                  destination = '';
-                  Navigator.pop(context, 'save');
-                },
-                child: Text(tr(context, 'travel.stop')),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr(context, 'common.close')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'save'),
-            child: Text(tr(context, 'common.save')),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || action == null || key != _destinationKey) return;
-    if (action == 'passport') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TravelPassportSummaryScreen(api: widget.api),
-        ),
-      );
-      return;
-    }
-    if (action == 'interpret') {
-      _openInterpretation();
-      return;
-    }
-    if (action == 'discover') {
-      _select(SocoTab.discover.index);
-      return;
-    }
-    try {
-      if (!widget.api.isDemo) {
-        await widget.api.storage.write(key: key, value: destination);
-      }
-      if (mounted && key == _destinationKey) {
-        setState(() => _destination = destination);
-      }
-    } catch (_) {
-      if (mounted) _showTravelError();
-    }
-  }
-
-  /// Travel Mode on the chat scene: the trip in progress, or the
-  /// destination and its tools when there is none.
-  Widget _travelRow() {
-    final trip = _activeTrip;
-    final place = trip == null ? _destination : trip.title;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: const ValueKey('travel-mode'),
-        onTap: trip == null ? _travelMode : () => _openActiveTrip(trip),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      place.isEmpty ? tr(context, 'travel.mode') : place,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.ink,
-                        fontSize: SocoTokens.section,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      trip == null
-                          ? tr(context, 'travel.tools')
-                          : _todayLabel(trip),
-                      key: const ValueKey('travel-mode-subtitle'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SkyColors.inkSoft,
-                        fontSize: SocoTokens.caption,
-                        height: 1.15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              GlassPill(
-                tr(context, place.isEmpty ? 'travel.open' : 'travel.mode'),
-                icon: LucideIcons.plane,
-              ),
-              const SizedBox(width: SocoTokens.space2),
-              if (trip == null)
-                const AppIcon(
-                  LucideIcons.chevronRight,
-                  size: SocoTokens.iconMd,
-                  color: SkyColors.ink,
-                )
-              else
-                IconButton(
-                  key: const ValueKey('travel-mode-tools'),
-                  tooltip: tr(context, 'travel.hub'),
-                  onPressed: _travelMode,
-                  icon: const AppIcon(
-                    LucideIcons.ellipsisVertical,
-                    size: SocoTokens.iconMd,
-                    color: SkyColors.ink,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -645,6 +434,16 @@ class HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.market => tr(context, 'ui.searchProducts'),
     SocoTab.discover => tr(context, 'ui.searchNearbyPlaces'),
     SocoTab.profile => '',
+  };
+
+  /// The opened search box keeps the label of the box that was tapped.
+  String get _headerSearchHint => switch (tab) {
+    SocoTab.chat => tr(context, 'home.searchChats'),
+    SocoTab.contacts => tr(context, 'contacts.searchFriends'),
+    SocoTab.feed => tr(context, 'ui.searchAuthorsOrPosts'),
+    SocoTab.market => tr(context, 'ui.searchProducts'),
+    SocoTab.discover => tr(context, 'explore.searchHint'),
+    SocoTab.profile => tr(context, 'common.search'),
   };
 
   // Screens that are neither shown nor just hidden keep their last built
@@ -786,6 +585,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.feed ? search : '',
             createRequest: createPostRequest,
+            scrollTopRequest: feedTopRequest,
             showCommunities: feedCommunitiesOpen,
             onToggleCommunities: _toggleCommunities,
             openPostId: requestedPostId,
@@ -793,6 +593,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
             headerBuilder: compact ? _feedHeader : null,
+            // While searching, the search box stays put above the results.
+            headerScrolls: compact && !_mobileSearchOpen,
           ),
         ),
         _cachedScreen(
@@ -821,6 +623,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             headerSearch: compact && tab == SocoTab.profile && _mobileSearchOpen
                 ? _expandedHeaderSearch()
                 : null,
+            hideHeader: compact && _chromeHidden && !_mobileSearchOpen,
             onFullscreenChanged: (open) {
               if (mounted && _profileFullscreen != open) {
                 setState(() {
@@ -860,6 +663,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ? _expandedHeaderSearch()
                 : null,
             interpretationRequest: _interpretationRequest,
+            onOpenInterpretation: _openInterpretation,
             interpretationBottomInset: compact
                 ? SocoBottomNavigationBar.height
                 : 0,
@@ -874,8 +678,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
-            destination: _destination,
-            onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
           ),
@@ -939,38 +741,42 @@ class HomeShellState extends ConsumerState<HomeShell> {
   }
 
   /// The feed scene. The feed owns the stories, so it passes them in.
+  /// The feed's header scrolls away with the posts and comes back at the
+  /// top (see [FeedScreen.headerScrolls]), so it never slides on its own.
   Widget _feedHeader(Widget? stories) => _headerSlot(
+    hideable: false,
     height: _mobileSearchOpen
         ? MobilePageHeader.height
-        : stories == null
-        ? MobilePageHeader.shortScene
-        : 224,
+        : (stories == null
+                  ? MobilePageHeader.shortScene
+                  : MobilePageHeader.tabScene) +
+              MobilePageHeader.searchRow,
     child: MobilePageHeader(
       title: tr(context, 'nav.feed'),
       scene: SkyScene.feed,
-      sceneHeight: stories == null ? MobilePageHeader.shortScene : 224,
-      waveHeight: 36,
+      sceneHeight: stories == null
+          ? MobilePageHeader.shortScene
+          : MobilePageHeader.tabScene,
       expandedSearch: tab == SocoTab.feed && _mobileSearchOpen
           ? _expandedHeaderSearch()
           : null,
       actions: _feedSceneActions(),
       body: stories,
+      search: MobileHeaderSearchPrompt(
+        key: const ValueKey('header-search-open'),
+        label: tr(context, 'ui.searchAuthorsOrPosts'),
+        onTap: _openMobileSearch,
+      ),
     ),
   );
 
   List<Widget> _feedSceneActions() => [
     IconButton(
-      key: const ValueKey('header-search-open'),
-      tooltip: tr(context, 'common.search'),
-      onPressed: _openMobileSearch,
-      icon: const AppIcon(LucideIcons.search, size: 22),
-    ),
-    IconButton(
       key: const ValueKey('feed-communities-toggle'),
       tooltip: tr(context, 'feed.communities'),
       isSelected: feedCommunitiesOpen,
       onPressed: _toggleCommunities,
-      icon: const AppIcon(LucideIcons.users, size: 22),
+      icon: const AppIcon(LucideIcons.users, size: SocoTokens.iconMd),
     ),
     if (FeedRecoveryAccess.available(widget.api))
       FeedRecoveryAction(api: widget.api),
@@ -982,18 +788,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
         feedCommunitiesOpen = false;
         createPostRequest++;
       }),
-      icon: const AppIcon(LucideIcons.squarePen, size: 22),
+      icon: const AppIcon(LucideIcons.squarePen, size: SocoTokens.iconMd),
     ),
   ];
 
-  bool get _tallScreen => MediaQuery.sizeOf(context).height >= 680;
-
   /// Very short screens keep the room for the conversation list.
-  bool get _showsInboxStories => MediaQuery.sizeOf(context).height >= 560;
-  double get _inboxSceneHeight => _tallScreen
-      ? 238
-      : _showsInboxStories
-      ? 190
+  bool get _showsInboxStories => MobilePageHeader.fitsTabScene(context);
+  double get _inboxSceneHeight => _showsInboxStories
+      ? MobilePageHeader.tabScene
       : MobilePageHeader.shortScene;
   double get _inboxHeaderHeight => tab == SocoTab.chat && _mobileSearchOpen
       ? MobilePageHeader.height
@@ -1004,8 +806,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
     required double height,
     required Widget child,
     bool compact = true,
+    bool hideable = true,
   }) {
-    final hidden = compact && _chromeHidden && !_mobileSearchOpen;
+    final hidden = hideable && compact && _chromeHidden && !_mobileSearchOpen;
     final duration = compact && !MediaQuery.disableAnimationsOf(context)
         ? const Duration(milliseconds: 540)
         : Duration.zero;
@@ -1042,12 +845,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
         ? _expandedHeaderSearch()
         : null,
     actions: [
-      IconButton(
-        key: const ValueKey('header-interpretation'),
-        tooltip: tr(context, 'calls.ambientTab'),
-        onPressed: _openInterpretation,
-        icon: const AppIcon(LucideIcons.languages, size: 22),
-      ),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),
@@ -1097,33 +894,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
               LucideIcons.arrowLeftRight,
             ),
         ],
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: SkyColors.ink,
-            shape: BoxShape.circle,
-          ),
-          child: const AppIcon(
-            LucideIcons.squarePen,
-            size: 22,
-            color: socoBlue,
-          ),
-        ),
+        child: const SkyActionCircle(LucideIcons.squarePen, solid: true),
       ),
     ],
     body: !_showsInboxStories
         ? null
-        : Column(
-            children: [
-              if (_tallScreen) SizedBox(height: 48, child: _travelRow()),
-              Expanded(
-                child: InboxStoriesStrip(
-                  onOpen: () => _select(SocoTab.feed.index),
-                ),
-              ),
-            ],
+        : Center(
+            child: InboxStoriesStrip(onOpen: () => _select(SocoTab.feed.index)),
           ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),
@@ -1146,7 +923,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
         backgroundColor: socoRed,
-        child: const SocoIcon(SocoIconType.bell, size: 22),
+        child: const SocoIcon(SocoIconType.bell, size: SocoTokens.iconMd),
       ),
     ),
   );
@@ -1177,6 +954,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             inputKey: const ValueKey('shell-global-search'),
             controller: searchController,
             focusNode: _headerSearchFocus,
+            hintText: _headerSearchHint,
             onChanged: (_) {},
             onSubmitted: _submitMobileSearch,
           ),
@@ -1190,14 +968,14 @@ class HomeShellState extends ConsumerState<HomeShell> {
       key: const ValueKey('market-header-cart'),
       tooltip: tr(context, 'market.cart'),
       onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart),
+      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
     ),
     IconButton(
       key: const ValueKey('market-header-sell'),
       tooltip: tr(context, 'market.sell'),
       style: MobilePageHeader.actionStyle(context, primary: true),
       onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus),
+      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
     ),
   ];
 
@@ -1411,16 +1189,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
             : Duration.zero;
-        const chromeCurve = Curves.easeInOutCubic;
-        final handoffFeedDock =
-            compact &&
-            _usesCollapsibleFeedNavigation &&
-            !_mobileSearchOpen &&
-            chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
-        final navBottom = socoDockMargin(context);
-        final navLeft = (16 - safeInsets.left).clamp(0.0, 16.0).toDouble();
-        final navRight = (16 - safeInsets.right).clamp(0.0, 16.0).toDouble();
         final hideBottomNav =
             compact &&
             ((conversationOpen && tab == SocoTab.chat) ||
@@ -1487,19 +1256,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                   }
                                   return false;
                                 },
-                                child: Listener(
-                                  onPointerSignal:
-                                      compact && _usesCollapsibleFeedNavigation
-                                      ? _onFeedPointerSignal
-                                      : null,
-                                  child: KeyedSubtree(
-                                    key: contentKey,
-                                    child: SocoNavClearance(
-                                      bottom: compact && !hideBottomNav
-                                          ? SocoBottomNavigationBar.height
-                                          : 0,
-                                      child: _screens(compact),
-                                    ),
+                                child: KeyedSubtree(
+                                  key: contentKey,
+                                  child: SocoNavClearance(
+                                    bottom: compact && !hideBottomNav
+                                        ? SocoBottomNavigationBar.height
+                                        : 0,
+                                    child: _screens(compact),
                                   ),
                                 ),
                               ),
@@ -1548,25 +1311,27 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               tucked: _chromeHidden && !_mobileSearchOpen,
                             ),
                           ),
+                        // While a page is read with its header away, a small
+                        // arrow takes the reader back to the top and brings
+                        // the header back with it. Same arrow on all five
+                        // dock tabs, the feed's being the model.
                         if (compact &&
-                            _usesCollapsibleFeedNavigation &&
-                            !handoffFeedDock &&
-                            _chromeHidden &&
-                            !_mobileSearchOpen)
+                            _backToTopTabs.contains(tab) &&
+                            !hideBottomNav)
                           Positioned(
-                            key: const ValueKey('collapsed-navigation-slot'),
-                            bottom: navBottom,
-                            left: navLeft,
-                            right: navRight,
-                            child: Center(
-                              child: SocoCollapsedFeedNavigation(
-                                key: const ValueKey(
-                                  'feed-collapsed-navigation',
-                                ),
-                                onExpand: () {
-                                  if (_scrollChrome.reveal()) setState(() {});
-                                },
-                              ),
+                            key: ValueKey('${tab.name}-back-to-top-slot'),
+                            // A corner above the dock, so it never covers
+                            // centred content such as "Tải thêm".
+                            right: 16 + MediaQuery.viewPaddingOf(context).right,
+                            bottom: SocoBottomNavigationBar.height + 8,
+                            child: _BackToTop(
+                              key: ValueKey('${tab.name}-back-to-top'),
+                              visible: _chromeHidden && !_mobileSearchOpen,
+                              duration: chromeDuration,
+                              onPressed: _backToTop,
+                              tooltipKey: tab == SocoTab.feed
+                                  ? 'nav.backToTop'
+                                  : 'nav.backToPageTop',
                             ),
                           ),
                         // Fades the page out under the dock so rows passing
@@ -1580,33 +1345,29 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             bottom: 0,
                             height: SocoBottomNavigationBar.height / 2,
                             child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: chromeDuration,
-                                curve: chromeCurve,
-                                opacity: _chromeHidden ? 0 : 1,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      stops: const [0, 0.55],
-                                      colors: [
-                                        _shellColor(
-                                          Colors.white,
-                                          SocoDarkColors.surface,
-                                        ).withValues(alpha: 0),
-                                        _shellColor(
-                                          Colors.white,
-                                          SocoDarkColors.surface,
-                                        ),
-                                      ],
-                                    ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0, 0.55],
+                                    colors: [
+                                      _shellColor(
+                                        Colors.white,
+                                        SocoDarkColors.surface,
+                                      ).withValues(alpha: 0),
+                                      _shellColor(
+                                        Colors.white,
+                                        SocoDarkColors.surface,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        // Share scroll visibility with the header without resizing content.
+                        // The dock stays put while pages scroll; only the
+                        // page header slides away.
                         if (compact && !hideBottomNav)
                           Positioned(
                             // Keyed so toggling the shortcut button above never
@@ -1616,45 +1377,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             left: 0,
                             right: 0,
                             height: SocoBottomNavigationBar.height,
-                            child: handoffFeedDock
-                                ? SocoFeedDockHandoff(
-                                    collapsed: _chromeHidden,
-                                    travel: SocoBottomNavigationBar.height + 24,
-                                    pillBottom: navBottom,
-                                    dock: _bottomNavigation(bleed: safeInsets),
-                                    onExpand: () {
-                                      if (_scrollChrome.reveal()) {
-                                        setState(() {});
-                                      }
-                                    },
-                                  )
-                                : IgnorePointer(
-                                    ignoring: _chromeHidden,
-                                    child: AnimatedSlide(
-                                      duration: chromeDuration,
-                                      curve: chromeCurve,
-                                      offset: _chromeHidden
-                                          ? const Offset(
-                                              0,
-                                              1 +
-                                                  24 /
-                                                      SocoBottomNavigationBar
-                                                          .height,
-                                            )
-                                          : Offset.zero,
-                                      child: AnimatedOpacity(
-                                        duration: chromeDuration,
-                                        curve: chromeCurve,
-                                        opacity: _chromeHidden ? 0 : 1,
-                                        child: ExcludeSemantics(
-                                          excluding: _chromeHidden,
-                                          child: _bottomNavigation(
-                                            bleed: safeInsets,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                            child: _bottomNavigation(bleed: safeInsets),
                           ),
                       ],
                     ),
@@ -1681,6 +1404,60 @@ class HomeShellState extends ConsumerState<HomeShell> {
       displayName: displayName,
       avatarUrl: user['avatarUrl']?.toString(),
       onSelected: (destination) => _select(destination.index),
+    );
+  }
+}
+
+/// A small round arrow that appears while a page is read with its header
+/// away. Tapping it goes back to the top and returns the header.
+class _BackToTop extends StatelessWidget {
+  const _BackToTop({
+    super.key,
+    required this.visible,
+    required this.duration,
+    required this.onPressed,
+    this.tooltipKey = 'nav.backToPageTop',
+  });
+
+  final String tooltipKey;
+  final bool visible;
+  final Duration duration;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sovo;
+    return IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: AnimatedSlide(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          offset: visible ? Offset.zero : const Offset(0, .6),
+          child: AnimatedOpacity(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            opacity: visible ? 1 : 0,
+            child: Material(
+              color: c.surface,
+              elevation: 3,
+              shadowColor: c.elevatedShadow,
+              shape: CircleBorder(side: BorderSide(color: c.line)),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: tr(context, tooltipKey),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                onPressed: onPressed,
+                icon: AppIcon(LucideIcons.arrowUp, size: 22, color: c.primary),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

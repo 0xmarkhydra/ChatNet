@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { MemoryRouter } from 'react-router-dom'
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -73,10 +74,15 @@ it('replaces an alias in the URL with its canonical key', async () => {
   mount()
   const select = vi.fn()
   const request = async (path: string) => response(path.includes('exact=1') ? [topic(4)] : [])
-  await act(async () => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}>
+  await act(async () => root.render(<MemoryRouter><UiLocaleContext.Provider value={{ locale: 'en' }}>
     <TopicCommunities request={request} initialTopic="old-name" onSelectTopic={select} />
-  </UiLocaleContext.Provider>))
+  </UiLocaleContext.Provider></MemoryRouter>))
   expect(select).toHaveBeenCalledWith('topic-4', true)
+  // ExplorePage remounts the detail using the canonical URL after replacement.
+  await act(async () => root.render(<MemoryRouter><UiLocaleContext.Provider value={{ locale: 'en' }}>
+    <TopicCommunities key="topic-4" request={request} initialTopic="topic-4" onSelectTopic={select} />
+  </UiLocaleContext.Provider></MemoryRouter>))
+  expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/discover?tab=travel&topic=topic-4')
 })
 
 it('retries a failed next page at the same offset and deduplicates within a page', async () => {

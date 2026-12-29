@@ -13,4 +13,4 @@ CREATE TABLE IF NOT EXISTS place_reviews (
 CREATE INDEX IF NOT EXISTS idx_place_reviews_visible ON place_reviews(place_id,id DESC) WHERE removed_at IS NULL;
 -- Keep the earlier migration's constraint name so replay does not restore its narrower list.
 ALTER TABLE feed_reports DROP CONSTRAINT IF EXISTS feed_reports_target_kind_check;
-ALTER TABLE feed_reports ADD CONSTRAINT feed_reports_target_kind_check CHECK(target_type IN ('post','comment','story','community','place_review'));
+ALTER TABLE feed_reports ADD CONSTRAINT feed_reports_target_kind_check CHECK(target_type IN ('post','comment','story','community','place_review','travel_entry','travel_reply'));

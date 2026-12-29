@@ -52,6 +52,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.query,
     this.createRequest = 0,
+    this.scrollTopRequest = 0,
     this.openPostRequest = 0,
     this.openPostId,
     this.showCommunities = false,
@@ -59,11 +60,15 @@ class FeedScreen extends ConsumerStatefulWidget {
     this.onOpenConversation,
     this.onOpenOwnProfile,
     this.headerBuilder,
+    this.headerScrolls = false,
   });
 
   final Api api;
   final String query;
   final int createRequest;
+
+  /// Bumped by the shell's back-to-top arrow to bring the timeline home.
+  final int scrollTopRequest;
   final int openPostRequest;
   final int? openPostId;
   final bool showCommunities;
@@ -74,14 +79,42 @@ class FeedScreen extends ConsumerStatefulWidget {
   /// Compact shell header. Receives the story tray while the timeline shows.
   final Widget Function(Widget? stories)? headerBuilder;
 
+  /// Puts the header at the top of the timeline, so it scrolls away with the
+  /// posts and is back as soon as the reader returns to the top. The page
+  /// never resizes or jumps while the header comes and goes.
+  final bool headerScrolls;
+
   @override
   ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+/// Lets the header's sky keep painting behind the status bar while the
+/// timeline sits at its top, and clips posts out of it once scrolled.
+class _StatusBarSkyClip extends CustomClipper<Rect> {
+  _StatusBarSkyClip(this.controller, this.inset) : super(reclip: controller);
+
+  final ScrollController controller;
+  final double inset;
+
+  @override
+  Rect getClip(Size size) {
+    final offset = controller.hasClients && controller.position.hasPixels
+        ? controller.position.pixels
+        : 0.0;
+    final above = (inset - offset).clamp(0.0, inset).toDouble();
+    return Rect.fromLTRB(0, -above, size.width, size.height);
+  }
+
+  @override
+  bool shouldReclip(_StatusBarSkyClip old) =>
+      old.controller != controller || old.inset != inset;
 }
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final postController = TextEditingController();
   final _postTranslationCache = <(String, String), Future<String>>{};
   final postFocusNode = FocusNode();
+  final _timeline = ScrollController();
   List<Json> posts = [];
   List<Json> stories = [];
   List<Json> attachments = [];
@@ -145,6 +178,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
       _schedulePostSearch();
+    }
+    if (widget.scrollTopRequest != oldWidget.scrollTopRequest &&
+        _timeline.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _timeline.jumpTo(_timeline.position.minScrollExtent);
+      } else {
+        _timeline.animateTo(
+          _timeline.position.minScrollExtent,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        );
+      }
     }
     if (widget.createRequest != oldWidget.createRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1169,11 +1214,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       alignment: Alignment.topCenter,
       heightFactor: 1,
       child: SizedBox(
-        height: StoryPostcard.height + 16,
+        height: StoryPostcard.height + 10,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
           children: [
             StoryPostcard(
               key: const ValueKey('story-create-card'),
@@ -2831,6 +2876,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     _searchRevision++;
     postController.dispose();
     postFocusNode.dispose();
+    _timeline.dispose();
     super.dispose();
   }
 
@@ -2843,15 +2889,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         !_searchActive &&
         !showingSaved &&
         (error.isEmpty || posts.isNotEmpty);
+    final top = header(timeline ? _storyTray() : null);
+    final failed = error.isNotEmpty && posts.isEmpty;
+    if (widget.headerScrolls && !loading && !failed) {
+      return _body(context, leading: top);
+    }
     return Column(
       children: [
-        header(timeline ? _storyTray() : null),
+        top,
         Expanded(child: _body(context)),
       ],
     );
   }
 
-  Widget _body(BuildContext context) {
+  Widget _body(BuildContext context, {Widget? leading}) {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error.isNotEmpty && posts.isEmpty) {
       return EmptyState(
@@ -2888,164 +2939,175 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             : _load(),
         child: NotificationListener<ScrollNotification>(
           onNotification: _onFeedScroll,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (widget.showCommunities) ...[
-                if (activeCommunity == null)
-                  SliverToBoxAdapter(child: _feedWidth(_communitiesPanel()))
-                else ...[
+          child: ClipRect(
+            clipper: leading == null
+                ? null
+                : _StatusBarSkyClip(_timeline, skyTopInset(context)),
+            child: CustomScrollView(
+              controller: _timeline,
+              physics: const AlwaysScrollableScrollPhysics(),
+              clipBehavior: leading == null ? Clip.hardEdge : Clip.none,
+              slivers: [
+                if (leading != null)
+                  SliverToBoxAdapter(
+                    key: const ValueKey('feed-scrolling-header'),
+                    child: leading,
+                  ),
+                if (widget.showCommunities) ...[
+                  if (activeCommunity == null)
+                    SliverToBoxAdapter(child: _feedWidth(_communitiesPanel()))
+                  else ...[
+                    SliverToBoxAdapter(
+                      child: _feedWidth(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ListTile(
+                              leading: IconButton(
+                                tooltip: tr(context, 'common.back'),
+                                icon: const AppIcon(LucideIcons.arrowLeft),
+                                onPressed: _closeCommunityFeed,
+                              ),
+                              title: Text(
+                                activeCommunity?['name']?.toString() ?? '',
+                              ),
+                              trailing: IconButton(
+                                tooltip: tr(context, 'feedx.chat'),
+                                icon: const AppIcon(LucideIcons.messageCircle),
+                                onPressed: () => widget.onOpenConversation
+                                    ?.call(activeCommunity!),
+                              ),
+                            ),
+                            if (communityPostsBusy)
+                              const LinearProgressIndicator(),
+                            if (communityPostsFailed)
+                              TextButton(
+                                key: const ValueKey('community-posts-retry'),
+                                onPressed: () => _openCommunityFeed(
+                                  activeCommunity!,
+                                  append: _retryCommunityPostsAppend,
+                                ),
+                                child: Text(
+                                  tr(context, 'feed.communityPostsRetry'),
+                                ),
+                              ),
+                            if (!communityPostsBusy &&
+                                !communityPostsFailed &&
+                                communityPosts.isEmpty)
+                              Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Text(tr(context, 'feed.communityEmpty')),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) =>
+                            _feedWidth(_post(communityPosts[index])),
+                        childCount: communityPosts.length,
+                      ),
+                    ),
+                    if (communityPostsMore && !communityPostsFailed)
+                      SliverToBoxAdapter(
+                        child: TextButton(
+                          onPressed: communityPostsBusy
+                              ? null
+                              : () => _openCommunityFeed(
+                                  activeCommunity!,
+                                  append: true,
+                                ),
+                          child: Text(tr(context, 'feed.communityLoadMore')),
+                        ),
+                      ),
+                  ],
+                ] else ...[
+                  if (compact && showFilters)
+                    PinnedHeaderSliver(
+                      child: Material(color: canvas, child: _filters()),
+                    ),
                   SliverToBoxAdapter(
                     child: _feedWidth(
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ListTile(
-                            leading: IconButton(
-                              tooltip: tr(context, 'common.back'),
-                              icon: const AppIcon(LucideIcons.arrowLeft),
-                              onPressed: _closeCommunityFeed,
+                          if (!compact && showFilters) _filters(),
+                          if (widget.headerBuilder == null)
+                            ColoredBox(
+                              color: SovoHues.skyRidgeNear,
+                              child: _storyTray(),
                             ),
-                            title: Text(
-                              activeCommunity?['name']?.toString() ?? '',
-                            ),
-                            trailing: IconButton(
-                              tooltip: tr(context, 'feedx.chat'),
-                              icon: const AppIcon(LucideIcons.messageCircle),
-                              onPressed: () => widget.onOpenConversation?.call(
-                                activeCommunity!,
-                              ),
-                            ),
-                          ),
-                          if (communityPostsBusy)
-                            const LinearProgressIndicator(),
-                          if (communityPostsFailed)
+                          _compactComposer(),
+                          if (showingSaved)
                             TextButton(
-                              key: const ValueKey('community-posts-retry'),
-                              onPressed: () => _openCommunityFeed(
-                                activeCommunity!,
-                                append: _retryCommunityPostsAppend,
-                              ),
-                              child: Text(
-                                tr(context, 'feed.communityPostsRetry'),
-                              ),
-                            ),
-                          if (!communityPostsBusy &&
-                              !communityPostsFailed &&
-                              communityPosts.isEmpty)
-                            Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text(tr(context, 'feed.communityEmpty')),
+                              onPressed: () =>
+                                  setState(() => showingSaved = false),
+                              child: Text(tr(context, 'feedx.backToFeed')),
                             ),
                         ],
                       ),
                     ),
                   ),
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) =>
-                          _feedWidth(_post(communityPosts[index])),
-                      childCount: communityPosts.length,
-                    ),
-                  ),
-                  if (communityPostsMore && !communityPostsFailed)
+                  if (_searchActive && _searchError.isNotEmpty)
                     SliverToBoxAdapter(
-                      child: TextButton(
-                        onPressed: communityPostsBusy
-                            ? null
-                            : () => _openCommunityFeed(
-                                activeCommunity!,
-                                append: true,
-                              ),
-                        child: Text(tr(context, 'feed.communityLoadMore')),
+                      child: _feedWidth(
+                        TextButton(
+                          onPressed: () => _searchPosts(++_searchRevision),
+                          child: Text(_searchError),
+                        ),
+                      ),
+                    )
+                  else if (_searchActive && _searching && visible.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (visible.isEmpty)
+                    SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: LucideIcons.newspaper,
+                        title: tr(context, 'feed.empty'),
+                        description: tr(context, 'feed.emptyHint'),
+                      ),
+                    )
+                  else
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => KeyedSubtree(
+                          key: ValueKey('feed-row-${visible[index]['id']}'),
+                          child: _feedWidth(_post(visible[index])),
+                        ),
+                        childCount: visible.length,
+                        findChildIndexCallback: (key) {
+                          final index = visible.indexWhere(
+                            (post) => key == ValueKey('feed-row-${post['id']}'),
+                          );
+                          return index < 0 ? null : index;
+                        },
                       ),
                     ),
-                ],
-              ] else ...[
-                if (compact && showFilters)
-                  PinnedHeaderSliver(
-                    child: Material(color: canvas, child: _filters()),
-                  ),
-                SliverToBoxAdapter(
-                  child: _feedWidth(
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!compact && showFilters) _filters(),
-                        if (widget.headerBuilder == null)
-                          ColoredBox(
-                            color: SovoHues.skyRidgeNear,
-                            child: _storyTray(),
-                          ),
-                        _compactComposer(),
-                        if (showingSaved)
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => showingSaved = false),
-                            child: Text(tr(context, 'feedx.backToFeed')),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_searchActive && _searchError.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      TextButton(
-                        onPressed: () => _searchPosts(++_searchRevision),
-                        child: Text(_searchError),
-                      ),
-                    ),
-                  )
-                else if (_searchActive && _searching && visible.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (visible.isEmpty)
-                  SliverToBoxAdapter(
-                    child: EmptyState(
-                      icon: LucideIcons.newspaper,
-                      title: tr(context, 'feed.empty'),
-                      description: tr(context, 'feed.emptyHint'),
-                    ),
-                  )
-                else
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => KeyedSubtree(
-                        key: ValueKey('feed-row-${visible[index]['id']}'),
-                        child: _feedWidth(_post(visible[index])),
-                      ),
-                      childCount: visible.length,
-                      findChildIndexCallback: (key) {
-                        final index = visible.indexWhere(
-                          (post) => key == ValueKey('feed-row-${post['id']}'),
-                        );
-                        return index < 0 ? null : index;
-                      },
-                    ),
-                  ),
-                if (_hasNextPage)
-                  SliverToBoxAdapter(
-                    child: _feedWidth(
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-                        child: OutlinedButton(
-                          onPressed: loadingMore || _searching
-                              ? null
-                              : _loadMore,
-                          child: Text(
-                            loadingMore || _searching
-                                ? tr(context, 'common.loading')
-                                : tr(context, 'nearPosts.more'),
+                  if (_hasNextPage)
+                    SliverToBoxAdapter(
+                      child: _feedWidth(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
+                          child: OutlinedButton(
+                            onPressed: loadingMore || _searching
+                                ? null
+                                : _loadMore,
+                            child: Text(
+                              loadingMore || _searching
+                                  ? tr(context, 'common.loading')
+                                  : tr(context, 'nearPosts.more'),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 30)),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 30)),
-            ],
+            ),
           ),
         ),
       ),

@@ -42,7 +42,7 @@
   aspect-ratio: auto;
   object-fit: contain;
   object-position: center;
-  background: #e9edf2;
+  background: var(--sovo-surface2);
 }
 .social-chat-layout .chat-message-photo .media-attachments .media-item .media-image-button img,
 .modern-shell.app-layout .social-chat-layout .chat-message-photo .media-attachments .media-item .media-image-button img {
@@ -100,7 +100,7 @@
   border: 1px solid rgba(255,255,255,.12);
   border-radius: 10px;
   background: rgba(255,255,255,.10);
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
   cursor: pointer;
 }
 .media-viewer-actions a,

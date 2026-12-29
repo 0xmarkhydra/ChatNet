@@ -7,6 +7,7 @@ import type { Tab } from '../../shared/types/navigation'
 import UserAvatar from '../../shared/ui/UserAvatar'
 import { Button } from '../../shared/ui/button'
 import { cn } from '../../shared/lib/utils'
+import { withViewTransition } from '../../shared/motion/viewTransition'
 
 type Props = {
   t?: (key: UIMessageKey) => string
@@ -46,7 +47,13 @@ export default function AppSidebar({
 
   return (
     <ExpandableSidebar label={t("nav.sidebar")} navLabel={t("nav.sections")} collapsible={!settingsActive} className="z-180"
-      items={mainItems.map(item => ({ ...item, keyShortcuts: item.key === 'common.search' ? 'Control+K Meta+K' : undefined, describedBy: unreadDescriptionId }))}
+      items={mainItems.map(item => ({
+        ...item,
+        // Changing screens cross-fades the page while the sidebar stays put.
+        action: item.key === 'common.search' || item.active ? item.action : () => withViewTransition(item.action, { kind: 'tab' }),
+        keyShortcuts: item.key === 'common.search' ? 'Control+K Meta+K' : undefined,
+        describedBy: unreadDescriptionId,
+      }))}
       header={<div className="app-sidebar-brand mb-5 flex min-h-15.25 w-sidebar-content shrink-0 items-center gap-2.75 px-1 pointer-events-none">
         <span className="app-sidebar-logo grid size-12 shrink-0 place-items-center rounded-sidebar-logo [&>img]:size-9.5 [&>img]:object-contain"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
         <span className={cn("app-sidebar-brand-copy flex min-w-0 flex-col", sidebarCopyClass)}><strong className="text-2xl font-extrabold leading-[1.1] tracking-[-.75px]">Sovo</strong><small className="mt-1.25 whitespace-nowrap text-ui-micro text-muted-foreground">{t("nav.community")}</small></span>

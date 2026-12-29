@@ -13,7 +13,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('header-explore')), findsNothing);
-    final interpretation = find.byKey(const ValueKey('header-interpretation'));
+    // Live interpretation opens from the floating button, not the header.
+    expect(find.byKey(const ValueKey('header-interpretation')), findsNothing);
+    final interpretation = find.byKey(
+      const ValueKey('global-interpretation-shortcut'),
+    );
     expect(interpretation.hitTestable(), findsOneWidget);
     await tester.tap(interpretation);
     await tester.pumpAndSettle();

@@ -41,6 +41,7 @@ COPY --from=build /src/dist /usr/share/nginx/html
 
 ENV PORT=8080
 ENV BACKEND_URL=http://backend.railway.internal:8080
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
