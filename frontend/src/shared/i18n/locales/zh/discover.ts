@@ -297,5 +297,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "酒店",
   "discover.savedPlaces.cat.attraction": "景点",
   "discover.savedPlaces.cat.shop": "购物",
-  "discover.savedPlaces.cat.other": "其他"
+  "discover.savedPlaces.cat.other": "其他",
+  "discover.mapTitle": "灵感地图",
+  "discover.mapHint": "在地图或列表中选择一个标记来查看地点。",
 } as const

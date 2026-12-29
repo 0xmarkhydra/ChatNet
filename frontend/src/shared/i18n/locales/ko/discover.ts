@@ -297,5 +297,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "호텔",
   "discover.savedPlaces.cat.attraction": "명소",
   "discover.savedPlaces.cat.shop": "쇼핑",
-  "discover.savedPlaces.cat.other": "기타"
+  "discover.savedPlaces.cat.other": "기타",
+  "discover.mapTitle": "영감 지도",
+  "discover.mapHint": "지도나 목록에서 핀을 골라 장소를 확인하세요.",
 } as const

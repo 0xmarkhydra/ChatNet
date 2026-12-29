@@ -356,5 +356,9 @@ export default {
   "feed.events.counts": "{going} 人参加 · {interested} 人感兴趣",
   "feed.events.rsvp.going": "参加",
   "feed.events.rsvp.interested": "感兴趣",
-  "feed.events.rsvp.declined": "不去"
+  "feed.events.rsvp.declined": "不去",
+  "feed.spotlight": "焦点",
+  "feed.spotlightLabel": "今日焦点",
+  "feed.spotlightRead": "阅读",
+  "feed.spotlightMore": "值得一读",
 } as const

@@ -356,5 +356,9 @@ export default {
   "feed.events.counts": "{going} tham gia · {interested} quan tâm",
   "feed.events.rsvp.going": "Tham gia",
   "feed.events.rsvp.interested": "Quan tâm",
-  "feed.events.rsvp.declined": "Không đi"
+  "feed.events.rsvp.declined": "Không đi",
+  "feed.spotlight": "Tâm điểm",
+  "feed.spotlightLabel": "Tâm điểm hôm nay",
+  "feed.spotlightRead": "Đọc bài",
+  "feed.spotlightMore": "Đáng đọc",
 } as const

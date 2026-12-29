@@ -297,5 +297,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "ホテル",
   "discover.savedPlaces.cat.attraction": "観光",
   "discover.savedPlaces.cat.shop": "買い物",
-  "discover.savedPlaces.cat.other": "その他"
+  "discover.savedPlaces.cat.other": "その他",
+  "discover.mapTitle": "インスピレーションマップ",
+  "discover.mapHint": "地図かリストのピンを選ぶと場所を表示します。",
 } as const
