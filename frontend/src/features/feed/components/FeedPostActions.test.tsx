@@ -175,6 +175,42 @@ describe('feed post sharing', () => {
     expect(request.mock.calls.filter(([path]) => path.endsWith('/save'))).toHaveLength(1)
   })
 
+  it('preserves newer saved props after a definitive rejection without claiming success', async () => {
+    let complete!: (response: Response) => void
+    const request = vi.fn(() => new Promise<Response>(resolve => { complete = resolve }))
+    const onUpdated = vi.fn()
+    const render = (saved: boolean) => root.render(<FeedPostActions post={{ ...post, saved }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />)
+    act(() => render(false))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    act(() => button.click())
+    act(() => render(true))
+    await act(async () => complete(Response.json({ error: 'Rejected' }, { status: 400 })))
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.disabled).toBe(false)
+    expect(onUpdated).not.toHaveBeenCalled()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(onFeedback).toHaveBeenCalledExactlyOnceWith('Rejected', 'error')
+  })
+
+  it('does not claim success or resend a save when its reconciliation read also fails', async () => {
+    const request = vi.fn(async (path: string) => path.includes('?comments=none')
+      ? Promise.reject(new Error('offline during reconciliation'))
+      : Response.json({ error: 'gateway timeout' }, { status: 503 }))
+    const onUpdated = vi.fn()
+    act(() => root.render(<FeedPostActions post={{ ...post, saved: false }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    await act(async () => button.click())
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.disabled).toBe(false)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/save'))).toHaveLength(1)
+    expect(request.mock.calls.filter(([path]) => path.includes('?comments=none'))).toHaveLength(1)
+    expect(onUpdated).not.toHaveBeenCalled()
+    expect(onFeedback).toHaveBeenCalledExactlyOnceWith('gateway timeout', 'error')
+  })
+
   it('does not claim success when reconciliation shows the toggle never took effect', async () => {
     let finish!: (response: Response) => void
     const request = vi.fn((path: string) => path.includes('?comments=none')

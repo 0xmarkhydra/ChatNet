@@ -219,8 +219,8 @@ func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, 
 		}
 		userIDs = visible
 	}
-	// Conversation metadata events have no recipient-specific message fields.
-	if event.Message == nil && (event.Type == "conversation.created" || event.Type == "conversation.updated") && len(userIDs) > 1 {
+	// Metadata and typing events have no recipient-specific message fields.
+	if event.Message == nil && (event.Type == "conversation.created" || event.Type == "conversation.updated" || event.Type == "conversation.typing") && len(userIDs) > 1 {
 		data, err := json.Marshal(event)
 		if err != nil {
 			return

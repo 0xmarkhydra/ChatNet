@@ -959,6 +959,20 @@ func TestTravelCommunityIntegration(t *testing.T) {
 		}
 		request(0, "GET", base+"&from="+end+"&to="+today, nil, 400)
 		request(0, "GET", base+"&from=not-a-date", nil, 400)
+		// Publishing a new event must not move already paged rows.
+		check(base, allIDs[:30], true)
+		var newID int64
+		if err := db.QueryRow(ctx, `INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published)
+			VALUES($1,gen_random_uuid(),'event',$2,'Itinerary fixture','vn-01','sự kiện',$3::date,$4::date,4,true) RETURNING id`,
+			ids[0], marker+" new", today, end).Scan(&newID); err != nil {
+			t.Fatal(err)
+		}
+		allIDs = append(allIDs, newID) // Include the new row in fixture cleanup.
+		// Continue the original cursor, then refresh to include the new event.
+		check(base+fmt.Sprintf("&before=%d", allIDs[29]), allIDs[30:33], false)
+		check(base+fmt.Sprintf("&before=%d", allIDs[32]), nil, false)
+		check(base, append([]int64{newID}, allIDs[:29]...), true)
+		check(base+fmt.Sprintf("&before=%d", allIDs[28]), allIDs[29:33], false)
 	})
 	t.Run("answer pagination preserves reply identity", func(t *testing.T) {
 		questionID := parseID(t, request(0, "PUT", list+"/"+uuid.NewString(), hubInput{Kind: "question", Title: "Answer page fixture", Body: "What should I pack?", PlaceID: "vn-01", TopicKey: "hỏi đáp", Published: true}, 200))

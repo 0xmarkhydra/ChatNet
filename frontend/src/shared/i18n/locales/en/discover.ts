@@ -283,6 +283,7 @@ export default {
   "discover.checkoutPendingCount": "{v1} checkout request(s) await confirmation. Review Orders or retry with the same cart when online.",
   "discover.marketplaceCachedCatalog": "Showing a locally cached public product list. Prices and availability may have changed; reconnect to refresh.",
   "discover.reviewPendingOrders": "Review orders",
+  "discover.cartIncomplete": "Your cart is not fully loaded. Reload it before placing an order.",
   "discover.checkoutUnconfirmed": "Checkout could not be confirmed. The server may have received it. Review Orders; retry only with the same cart to keep the original operation key.",
   "discover.savedPlaces.title": "Saved places",
   "discover.savedPlaces.namePlaceholder": "Place name",

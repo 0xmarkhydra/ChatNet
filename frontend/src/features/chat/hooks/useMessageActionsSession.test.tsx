@@ -137,6 +137,41 @@ describe('chat message mutations across account visits', () => {
     } finally { await app.close() }
   })
 
+  it('removes only the failed reaction preview and permits a single manual retry', async () => {
+    const app = setup()
+    const failed = pending<{ ok: boolean; json: () => Promise<Message & { error?: string }> }>()
+    const next = pending<{ ok: boolean; json: () => Promise<Message> }>()
+    mocks.react.mockReturnValueOnce(failed.promise).mockReturnValueOnce(next.promise)
+    try {
+      await app.render(account('A'))
+      let first!: Promise<void>
+      await act(async () => { first = app.actions.react(initial, '👍') })
+      expect(app.view.reactionPreviews[23]).toEqual([{ emoji: '👍', count: 1, mine: true }])
+      expect(app.view.messages).toEqual([initial])
+      await act(async () => { await app.actions.react(initial, '👍') })
+      expect(mocks.react).toHaveBeenCalledTimes(1)
+      await act(async () => failed.resolve({ ok: false, json: async () => ({ ...initial, error: 'Rejected' }) }))
+      await first
+      expect(app.view.reactionPreviews[23]).toBeUndefined()
+      expect(app.actionLocks.current.has('message:23')).toBe(false)
+      expect(app.view.messages).toEqual([initial])
+      expect(app.messageChanges.current.size).toBe(0)
+      expect(mocks.notice).toHaveBeenCalledExactlyOnceWith('Rejected', 'error')
+
+      let retry!: Promise<void>
+      await act(async () => { retry = app.actions.react(initial, '👍') })
+      expect(mocks.react).toHaveBeenCalledTimes(2)
+      const reactions = [{ emoji: '👍', count: 1, mine: true }]
+      await act(async () => next.resolve(response({ ...initial, reactions })))
+      await retry
+      expect(app.view.messages).toEqual([{ ...initial, reactions }])
+      expect(app.view.reactionPreviews[23]).toBeUndefined()
+      expect(app.actionLocks.current.has('message:23')).toBe(false)
+      expect(app.messageChanges.current).toEqual(new Set([23]))
+      expect(mocks.notice).toHaveBeenCalledTimes(1)
+    } finally { await app.close() }
+  })
+
   it('does not clear a new reaction preview or lock when an old result arrives', async () => {
     const app = setup()
     const old = pending<{ ok: boolean; json: () => Promise<Message> }>()

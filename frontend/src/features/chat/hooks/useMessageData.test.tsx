@@ -7,6 +7,7 @@ import type { Tab } from '../../../shared/types/navigation'
 import type { Message } from '../types'
 import { MESSAGE_PAGE_SIZE } from '../types'
 import { useMessageData } from './useMessageData'
+import { clearPendingSend, loadPendingSend, savePendingSend } from '../lib/chatPersistence'
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 const previousAct = globals.IS_REACT_ACT_ENVIRONMENT
@@ -48,6 +49,7 @@ function setup() {
   const activeConversationIdRef = { current: 42 as number | null }
   const activeChannelIdRef = { current: 0 }
   let current!: ReturnType<typeof useMessageData>
+  let changes = new Set<number>()
   function Probe({ session, channelId, jump, conversationId }: {
     session: Session; channelId: number; conversationId: number; jump?: { conversationId: number; messageId: number; revision: number }
   }) {
@@ -56,7 +58,7 @@ function setup() {
       activeConversationId: conversationId, activeConversationIdRef, activeChannelId: channelId,
       activeChannelIdRef, activeConversationType: 'direct',
       translationPreferencesLoaded: true, targetLanguage: 'vi',
-      setTranslations: vi.fn(), resetMessageChanges: vi.fn(),
+      setTranslations: vi.fn(), resetMessageChanges: next => { changes = next },
       pendingSend: { current: null }, setMessageDrafts: vi.fn(),
       setConversations, refreshConversations: async () => {},
       tabRef, messagesScrollRef: { current: null },
@@ -67,6 +69,13 @@ function setup() {
   return {
     host, jobs, notice, purgeConversation, request, setConversations, tabRef,
     get current() { return current },
+    async applyRealtime(incoming: Message) {
+      await act(async () => {
+        changes.add(incoming.id)
+        // Mirror the realtime reducer's ID upsert for this active room.
+        current.setMessages(existing => [...existing.filter(item => item.id !== incoming.id), incoming].sort((a, b) => a.id - b.id))
+      })
+    },
     async render(session: Session, channelId = 0, jump?: { conversationId: number; messageId: number; revision: number }, conversationId = 42) {
       sessionRef.current = session
       activeConversationIdRef.current = conversationId
@@ -436,6 +445,102 @@ describe('chat message pagination visit isolation', () => {
       expect(app.jobs).toHaveLength(2)
       await app.respond(1, [message(10), message(11)])
       expect(app.current.messages.map(item => item.id)).toEqual([10, 11])
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('recovers multiple missed pages after reconnect and ignores an older abandoned page', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session)
+      await app.respond(0, page(41))
+      let abandoned!: Promise<void>
+      await act(async () => { abandoned = app.current.loadOlderMessages() })
+      expect(app.request.mock.calls[1][0]).toContain('before=41')
+      expect(app.current.messagesLoadingMore).toBe(true)
+
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      expect(app.request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+      await app.respond(2, page(121))
+      expect(app.current.messagesLoadingMore).toBe(false)
+      expect(app.current.messages.map(item => item.id)).toEqual(page(121).map(item => item.id))
+
+      // A disconnected interval exceeded a whole latest-page window.
+      // Recover each older page, using the earliest actual ID as the cursor.
+      for (const [index, first] of [[3, 81], [4, 41], [5, 1]] as const) {
+        let load!: Promise<void>
+        await act(async () => { load = app.current.loadOlderMessages() })
+        expect(app.request.mock.calls[index][0]).toContain('before=' + (first + MESSAGE_PAGE_SIZE))
+        await app.respond(index, page(first))
+        await load
+        expect(app.current.messages.map(item => item.id)).toEqual(page(first, 161 - first).map(item => item.id))
+      }
+      let end!: Promise<void>
+      await act(async () => { end = app.current.loadOlderMessages() })
+      expect(app.request.mock.calls[6][0]).toContain('before=1')
+      await app.respond(6, [])
+      await end
+      expect(app.current.hasMoreMessages).toBe(false)
+
+      // The old transport may still complete despite abort; it cannot
+      // replace the fully recovered history or its paging state.
+      await app.respond(1, [{ ...message(1), text: 'old stale response' }])
+      await abandoned
+      expect(app.current.messages).toEqual(page(1, 160))
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.current.hasMoreMessages).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('clears an ambiguous send only when reconnect history confirms its client ID', async () => {
+    const app = setup()
+    const session = account('A')
+    const saved = { sessionId: session.sessionId, conversationId: 42, signature: 'fixture text', clientId: 'reconnect-lost-ack' }
+    const confirmed = { ...message(12), senderId: session.user.id, clientId: saved.clientId, text: 'fixture text' }
+    try {
+      savePendingSend(session.user.id, saved)
+      await app.render(session)
+      await app.respond(0, [message(10), { ...message(11), text: confirmed.text }])
+      expect(loadPendingSend(session.user.id, session.sessionId)).toMatchObject(saved)
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      await app.respond(1, [message(10), message(11), confirmed])
+      expect(loadPendingSend(session.user.id, session.sessionId)).toBeNull()
+      expect(app.current.messages).toEqual([message(10), message(11), confirmed])
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      await app.respond(2, [message(10), message(11), confirmed])
+      expect(app.current.messages.filter(item => item.clientId === saved.clientId)).toEqual([confirmed])
+      expect(app.request.mock.calls).toHaveLength(3)
+      expect(app.request.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally {
+      clearPendingSend(session.user.id, saved.clientId)
+      await app.close()
+    }
+  })
+
+  it('keeps a newer live edit and out-of-order realtime messages over reconnect backfill', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session)
+      await app.respond(0, [message(10), message(11)])
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      const edited = { ...message(11), text: 'Đã chỉnh sửa', editedAt: '2026-12-29T00:00:00Z', readByUserIds: [1] }
+      const live = { ...message(13), clientId: 'reconnect-fixture-13' }
+      await app.applyRealtime(edited)
+      await app.applyRealtime(live)
+      await app.applyRealtime(message(12))
+      await app.applyRealtime(live)
+      await app.respond(1, [message(10), message(11), message(12), live])
+      expect(app.current.messages).toEqual([message(10), edited, message(12), live])
+      expect(app.current.messageHistoryError).toBe(false)
+
+      // The next authoritative history returns the same versions.
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      await app.respond(2, [message(10), edited, message(12), live])
+      expect(app.current.messages).toEqual([message(10), edited, message(12), live])
       expect(app.notice).not.toHaveBeenCalled()
     } finally { await app.close() }
   })

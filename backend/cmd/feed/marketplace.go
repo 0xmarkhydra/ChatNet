@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
+	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
@@ -160,19 +162,76 @@ func (s *server) marketPublish(w http.ResponseWriter, r *http.Request) {
 }
 func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
+	q := r.URL.Query()
+	versioned := q.Get("versioned") == "1"
+	paginated := versioned || q.Has("limit") || q.Has("cursor")
+	limit := 200
+	if q.Has("limit") {
+		n, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || n < 1 || n > 200 {
+			httpx.Error(w, 400, "invalid pagination")
+			return
+		}
+		limit = n
+	}
+	var cursorTime *time.Time
+	var cursorID int64
+	if q.Has("cursor") {
+		stamp, rawID, ok := strings.Cut(q.Get("cursor"), "/")
+		at, timeErr := time.Parse(time.RFC3339Nano, stamp)
+		id, idErr := strconv.ParseInt(rawID, 10, 64)
+		if !ok || timeErr != nil || idErr != nil || id <= 0 || at.Year() < 1 {
+			httpx.Error(w, 400, "invalid pagination")
+			return
+		}
+		cursorTime, cursorID = &at, id
+	}
+	readLimit := limit
+	if paginated {
+		readLimit++
+	}
+	ctx := r.Context()
+	query := s.db.Query
+	var tx pgx.Tx
+	var version string
+	if versioned {
+		var err error
+		tx, err = s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+		defer tx.Rollback(ctx)
+		query = tx.Query
+		// The revision and page must observe the same snapshot. Include visible
+		// membership, ordering, quantities and current product quote fields.
+		err = tx.QueryRow(ctx, `SELECT encode(sha256(convert_to(COALESCE(string_agg(
+ jsonb_build_array(c.product_id,c.quantity,extract(epoch FROM c.updated_at),p.seller_id,
+ p.price_amount,p.price_unit,p.stock,p.status,extract(epoch FROM p.updated_at))::text,
+ E'\n' ORDER BY c.product_id),''),'UTF8')),'hex')
+ FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
+ WHERE c.buyer_id=$1 AND p.moderation_removed_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+ (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))`, marketUser(r)).Scan(&version)
+		if err != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+	}
 	// Page the narrow cart keys before projecting product/media data. The
 	// bounded head is sufficient only when it contains a full visible page
 	// or the entire unblocked cart; otherwise search the whole cart.
-	rows, e := s.db.Query(r.Context(), `WITH blocked_sellers AS MATERIALIZED (
+	rows, e := query(ctx, `WITH blocked_sellers AS MATERIALIZED (
  SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
  UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2
  ), head AS MATERIALIZED (
  SELECT product_id,quantity,updated_at FROM market_cart_items WHERE buyer_id=$2
  AND NOT EXISTS(SELECT 1 FROM blocked_sellers)
- ORDER BY updated_at DESC LIMIT $1*2
+ AND ($3::timestamptz IS NULL OR (updated_at,product_id)<($3,$4::bigint))
+ ORDER BY updated_at DESC,product_id DESC LIMIT $1*2
  ), visible_head AS MATERIALIZED (
  SELECT c.product_id,c.quantity,c.updated_at FROM head c JOIN market_products p ON p.id=c.product_id
- WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC LIMIT $1
+ WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC,c.product_id DESC LIMIT $1
  ), full_scan AS MATERIALIZED (
  SELECT EXISTS(SELECT 1 FROM blocked_sellers) OR ((SELECT count(*) FROM head)=$1*2 AND (SELECT count(*) FROM visible_head)<$1) AS needed
  ), page AS MATERIALIZED (
@@ -182,11 +241,12 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
  SELECT c.product_id,c.quantity,c.updated_at FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
  WHERE (SELECT needed FROM full_scan) AND c.buyer_id=$2 AND p.moderation_removed_at IS NULL
  AND p.seller_id NOT IN(SELECT id FROM blocked_sellers)
- ORDER BY c.updated_at DESC LIMIT $1
+ AND ($3::timestamptz IS NULL OR (c.updated_at,c.product_id)<($3,$4::bigint))
+ ORDER BY c.updated_at DESC,c.product_id DESC LIMIT $1
  ) fallback
  )
- SELECT `+marketProductColumns+`,c.quantity,count(*) OVER () FROM page c JOIN market_products p ON p.id=c.product_id
- JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC`, 200, marketUser(r))
+ SELECT `+marketProductColumns+`,c.quantity,count(*) OVER (),c.updated_at FROM page c JOIN market_products p ON p.id=c.product_id
+ JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC,c.product_id DESC`, readLimit, marketUser(r), cursorTime, cursorID)
 	if e != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
@@ -194,23 +254,46 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := []marketCartLine{}
 	var qty, pageSize int
+	var lastTime time.Time
+	var next *string
 	for rows.Next() {
-		p, e := scanMarketProduct(rows, &qty, &pageSize)
+		var updatedAt time.Time
+		p, e := scanMarketProduct(rows, &qty, &pageSize, &updatedAt)
 		if e != nil {
 			httpx.Error(w, 503, "unable to load cart")
 			return
 		}
+		if len(items) == limit {
+			cursor := lastTime.UTC().Format(time.RFC3339Nano) + "/" + strconv.FormatInt(items[len(items)-1].ID, 10)
+			next = &cursor
+			continue
+		}
 		if len(items) == 0 {
-			items = make([]marketCartLine, 0, pageSize)
+			items = make([]marketCartLine, 0, min(pageSize, limit))
 		}
 		s.marketProductMedia(&p, false)
 		items = append(items, marketCartLine{marketProduct: p, Quantity: qty})
+		lastTime = updatedAt
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"items": items})
+	rows.Close()
+	if tx != nil {
+		if e = tx.Commit(ctx); e != nil {
+			httpx.Error(w, 503, "unable to load cart")
+			return
+		}
+	}
+	response := map[string]any{"items": items}
+	if versioned {
+		response["cartVersion"] = version
+	}
+	if paginated {
+		response["nextCursor"] = next
+	}
+	httpx.JSON(w, 200, response)
 }
 
 func (s *server) marketPutCart(w http.ResponseWriter, r *http.Request) {

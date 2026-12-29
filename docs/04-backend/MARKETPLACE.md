@@ -47,6 +47,10 @@ All routes below are registered by [mountMarketplace](../../backend/cmd/feed/mar
 | POST | /api/marketplace/orders | Create or retrieve idempotent order request |
 | GET | /api/marketplace/orders | List buyer order requests |
 
+### Cart read pagination
+
+A cart read without pagination parameters retains the legacy response shape (items only, up to 200). For paginated reads, request **limit** (1–200; default 200) and pass the returned **nextCursor** as the **cursor** query parameter for the next page. A null nextCursor marks the final page, including an empty cart. Invalid limits or cursors return HTTP 400. Ordering is descending cart update time and then descending product ID; clients must treat the cursor as opaque. Each page reads current data rather than a transaction-wide snapshot: reload the cart after a mutation or concurrent change. For consistent multi-page reads, request **versioned=1** with every page. The server adds an opaque **cartVersion** (including for empty carts), computed from the visible cart membership, ordering, quantities and product quote fields in the same database snapshot as that page. Clients must discard the entire accumulated result and restart from the first page if the version changes, with bounded retries. Seller profile details and refreshed media URLs are not versioned. Legacy requests without versioned=1 retain their prior response shape and query path. A versioned response is not a checkout quote, and the checkout operation is unchanged.
+
 ## 4. Transaction and validation behavior
 
 The source validates product identifiers, pagination bounds, body size and JSON fields. Cart updates require a published product, a different seller from the buyer and sufficient stock for the requested quantity. Checkout uses a transaction and a buyer-scoped idempotency key to avoid duplicate order creation. The lookup uses buyer and key, not a fingerprint of the cart or seller. Reuse the key only for a retry of the same operation. Use a new key for a different checkout. Order items snapshot product title, price and quantity.

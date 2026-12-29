@@ -1,7 +1,7 @@
 # Sovo (ChatNet) — Kế hoạch Thiết kế Dài hạn 50 Bước
 
-Nhánh triển khai: **`nguyentoanA`**  
-Cập nhật lần đầu: **2026-12-27**  
+Nhánh triển khai: **`nguyentoanA`**\
+Cập nhật lần đầu: **2026-12-27**\
 Nguyên tắc bắt buộc:
 - `docs/design/ChatNet-Mobile.figcraft` là nguồn chân lý do chủ dự án sở hữu — **không tự ý chỉnh sửa file `.figcraft`**, không tự thêm tab mới ngoài **5 tab chuẩn** (`Chat`, `Contacts`, `Explore`, `Feed`, `Profile`).
 - Mọi UI mới trên Web dùng **Tailwind v4 + Sovo tokens** (không viết thêm CSS thủ công); Mobile dùng `SocoTokens` + `context.sovo`.

@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -134,8 +135,8 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 	app := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	app.mountMarketplace(mux)
-	call := func(actor int) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/api/marketplace/cart", nil).WithContext(ctx)
+	call := func(actor int, query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/marketplace/cart"+query, nil).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
@@ -150,7 +151,7 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		w := call(actor)
+		w := call(actor, "")
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), want) {
 			t.Fatalf("cart mismatch actor=%d HTTP%d length=%d want=%d", actor, w.Code, w.Body.Len(), len(want))
 		}
@@ -158,19 +159,177 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 			t.Fatal("raw storage data leaked")
 		}
 	}
-	blocked := map[int]bool{}
-	checkDense := func() {
+	comparePages := func(actor, limit int, want []marketCartLine) {
 		t.Helper()
+		seen := map[int64]bool{}
+		cursor := ""
+		for start := 0; ; start += limit {
+			query := fmt.Sprintf("?limit=%d", limit)
+			if cursor != "" {
+				query += "&cursor=" + url.QueryEscape(cursor)
+			}
+			w := call(actor, query)
+			if w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatalf("page actor=%d start=%d HTTP%d", actor, start, w.Code)
+			}
+			var page struct {
+				Items      []marketCartLine
+				NextCursor json.RawMessage
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Items == nil || page.NextCursor == nil {
+				t.Fatalf("invalid page start=%d: %v", start, err)
+			}
+			end := min(start+limit, len(want))
+			expected := want[start:end]
+			if expected == nil {
+				expected = []marketCartLine{}
+			}
+			expectedJSON, err := json.Marshal(expected)
+			actualJSON, actualErr := json.Marshal(page.Items)
+			if err != nil || actualErr != nil || !bytes.Equal(expectedJSON, actualJSON) {
+				t.Fatalf("cart page mismatch start=%d got=%d want=%d", start, len(page.Items), len(expected))
+			}
+			for _, line := range page.Items {
+				if seen[line.ID] {
+					t.Fatal("duplicate cart product", line.ID)
+				}
+				seen[line.ID] = true
+			}
+			if end == len(want) {
+				if string(page.NextCursor) != "null" || len(seen) != len(want) {
+					t.Fatal("incorrect terminal cart page")
+				}
+				break
+			}
+			var next string
+			if err := json.Unmarshal(page.NextCursor, &next); err != nil || next == "" || next == cursor {
+				t.Fatalf("invalid next page cursor at %d", start)
+			}
+			cursor = next
+		}
+	}
+	blocked := map[int]bool{}
+	denseItems := func() []marketCartLine {
 		want := []marketCartLine{}
-		for i := n - 1; i >= 0 && len(want) < 200; i-- {
+		for i := n - 1; i >= 0; i-- {
 			x := entries[i]
 			if !x.removed && !blocked[x.seller] {
 				want = append(want, x.line)
 			}
 		}
-		compare(0, want)
+		return want
+	}
+	checkDense := func() {
+		t.Helper()
+		want := denseItems()
+		compare(0, want[:min(len(want), 200)])
 	}
 	checkDense()
+	// Preserve the legacy unique-timestamp case, then group consecutive IDs
+	// into identical timestamps. The reverse insertion order is unchanged.
+	for i := 0; i < n; i++ {
+		exec("UPDATE market_cart_items SET updated_at='2021-05-01T00:00:00Z'::timestamptz+$3::int*interval '1 microsecond' WHERE buyer_id=$1 AND product_id=$2", buyer, entries[i].line.ID, i/5)
+	}
+	checkDense()
+	wantDense := denseItems()
+	if len(wantDense) <= 200 {
+		t.Fatal("fixture must exceed legacy capacity")
+	}
+	comparePages(0, 37, wantDense)
+	comparePages(0, 200, wantDense)
+	// Versioned reads must identify one logical cart across all pages.
+	type versionedPage struct {
+		Items       []marketCartLine
+		NextCursor  *string
+		CartVersion string
+	}
+	readVersion := func(actor int, cursor string) versionedPage {
+		t.Helper()
+		query := "?limit=200&versioned=1"
+		if cursor != "" {
+			query += "&cursor=" + url.QueryEscape(cursor)
+		}
+		w := call(actor, query)
+		var page versionedPage
+		if err := json.Unmarshal(w.Body.Bytes(), &page); w.Code != 200 || err != nil || len(page.CartVersion) != 64 || page.Items == nil {
+			t.Fatalf("versioned cart HTTP%d: %v", w.Code, err)
+		}
+		return page
+	}
+	versionedFirst := readVersion(0, "")
+	if versionedFirst.NextCursor == nil {
+		t.Fatal("expected a next page")
+	}
+	all := append([]marketCartLine{}, versionedFirst.Items...)
+	for page := versionedFirst; page.NextCursor != nil; {
+		page = readVersion(0, *page.NextCursor)
+		if page.CartVersion != versionedFirst.CartVersion {
+			t.Fatal("stable cart changed version")
+		}
+		all = append(all, page.Items...)
+	}
+	wantJSON, _ := json.Marshal(wantDense)
+	gotJSON, _ := json.Marshal(all)
+	if !bytes.Equal(gotJSON, wantJSON) {
+		t.Fatal("versioned pages differ from stable cart")
+	}
+	if empty := readVersion(2, ""); len(empty.Items) != 0 || empty.NextCursor != nil {
+		t.Fatal("invalid empty versioned cart")
+	}
+	if w := call(0, "?limit=200"); strings.Contains(w.Body.String(), "\"cartVersion\"") {
+		t.Fatal("legacy paginated response changed shape")
+	}
+	// A second ordinary session changes the same buyer's cart between reads.
+	secondSession := uuid.NewString()
+	exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", names[0]+"-second-fixture", buyer, secondSession)
+	secondToken, err := authx.Sign(secret, buyer, names[0], names[0], secondSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", buyer, secondSession),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", buyer, secondSession)).Err(); err != nil {
+			t.Error(err)
+		}
+	}()
+	secondWrite := func(method string, quantity int) {
+		t.Helper()
+		r := httptest.NewRequest(method, fmt.Sprintf("/api/marketplace/cart/%d", entries[1].line.ID), strings.NewReader(fmt.Sprintf("{\"quantity\":%d}", quantity))).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+secondToken)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 204 {
+			t.Fatalf("second session cart %s HTTP%d", method, w.Code)
+		}
+	}
+	secondWrite("PUT", 1)
+	changedPage := readVersion(0, *versionedFirst.NextCursor)
+	if changedPage.CartVersion == versionedFirst.CartVersion {
+		t.Fatal("quantity change did not update cart version")
+	}
+	updated := readVersion(0, "")
+	if updated.CartVersion != changedPage.CartVersion || updated.Items[0].ID != entries[1].line.ID || updated.Items[0].Quantity != 1 {
+		t.Fatal("fresh versioned cart does not reflect second device")
+	}
+	secondWrite("DELETE", 0)
+	deleted := readVersion(0, "")
+	if deleted.CartVersion == updated.CartVersion {
+		t.Fatal("cart removal did not update version")
+	}
+	secondWrite("PUT", 1)
+	inserted := readVersion(0, "")
+	if inserted.CartVersion == deleted.CartVersion {
+		t.Fatal("cart insertion did not update version")
+	}
+	exec("UPDATE market_cart_items SET quantity=$3,updated_at='2021-05-01T00:00:00Z'::timestamptz WHERE buyer_id=$1 AND product_id=$2", buyer, entries[1].line.ID, entries[1].line.Quantity)
+	if restored := readVersion(0, ""); restored.CartVersion != versionedFirst.CartVersion {
+		t.Fatal("restored cart changed version")
+	}
+	exec("UPDATE market_products SET price_amount=price_amount+1 WHERE id=$1", entries[1].line.ID)
+	if repriced := readVersion(0, ""); repriced.CartVersion == versionedFirst.CartVersion {
+		t.Fatal("price change did not update version")
+	}
+	exec("UPDATE market_products SET price_amount=price_amount-1 WHERE id=$1", entries[1].line.ID)
 	small := []marketCartLine{}
 	for _, i := range []int{3, 2, 1} {
 		x := entries[i].line
@@ -179,6 +338,14 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 	}
 	compare(1, small)
 	compare(2, nil)
+	comparePages(1, 1, small)
+	comparePages(1, 3, small)
+	comparePages(2, 37, nil)
+	for _, query := range []string{"?limit=0", "?limit=201", "?limit=abc", "?limit=", "?cursor=invalid", "?cursor=", "?cursor=2021-05-01T00%3A00%3A00Z%2F0"} {
+		if w := call(0, query); w.Code != 400 {
+			t.Fatalf("invalid pagination %s HTTP%d", query, w.Code)
+		}
+	}
 	// The newest 420 rows are moderated. A bounded head must fall back to the
 	// older eligible rows, not truncate a page on moderation.
 	var oldRemoved []bool
@@ -190,6 +357,7 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 	}
 	exec("UPDATE market_products SET moderation_removed_at=now() WHERE id=ANY($1::bigint[])", topIDs)
 	checkDense()
+	comparePages(0, 37, denseItems())
 	exec("UPDATE market_products SET moderation_removed_at=NULL WHERE id=ANY($1::bigint[])", topIDs)
 	var originallyRemoved []int64
 	for i, v := range oldRemoved {

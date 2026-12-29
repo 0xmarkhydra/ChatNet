@@ -82,7 +82,14 @@ func travelTestSession(t *testing.T) (*server, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") {
+		t.Fatal("disposable test database required")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +107,43 @@ func travelTestSession(t *testing.T) (*server, string) {
 	if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if _, e := db.Exec(c, "DELETE FROM users WHERE id=$1", id); e != nil {
+			t.Error(e)
+		}
+	})
 	sid := uuid.NewString()
+	firstBucket := time.Now().Unix() / 86400
+	sessionKeys := []string{
+		fmt.Sprintf("chatnet:auth:session:active:%d:%s", id, sid),
+		fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", id, sid),
+	}
+	scopes := []string{"travel-exchange", "travel-weather", "travel-order"}
+	keys := append([]string{}, sessionKeys...)
+	for _, scope := range scopes {
+		keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, firstBucket, id))
+	}
+	if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+		t.Fatalf("fixture needs unused rate and session keys: %d %v", n, e)
+	}
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		for bucket := firstBucket + 1; bucket <= time.Now().Unix()/86400; bucket++ {
+			for _, scope := range scopes {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, id))
+			}
+		}
+		if e := rdb.Del(c, keys...).Err(); e != nil {
+			t.Error(e)
+			return
+		}
+		if n, e := rdb.Exists(c, keys...).Result(); e != nil || n != 0 {
+			t.Errorf("fixture keys remain: %d %v", n, e)
+		}
+	})
 	if _, err = db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", id, sid); err != nil {
 		t.Fatal(err)
 	}

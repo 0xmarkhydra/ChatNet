@@ -243,3 +243,106 @@ func TestTypingActivityIntegration(t *testing.T) {
 	call(0, direct, `{}`, 204)
 	expect(0, 1, direct, "typing")
 }
+
+// A typing event must have the same payload for every member, including
+// recipients across a publish batch boundary.
+func TestTypingGroupFanoutIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("isolated PostgreSQL and Redis required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cfg, err := disposableChatDBConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	prefix := fmt.Sprintf("typing_fanout_%d_", time.Now().UnixNano())
+	var ids []int64
+	if err = db.QueryRow(ctx, `WITH inserted AS (
+ INSERT INTO users(email,username,password_hash,display_name)
+ SELECT $1||n||'@example.invalid',$1||n,'!','Fixture member'
+ FROM generate_series(1,131) n RETURNING id)
+ SELECT array_agg(id ORDER BY id) FROM inserted`, prefix).Scan(&ids); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, e := db.Exec(context.Background(), "DELETE FROM users WHERE id=ANY($1::bigint[])", ids); e != nil {
+			t.Error(e)
+		}
+	}()
+	if len(ids) != 131 {
+		t.Fatal("fixture member count")
+	}
+	var room int64
+	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','Typing fixture',$1) RETURNING id", ids[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, e := db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", room); e != nil {
+			t.Error(e)
+		}
+	}()
+	if _, err = db.Exec(ctx, "INSERT INTO conversation_members(conversation_id,user_id,role) SELECT $1,id,CASE WHEN id=$2 THEN 'owner' ELSE 'member' END FROM unnest($3::bigint[]) id", room, ids[0], ids); err != nil {
+		t.Fatal(err)
+	}
+	recipients := ids[1:]
+	channels := make([]string, len(recipients))
+	want := make(map[string]bool, len(recipients))
+	for i, id := range recipients {
+		channels[i] = userChannel(id)
+		want[channels[i]] = true
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err = sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &server{db: db, redis: rdb}
+	for _, activity := range []string{"typing", "recording", "uploading"} {
+		ev := realtimeEvent{Type: "conversation.typing", ConversationID: room, SenderID: ids[0], DisplayName: "Fixture member", Activity: activity}
+		payload, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.publishConversationEvent(ctx, recipients, ev)
+		marker := prefix + activity
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		if count, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || count != 1 {
+			stop()
+			t.Fatal("fixture marker", count, err)
+		}
+		seen := map[string]bool{}
+		for {
+			m, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				stop()
+				t.Fatal(err)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			if !want[m.Channel] || seen[m.Channel] || m.Payload != string(payload) {
+				stop()
+				t.Fatal("unexpected typing fanout")
+			}
+			seen[m.Channel] = true
+		}
+		stop()
+		if len(seen) != len(recipients) {
+			t.Fatalf("activity %s: %d recipients, want %d", activity, len(seen), len(recipients))
+		}
+	}
+}
