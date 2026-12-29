@@ -38,6 +38,17 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	if e = rdb.Ping(ctx).Err(); e != nil {
 		t.Fatal(e)
 	}
+	var sessionKeys []string
+	defer func() {
+		if len(sessionKeys) == 0 {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+			t.Error("clean owned fixture sessions", err)
+		}
+	}()
 	const secret = "market-store-fixture"
 	var ids [3]int64
 	var names, tokens [3]string
@@ -54,6 +65,11 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+		if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+			t.Fatalf("fixture session key collision %d: %v", n, err)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i]+"-fixture", ids[i], sid)
 		tokens[i], e = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if e != nil {
@@ -248,4 +264,75 @@ func TestMarketStorefrontIntegration(t *testing.T) {
 	if body := req(1, "GET", seller+"/products", "", 200); !strings.Contains(body, "Fixture product") || strings.Contains(body, "Archived item") {
 		t.Fatal(body)
 	}
+	t.Run("review_edit_window_and_unicode_retention", func(t *testing.T) {
+		path := fmt.Sprintf("%s/orders/%d/review", base, second)
+		exec("UPDATE market_order_reviews SET created_at=NOW()-INTERVAL '7 days'+INTERVAL '5 minutes',updated_at=NOW()-INTERVAL '7 days'+INTERVAL '5 minutes' WHERE order_id=$1", second)
+		encode := func(rating int, comment string) string {
+			t.Helper()
+			buf, err := json.Marshal(map[string]any{"rating": rating, "comment": comment})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(buf)
+		}
+		nonReviews := func() string {
+			t.Helper()
+			var rows map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(snapshot()), &rows); err != nil {
+				t.Fatal(err)
+			}
+			delete(rows, "reviews")
+			result, err := json.Marshal(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(result)
+		}
+		initial := nonReviews()
+		var created string
+		if err := db.QueryRow(ctx, "SELECT created_at::text FROM market_order_reviews WHERE order_id=$1", second).Scan(&created); err != nil {
+			t.Fatal(err)
+		}
+		comment := strings.Repeat("旅🌍", 500)
+		var edited marketReview
+		if err := json.Unmarshal([]byte(req(2, "PATCH", path, encode(5, "  "+comment+"  "), 200)), &edited); err != nil || edited.Rating != 5 || edited.Comment != comment || edited.CreatedAt != created || edited.OrderID != second || edited.ReviewerID != ids[2] || edited.UpdatedAt == created {
+			t.Fatal("inside edit window: incorrect review metadata", err)
+		}
+		verify := func(want marketReview, avg float64) {
+			t.Helper()
+			for _, actor := range []int{0, 1, 2} {
+				check(actor, 1, 3, 2, avg)
+				var result struct{ Reviews []marketReview }
+				if err := json.Unmarshal([]byte(req(actor, "GET", seller+"/reviews?limit=50", "", 200)), &result); err != nil || len(result.Reviews) != 2 || result.Reviews[0] != want || result.Reviews[1].OrderID != order || result.Reviews[1].Rating != 4 || result.Reviews[1].Comment != "Updated" {
+					t.Fatalf("actor %d review page mismatch %v", actor, err)
+				}
+			}
+			if nonReviews() != initial {
+				t.Fatal("review edit changed unrelated marketplace data")
+			}
+		}
+		verify(edited, 4.5)
+		before := snapshot()
+		for _, invalid := range []string{encode(0, ""), encode(6, ""), encode(5, comment+"X")} {
+			req(2, "PATCH", path, invalid, 400)
+			if snapshot() != before {
+				t.Fatal("invalid review modified stored data")
+			}
+		}
+		if err := json.Unmarshal([]byte(req(2, "PATCH", path, encode(1, "   "), 200)), &edited); err != nil || edited.Rating != 1 || edited.Comment != "" || edited.CreatedAt != created {
+			t.Fatal("empty comment edit did not preserve creation time", err)
+		}
+		verify(edited, 2.5)
+		// Advance only this synthetic review beyond the window, without sleeping.
+		exec("UPDATE market_order_reviews SET created_at=NOW()-INTERVAL '7 days'-INTERVAL '5 minutes' WHERE order_id=$1", second)
+		if err := db.QueryRow(ctx, "SELECT created_at::text FROM market_order_reviews WHERE order_id=$1", second).Scan(&edited.CreatedAt); err != nil {
+			t.Fatal(err)
+		}
+		before = snapshot()
+		req(2, "PATCH", path, encode(4, "Too late"), 409)
+		verify(edited, 2.5)
+		if snapshot() != before {
+			t.Fatal("expired review update changed durable data")
+		}
+	})
 }
