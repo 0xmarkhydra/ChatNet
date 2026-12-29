@@ -217,4 +217,108 @@ func TestScheduledMessageCommitRecoveryIntegration(t *testing.T) {
 	checkState(t, "sent", 1, 0)
 	checkEvents(t, *sent.MessageID, 0)
 	t.Log("deferred commit rollback preserved queue and archives; retry emitted once to both members and never to outsider")
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		// Reuse the real queue and subscriptions to exercise the ticker
+		// lifecycle, not just synchronous calls to the drain method.
+		makeJob := func(key string) scheduledMessage {
+			t.Helper()
+			in := input
+			in.ClientID = key
+			m, err := s.createScheduledMessage(ctx, room, users[0], in)
+			if err != nil || m.State != "pending" || m.Text == nil || *m.Text != body {
+				t.Fatal("worker fixture job creation", err)
+			}
+			return m
+		}
+		first, future := makeJob("worker-first"), makeJob("worker-future")
+		queueRow := func(id int64) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, "SELECT to_jsonb(q)::text FROM scheduled_messages q WHERE id=$1", id).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		futureBefore := queueRow(future.ID)
+		run := func(id int64) int64 {
+			t.Helper()
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM scheduled_messages WHERE state='pending' AND send_at<=NOW()").Scan(&count); err != nil || count != 0 {
+				t.Fatal("isolated queue unexpectedly contains another due job", err)
+			}
+			exec(t, "INSERT INTO conversation_archives(conversation_id,user_id) VALUES($1,$2),($1,$3)", room, users[0], users[1])
+			exec(t, "UPDATE scheduled_messages SET send_at=NOW()-INTERVAL '1 second' WHERE id=$1", id)
+			observer := rdb.Subscribe(ctx, userChannel(users[0]), userChannel(users[1]))
+			defer observer.Close()
+			for range 2 {
+				if _, err := observer.Receive(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runScheduledMessages(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("scheduled worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			seen := map[string]bool{}
+			for len(seen) < 4 {
+				msg, err := observer.ReceiveMessage(deadline)
+				if err != nil {
+					t.Fatal("wait for scheduled worker events", err)
+				}
+				var ev realtimeEvent
+				if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil || ev.ConversationID != room ||
+					(ev.Type != "message" && ev.Type != "conversation.updated") {
+					t.Fatal("unexpected worker event", err)
+				}
+				key := msg.Channel + "/" + ev.Type
+				if seen[key] {
+					t.Fatal("duplicate worker event")
+				}
+				seen[key] = true
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("scheduled worker did not stop")
+			}
+			m, err := scanScheduled(db.QueryRow(ctx, "SELECT "+scheduledColumns+" FROM scheduled_messages WHERE id=$1", id))
+			if err != nil || m.State != "sent" || m.MessageID == nil || m.Text != nil {
+				t.Fatal("worker did not commit delivered job", err)
+			}
+			checkEvents(t, *m.MessageID, 1)
+			return *m.MessageID
+		}
+		firstMessage := run(first.ID)
+		if queueRow(future.ID) != futureBefore {
+			t.Fatal("shutdown changed future job")
+		}
+		firstBefore := queueRow(first.ID)
+		if err := database.MigrateScheduledMessages(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if queueRow(first.ID) != firstBefore || queueRow(future.ID) != futureBefore {
+			t.Fatal("migration changed worker queue")
+		}
+		futureMessage := run(future.ID)
+		if futureMessage == firstMessage || queueRow(first.ID) != firstBefore {
+			t.Fatal("restarted worker duplicated prior message")
+		}
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=$1", room).Scan(&count); err != nil || count != 3 {
+			t.Fatal("worker restart lost or duplicated messages", count, err)
+		}
+	})
 }
