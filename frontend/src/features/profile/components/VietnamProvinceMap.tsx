@@ -15,6 +15,12 @@ type Props = {
 
 const paths = new Map(boundaries.vietnam.map(({ code, path }) => [code, path]))
 
+// The boundary snapshot omits both archipelagos; drawn in free sea space between the leader lines, not to scale.
+const islands = [
+  { code: '48', name: 'profile.mapHoangSa', x: 990, y: 712, dots: [[-44, -8], [-12, -22], [18, -2], [-22, 10], [44, -18]] },
+  { code: '56', name: 'profile.mapTruongSa', x: 990, y: 1578, dots: [[-64, 6], [-36, -14], [-8, 12], [18, -10], [42, 8], [66, -18], [4, -28]] },
+] as const
+
 export default function VietnamProvinceMap({ provinces, visited, wished, selected, onSelect }: Props) {
   const t = useUiTranslation()
   const [hovered, setHovered] = useState<string>()
@@ -55,6 +61,12 @@ export default function VietnamProvinceMap({ provinces, visited, wished, selecte
           {paths.has(selected) && <path d={paths.get(selected)} vectorEffect="non-scaling-stroke"
             className={cn('pointer-events-none fill-none stroke-[2.5]', visited.has(selected) ? 'stroke-blue-950' : 'stroke-amber-300')} />}
         </g>
+        {islands.map(island => (
+          <g key={island.code} className={cn('cursor-pointer', regions.find(region => region.code === island.code)?.fill ?? 'fill-teal-700')} onClick={() => onSelect(island.code)}>
+            {island.dots.map(([dx, dy]) => <circle key={dx + ',' + dy} cx={island.x + dx} cy={island.y + dy} r={9} />)}
+            <text x={island.x} y={island.y + 44} fontSize={32} textAnchor="middle" className="fill-blue-950 font-semibold">{t(island.name)}</text>
+          </g>
+        ))}
         {regions.map(({ code, pin, compact }) => pin && (
           <g key={code} className={cn('pointer-events-none', !compact && 'hidden @md/map:block')}>
             <line x1={pin.x + 300} y1={pin.y} x2={pin.side === 'left' ? 270 : 1110} y2={pin.row}
