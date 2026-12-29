@@ -741,4 +741,63 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 	if !foundRead {
 		t.Fatal("reschedule lost earlier read timestamp")
 	}
+	// An optional end time survives old-client edits and can be explicitly
+	// cleared. Retain the exact event, RSVP and notification rows on replay.
+	call("owner", "PATCH", path("public"), map[string]any{"description": "Lịch trình 日本語 🌄"}, 200)
+	verifyFanout("description-only", nil)
+	verifyRows("public", "event_changed", counts)
+	var edited socialEvent
+	decode(call("owner", "GET", path("public"), nil, 200), &edited)
+	if edited.EndsAt == nil || !edited.EndsAt.Equal(newEnd) || edited.Description != "Lịch trình 日本語 🌄" {
+		t.Fatal("old-client edit lost optional end time or description")
+	}
+	call("owner", "PATCH", path("public"), map[string]any{"endsAt": nil}, 200)
+	verifyFanout("clear-end", data.Notifications["public"])
+	for _, actor := range data.Notifications["public"] {
+		counts[actor]++
+	}
+	verifyRows("public", "event_changed", counts)
+	if version() != previousVersion+1 || participants() != previousParticipants {
+		t.Fatal("clearing end time changed start revision or participants")
+	}
+	snapshot := func(pool *pgxpool.Pool) string {
+		t.Helper()
+		var raw string
+		if err := pool.QueryRow(ctx, `SELECT jsonb_build_object(
+		 'event',(SELECT to_jsonb(e) FROM social_events e WHERE id=$1),
+		 'rsvps',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY user_id),'[]') FROM social_event_rsvps r WHERE event_id=$1),
+		 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM social_event_notifications n WHERE event_id=$1))::text`, eventID).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before := snapshot(db)
+	actors := []string{"owner", "friend", "stranger", "member"}
+	details, inboxes := map[string][]byte{}, map[string][]byte{}
+	for _, actor := range actors {
+		details[actor] = call(actor, "GET", path("public"), nil, 200)
+		inboxes[actor] = call(actor, "GET", "/api/feed/notifications?limit=100", nil, 200)
+		var got socialEvent
+		decode(details[actor], &got)
+		if got.ID != eventID || got.EndsAt != nil || !got.StartsAt.Equal(newStart) || got.Description != edited.Description {
+			t.Fatal("optional end-time projection mismatch", actor)
+		}
+	}
+	call("owner", "PATCH", path("public"), map[string]any{"endsAt": nil}, 200)
+	verifyFanout("clear-end-replay", nil)
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, reopened); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux = makeMux(reopened)
+	if snapshot(reopened) != before {
+		t.Fatal("optional end-time replay or migration changed durable data")
+	}
+	for _, actor := range actors {
+		if !bytes.Equal(call(actor, "GET", path("public"), nil, 200), details[actor]) ||
+			!bytes.Equal(call(actor, "GET", "/api/feed/notifications?limit=100", nil, 200), inboxes[actor]) {
+			t.Fatal("event or inbox changed after migration replay", actor)
+		}
+	}
 }
