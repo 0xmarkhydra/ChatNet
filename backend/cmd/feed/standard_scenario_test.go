@@ -638,31 +638,66 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		call(t, "", "GET", capability, "", nil, 200)
 	})
 	t.Run("video pages", func(t *testing.T) {
-		want := map[int64]bool{}
+		want := make([]int64, 0, len(data.ExpectedOwnerVideoFeed))
 		for _, k := range data.ExpectedOwnerVideoFeed {
-			want[postIDs[k]] = true
+			want = append(want, postIDs[k])
 		}
-		before := int64(0)
-		for i := 0; i <= len(data.ExpectedOwnerVideoFeed); i++ {
-			var rows []post
-			path := "/api/posts?q=qa_standard&media=video&limit=2"
-			if before > 0 {
-				path += fmt.Sprintf("&before=%d", before)
+		slices.Sort(want)
+		slices.Reverse(want)
+		checkMedia := func(got []mediax.Attachment, expected []mediax.AttachmentInput) {
+			t.Helper()
+			if len(got) != len(expected) {
+				t.Fatalf("media count %d want %d", len(got), len(expected))
 			}
-			decode(t, call(t, "owner", "GET", path, "", nil, 200), &rows)
-			if len(rows) == 0 {
-				break
-			}
-			for _, p := range rows {
-				if !want[p.ID] {
-					t.Fatal("unexpected/duplicate video", p.ID)
+			for i, a := range got {
+				e := expected[i]
+				if a.ID <= 0 || a.StorageRef != e.StorageRef || a.Name != e.Name || a.Kind != e.Kind || a.ContentType != e.ContentType || a.SizeBytes != e.SizeBytes {
+					t.Fatalf("media metadata or order changed at %d", i)
 				}
-				delete(want, p.ID)
 			}
-			before = rows[len(rows)-1].ID
 		}
-		if len(want) != 0 {
-			t.Fatal("videos missing", want)
+		// The expected sequence comes from the fixture's known post IDs, not
+		// from another list response. Different page sizes must partition it
+		// identically, including the mixed-media post and both reposts.
+		for _, limit := range []int{1, 2, 3, 100} {
+			base := fmt.Sprintf("/api/posts?q=qa_standard&media=video&limit=%d", limit)
+			path := base
+			for offset := 0; offset < len(want); {
+				var rows []post
+				decode(t, call(t, "owner", "GET", path, "", nil, 200), &rows)
+				end := min(offset+limit, len(want))
+				if len(rows) != end-offset {
+					t.Fatalf("limit %d offset %d got %d want %d", limit, offset, len(rows), end-offset)
+				}
+				for i, p := range rows {
+					if p.ID != want[offset+i] || p.Saved != (p.ID == postIDs["stranger_video"]) {
+						t.Fatalf("limit %d position %d: unexpected post or saved state", limit, offset+i)
+					}
+					for _, original := range data.Posts {
+						if p.ID == postIDs[original.Key] {
+							if p.Content != original.Content || p.Author != usernames[original.Author] || p.OriginalPost != nil {
+								t.Fatal("original video projection changed", original.Key)
+							}
+							checkMedia(p.Attachments, postMedia[original.Key])
+						}
+					}
+					for _, repost := range data.Reposts {
+						if p.ID == postIDs[repost.Key] {
+							if p.Content != repost.Content || p.Author != usernames[repost.Author] || p.RepostKind != repost.Kind || p.OriginalPost == nil || p.OriginalPost.ID != postIDs[repost.Source] {
+								t.Fatal("repost projection changed", repost.Key)
+							}
+							checkMedia(p.OriginalPost.Attachments, postMedia[repost.Source])
+						}
+					}
+				}
+				offset = end
+				path = base + fmt.Sprintf("&before=%d", rows[len(rows)-1].ID)
+			}
+			var rest []post
+			decode(t, call(t, "owner", "GET", path, "", nil, 200), &rest)
+			if len(rest) != 0 {
+				t.Fatalf("limit %d returned extra videos", limit)
+			}
 		}
 	})
 	t.Run("denied writes and counts", func(t *testing.T) {
