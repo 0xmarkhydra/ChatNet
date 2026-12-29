@@ -99,6 +99,16 @@ func TestStoryActionsIntegration(t *testing.T) {
 	if err := json.Unmarshal(call(1, "GET", referencePath, "", 200), &references); err != nil || len(references) != 2 {
 		t.Fatalf("active references: %+v, %v", references, err)
 	}
+	var original story
+	for _, item := range references {
+		if item.ID == id {
+			original = item
+		}
+	}
+	if original.ID != id || original.Text != "Ghim tin" || original.Background != "berry" ||
+		original.Author != names[0] || original.AuthorDisplayName != names[0] || original.Attachment != nil {
+		t.Fatal("original story projection mismatch")
+	}
 	likePath, highlightPath := storyPath+"/like", storyPath+"/highlight"
 	listPath := "/api/stories/highlights?username=" + names[0]
 
@@ -149,6 +159,13 @@ func TestStoryActionsIntegration(t *testing.T) {
 	var items []storyHighlight
 	if err := json.Unmarshal(call(1, "GET", listPath, "", 200), &items); err != nil || len(items) != 1 || items[0].ID != id || items[0].Title != "Chuyến đi mới" {
 		t.Fatalf("highlight should survive expiry with current title: %+v, %v", items, err)
+	}
+	// Pinning and renaming preserve the original text and creation time.
+	if items[0].Text != original.Text || items[0].Background != original.Background ||
+		items[0].Author != original.Author || items[0].AuthorDisplayName != original.AuthorDisplayName ||
+		!items[0].CreatedAt.Equal(original.CreatedAt) || !items[0].ExpiresAt.Before(original.ExpiresAt) ||
+		items[0].Attachment != nil {
+		t.Fatal("expired highlight changed original story data")
 	}
 	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", users[2], users[0]); err != nil {
 		t.Fatal(err)
@@ -222,20 +239,47 @@ func TestStoryActionsIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := db.Exec(ctx, `INSERT INTO stories(user_id,kind,text_content,text_background)
- SELECT $1,'text','New trip '||i,'indigo' FROM generate_series(1,101) i`, users[0]); err != nil {
+		rows, err := db.Query(ctx, `INSERT INTO stories(user_id,kind,text_content,text_background)
+ SELECT $1,'text','New trip '||i,'indigo' FROM generate_series(1,101) i
+ RETURNING id,text_content,created_at,expires_at`, users[0])
+		if err != nil {
 			t.Fatal(err)
+		}
+		newest := make(map[int64]story, 101)
+		for rows.Next() {
+			item := story{Author: names[0], AuthorDisplayName: names[0], Background: "indigo"}
+			if err := rows.Scan(&item.ID, &item.Text, &item.CreatedAt, &item.ExpiresAt); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			newest[item.ID] = item
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil || len(newest) != 101 {
+			t.Fatalf("new story fixture count: %d, %v", len(newest), err)
 		}
 		var latest []story
 		if err := json.Unmarshal(call(1, "GET", "/api/stories?includeText=true", "", 200), &latest); err != nil || len(latest) != 100 {
 			t.Fatalf("invalid live list: %d %v", len(latest), err)
 		}
 		for _, item := range latest {
+			expected, ok := newest[item.ID]
+			// pgx and JSON may represent the same timestamp with different
+			// location pointers; compare the instants, not Go internals.
+			item.CreatedAt, item.ExpiresAt = item.CreatedAt.UTC(), item.ExpiresAt.UTC()
+			expected.CreatedAt, expected.ExpiresAt = expected.CreatedAt.UTC(), expected.ExpiresAt.UTC()
+			if !ok || !reflect.DeepEqual(item, expected) {
+				t.Fatalf("live story missing, duplicated or changed: %d", item.ID)
+			}
+			delete(newest, item.ID)
 			for _, old := range want {
 				if item.ID == old.ID {
 					t.Fatal("older story was not displaced from live list")
 				}
 			}
+		}
+		if len(newest) != 1 {
+			t.Fatalf("expected one new story outside the live limit, got %d", len(newest))
 		}
 		snapshot := func() string {
 			t.Helper()
