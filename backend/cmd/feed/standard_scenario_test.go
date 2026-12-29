@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -298,10 +299,38 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON stories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
 		cleanup("DROP TRIGGER " + ident + " ON stories")
 	}
+	// Fictional metadata only; no audio is uploaded or requested from a provider.
+	storyTracks := map[string]*storyMusic{
+		"owner_text":  {Provider: "jamendo", TrackID: strings.Repeat("9", 20), Title: strings.Repeat("界", 200), Artist: strings.Repeat("旅", 200), Start: 86399, Duration: 1},
+		"owner_video": {Provider: "jamendo", TrackID: "987654321", Title: "Bản thử 日本", Artist: "Fixture artist", Start: 12.75, Duration: 30.25},
+	}
+	beforeInvalidMusic := storySnapshot(t, 0)
+	for _, tc := range []struct {
+		mutate func(*storyMusic)
+	}{
+		{func(m *storyMusic) { m.Title = strings.Repeat("界", 201) }},
+		{func(m *storyMusic) { m.Artist = strings.Repeat("旅", 201) }},
+		{func(m *storyMusic) { m.Title = "　 " }},
+		{func(m *storyMusic) { m.TrackID = strings.Repeat("9", 21) }},
+		{func(m *storyMusic) { m.Start = -0.001 }},
+		{func(m *storyMusic) { m.Start, m.Duration = 86399.001, 1 }},
+		{func(m *storyMusic) { m.Duration = 300.001 }},
+		{func(m *storyMusic) { m.Duration = 0.999 }},
+	} {
+		invalid := *storyTracks["owner_video"]
+		tc.mutate(&invalid)
+		call(t, "owner", "POST", "/api/stories", "invalid_story_music", map[string]any{"text": "Synthetic metadata", "background": "teal", "music": invalid}, 400)
+		if storySnapshot(t, 0) != beforeInvalidMusic {
+			t.Fatal("invalid Story metadata changed durable rows or receipt")
+		}
+	}
 	for _, st := range data.Stories {
 		body := map[string]any{"text": st.Text, "background": "teal"}
 		if st.Media != "" {
 			body = map[string]any{"attachment": storyMedia[st.Key]}
+		}
+		if track := storyTracks[st.Key]; track != nil {
+			body["music"] = track
 		}
 		if st.Key == "owner_video" || st.Key == "owner_text" {
 			before := storySnapshot(t, 0)
@@ -328,6 +357,9 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		headsBeforeCreate := videoHeads.Load()
 		decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, body, 201), &created)
 		storyIDs[st.Key] = created.ID
+		if !reflect.DeepEqual(created.Music, storyTracks[st.Key]) {
+			t.Fatal("created Story metadata mismatch", st.Key)
+		}
 		if created.ID <= 0 || created.Author != usernames[st.Author] || created.ExpiresAt.Sub(created.CreatedAt) != 24*time.Hour {
 			t.Fatalf("bad story %s: %+v", st.Key, created)
 		}
@@ -340,8 +372,23 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			t.Fatal("story text mismatch", st.Key)
 		}
 		decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, body, 201), &replay)
-		if created.ID != replay.ID {
-			t.Fatal("story replay duplicated", st.Key)
+		if created.ID != replay.ID || !reflect.DeepEqual(replay.Music, storyTracks[st.Key]) {
+			t.Fatal("story replay duplicated or changed metadata", st.Key)
+		}
+		if track := storyTracks[st.Key]; track != nil {
+			changed := *track
+			changed.Title = "Different synthetic label"
+			before := storySnapshot(t, 0)
+			body["music"] = &changed
+			call(t, st.Author, "POST", "/api/stories", st.Key, body, 409)
+			body["music"] = track
+			if storySnapshot(t, 0) != before {
+				t.Fatal("metadata conflict changed durable story", st.Key)
+			}
+			var stored *storyMusic
+			if err := db.QueryRow(ctx, "SELECT music FROM stories WHERE id=$1", created.ID).Scan(&stored); err != nil || !reflect.DeepEqual(stored, track) {
+				t.Fatalf("stored story metadata mismatch %s: %v", st.Key, err)
+			}
 		}
 		call(t, st.Author, "POST", "/api/stories", st.Key,
 			map[string]any{"text": "QA changed", "background": "teal"}, 409)
@@ -357,8 +404,8 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			legacy["id"] = 987
 			legacy["url"] = "https://unused.example.invalid/expired-fixture"
 			beforeReplay := storySnapshot(t, 0)
-			decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, map[string]any{"attachment": legacy}, 201), &replay)
-			if replay.ID != created.ID || storySnapshot(t, 0) != beforeReplay || videoHeads.Load() != headsBeforeCreate+1 {
+			decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, map[string]any{"attachment": legacy, "music": storyTracks[st.Key]}, 201), &replay)
+			if replay.ID != created.ID || !reflect.DeepEqual(replay.Music, storyTracks[st.Key]) || storySnapshot(t, 0) != beforeReplay || videoHeads.Load() != headsBeforeCreate+1 {
 				t.Fatal("video retry revalidated storage or changed durable story")
 			}
 		}
@@ -449,7 +496,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 					}
 					delete(want, row.ID)
 					for _, st := range data.Stories {
-						if storyIDs[st.Key] == row.ID && ((st.Media != "") != (row.Attachment != nil) || (st.Kind == "text" && row.Text != st.Text)) {
+						if storyIDs[st.Key] == row.ID && ((st.Media != "") != (row.Attachment != nil) || (st.Kind == "text" && row.Text != st.Text) || !reflect.DeepEqual(row.Music, storyTracks[st.Key])) {
 							t.Fatal("story projection mismatch", st.Key)
 						}
 					}
@@ -713,7 +760,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			t.Fatal("delete did not isolate cascade or preserve receipt")
 		}
 		heads, gets := videoHeads.Load(), videoGets.Load()
-		call(t, "owner", "POST", "/api/stories", "owner_video", map[string]any{"attachment": storyMedia["owner_video"]}, 410)
+		call(t, "owner", "POST", "/api/stories", "owner_video", map[string]any{"attachment": storyMedia["owner_video"], "music": storyTracks["owner_video"]}, 410)
 		call(t, "owner", "DELETE", path, "", nil, 404)
 		call(t, "", "GET", capability, "", nil, 404)
 		call(t, "friend", "PUT", path+"/view", "", nil, 404)
