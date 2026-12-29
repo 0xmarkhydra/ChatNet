@@ -359,6 +359,76 @@ func TestStructuredLocationsIntegration(t *testing.T) {
 			t.Fatal("expiry replay changed finalized state")
 		}
 	}
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		// Model the passage of time for synthetic locations. Observe the
+		// actual worker's field update, then stop it before the next expiry.
+		clearRate()
+		first := create("worker-expiry-first", "live_location", 15)
+		clearRate()
+		future := create("worker-expiry-future", "live_location", 480)
+		futureBefore, staticBefore, activeBefore := snapshot(future.ID), snapshot(static.ID), snapshot(active.ID)
+		cycle := func(id int64) {
+			t.Helper()
+			exec("UPDATE message_structured_data SET expires_at=NOW()-interval '1 second' WHERE message_id=$1", id)
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runLiveLocations(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("live location worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				var wiped bool
+				if err := db.QueryRow(deadline, "SELECT payload IS NULL AND stopped_at IS NOT NULL FROM message_structured_data WHERE message_id=$1", id).Scan(&wiped); err != nil {
+					t.Fatal(err)
+				}
+				if wiped {
+					break
+				}
+				select {
+				case <-ticker.C:
+				case <-deadline.Done():
+					t.Fatal("worker did not clear expired location")
+				}
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("live location worker shutdown timed out")
+			}
+			checkWiped(id)
+		}
+		cycle(first.ID)
+		firstAfter := snapshot(first.ID)
+		if snapshot(future.ID) != futureBefore || snapshot(static.ID) != staticBefore || snapshot(active.ID) != activeBefore {
+			t.Fatal("worker changed unexpired or static location")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot(first.ID) != firstAfter || snapshot(future.ID) != futureBefore {
+			t.Fatal("migration altered expired or future data")
+		}
+		cycle(future.ID)
+		if snapshot(first.ID) != firstAfter || snapshot(static.ID) != staticBefore || snapshot(active.ID) != activeBefore {
+			t.Fatal("worker restart changed earlier location or unrelated data")
+		}
+	})
+	if t.Failed() {
+		return
+	}
 	clearRate()
 	blocked := create("blocked", "live_location", 480)
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[1], ids[0])
