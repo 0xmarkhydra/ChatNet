@@ -203,4 +203,52 @@ func TestProfileNotesIntegration(t *testing.T) {
 	if string(call(2, "GET", "/api/profile/note", "", 200)["note"]) != independent {
 		t.Fatal("independent note changed")
 	}
+	// Exercise the public API's Unicode boundary, including a permitted
+	// newline, rather than only the standalone validator.
+	content := strings.Repeat("🌄", 57) + "Á\n日"
+	payload := func(text string) string {
+		raw, err := json.Marshal(map[string]string{"content": text, "visibility": "public"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	beforeInvalid := snapshot()
+	for _, text := range []string{content + "日", "   ", "abc\tdef"} {
+		call(3, "POST", "/api/profile/note", payload(text), 400)
+		if snapshot() != beforeInvalid {
+			t.Fatal("invalid note changed persisted rows")
+		}
+	}
+	data := call(3, "POST", "/api/profile/note", payload("  "+content+"  "), 200)
+	var maxNote profileNote
+	if err := json.Unmarshal(data["note"], &maxNote); err != nil ||
+		maxNote.Content != content || maxNote.Visibility != "public" ||
+		maxNote.Version == "" || maxNote.ExpiresAt.Sub(maxNote.CreatedAt) != 24*time.Hour {
+		t.Fatal("maximum-length note content, version or timestamps mismatch", err)
+	}
+	rawNote := string(data["note"])
+	for _, actor := range []int{0, 3} {
+		if string(call(actor, "GET", "/api/profile/note", "", 200)["note"]) != rawNote {
+			t.Fatal("owner devices disagree after note creation")
+		}
+	}
+	beforeReplay := snapshot()
+	call(0, "POST", "/api/profile/note", payload(content), 409)
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if snapshot() != beforeReplay {
+		t.Fatal("note replay or migration changed stored rows")
+	}
+	for _, actor := range []int{0, 3} {
+		if string(call(actor, "GET", "/api/profile/note", "", 200)["note"]) != rawNote {
+			t.Fatal("owner devices disagree after migration")
+		}
+	}
+	if string(call(2, "GET", "/api/profile/note", "", 200)["note"]) != independent {
+		t.Fatal("independent note changed during migration")
+	}
 }
