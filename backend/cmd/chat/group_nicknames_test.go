@@ -272,6 +272,39 @@ func TestGroupNicknameIntegration(t *testing.T) {
 	assertNickname(get(1, group, 200), ids[2], "visible name")
 	assertNickname(get(1, other, 200), ids[2], "")
 	assertNickname(get(0, direct, 200), ids[2], "")
+	// Exercise the Unicode limit through the real write/read path, not only
+	// the validator. Other conversations and the account name stay intact.
+	maxNickname := strings.Repeat("旅🌍", 32)
+	payload := func(value string) string {
+		t.Helper()
+		b, err := json.Marshal(map[string]string{"nickname": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	req(2, "PUT", memberPath(group, ids[2]), payload("  "+maxNickname+"  "), 200)
+	events(true)
+	for _, actor := range []int{0, 1, 2} {
+		assertNickname(get(actor, group, 200), ids[2], maxNickname)
+	}
+	assertNickname(get(1, other, 200), ids[2], "")
+	assertNickname(get(0, direct, 200), ids[2], "")
+	limitRows, limitViews := snapshot(), views()
+	req(2, "PUT", memberPath(group, ids[2]), payload(maxNickname), 200)
+	events(false)
+	req(2, "PUT", memberPath(group, ids[2]), payload(maxNickname+"旅"), 400)
+	events(false)
+	if snapshot() != limitRows || !slices.Equal(views(), limitViews) {
+		t.Fatal("nickname replay or over-limit edit changed durable rows or views")
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot() != limitRows || !slices.Equal(views(), limitViews) {
+		t.Fatal("migration replay changed nickname or unrelated member data")
+	}
+	events(false)
 	fault("group_admin_audit", fmt.Sprintf("NEW.conversation_id=%d AND NEW.actor_id=%d AND NEW.target_user_id=%d AND NEW.action='member.nickname.updated'", group, ids[0], ids[2]), func() {
 		req(0, "PUT", memberPath(group, ids[2]), `{"nickname":""}`, 500)
 	})
