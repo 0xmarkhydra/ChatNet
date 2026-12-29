@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -318,6 +319,35 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	}
 	saved := map[string]message{}
 	bodies := map[string]map[string]any{}
+	// Reuse existing ACK, replay and history reads to check durable data,
+	// not viewer-specific read state or per-session media download URLs.
+	checkMessageData := func(got, want message) {
+		t.Helper()
+		// The create ACK omits the default text kind; persisted reads
+		// include it. Both represent the same ordinary message.
+		if got.Kind == "" {
+			got.Kind = "text"
+		}
+		if want.Kind == "" {
+			want.Kind = "text"
+		}
+		if got.ID != want.ID || got.ConversationID != want.ConversationID || got.ChannelID != want.ChannelID ||
+			got.SenderID != want.SenderID || got.Sender != want.Sender || got.SenderDisplayName != want.SenderDisplayName ||
+			got.Text != want.Text || got.ClientID != want.ClientID || got.Kind != want.Kind || got.Silent != want.Silent ||
+			!got.CreatedAt.Equal(want.CreatedAt) || got.Deleted != want.Deleted ||
+			!reflect.DeepEqual(got.ReplyToMessageID, want.ReplyToMessageID) || got.ReplyToSender != want.ReplyToSender ||
+			got.ReplyToDisplayName != want.ReplyToDisplayName || got.ReplyToText != want.ReplyToText ||
+			len(got.Attachments) != len(want.Attachments) {
+			t.Fatalf("message %d durable data changed", want.ID)
+		}
+		for i, a := range got.Attachments {
+			expected := want.Attachments[i]
+			a.URL, expected.URL = "", ""
+			if a != expected {
+				t.Fatalf("message %d attachment %d metadata changed", want.ID, i)
+			}
+		}
+	}
 	for _, m := range data.Messages {
 		body := map[string]any{"text": m.Text, "clientId": "fixture-" + strings.ReplaceAll(m.Key, "_", "-"), "channelId": channels[m.Channel], "silent": m.Silent}
 		if m.Media != "" {
@@ -328,7 +358,9 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		var got message
 		decode(t, call(t, m.Sender, "POST", path(m.Room)+"/messages", body, 201), &got)
-		if got.ID <= 0 || got.Text != m.Text || got.SenderID != actors[m.Sender] || got.ChannelID != channels[m.Channel] || got.ClientID != body["clientId"] || got.Silent != m.Silent {
+		if got.ID <= 0 || got.Text != m.Text || got.SenderID != actors[m.Sender] || got.ChannelID != channels[m.Channel] ||
+			got.ClientID != body["clientId"] || got.Silent != m.Silent || got.ConversationID != rooms[m.Room] ||
+			got.Sender != names[m.Sender] || got.CreatedAt.IsZero() {
 			t.Fatalf("wrong created message %+v", got)
 		}
 		if m.ReplyTo != "" && (got.ReplyToMessageID == nil || *got.ReplyToMessageID != saved[m.ReplyTo].ID) {
@@ -336,9 +368,13 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		if m.Media != "" {
 			a := assets[m.Media]
-			if len(got.Attachments) != 1 || got.Attachments[0].Kind != a.kind || got.Attachments[0].ContentType != a.mime || got.Attachments[0].SizeBytes != int64(len(a.body)) {
+			if len(got.Attachments) != 1 || got.Attachments[0].Kind != a.kind || got.Attachments[0].ContentType != a.mime ||
+				got.Attachments[0].SizeBytes != int64(len(a.body)) || got.Attachments[0].Name != media[m.Key].Name ||
+				got.Attachments[0].StorageRef != media[m.Key].StorageRef || got.Attachments[0].ID <= 0 {
 				t.Fatal("media metadata mismatch", m.Key)
 			}
+		} else if len(got.Attachments) != 0 {
+			t.Fatal("unexpected attachment", m.Key)
 		}
 		saved[m.Key], bodies[m.Key] = got, body
 		verifyFanout(t, got, m.VisibleTo)
@@ -359,6 +395,7 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		if replay.ID != saved[m.Key].ID || replay.Text != m.Text {
 			t.Fatal("replay mismatch", m.Key)
 		}
+		checkMessageData(replay, saved[m.Key])
 		verifyFanout(t, replay, nil)
 	}
 	changed := map[string]any{"clientId": "fixture-direct1", "text": "changed"}
@@ -381,10 +418,10 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 				call(t, a, "GET", base, nil, 404)
 				continue
 			}
-			want := map[int64]string{}
+			want := map[int64]message{}
 			for _, m := range data.Messages {
 				if m.Room == r && m.Channel == ch && slices.Contains(m.VisibleTo, a) {
-					want[saved[m.Key].ID] = m.Text
+					want[saved[m.Key].ID] = saved[m.Key]
 				}
 			}
 			before := int64(0)
@@ -399,9 +436,11 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 					break
 				}
 				for _, m := range rows {
-					if v, ok := want[m.ID]; !ok || v != m.Text {
+					v, ok := want[m.ID]
+					if !ok || v.Text != m.Text {
 						t.Fatalf("history mismatch %s %s id=%d", a, ch, m.ID)
 					}
+					checkMessageData(m, v)
 					delete(want, m.ID)
 				}
 				before = rows[0].ID
