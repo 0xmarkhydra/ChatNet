@@ -51,6 +51,14 @@ type postgresTranslationMessages struct {
 	provider, model string
 }
 
+// notHiddenByBlockSQL keeps the chat history's rule: in groups, a block in
+// either direction hides the other person's messages from viewer.
+func notHiddenByBlockSQL(message, viewer string) string {
+	return `(EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=` + message + `.conversation_id AND dc.type='direct')
+	  OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+	    (b.blocker_id=` + viewer + ` AND b.blocked_id=` + message + `.user_id) OR (b.blocked_id=` + viewer + ` AND b.blocker_id=` + message + `.user_id)))`
+}
+
 func (m postgresTranslationMessages) memberMessage(ctx context.Context, messageID, userID int64, target string) (memberMessage, error) {
 	var out memberMessage
 	var locked bool
@@ -61,7 +69,8 @@ func (m postgresTranslationMessages) memberMessage(ctx context.Context, messageI
 			  ON cm.conversation_id=m.conversation_id AND cm.user_id=$2
 			LEFT JOIN message_translations mt
 			  ON mt.message_id=m.id AND mt.target_language=$3
-			WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)`,
+			WHERE m.id=$1 AND chat_channel_visible(m.conversation_id,m.channel_id,$2)
+			  AND m.id>cm.cleared_through_message_id AND `+notHiddenByBlockSQL("m", "$2")+``,
 		messageID, userID, target).Scan(&out.text, &out.stored, &out.expiresAt, &out.private, &locked)
 	if err != nil || !locked {
 		return out, err
@@ -81,7 +90,7 @@ func (m postgresTranslationMessages) saveMessageTranslation(ctx context.Context,
 		INSERT INTO message_translations(
 			message_id,target_language,translated_text,provider,model,updated_at
 		)
-		SELECT $1,$2,$3,$4,$5,NOW() FROM active_chat_messages WHERE id=$1 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$6) FOR SHARE
+		SELECT $1,$2,$3,$4,$5,NOW() FROM active_chat_messages m WHERE m.id=$1 AND m.deleted_at IS NULL AND chat_channel_visible(m.conversation_id,m.channel_id,$6) AND `+notHiddenByBlockSQL("m", "$6")+` FOR SHARE
 		ON CONFLICT(message_id,target_language) DO UPDATE SET
 			translated_text=EXCLUDED.translated_text,
 			provider=EXCLUDED.provider,

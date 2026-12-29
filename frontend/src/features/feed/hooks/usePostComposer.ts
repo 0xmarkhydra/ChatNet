@@ -14,6 +14,7 @@ import { patchPost, submitPost } from "../api/posts";
 import type { Post } from "../types";
 import { parsePostExtras } from "../utils/postExtras";
 import { validatePostDraft } from "../utils/postDraftValidation";
+import { editComposerFor } from "../utils/postEditComposer";
 import { capturePublicPostLocation } from "../utils/publicPostLocation";
 
 export type TaggedFriend = { id: number; username: string; displayName: string };
@@ -53,6 +54,7 @@ export type UsePostComposerDeps = {
   setProfilePosts: Dispatch<SetStateAction<Post[]>>;
   syncFeedPost: (updated: Post) => void;
   tab: Tab;
+  profileTimelineVisible: boolean;
 };
 
 /** Owns the post draft (text, tags, feeling, audience, media) and publishes or edits a post. */
@@ -74,6 +76,7 @@ export function usePostComposer({
   setProfilePosts,
   syncFeedPost,
   tab,
+  profileTimelineVisible,
 }: UsePostComposerDeps) {
   const { session, sessionRef } = useSession();
   const { apiFetch } = useApi();
@@ -156,7 +159,7 @@ export function usePostComposer({
       setPostBackground(post.background || "");
       setShowPostBackgrounds(false);
       setPostAttachments(post.attachments || []);
-      if (tab === "profile") setProfileComposerOpen(true);
+      if (editComposerFor(tab, profileTimelineVisible) === "profile") setProfileComposerOpen(true);
       else setFeedComposerOpen(true);
     }
   function restoreDraftAfterEdit() {
