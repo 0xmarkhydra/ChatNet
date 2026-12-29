@@ -121,8 +121,29 @@ Future<VoidCallback?> notificationTarget(
     );
   }
   if (kind == 'order_status') {
-    // The app lists only orders the viewer bought; sellers get no page.
     final order = id('orderId');
+    if (order <= 0) return null;
+    if (notice['orderStatus'] == 'pending_confirmation') {
+      final sales = object(
+        await api.request(
+          'GET',
+          '/api/marketplace/orders/seller?before=${order + 1}&limit=1&status=pending_confirmation',
+        ),
+      );
+      if (objects(sales['orders']).any((row) => row['id'] == order)) {
+        return page(
+          (context) => Scaffold(
+            backgroundColor: context.sovo.bg,
+            appBar: SkyAppBar(title: tr(context, 'market.sell')),
+            body: MarketScreen(
+              api: api,
+              initialSection: MarketSection.sell,
+              onOpenConversation: openRoom,
+            ),
+          ),
+        );
+      }
+    }
     final result = object(
       await api.request(
         'GET',
