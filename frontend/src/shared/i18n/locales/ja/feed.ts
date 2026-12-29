@@ -356,5 +356,9 @@ export default {
   "feed.events.counts": "{going} 人参加 · {interested} 人興味あり",
   "feed.events.rsvp.going": "参加",
   "feed.events.rsvp.interested": "興味あり",
-  "feed.events.rsvp.declined": "不参加"
+  "feed.events.rsvp.declined": "不参加",
+  "feed.spotlight": "注目",
+  "feed.spotlightLabel": "今日の注目",
+  "feed.spotlightRead": "読む",
+  "feed.spotlightMore": "おすすめの投稿",
 } as const
