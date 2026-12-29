@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -112,8 +113,10 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	defer db.Exec(context.Background(), "DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[0], trip)
 	exec("INSERT INTO travel_trip_members(user_id,trip_id,member_id,accepted) VALUES($1,$2::uuid,$3,TRUE),($1,$2::uuid,$4,FALSE)", ids[0], trip, ids[1], ids[2])
 	exec("INSERT INTO travel_trip_places(user_id,trip_id,place_id) VALUES($1,$2::uuid,'vn-04')", ids[0], trip)
-	for i := 0; i < 100; i++ {
-		exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position) VALUES($1,$2::uuid,$3::uuid,'2026-12-24',$4,'vn-01',$5)", ids[0], trip, uuid.NewString(), fmt.Sprintf("stage %d", i), i)
+	stageIDs := make([]string, 100)
+	for i := range stageIDs {
+		stageIDs[i] = uuid.NewString()
+		exec("INSERT INTO travel_trip_stages(user_id,trip_id,id,day,note,place_id,position) VALUES($1,$2::uuid,$3::uuid,'2026-12-24',$4,'vn-01',$5)", ids[0], trip, stageIDs[i], fmt.Sprintf("stage %d", i), i)
 	}
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
@@ -163,6 +166,15 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	op, mp := parse(ow), parse(mw)
 	if len(op.Stages) != 100 || len(mp.Stages) != 100 || !op.CanEdit || mp.CanEdit {
 		t.Fatal("stages or permissions")
+	}
+	for i, id := range stageIDs {
+		for _, stages := range [][]travelStage{op.Stages, mp.Stages} {
+			v := stages[i]
+			if v.ID != id || v.Day != "2026-12-24" || v.Note != fmt.Sprintf("stage %d", i) ||
+				v.Position == nil || *v.Position != i || v.PlaceID == nil || *v.PlaceID != "vn-01" || v.Version != 1 || v.Deleted {
+				t.Fatalf("initial stage %d changed: %+v", i, v)
+			}
+		}
 	}
 	if len(op.Places) != 2 || len(mp.Places) != 1 || op.Trip["destination"] != "private destination" || mp.Trip["destination"] != nil {
 		t.Fatal("private trip details leaked")
@@ -329,8 +341,19 @@ func TestTravelOfflineIntegration(t *testing.T) {
 	}
 	exec("UPDATE travel_documents SET shared=false WHERE user_id=$1 AND trip_id=$2::uuid AND id=$3::uuid", ids[0], trip, doc.ID)
 	hidden := req(1, "GET", member+"/offline-package", "", changed.Header().Get("ETag"), 200)
-	if len(parse(hidden).Documents) != 1 || len(parse(hidden).Files) != 0 {
+	hiddenPackage := parse(hidden)
+	if len(hiddenPackage.Documents) != 1 || len(hiddenPackage.Files) != 0 {
 		t.Fatal("document revocation not reflected")
+	}
+	if len(hiddenPackage.Stages) != len(mp.Stages) ||
+		hiddenPackage.Stages[0].ID != stageIDs[0] || hiddenPackage.Stages[0].Note != "edited" ||
+		hiddenPackage.Stages[0].Version != mp.Stages[0].Version+2 {
+		t.Fatal("stage edit did not preserve identity and advance version")
+	}
+	for i := 1; i < len(stageIDs); i++ {
+		if !reflect.DeepEqual(hiddenPackage.Stages[i], mp.Stages[i]) {
+			t.Fatalf("unrelated stage %d changed after edit", i)
+		}
 	}
 	// Capacity errors must never advertise a partial package or validate stale data.
 	assertTooLarge := func(w *httptest.ResponseRecorder) {
@@ -394,6 +417,11 @@ func TestTravelOfflineIntegration(t *testing.T) {
 		p := parse(capMember)
 		if len(p.Stages) != offlineMaxItems {
 			t.Fatal("stage package at cap was truncated")
+		}
+		for i := range stageIDs {
+			if !reflect.DeepEqual(p.Stages[i], hiddenPackage.Stages[i]) {
+				t.Fatalf("existing stage %d changed at capacity", i)
+			}
 		}
 		for i := 100; i < offlineMaxItems; i++ {
 			if p.Stages[i].Note != fmt.Sprintf("capacity stage %d", i) {
