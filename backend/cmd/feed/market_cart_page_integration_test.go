@@ -171,6 +171,12 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 		compare(0, want)
 	}
 	checkDense()
+	// Preserve the legacy unique-timestamp case, then group consecutive IDs
+	// into identical timestamps. The reverse insertion order is unchanged.
+	for i := 0; i < n; i++ {
+		exec("UPDATE market_cart_items SET updated_at='2021-05-01T00:00:00Z'::timestamptz+$3::int*interval '1 microsecond' WHERE buyer_id=$1 AND product_id=$2", buyer, entries[i].line.ID, i/5)
+	}
+	checkDense()
 	small := []marketCartLine{}
 	for _, i := range []int{3, 2, 1} {
 		x := entries[i].line

@@ -169,10 +169,10 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
  ), head AS MATERIALIZED (
  SELECT product_id,quantity,updated_at FROM market_cart_items WHERE buyer_id=$2
  AND NOT EXISTS(SELECT 1 FROM blocked_sellers)
- ORDER BY updated_at DESC LIMIT $1*2
+ ORDER BY updated_at DESC,product_id DESC LIMIT $1*2
  ), visible_head AS MATERIALIZED (
  SELECT c.product_id,c.quantity,c.updated_at FROM head c JOIN market_products p ON p.id=c.product_id
- WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC LIMIT $1
+ WHERE p.moderation_removed_at IS NULL ORDER BY c.updated_at DESC,c.product_id DESC LIMIT $1
  ), full_scan AS MATERIALIZED (
  SELECT EXISTS(SELECT 1 FROM blocked_sellers) OR ((SELECT count(*) FROM head)=$1*2 AND (SELECT count(*) FROM visible_head)<$1) AS needed
  ), page AS MATERIALIZED (
@@ -182,11 +182,11 @@ func (s *server) marketCart(w http.ResponseWriter, r *http.Request) {
  SELECT c.product_id,c.quantity,c.updated_at FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
  WHERE (SELECT needed FROM full_scan) AND c.buyer_id=$2 AND p.moderation_removed_at IS NULL
  AND p.seller_id NOT IN(SELECT id FROM blocked_sellers)
- ORDER BY c.updated_at DESC LIMIT $1
+ ORDER BY c.updated_at DESC,c.product_id DESC LIMIT $1
  ) fallback
  )
  SELECT `+marketProductColumns+`,c.quantity,count(*) OVER () FROM page c JOIN market_products p ON p.id=c.product_id
- JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC`, 200, marketUser(r))
+ JOIN users u ON u.id=p.seller_id ORDER BY c.updated_at DESC,c.product_id DESC`, 200, marketUser(r))
 	if e != nil {
 		httpx.Error(w, 503, "unable to load cart")
 		return
