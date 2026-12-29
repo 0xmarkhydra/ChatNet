@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -220,6 +221,10 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		decode(call("owner", "POST", base, body, 201), &got)
 		if got.ID <= 0 || got.Title != v.Title || got.Visibility != v.Visibility || !got.StartsAt.Equal(when) || got.EndsAt == nil || !got.EndsAt.Equal(when.Add(time.Hour)) || got.GoingCount != 1 || got.MyRSVP != "going" {
 			t.Fatal("event projection", got)
+		}
+		if got.CreatedAt.IsZero() || got.Description != "Synthetic event" || got.Location != "QA · Điểm hẹn tổng hợp" ||
+			got.City != marker || got.CreatorID != ids["owner"] {
+			t.Fatal("new event did not preserve input fields", v.Key)
 		}
 		events[v.Key] = got
 	}
@@ -457,6 +462,7 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		t.Helper()
 		for _, a := range data.Actors {
 			expectedUpcoming := []int64{}
+			detailByID := make(map[int64]socialEvent, len(data.Events))
 			for _, v := range data.Events {
 				visible := slices.Contains(v.VisibleTo, a)
 				counts := data.Counts[v.Key]
@@ -490,6 +496,11 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 				if got.MyRSVP != expectedRSVP || !got.StartsAt.Equal(events[v.Key].StartsAt) || got.CreatorID != ids["owner"] || got.City != marker {
 					t.Fatal("event state mismatch", a, v.Key)
 				}
+				initial := events[v.Key]
+				if got.Description != "Synthetic event" || got.CoverURL != initial.CoverURL ||
+					!got.CreatedAt.Equal(initial.CreatedAt) || got.EndsAt == nil || initial.EndsAt == nil || !got.EndsAt.Equal(*initial.EndsAt) {
+					t.Fatalf("event %s durable fields changed", v.Key)
+				}
 				if v.Cancel && (got.CancelledAt == nil || !got.CancelledAt.Equal(*cancelled.CancelledAt)) {
 					t.Fatal("cancel timestamp lost")
 				}
@@ -514,6 +525,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 				}
 				if v.Upcoming {
 					expectedUpcoming = append(expectedUpcoming, got.ID)
+					// GroupMemberCount is documented as detail-only.
+					got.GroupMemberCount = nil
+					detailByID[got.ID] = got
 				}
 			}
 			// Manifest order is start time ascending with insertion ID as tie-breaker.
@@ -533,6 +547,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 					t.Fatal("page exceeded limit")
 				}
 				for _, item := range page.Items {
+					if expected, ok := detailByID[item.ID]; !ok || !reflect.DeepEqual(item, expected) {
+						t.Fatalf("upcoming page differs from detail for event %d", item.ID)
+					}
 					seen = append(seen, item.ID)
 				}
 				if page.NextCursor == nil {
@@ -551,6 +568,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 			seen = nil
 			for _, v := range legacy {
 				if v.City == marker {
+					if expected, ok := detailByID[v.ID]; !ok || !reflect.DeepEqual(v, expected) {
+						t.Fatalf("legacy event list differs from detail for event %d", v.ID)
+					}
 					seen = append(seen, v.ID)
 				}
 			}
@@ -692,7 +712,7 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 	newEnd := newStart.Add(90 * time.Minute)
 	var shifted socialEvent
 	decode(call("owner", "PATCH", path("public"), map[string]any{"startsAt": newStart.In(tz), "endsAt": newEnd.In(tz)}, 200), &shifted)
-	if shifted.ID != eventID || !shifted.StartsAt.Equal(newStart) || shifted.EndsAt == nil || !shifted.EndsAt.Equal(newEnd) {
+	if shifted.ID != eventID || !shifted.CreatedAt.Equal(initial.CreatedAt) || !shifted.StartsAt.Equal(newStart) || shifted.EndsAt == nil || !shifted.EndsAt.Equal(newEnd) {
 		t.Fatal("event time changed incorrectly", shifted)
 	}
 	verifyFanout("rescheduled", data.Notifications["public"])
