@@ -229,5 +229,31 @@ func TestJourneyVisited(t *testing.T) {
 		if snapshot() != before {
 			t.Fatal("journey reads changed posts or attachments")
 		}
+		// Correct the destination of the latest visit carrying photos in the
+		// fixture. Its media must follow it, with the old destination falling
+		// back to the next older photo. No stored attachments are rewritten.
+		moved := history[27]
+		originalContent := "📍 Làng Mây\nKỷ niệm 28"
+		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, "📍 Làng Nắng\nKỷ niệm 28")
+		oldGroup := read(id, "?q=lang+may", 200)
+		newGroup := read(id, "?q=lang+nang", 200)
+		if len(oldGroup.Items) != 1 || oldGroup.Items[0].Visits != 50 || oldGroup.Items[0].PostID != history[50] || len(oldGroup.Items[0].Media) != 1 ||
+			!strings.Contains(oldGroup.Items[0].Media[0].URL, "visit-26-1.jpg") {
+			t.Fatal("original destination did not update count and cover")
+		}
+		if len(newGroup.Items) != 1 || newGroup.Items[0].Visits != 1 || newGroup.Items[0].PostID != moved || newGroup.Items[0].Label != "Làng Nắng" || len(newGroup.Items[0].Media) != 1 ||
+			!strings.Contains(newGroup.Items[0].Media[0].URL, "visit-27-1.jpg") {
+			t.Fatal("corrected destination did not retain its visit and cover")
+		}
+		movedHistory := read(id, fmt.Sprintf("?at=%d", moved), 200)
+		if len(movedHistory.Items) != 1 || movedHistory.NextCursor != 0 || movedHistory.Items[0].PostID != moved || len(movedHistory.Items[0].Media) != 3 {
+			t.Fatal("corrected visit history lost original media")
+		}
+		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, originalContent)
+		restored := read(id, "?q=lang+may", 200)
+		if snapshot() != before || len(restored.Items) != 1 || restored.Items[0].Visits != 51 || len(restored.Items[0].Media) != 1 ||
+			!strings.Contains(restored.Items[0].Media[0].URL, "visit-27-1.jpg") || len(read(id, "?q=lang+nang", 200).Items) != 0 {
+			t.Fatal("restoring destination did not restore exact data and cover")
+		}
 	})
 }
