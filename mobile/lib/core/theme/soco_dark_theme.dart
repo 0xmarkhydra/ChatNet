@@ -94,6 +94,7 @@ ThemeData buildSocoDarkTheme({
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         minimumSize: const Size.square(SocoTokens.touch),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         textStyle: socoButtonLabel,
       ),
     ),
@@ -110,6 +111,11 @@ ThemeData buildSocoDarkTheme({
       style: TextButton.styleFrom(
         foregroundColor: accent.accentTextDark,
         minimumSize: const Size.square(SocoTokens.touch),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),
   );
