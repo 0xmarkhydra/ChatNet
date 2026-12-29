@@ -49,6 +49,21 @@ func TestMarketOrderDetailSnapshotIntegration(t *testing.T) {
 	const secret = "order-detail-fixture"
 	var ids [3]int64
 	var tokens [3]string
+	var sessionKeys []string
+	defer func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if len(sessionKeys) == 0 {
+			return
+		}
+		if err := rdb.Del(c, sessionKeys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(c, sessionKeys...).Result(); err != nil || n != 0 {
+			t.Fatalf("fixture session keys remain: %d %v", n, err)
+		}
+	}()
 	stamp := time.Now().UnixNano()
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -63,6 +78,11 @@ func TestMarketOrderDetailSnapshotIntegration(t *testing.T) {
 		}
 		defer func(id int64) { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) }(ids[i])
 		sid := uuid.NewString()
+		keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)}
+		if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+			t.Fatalf("fixture session key collision: %d %v", n, err)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {
@@ -135,18 +155,42 @@ func TestMarketOrderDetailSnapshotIntegration(t *testing.T) {
 	}
 	expected := detail{marketOrder: marketOrder{ID: id, BuyerID: buyer, SellerID: seller, AmountTotal: price, PriceUnit: "VND", Status: "received", CreatedAt: created, TrackingCode: tracking}, Items: []marketOrderItem{{ProductID: products[0], Title: "Snapshot first", UnitPrice: price - 1, Quantity: 1}, {ProductID: products[1], Title: title, UnitPrice: price, Quantity: 2}}, History: []marketOrderEvent{{Status: "pending_confirmation", CreatedAt: times[0]}, {Status: "shipping", ActorRole: &sellerRole, TrackingCode: tracking, CreatedAt: times[1]}, {Status: "received", ActorRole: &buyerRole, TrackingCode: tracking, CreatedAt: times[2]}}}
 	emptyExpected := detail{marketOrder: marketOrder{ID: empty, BuyerID: buyer, SellerID: seller, AmountTotal: price, PriceUnit: "VND", Status: "pending_confirmation", CreatedAt: emptyCreated}, Items: []marketOrderItem{}, History: []marketOrderEvent{}}
-	for _, want := range []detail{expected, emptyExpected} {
-		encoded, err := json.Marshal(want)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, actor := range []int{0, 1} {
-			w := call(fmt.Sprint(want.ID), actor)
-			if w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), encoded) {
-				t.Fatalf("detail %d actor %d HTTP%d response mismatch", want.ID, actor, w.Code)
+	checkDetails := func() {
+		t.Helper()
+		for _, want := range []detail{expected, emptyExpected} {
+			encoded, err := json.Marshal(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, actor := range []int{0, 1} {
+				w := call(fmt.Sprint(want.ID), actor)
+				if w.Code != 200 || w.Header().Get("Cache-Control") != "private, no-store" || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), encoded) {
+					t.Fatalf("detail %d actor %d HTTP%d response mismatch", want.ID, actor, w.Code)
+				}
 			}
 		}
 	}
+	checkDetails()
+	// Change only the synthetic current catalog. Historic order projections
+	// are immutable purchase snapshots, even after archive, repricing, and
+	// migration replay.
+	exec("UPDATE market_products SET title='New catalog title',price_amount=1,stock=0,status='archived' WHERE id=$1", products[0])
+	exec("UPDATE market_products SET title='Repriced title',price_amount=9223372036854775807,stock=19 WHERE id=$1", products[1])
+	checkDetails()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	// Migration 078 deliberately backfills the missing initial event for
+	// legacy orders. The original order already has it; the empty fixture
+	// gains exactly one event with its original creation timestamp.
+	emptyExpected.History = []marketOrderEvent{{Status: "pending_confirmation", CreatedAt: emptyCreated}}
+	checkDetails()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	checkDetails()
+	exec("UPDATE market_products SET title='Current title',price_amount=10,stock=500,status='published' WHERE id=ANY($1)", products[:])
+	checkDetails()
 	for _, x := range []struct {
 		path        string
 		actor, want int

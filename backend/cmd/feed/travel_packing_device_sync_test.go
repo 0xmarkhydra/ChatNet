@@ -310,4 +310,43 @@ func TestTravelPackingDeviceSyncIntegration(t *testing.T) {
 	if e := db.QueryRow(ctx, "SELECT count(*) FROM travel_packing_items WHERE trip_owner_id=$1 AND trip_id=$2::uuid AND user_id=$3 AND id=$4::uuid", users[0], trip, users[0], b).Scan(&count); e != nil || count != 0 {
 		t.Fatalf("stale reorder resurrected deleted item: %d %v", count, e)
 	}
+	t.Run("partial_edits_and_position_boundary", func(t *testing.T) {
+		// Devices may send just the field they edited; the other fields
+		// must not revert to zero values when requests alternate.
+		want := append([]packingItem(nil), final...)
+		call(t, 0, http.MethodPut, owner+"/"+a, `{"position":1000000000}`, 200)
+		want[0].Position = 1000000000
+		want[0], want[1] = want[1], want[0]
+		check(t, want, 2)
+		call(t, 3, http.MethodPut, owner+"/"+a, `{"name":"  Áo mưa 日本語 🧳  "}`, 200)
+		want[1].Name = "Áo mưa 日本語 🧳"
+		check(t, want, 2)
+		for _, actor := range []int{0, 3} {
+			call(t, actor, http.MethodPut, owner+"/"+a, `{"packed":false}`, 200)
+			want[1].Packed = false
+			check(t, want, 1)
+		}
+		before := durable(t)
+		for _, body := range []string{
+			`{"position":-1}`, `{"position":1000000001}`,
+			`{"name":"   "}`,
+		} {
+			call(t, 3, http.MethodPut, owner+"/"+a, body, 400)
+			if durable(t) != before {
+				t.Fatal("invalid partial edit changed packing rows")
+			}
+		}
+		call(t, 0, http.MethodPut, owner+"/"+a, `{"position":0}`, 200)
+		want[1].Position = 0
+		want[0], want[1] = want[1], want[0]
+		check(t, want, 1)
+		before = durable(t)
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if durable(t) != before {
+			t.Fatal("migration changed partially edited packing rows")
+		}
+		check(t, want, 1)
+	})
 }

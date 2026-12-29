@@ -362,4 +362,77 @@ func TestCallbackReminderIntegration(t *testing.T) {
 	none(1)
 	none(2)
 
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		// Reuse the future job and create one more scheduled callback.
+		// Observe actual ticker delivery before stopping the worker.
+		next := makeCall(0, false)
+		call(1, "PUT", next, "", 200)
+		row := func(id string) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, "SELECT to_jsonb(r)::text FROM call_callback_reminders r WHERE call_id=$1 AND user_id=$2", id, ids[1]).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		nextBefore, cancelledBefore := row(next), row(cancelID)
+		cycle := func(id string) {
+			t.Helper()
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM call_callback_reminders WHERE notified_at IS NULL AND cancelled_at IS NULL AND due_at<=NOW()").Scan(&count); err != nil || count != 0 {
+				t.Fatal("isolated callback queue not empty", count, err)
+			}
+			due(id)
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runCallbackReminders(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("callback worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			select {
+			case msg := <-channels[1]:
+				var ev callEvent
+				if msg == nil || json.Unmarshal([]byte(msg.Payload), &ev) != nil || ev.Type != "call.reminder" || ev.CallID != id || ev.ConversationID != room {
+					t.Fatal("incorrect callback worker delivery")
+				}
+			case <-deadline.Done():
+				t.Fatal("callback worker delivery timed out")
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("callback worker shutdown timed out")
+			}
+			state(id, true, false)
+			none(0)
+			none(1)
+			none(2)
+		}
+		cycle(future)
+		futureAfter := row(future)
+		if row(next) != nextBefore || row(cancelID) != cancelledBefore {
+			t.Fatal("worker changed future or cancelled reminder")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if row(future) != futureAfter || row(next) != nextBefore {
+			t.Fatal("migration changed completed or scheduled reminder")
+		}
+		cycle(next)
+		if row(future) != futureAfter || row(cancelID) != cancelledBefore {
+			t.Fatal("restarted worker changed previous reminders")
+		}
+	})
 }

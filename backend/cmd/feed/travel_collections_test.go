@@ -128,6 +128,33 @@ func TestTravelCollectionsPrivacyIntegration(t *testing.T) {
 	if got := request(0, "GET", read, "", 200); !strings.Contains(got, item) || !strings.Contains(got, postItem) {
 		t.Fatal("owner items missing", got)
 	}
+	// A Unicode rename must not replace collection identity or its items.
+	// Invalid edits leave the last accepted title and both references exact.
+	originalItems := request(0, "GET", read, "", 200)
+	title := strings.Repeat("旅🌍", 60)
+	rename := func(value string, status int) string {
+		t.Helper()
+		return request(0, "PUT", own, fmt.Sprintf(`{"title":%q,"shared":false}`, value), status)
+	}
+	var renamed travelCollection
+	if err := json.Unmarshal([]byte(rename("  "+title+"  ", 200)), &renamed); err != nil || renamed.ID != id || renamed.Title != title || renamed.Shared {
+		t.Fatal("collection rename lost identity or exact Unicode title", err)
+	}
+	rename(title, 200)
+	renamedList := request(0, "GET", visitor, "", 200)
+	for _, invalid := range []string{title + "旅", "　 "} {
+		// JSON encoding preserves the ordinary input string and its limit.
+		rename(invalid, 400)
+		if request(0, "GET", visitor, "", 200) != renamedList || request(0, "GET", read, "", 200) != originalItems {
+			t.Fatal("invalid collection title changed prior collection or items")
+		}
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if request(0, "GET", visitor, "", 200) != renamedList || request(0, "GET", read, "", 200) != originalItems {
+		t.Fatal("migration replay changed renamed collection or its items")
+	}
 	request(0, "PUT", own, `{"title":"My places","shared":true}`, 200)
 	if got := request(1, "GET", read, "", 200); !strings.Contains(got, item) || strings.Contains(got, postItem) {
 		t.Fatal("shared collection post privacy", got)

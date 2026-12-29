@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,4 +136,124 @@ func TestJourneyVisited(t *testing.T) {
 	if len(second.Items) != 3 || second.NextCursor != 0 {
 		t.Fatal("invalid second page")
 	}
+	t.Run("long_destination_history_media_boundaries", func(t *testing.T) {
+		const label = "Làng Mây"
+		rows, err := db.Query(ctx, `INSERT INTO posts(user_id,content,visibility)
+ SELECT $1,'📍 Làng Mây'||chr(10)||'Kỷ niệm '||i,'private' FROM generate_series(1,51) i ORDER BY i RETURNING id`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var history []int64
+		for rows.Next() {
+			var post int64
+			if err := rows.Scan(&post); err != nil {
+				t.Fatal(err)
+			}
+			history = append(history, post)
+		}
+		if err := rows.Err(); err != nil || len(history) != 51 {
+			t.Fatalf("fixture %d: %v", len(history), err)
+		}
+		rows.Close()
+		slices.Sort(history)
+		hasMedia := map[int]bool{2: true, 3: true, 26: true, 27: true}
+		for i := range hasMedia {
+			for pos, kind := range []string{"video", "image", "image"} {
+				ext, typ := "mp4", "video/mp4"
+				if kind == "image" {
+					ext, typ = "jpg", "image/jpeg"
+				}
+				name := fmt.Sprintf("visit-%d-%d.%s", i, pos, ext)
+				exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind,position) VALUES($1,$2,$3,$4,123,$5,$6)", history[i], "s3://private-media/chatnet/feed/"+name, name, typ, kind, pos)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var result string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'posts',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM posts p WHERE p.user_id=$1),
+ 'attachments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM post_attachments a JOIN posts p ON p.id=a.post_id WHERE p.user_id=$1))::text`, id).Scan(&result); err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		before := snapshot()
+		group := read(id, "?q=lang+may", 200)
+		if len(group.Items) != 1 || group.NextCursor != 0 || group.Items[0].Label != label || group.Items[0].PostID != history[50] || group.Items[0].Visits != 51 ||
+			len(group.Items[0].Media) != 1 || group.Items[0].Media[0].Kind != "image" || !strings.Contains(group.Items[0].Media[0].URL, "visit-27-1.jpg") {
+			t.Fatal("group representative, visit count or older cover mismatch")
+		}
+		path := fmt.Sprintf("?at=%d", history[50])
+		var beforeID int64
+		for consumed := 0; consumed < 51; consumed += 24 {
+			query := path
+			if beforeID != 0 {
+				query += fmt.Sprintf("&before=%d", beforeID)
+			}
+			p := read(id, query, 200)
+			end := min(consumed+24, 51)
+			if len(p.Items) != end-consumed {
+				t.Fatalf("page %d got %d", consumed, len(p.Items))
+			}
+			for j, item := range p.Items {
+				i := 50 - consumed - j
+				if item.PostID != history[i] || item.Label != label || item.Visits != 1 || item.Content != fmt.Sprintf("📍 Làng Mây\nKỷ niệm %d", i+1) {
+					t.Fatalf("visit %d order or content mismatch", i)
+				}
+				if hasMedia[i] {
+					if len(item.Media) != 3 {
+						t.Fatalf("visit %d missing media", i)
+					}
+					for pos, kind := range []string{"video", "image", "image"} {
+						ext := "jpg"
+						if kind == "video" {
+							ext = "mp4"
+						}
+						if item.Media[pos].Kind != kind || !strings.Contains(item.Media[pos].URL, fmt.Sprintf("visit-%d-%d.%s", i, pos, ext)) {
+							t.Fatalf("visit %d media order", i)
+						}
+					}
+				} else if len(item.Media) != 0 {
+					t.Fatalf("visit %d unexpected media", i)
+				}
+			}
+			beforeID = p.Items[len(p.Items)-1].PostID
+			if end < 51 && p.NextCursor != beforeID || end == 51 && p.NextCursor != 0 {
+				t.Fatalf("page %d cursor %d", consumed, p.NextCursor)
+			}
+		}
+		if p := read(id, path+fmt.Sprintf("&before=%d", beforeID), 200); len(p.Items) != 0 || p.NextCursor != 0 {
+			t.Fatal("unexpected terminal visit page")
+		}
+		if snapshot() != before {
+			t.Fatal("journey reads changed posts or attachments")
+		}
+		// Correct the destination of the latest visit carrying photos in the
+		// fixture. Its media must follow it, with the old destination falling
+		// back to the next older photo. No stored attachments are rewritten.
+		moved := history[27]
+		originalContent := "📍 Làng Mây\nKỷ niệm 28"
+		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, "📍 Làng Nắng\nKỷ niệm 28")
+		oldGroup := read(id, "?q=lang+may", 200)
+		newGroup := read(id, "?q=lang+nang", 200)
+		if len(oldGroup.Items) != 1 || oldGroup.Items[0].Visits != 50 || oldGroup.Items[0].PostID != history[50] || len(oldGroup.Items[0].Media) != 1 ||
+			!strings.Contains(oldGroup.Items[0].Media[0].URL, "visit-26-1.jpg") {
+			t.Fatal("original destination did not update count and cover")
+		}
+		if len(newGroup.Items) != 1 || newGroup.Items[0].Visits != 1 || newGroup.Items[0].PostID != moved || newGroup.Items[0].Label != "Làng Nắng" || len(newGroup.Items[0].Media) != 1 ||
+			!strings.Contains(newGroup.Items[0].Media[0].URL, "visit-27-1.jpg") {
+			t.Fatal("corrected destination did not retain its visit and cover")
+		}
+		movedHistory := read(id, fmt.Sprintf("?at=%d", moved), 200)
+		if len(movedHistory.Items) != 1 || movedHistory.NextCursor != 0 || movedHistory.Items[0].PostID != moved || len(movedHistory.Items[0].Media) != 3 {
+			t.Fatal("corrected visit history lost original media")
+		}
+		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, originalContent)
+		restored := read(id, "?q=lang+may", 200)
+		if snapshot() != before || len(restored.Items) != 1 || restored.Items[0].Visits != 51 || len(restored.Items[0].Media) != 1 ||
+			!strings.Contains(restored.Items[0].Media[0].URL, "visit-27-1.jpg") || len(read(id, "?q=lang+nang", 200).Items) != 0 {
+			t.Fatal("restoring destination did not restore exact data and cover")
+		}
+	})
 }

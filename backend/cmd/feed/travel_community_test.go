@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -33,6 +34,50 @@ func TestTravelCommunityValidation(t *testing.T) {
 		if v.valid() {
 			t.Fatalf("invalid entry accepted: %+v", v)
 		}
+	}
+}
+
+func TestTravelCommunityScheduleBoundaries(t *testing.T) {
+	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 7)
+	date := func(days int) string { return start.AddDate(0, 0, days).Format("2006-01-02") }
+	base := hubInput{Kind: "event", Title: "  Hội An  ", Body: "  旅の記録  ", PlaceID: "vn-01", TopicKey: "du lịch", Start: date(0), End: date(0), Capacity: 1}
+	for _, tc := range []struct {
+		name string
+		edit func(*hubInput)
+		ok   bool
+	}{
+		{"one day one participant", func(v *hubInput) {}, true},
+		{"thirty participants", func(v *hubInput) { v.Capacity = 30 }, true},
+		{"zero participants", func(v *hubInput) { v.Capacity = 0 }, false},
+		{"over thirty participants", func(v *hubInput) { v.Capacity = 31 }, false},
+		{"maximum duration", func(v *hubInput) { v.End = date(366) }, true},
+		{"over maximum duration", func(v *hubInput) { v.End = date(367) }, false},
+		{"end before start", func(v *hubInput) { v.End = date(-1) }, false},
+		{"impossible date", func(v *hubInput) { v.End = "2027-02-30" }, false},
+		{"companion with itinerary", func(v *hubInput) { v.Kind = "companion"; v.TripID = "11111111-1111-4111-8111-111111111111" }, true},
+		{"companion without itinerary", func(v *hubInput) { v.Kind = "companion" }, true},
+		{"unsupported kind", func(v *hubInput) { v.Kind = "other" }, false},
+		{"max title runes", func(v *hubInput) { v.Title = strings.Repeat("旅", 120) }, true},
+		{"over title runes", func(v *hubInput) { v.Title = strings.Repeat("旅", 121) }, false},
+		{"max body runes", func(v *hubInput) { v.Body = strings.Repeat("旅", 2000) }, true},
+		{"over body runes", func(v *hubInput) { v.Body = strings.Repeat("旅", 2001) }, false},
+		{"max topic runes", func(v *hubInput) { v.TopicKey = strings.Repeat("旅", 100) }, true},
+		{"over topic runes", func(v *hubInput) { v.TopicKey = strings.Repeat("旅", 101) }, false},
+		{"blank title", func(v *hubInput) { v.Title = "  " }, false},
+		{"blank body", func(v *hubInput) { v.Body = "  " }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := base
+			tc.edit(&v)
+			wantTitle, wantBody := strings.TrimSpace(v.Title), strings.TrimSpace(v.Body)
+			wantStart, wantEnd, wantCapacity, wantTrip := v.Start, v.End, v.Capacity, v.TripID
+			if got := v.valid(); got != tc.ok {
+				t.Fatalf("valid=%t want=%t", got, tc.ok)
+			}
+			if tc.ok && (v.Title != wantTitle || v.Body != wantBody || v.Start != wantStart || v.End != wantEnd || v.Capacity != wantCapacity || v.TripID != wantTrip) {
+				t.Fatal("normalization changed schedule or text")
+			}
+		})
 	}
 }
 
@@ -846,4 +891,141 @@ func TestTravelCommunityIntegration(t *testing.T) {
 	if got = request(1, "GET", local, nil, 200); strings.Contains(got, names[0]) {
 		t.Fatal("guide revocation ignored", got)
 	}
+	t.Run("community date overlap and cursor pages", func(t *testing.T) {
+		marker := "Page fixture " + uuid.NewString()
+		// 31 events overlap the selected date, two start later. Use one
+		// fixture insert instead of creating 33 accounts or per-row requests.
+		rows, err := db.Query(ctx, `INSERT INTO travel_hub_entries(owner_id,client_id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published)
+			SELECT $1,gen_random_uuid(),'event',$2||' '||n,'Itinerary fixture','vn-01','sự kiện',
+			CASE WHEN n<=31 THEN $3::date ELSE $4::date+1 END,
+			CASE WHEN n<=31 THEN $4::date ELSE $4::date+2 END,4,true
+			FROM generate_series(1,33) n RETURNING id,start_date::text`, ids[0], marker, today, end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var allIDs, overlapIDs []int64
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DELETE FROM travel_hub_entries WHERE owner_id=$1 AND id=ANY($2)", ids[0], allIDs); err != nil {
+				t.Error(err)
+			}
+		}()
+		for rows.Next() {
+			var id int64
+			var date string
+			if err := rows.Scan(&id, &date); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			allIDs = append(allIDs, id)
+			if date == today {
+				overlapIDs = append(overlapIDs, id)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil || len(allIDs) != 33 || len(overlapIDs) != 31 {
+			t.Fatal("invalid page fixture", err)
+		}
+		slices.Sort(allIDs)
+		slices.Reverse(allIDs)
+		slices.Sort(overlapIDs)
+		slices.Reverse(overlapIDs)
+		base := list + "?kind=event&place=vn-01&q=" + url.QueryEscape(marker)
+		check := func(query string, want []int64, more bool) {
+			t.Helper()
+			var page struct {
+				Items   []hubEntry
+				HasMore bool
+			}
+			if err := json.Unmarshal([]byte(request(0, "GET", query, nil, 200)), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Items == nil || len(page.Items) != len(want) || page.HasMore != more {
+				t.Fatalf("unexpected page size/more: %d/%t", len(page.Items), page.HasMore)
+			}
+			for i, e := range page.Items {
+				if e.ID != want[i] || e.Kind != "event" || e.PlaceID != "vn-01" || e.Capacity != 4 || !strings.HasPrefix(e.Title, marker) {
+					t.Fatal("wrong order or event metadata")
+				}
+			}
+		}
+		check(base, allIDs[:30], true)
+		check(base+fmt.Sprintf("&before=%d", allIDs[29]), allIDs[30:], false)
+		check(base+fmt.Sprintf("&before=%d", allIDs[32]), nil, false)
+		for _, day := range []string{today, end} {
+			filtered := base + "&from=" + day + "&to=" + day
+			check(filtered, overlapIDs[:30], true)
+			check(filtered+fmt.Sprintf("&before=%d", overlapIDs[29]), overlapIDs[30:], false)
+			check(filtered+fmt.Sprintf("&before=%d", overlapIDs[30]), nil, false)
+		}
+		request(0, "GET", base+"&from="+end+"&to="+today, nil, 400)
+		request(0, "GET", base+"&from=not-a-date", nil, 400)
+	})
+	t.Run("answer pagination preserves reply identity", func(t *testing.T) {
+		questionID := parseID(t, request(0, "PUT", list+"/"+uuid.NewString(), hubInput{Kind: "question", Title: "Answer page fixture", Body: "What should I pack?", PlaceID: "vn-01", TopicKey: "hỏi đáp", Published: true}, 200))
+		defer func() {
+			if _, err := db.Exec(context.Background(), "DELETE FROM travel_hub_entries WHERE owner_id=$1 AND id=$2", ids[0], questionID); err != nil {
+				t.Error(err)
+			}
+		}()
+		// Seed 32 answers in one statement; both ordinary authors and one
+		// helpful answer remain distinct across page boundaries.
+		rows, err := db.Query(ctx, `INSERT INTO travel_hub_answers(entry_id,user_id,client_id,body,helpful)
+			SELECT $1,CASE WHEN n%2=0 THEN $2::bigint ELSE $3::bigint END,gen_random_uuid(),'Reply '||n,n=1
+			FROM generate_series(1,32) n RETURNING id,user_id,body,helpful`, questionID, ids[0], ids[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []hubReply
+		for rows.Next() {
+			var v hubReply
+			if err := rows.Scan(&v.ID, &v.UserID, &v.Body, &v.Helpful); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			if v.UserID == ids[0] {
+				v.Username = names[0]
+			} else {
+				v.Username = names[1]
+			}
+			want = append(want, v)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil || len(want) != 32 {
+			t.Fatal("invalid reply fixture", err)
+		}
+		slices.SortFunc(want, func(a, b hubReply) int {
+			if a.ID > b.ID {
+				return -1
+			}
+			if a.ID < b.ID {
+				return 1
+			}
+			return 0
+		})
+		base := path(questionID) + "/answers"
+		for _, actor := range []int{0, 1} {
+			check := func(query string, expected []hubReply, more bool) {
+				t.Helper()
+				var page struct {
+					Items   []hubReply
+					HasMore bool
+				}
+				if err := json.Unmarshal([]byte(request(actor, "GET", query, nil, 200)), &page); err != nil {
+					t.Fatal(err)
+				}
+				if page.Items == nil || len(page.Items) != len(expected) || page.HasMore != more {
+					t.Fatal("answer page size or continuation changed")
+				}
+				for i, v := range expected {
+					v.Mine = v.UserID == ids[actor]
+					if page.Items[i] != v {
+						t.Fatal("answer identity, text, order or helpful state changed")
+					}
+				}
+			}
+			check(base, want[:30], true)
+			check(base+fmt.Sprintf("?before=%d", want[29].ID), want[30:], false)
+			check(base+fmt.Sprintf("?before=%d", want[31].ID), nil, false)
+		}
+	})
 }

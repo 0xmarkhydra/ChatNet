@@ -50,8 +50,6 @@ var crossServiceAccess = map[string]string{
 	"market_order_reviews auth r":                "draft account data export (not mounted) copies the user's own rows",
 	"social_events auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"saved_places auth r":                        "draft account data export (not mounted) copies the user's own rows",
-	"user_sticker_favorites auth r":              "draft account data export (not mounted) copies the user's own rows",
-	"stickers auth r":                            "draft account data export (not mounted) names the favourite stickers",
 	"place_reviews auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"comments auth r":                            "draft account data export (not mounted) copies the user's own rows",
 	"travel_documents auth r":                    "draft account data export (not mounted) copies the user's own rows",

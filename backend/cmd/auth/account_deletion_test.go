@@ -155,7 +155,6 @@ var accountDeletionFKInventory = map[string]string{
 	"travel_trip_join_requests.requester_id": "c",
 	"travel_trip_stages.updated_by":          "n",
 	"trusted_live_locations.owner_id":        "c",
-	"user_sticker_favorites.user_id":         "c",
 }
 
 func TestAccountDeletionDraftIntegration(t *testing.T) {

@@ -97,3 +97,66 @@ func TestDecodeStrictJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONResponseDataContract(t *testing.T) {
+	type snapshot struct {
+		Version int64    `json:"version"`
+		Title   string   `json:"title"`
+		Items   []string `json:"items"`
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+		value  snapshot
+		items  string
+	}{
+		{"null list", http.StatusOK, snapshot{9223372036854775807, "Đà Nẵng 🧳", nil}, "null"},
+		{"empty list", http.StatusOK, snapshot{9223372036854775807, "京都", []string{}}, "[]"},
+		{"ordered list", http.StatusCreated, snapshot{9223372036854775807, "여행\n日記", []string{"Vé", "旅行", "Vé"}}, `["Vé","旅行","Vé"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			JSON(w, tc.status, tc.value)
+			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" {
+				t.Fatalf("unexpected response: %d %q", w.Code, w.Header().Get("Content-Type"))
+			}
+			var fields map[string]json.RawMessage
+			d := json.NewDecoder(w.Body)
+			if err := d.Decode(&fields); err != nil {
+				t.Fatal(err)
+			}
+			if d.Decode(new(any)) != io.EOF || len(fields) != 3 ||
+				string(fields["version"]) != "9223372036854775807" || string(fields["items"]) != tc.items {
+				t.Fatalf("snapshot shape or exact values changed: %v", fields)
+			}
+			var title string
+			if err := json.Unmarshal(fields["title"], &title); err != nil || title != tc.value.Title {
+				t.Fatalf("title changed: %q (%v)", title, err)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		status  int
+		message string
+	}{
+		{"conflict", http.StatusConflict, "Danh sách đã thay đổi; tải lại"},
+		{"unavailable", http.StatusServiceUnavailable, "Try again later"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			Error(w, tc.status, tc.message)
+			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" {
+				t.Fatalf("unexpected error response: %d %q", w.Code, w.Header().Get("Content-Type"))
+			}
+			var body map[string]string
+			d := json.NewDecoder(w.Body)
+			if err := d.Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			if d.Decode(new(any)) != io.EOF || len(body) != 1 || body["error"] != tc.message {
+				t.Fatalf("error contract changed: %v", body)
+			}
+		})
+	}
+}

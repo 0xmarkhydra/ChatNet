@@ -92,6 +92,53 @@ func FuzzMarketQuoteExact(f *testing.F) {
 	})
 }
 
+// Checkout can process a 200-line basket; verify its exact quote independently
+// of smaller randomized inputs and cover the final line at the amount limit.
+func TestMarketQuoteLargeBasketBoundaries(t *testing.T) {
+	const lineCount = 200
+	lines := make([]marketQuoteLine, lineCount)
+	for i := range lines {
+		lines[i] = marketQuoteLine{ID: int64(i + 1), Price: 1, Unit: "VND", Stock: 99, Quantity: 99}
+	}
+	last := &lines[lineCount-1]
+	last.Price = math.MaxInt64 - int64((lineCount-1)*99)
+	last.Stock, last.Quantity = 1, 1
+	for _, tc := range []struct {
+		name    string
+		change  func([]marketQuoteLine)
+		want    int64
+		wantErr string
+	}{
+		{"exact_total", func([]marketQuoteLine) {}, math.MaxInt64, ""},
+		{"one_below_total", func(v []marketQuoteLine) { v[lineCount-1].Price-- }, math.MaxInt64 - 1, ""},
+		{"reversed_exact_total", func(v []marketQuoteLine) { slices.Reverse(v) }, math.MaxInt64, ""},
+		{"one_above_total", func(v []marketQuoteLine) { v[lineCount-1].Price++ }, 0, "overflow"},
+		{"last_line_quantity_limit", func(v []marketQuoteLine) { v[lineCount-1].Quantity, v[lineCount-1].Stock = 100, 100 }, 0, "unavailable items"},
+		{"last_line_stock_shortage", func(v []marketQuoteLine) { v[lineCount-1].Stock = 0 }, 0, "unavailable items"},
+		{"last_line_different_currency", func(v []marketQuoteLine) { v[lineCount-1].Unit = "USD" }, 0, "unavailable items"},
+		{"large_exact_quantity", func(v []marketQuoteLine) {
+			v[lineCount-1].Price, v[lineCount-1].Quantity, v[lineCount-1].Stock = 9007199254740993, 99, 99
+		}, 891712726219378008, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := slices.Clone(lines)
+			tc.change(input)
+			before := slices.Clone(input)
+			total, unit, err := marketQuote(input)
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr || total != 0 || unit != "" {
+					t.Fatalf("quote error mismatch: total=%d unit=%q err=%v", total, unit, err)
+				}
+			} else if err != nil || total != tc.want || unit != "VND" {
+				t.Fatalf("quote mismatch: total=%d unit=%q err=%v", total, unit, err)
+			}
+			if !slices.Equal(input, before) {
+				t.Fatal("quote changed basket")
+			}
+		})
+	}
+}
+
 func positiveDecimal83(s string) (int64, bool) {
 	if len(s) == 0 {
 		return 0, false

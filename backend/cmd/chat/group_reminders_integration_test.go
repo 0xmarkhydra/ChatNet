@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -202,4 +203,175 @@ func TestGroupRemindersIntegration(t *testing.T) {
 			t.Fatalf("unexpected notification %d: %d %v", id, n, err)
 		}
 	}
+	t.Run("all_offsets_due_order_and_timezone", func(t *testing.T) {
+		clock := time.Now().UTC().Truncate(time.Microsecond)
+		zone := time.FixedZone("ICT", 7*60*60)
+		type reminder struct {
+			id     int64
+			offset int
+			at     time.Time
+		}
+		jobs := make([]reminder, 0, 6)
+		add := func(offset int, at time.Time) {
+			t.Helper()
+			jobs = append(jobs, reminder{create(0, offset, at.In(zone)), offset, at})
+		}
+		// Same due instant with different lead times; insert in non-due order.
+		add(1440, clock.Add(1437*time.Minute))
+		add(10, clock.Add(8*time.Minute))
+		add(60, clock.Add(57*time.Minute))
+		add(30, clock.Add(29*time.Minute))
+		add(0, clock.Add(20*time.Minute))
+		add(10, clock.Add(30*time.Minute))
+		// Model time passing for the zero-lead reminder without sleeping.
+		jobs[4].at = clock.Add(-4 * time.Minute)
+		exec("UPDATE group_activities SET scheduled_at=$2 WHERE id=$1", jobs[4].id, jobs[4].at)
+		checkList := func(actor int) {
+			t.Helper()
+			var got struct{ Activities []groupActivity }
+			if err := json.Unmarshal(call(actor, "GET", base, "", 200), &got); err != nil {
+				t.Fatal(err)
+			}
+			for _, job := range jobs {
+				i := slices.IndexFunc(got.Activities, func(a groupActivity) bool { return a.ID == job.id })
+				if i < 0 {
+					t.Fatalf("actor %d missed reminder %d", actor, job.id)
+				}
+				a := got.Activities[i]
+				if a.Kind != "reminder" || a.Title != "Schedule" || a.ScheduledAt == nil || !a.ScheduledAt.Equal(job.at) || a.RemindBeforeMinutes != job.offset {
+					t.Fatalf("actor %d reminder metadata changed: %+v", actor, a)
+				}
+			}
+		}
+		checkList(0)
+		checkList(1)
+		order := []int{4, 0, 2, 1, 3}
+		for _, i := range order {
+			job := jobs[i]
+			gotRoom, gotID, creator, _, processed, err := s.dispatchGroupReminder(ctx)
+			if err != nil || !processed || gotRoom != room || gotID != job.id || creator != ids[0] {
+				t.Fatalf("dispatch order: got %d want %d, processed=%t err=%v", gotID, job.id, processed, err)
+			}
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND event_id=-$1", job.id).Scan(&count); err != nil || count != 3 {
+				t.Fatalf("reminder %d: %d due notifications, err=%v", job.id, count, err)
+			}
+		}
+		for range 2 {
+			if _, _, _, _, processed, err := s.dispatchGroupReminder(ctx); err != nil || processed {
+				t.Fatalf("repeat dispatch or future job processed: %t %v", processed, err)
+			}
+		}
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND event_id=-$1", jobs[5].id).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("future reminder notification count %d: %v", count, err)
+		}
+		for _, i := range order {
+			var notified bool
+			if err := db.QueryRow(ctx, "SELECT reminder_notified_at IS NOT NULL FROM group_activities WHERE id=$1", jobs[i].id).Scan(&notified); err != nil || !notified {
+				t.Fatalf("missing dispatch marker for %d: %v", jobs[i].id, err)
+			}
+		}
+		checkList(0)
+		checkList(1)
+	})
+	if t.Failed() {
+		return
+	}
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		// Use the existing pending reminder and one future reminder. The
+		// real ticker signals delivery through Redis before shutdown.
+		future := create(0, 0, time.Now().Add(time.Hour))
+		snapshot := func(id int64) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			 'activity',(SELECT to_jsonb(a) FROM group_activities a WHERE id=$1),
+			 'notifications',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM activity_notifications n WHERE activity_id=$1))::text`, id).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		futureBefore := snapshot(future)
+		cancelledBefore := snapshot(cancelled)
+		channels := make([]string, len(ids))
+		for i, id := range ids {
+			channels[i] = userChannel(id)
+		}
+		observer := rdb.Subscribe(ctx, channels...)
+		defer observer.Close()
+		for range channels {
+			if _, err := observer.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(id int64) {
+			t.Helper()
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM group_activities WHERE kind='reminder' AND reminder_notified_at IS NULL AND reminder_cancelled_at IS NULL AND scheduled_at-make_interval(mins=>remind_before_minutes)<=NOW()").Scan(&count); err != nil || count != 0 {
+				t.Fatal("isolated due reminder queue not empty", count, err)
+			}
+			exec("UPDATE group_activities SET scheduled_at=NOW()-interval '1 second' WHERE id=$1", id)
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runGroupReminders(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("group reminder worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			want := map[string]bool{channels[0]: true, channels[1]: true, channels[2]: true}
+			for len(want) > 0 {
+				msg, err := observer.ReceiveMessage(deadline)
+				if err != nil {
+					t.Fatal("wait for reminder delivery", err)
+				}
+				var ev realtimeEvent
+				if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil || ev.Type != "feed.notification.updated" || !want[msg.Channel] {
+					t.Fatal("unexpected or duplicate reminder delivery", err)
+				}
+				delete(want, msg.Channel)
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("worker shutdown timed out")
+			}
+			marker := "reminder-worker-" + uuid.NewString()
+			if err := rdb.Publish(deadline, channels[0], marker).Err(); err != nil {
+				t.Fatal(err)
+			}
+			msg, err := observer.ReceiveMessage(deadline)
+			if err != nil || msg.Channel != channels[0] || msg.Payload != marker {
+				t.Fatal("extra reminder event after shutdown", err)
+			}
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND event_id=-$1", id).Scan(&count); err != nil || count != 3 {
+				t.Fatal("worker lost or duplicated durable reminders", count, err)
+			}
+		}
+		run(pending)
+		firstBefore := snapshot(pending)
+		if snapshot(future) != futureBefore || snapshot(cancelled) != cancelledBefore {
+			t.Fatal("worker changed future or cancelled reminder")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot(pending) != firstBefore || snapshot(future) != futureBefore {
+			t.Fatal("migration changed dispatched or future reminder")
+		}
+		run(future)
+		if snapshot(pending) != firstBefore || snapshot(cancelled) != cancelledBefore {
+			t.Fatal("worker restart changed earlier reminder")
+		}
+	})
 }

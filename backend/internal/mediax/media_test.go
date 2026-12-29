@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -175,14 +177,28 @@ func TestAttachmentDisplayNameUnicode(t *testing.T) {
 func TestValidateAttachmentMetadataBounds(t *testing.T) {
 	var size atomic.Int64
 	var inspections atomic.Int64
+	var failAt atomic.Int64
+	mimeForExt := map[string]string{
+		".png": "image/png", ".mp4": "video/mp4",
+		".m4a": "audio/mp4", ".pdf": "application/pdf",
+	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodHead {
 			t.Error("unexpected storage method")
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		inspections.Add(1)
-		w.Header().Set("Content-Type", "image/png")
+		if inspections.Add(1) == failAt.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		mime, ok := mimeForExt[path.Ext(r.URL.Path)]
+		if !ok {
+			t.Error("unexpected fixture media extension")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", mime)
 		w.Header().Set("Content-Length", strconv.FormatInt(size.Load(), 10))
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -238,6 +254,126 @@ func TestValidateAttachmentMetadataBounds(t *testing.T) {
 			}
 		})
 	}
+	for _, tc := range []struct {
+		name, scope, file, kind string
+		size                    int64
+		ok                      bool
+	}{
+		{"chat_video_limit", "chat", "phim.mp4", "video", MaxVideoBytes, true},
+		{"chat_video_over_limit", "chat", "phim.mp4", "video", MaxVideoBytes + 1, false},
+		{"feed_video_limit", "feed", "phim.mp4", "video", MaxVideoBytes, true},
+		{"story_video_limit", "story", "phim.mp4", "video", MaxVideoBytes, true},
+		{"story_video_over_limit", "story", "phim.mp4", "video", MaxVideoBytes + 1, false},
+		{"chat_audio_limit", "chat", "ghi âm.m4a", "audio", MaxAudioBytes, true},
+		{"chat_audio_over_limit", "chat", "ghi âm.m4a", "audio", MaxAudioBytes + 1, false},
+		{"chat_document_limit", "chat", "vé.pdf", "file", MaxFileBytes, true},
+		{"chat_document_over_limit", "chat", "vé.pdf", "file", MaxFileBytes + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ticket, err := store.PresignPut(tc.scope, 1, tc.file, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			size.Store(tc.size)
+			before := inspections.Load()
+			items, err := ValidateAttachments(ctx, store, tc.scope, 1, []AttachmentInput{{StorageRef: ticket.StorageRef, Name: tc.file}}, 1)
+			if inspections.Load()-before != 1 {
+				t.Fatal("expected one metadata inspection")
+			}
+			if !tc.ok {
+				if err == nil || items != nil {
+					t.Fatal("invalid size accepted")
+				}
+				return
+			}
+			if err != nil || len(items) != 1 {
+				t.Fatalf("metadata validation: %v", err)
+			}
+			got := items[0]
+			if got.Name != tc.file || got.Kind != tc.kind || got.SizeBytes != tc.size || got.ContentType != mimeForExt[path.Ext(tc.file)] || got.StorageRef != ticket.StorageRef || (got.URL == "") != (tc.scope == "chat") {
+				t.Fatal("attachment metadata mismatch")
+			}
+		})
+	}
+	t.Run("mixed_batch_retry_preserves_order", func(t *testing.T) {
+		files := []string{"ảnh.png", "phim.mp4", "ghi âm.m4a", "vé.pdf"}
+		kinds := []string{"image", "video", "audio", "file"}
+		var inputs []AttachmentInput
+		for i := 0; i < MaxChatAttachments; i++ {
+			file := files[i%len(files)]
+			ticket, err := store.PresignPut("chat", 1, file, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inputs = append(inputs, AttachmentInput{StorageRef: ticket.StorageRef, Name: file})
+		}
+		size.Store(1024)
+		before := inspections.Load()
+		failAt.Store(before + 2)
+		items, err := ValidateAttachments(ctx, store, "chat", 1, inputs, MaxChatAttachments)
+		failAt.Store(0)
+		if err == nil || items != nil || inspections.Load()-before != 2 {
+			t.Fatal("failed batch must not return partial attachments")
+		}
+		before = inspections.Load()
+		items, err = ValidateAttachments(ctx, store, "chat", 1, inputs, MaxChatAttachments)
+		if err != nil || len(items) != len(inputs) || inspections.Load()-before != int64(len(inputs)) {
+			t.Fatalf("retry: items=%d err=%v", len(items), err)
+		}
+		for i, got := range items {
+			if got.StorageRef != inputs[i].StorageRef || got.Name != inputs[i].Name || got.Kind != kinds[i%len(kinds)] || got.SizeBytes != 1024 || got.ContentType != mimeForExt[path.Ext(got.Name)] || got.URL != "" {
+				t.Fatalf("batch order or metadata mismatch at %d", i)
+			}
+		}
+	})
+	t.Run("refresh_attachment_links", func(t *testing.T) {
+		for _, tc := range []struct {
+			scope, name, kind, contentType string
+		}{
+			{"feed", "ảnh.png", "image", "image/png"},
+			{"story", "phim.mp4", "video", "video/mp4"},
+			{"chat", "ghi âm.m4a", "audio", "audio/mp4"},
+			{"travel-document", "vé.pdf", "file", "application/pdf"},
+		} {
+			t.Run(tc.kind, func(t *testing.T) {
+				ticket, err := store.PresignPut(tc.scope, 1, tc.name, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				item := Attachment{ID: 9, StorageRef: ticket.StorageRef, Name: tc.name, SizeBytes: 1024, ContentType: tc.contentType, Kind: tc.kind}
+				original := item
+				before := inspections.Load()
+				SignAttachment(store, &item)
+				got, err := url.Parse(item.URL)
+				upload, uploadErr := url.Parse(ticket.UploadURL)
+				if err != nil || uploadErr != nil || item.URL == "" || got.Scheme != upload.Scheme || got.Host != upload.Host || got.Path != upload.Path {
+					t.Fatal("download link does not address the same fixture object")
+				}
+				ttl, err := strconv.Atoi(got.Query().Get("X-Amz-Expires"))
+				if err != nil || ttl < 3500 || ttl > 3600 || got.Query().Get("X-Amz-Signature") == "" {
+					t.Fatal("download link missing expected lifetime or signature")
+				}
+				if inspections.Load() != before {
+					t.Fatal("link refresh should not inspect storage")
+				}
+				item.URL = ""
+				if item != original {
+					t.Fatal("link refresh changed attachment metadata")
+				}
+			})
+		}
+	})
+	t.Run("attachment_link_without_storage", func(t *testing.T) {
+		item := Attachment{ID: 1, Name: "ảnh.png", Kind: "image", SizeBytes: 1024}
+		before := item
+		SignAttachment(nil, &item)
+		SignAttachment(&objectstore.Client{}, &item)
+		SignAttachment(store, &item)
+		SignAttachment(store, nil)
+		if item != before {
+			t.Fatal("unavailable link changed attachment metadata")
+		}
+	})
 	t.Run("empty_list", func(t *testing.T) {
 		before := inspections.Load()
 		items, err := ValidateAttachments(ctx, nil, "chat", 1, nil, 1)

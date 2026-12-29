@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -87,9 +88,11 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 	actors := map[string]int64{}
 	tokens := map[string]string{}
 	usernames := map[string]string{}
+	displayNames := map[string]string{}
 	for _, a := range data.Actors {
 		actors[a.Key] = id(t, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$3) RETURNING id", a.Username+"@example.invalid", a.Username, a.DisplayName)
 		usernames[a.Key] = a.Username
+		displayNames[a.Key] = a.DisplayName
 		token, err := authx.Sign(secret, actors[a.Key], a.Username, a.DisplayName)
 		if err != nil {
 			t.Fatal(err)
@@ -226,6 +229,27 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 	postPath := func(key string) string { return fmt.Sprintf("/api/posts/%d", postIDs[key]) }
 	storyPath := func(key string) string { return fmt.Sprintf("/api/stories/%d", storyIDs[key]) }
 	location := map[string]any{"latitude": 11.94, "longitude": 108.43, "accuracy": 20, "capturedAt": time.Now().UTC()}
+	durablePosts := map[string]post{}
+	checkMedia := func(t *testing.T, key string, got, expected []mediax.Attachment) {
+		t.Helper()
+		if len(got) != len(expected) {
+			t.Fatalf("post %s media count changed", key)
+		}
+		for i, a := range got {
+			e := expected[i]
+			// Create responses do not contain the persisted attachment ID.
+			if a.ID <= 0 || (e.ID != 0 && a.ID != e.ID) || a.StorageRef != e.StorageRef || a.Name != e.Name || a.Kind != e.Kind || a.ContentType != e.ContentType || a.SizeBytes != e.SizeBytes {
+				t.Fatalf("post %s attachment %d metadata or order changed", key, i)
+			}
+		}
+	}
+	checkPost := func(t *testing.T, key string, got, expected post) {
+		t.Helper()
+		if got.ID != expected.ID || got.Author != expected.Author || got.AuthorDisplayName != expected.AuthorDisplayName || got.Content != expected.Content || got.Visibility != expected.Visibility || got.Background != expected.Background || !got.CreatedAt.Equal(expected.CreatedAt) || !got.UpdatedAt.Equal(expected.UpdatedAt) || !reflect.DeepEqual(got.CommunityID, expected.CommunityID) || got.CommunityName != expected.CommunityName || !reflect.DeepEqual(got.PublishLocation, expected.PublishLocation) || got.OriginalPost != nil {
+			t.Fatalf("post %s durable projection changed", key)
+		}
+		checkMedia(t, key, got.Attachments, expected.Attachments)
+	}
 	for _, p := range data.Posts {
 		body := map[string]any{"content": p.Content, "visibility": p.Visibility, "attachments": postMedia[p.Key], "publishLocation": location}
 		if p.Community != "" {
@@ -234,20 +258,36 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		var created, replay post
 		decode(t, call(t, p.Author, "POST", "/api/posts", p.Key, body, 201), &created)
 		postIDs[p.Key] = created.ID
-		if created.ID <= 0 || created.Content != p.Content || created.Author != usernames[p.Author] || len(created.Attachments) != len(p.Media) {
-			t.Fatalf("bad create %s: %+v", p.Key, created)
+		wantVisibility := p.Visibility
+		if p.Community != "" {
+			wantVisibility = "private"
+			if created.CommunityID == nil || *created.CommunityID != community || created.CommunityName != data.Community.Title {
+				t.Fatal("community post destination changed")
+			}
+		} else if created.CommunityID != nil || created.CommunityName != "" {
+			t.Fatal("ordinary post has unexpected community")
+		}
+		if created.ID <= 0 || created.Content != p.Content || created.Author != usernames[p.Author] || created.AuthorDisplayName != displayNames[p.Author] || created.Visibility != wantVisibility || created.CreatedAt.IsZero() || !created.UpdatedAt.Equal(created.CreatedAt) || len(created.Attachments) != len(p.Media) {
+			t.Fatalf("bad create %s", p.Key)
+		}
+		if wantVisibility == "public" {
+			l := created.PublishLocation
+			if l == nil || l.Latitude == nil || *l.Latitude != 11.94 || l.Longitude == nil || *l.Longitude != 108.43 || l.Accuracy == nil || *l.Accuracy != 20 || !l.CapturedAt.Equal(location["capturedAt"].(time.Time)) {
+				t.Fatal("public post location changed")
+			}
+		} else if created.PublishLocation != nil {
+			t.Fatal("non-public post has unexpected location")
 		}
 		for i, m := range p.Media {
 			a := assets[m]
 			got := created.Attachments[i]
-			if got.Kind != a.kind || got.ContentType != a.mime || got.SizeBytes != int64(len(a.body)) {
+			if got.Kind != a.kind || got.ContentType != a.mime || got.SizeBytes != int64(len(a.body)) || got.StorageRef != postMedia[p.Key][i].StorageRef || got.Name != a.name {
 				t.Fatalf("media mismatch %s", p.Key)
 			}
 		}
 		decode(t, call(t, p.Author, "POST", "/api/posts", p.Key, body, 201), &replay)
-		if created.ID != replay.ID {
-			t.Fatal("post replay duplicated", p.Key)
-		}
+		checkPost(t, p.Key, replay, created)
+		durablePosts[p.Key] = replay
 		body["content"] = p.Content + " changed"
 		call(t, p.Author, "POST", "/api/posts", p.Key, body, 409)
 		if p.State == "removed" {
@@ -298,10 +338,38 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		exec(t, fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON stories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, predicate, ident))
 		cleanup("DROP TRIGGER " + ident + " ON stories")
 	}
+	// Fictional metadata only; no audio is uploaded or requested from a provider.
+	storyTracks := map[string]*storyMusic{
+		"owner_text":  {Provider: "jamendo", TrackID: strings.Repeat("9", 20), Title: strings.Repeat("界", 200), Artist: strings.Repeat("旅", 200), Start: 86399, Duration: 1},
+		"owner_video": {Provider: "jamendo", TrackID: "987654321", Title: "Bản thử 日本", Artist: "Fixture artist", Start: 12.75, Duration: 30.25},
+	}
+	beforeInvalidMusic := storySnapshot(t, 0)
+	for _, tc := range []struct {
+		mutate func(*storyMusic)
+	}{
+		{func(m *storyMusic) { m.Title = strings.Repeat("界", 201) }},
+		{func(m *storyMusic) { m.Artist = strings.Repeat("旅", 201) }},
+		{func(m *storyMusic) { m.Title = "　 " }},
+		{func(m *storyMusic) { m.TrackID = strings.Repeat("9", 21) }},
+		{func(m *storyMusic) { m.Start = -0.001 }},
+		{func(m *storyMusic) { m.Start, m.Duration = 86399.001, 1 }},
+		{func(m *storyMusic) { m.Duration = 300.001 }},
+		{func(m *storyMusic) { m.Duration = 0.999 }},
+	} {
+		invalid := *storyTracks["owner_video"]
+		tc.mutate(&invalid)
+		call(t, "owner", "POST", "/api/stories", "invalid_story_music", map[string]any{"text": "Synthetic metadata", "background": "teal", "music": invalid}, 400)
+		if storySnapshot(t, 0) != beforeInvalidMusic {
+			t.Fatal("invalid Story metadata changed durable rows or receipt")
+		}
+	}
 	for _, st := range data.Stories {
 		body := map[string]any{"text": st.Text, "background": "teal"}
 		if st.Media != "" {
 			body = map[string]any{"attachment": storyMedia[st.Key]}
+		}
+		if track := storyTracks[st.Key]; track != nil {
+			body["music"] = track
 		}
 		if st.Key == "owner_video" || st.Key == "owner_text" {
 			before := storySnapshot(t, 0)
@@ -328,6 +396,9 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		headsBeforeCreate := videoHeads.Load()
 		decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, body, 201), &created)
 		storyIDs[st.Key] = created.ID
+		if !reflect.DeepEqual(created.Music, storyTracks[st.Key]) {
+			t.Fatal("created Story metadata mismatch", st.Key)
+		}
 		if created.ID <= 0 || created.Author != usernames[st.Author] || created.ExpiresAt.Sub(created.CreatedAt) != 24*time.Hour {
 			t.Fatalf("bad story %s: %+v", st.Key, created)
 		}
@@ -340,8 +411,23 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			t.Fatal("story text mismatch", st.Key)
 		}
 		decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, body, 201), &replay)
-		if created.ID != replay.ID {
-			t.Fatal("story replay duplicated", st.Key)
+		if created.ID != replay.ID || !reflect.DeepEqual(replay.Music, storyTracks[st.Key]) {
+			t.Fatal("story replay duplicated or changed metadata", st.Key)
+		}
+		if track := storyTracks[st.Key]; track != nil {
+			changed := *track
+			changed.Title = "Different synthetic label"
+			before := storySnapshot(t, 0)
+			body["music"] = &changed
+			call(t, st.Author, "POST", "/api/stories", st.Key, body, 409)
+			body["music"] = track
+			if storySnapshot(t, 0) != before {
+				t.Fatal("metadata conflict changed durable story", st.Key)
+			}
+			var stored *storyMusic
+			if err := db.QueryRow(ctx, "SELECT music FROM stories WHERE id=$1", created.ID).Scan(&stored); err != nil || !reflect.DeepEqual(stored, track) {
+				t.Fatalf("stored story metadata mismatch %s: %v", st.Key, err)
+			}
 		}
 		call(t, st.Author, "POST", "/api/stories", st.Key,
 			map[string]any{"text": "QA changed", "background": "teal"}, 409)
@@ -357,8 +443,8 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			legacy["id"] = 987
 			legacy["url"] = "https://unused.example.invalid/expired-fixture"
 			beforeReplay := storySnapshot(t, 0)
-			decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, map[string]any{"attachment": legacy}, 201), &replay)
-			if replay.ID != created.ID || storySnapshot(t, 0) != beforeReplay || videoHeads.Load() != headsBeforeCreate+1 {
+			decode(t, call(t, st.Author, "POST", "/api/stories", st.Key, map[string]any{"attachment": legacy, "music": storyTracks[st.Key]}, 201), &replay)
+			if replay.ID != created.ID || !reflect.DeepEqual(replay.Music, storyTracks[st.Key]) || storySnapshot(t, 0) != beforeReplay || videoHeads.Load() != headsBeforeCreate+1 {
 				t.Fatal("video retry revalidated storage or changed durable story")
 			}
 		}
@@ -408,8 +494,9 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 				if want == 200 {
 					var item post
 					decode(t, got, &item)
-					if item.ID != postIDs[p.Key] || item.Content != p.Content || item.Author != usernames[p.Author] {
-						t.Fatal("post projection mismatch", p.Key)
+					checkPost(t, p.Key, item, durablePosts[p.Key])
+					if item.Archived != (p.State == "archive_after_repost") {
+						t.Fatal("archive state changed", p.Key)
 					}
 				}
 			}
@@ -422,9 +509,11 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 				if want == 200 {
 					var item post
 					decode(t, got, &item)
-					if item.ID != postIDs[r.Key] || item.RepostKind != r.Kind || item.Content != r.Content || item.OriginalPost == nil || item.OriginalPost.ID != postIDs[r.Source] {
+					source := durablePosts[r.Source]
+					if item.ID != postIDs[r.Key] || item.Author != usernames[r.Author] || item.AuthorDisplayName != displayNames[r.Author] || item.RepostKind != r.Kind || item.Content != r.Content || item.OriginalPost == nil || item.OriginalPost.ID != source.ID || item.OriginalPost.Content != source.Content || item.OriginalPost.Author != source.Author || item.OriginalPost.AuthorDisplayName != source.AuthorDisplayName {
 						t.Fatal("repost projection mismatch", r.Key)
 					}
+					checkMedia(t, r.Source, item.OriginalPost.Attachments, source.Attachments)
 				}
 			}
 		}
@@ -449,7 +538,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 					}
 					delete(want, row.ID)
 					for _, st := range data.Stories {
-						if storyIDs[st.Key] == row.ID && ((st.Media != "") != (row.Attachment != nil) || (st.Kind == "text" && row.Text != st.Text)) {
+						if storyIDs[st.Key] == row.ID && ((st.Media != "") != (row.Attachment != nil) || (st.Kind == "text" && row.Text != st.Text) || !reflect.DeepEqual(row.Music, storyTracks[st.Key])) {
 							t.Fatal("story projection mismatch", st.Key)
 						}
 					}
@@ -591,31 +680,55 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 		call(t, "", "GET", capability, "", nil, 200)
 	})
 	t.Run("video pages", func(t *testing.T) {
-		want := map[int64]bool{}
+		want := make([]int64, 0, len(data.ExpectedOwnerVideoFeed))
 		for _, k := range data.ExpectedOwnerVideoFeed {
-			want[postIDs[k]] = true
+			want = append(want, postIDs[k])
 		}
-		before := int64(0)
-		for i := 0; i <= len(data.ExpectedOwnerVideoFeed); i++ {
-			var rows []post
-			path := "/api/posts?q=qa_standard&media=video&limit=2"
-			if before > 0 {
-				path += fmt.Sprintf("&before=%d", before)
-			}
-			decode(t, call(t, "owner", "GET", path, "", nil, 200), &rows)
-			if len(rows) == 0 {
-				break
-			}
-			for _, p := range rows {
-				if !want[p.ID] {
-					t.Fatal("unexpected/duplicate video", p.ID)
+		slices.Sort(want)
+		slices.Reverse(want)
+		// The expected sequence comes from the fixture's known post IDs, not
+		// from another list response. Different page sizes must partition it
+		// identically, including the mixed-media post and both reposts.
+		for _, limit := range []int{1, 2, 3, 100} {
+			base := fmt.Sprintf("/api/posts?q=qa_standard&media=video&limit=%d", limit)
+			path := base
+			for offset := 0; offset < len(want); {
+				var rows []post
+				decode(t, call(t, "owner", "GET", path, "", nil, 200), &rows)
+				end := min(offset+limit, len(want))
+				if len(rows) != end-offset {
+					t.Fatalf("limit %d offset %d got %d want %d", limit, offset, len(rows), end-offset)
 				}
-				delete(want, p.ID)
+				for i, p := range rows {
+					if p.ID != want[offset+i] || p.Saved != (p.ID == postIDs["stranger_video"]) {
+						t.Fatalf("limit %d position %d: unexpected post or saved state", limit, offset+i)
+					}
+					for _, original := range data.Posts {
+						if p.ID == postIDs[original.Key] {
+							checkPost(t, original.Key, p, durablePosts[original.Key])
+						}
+					}
+					for _, repost := range data.Reposts {
+						if p.ID == postIDs[repost.Key] {
+							if p.Content != repost.Content || p.Author != usernames[repost.Author] || p.RepostKind != repost.Kind || p.OriginalPost == nil || p.OriginalPost.ID != postIDs[repost.Source] {
+								t.Fatal("repost projection changed", repost.Key)
+							}
+							source := durablePosts[repost.Source]
+							if p.OriginalPost.Content != source.Content || p.OriginalPost.Author != source.Author || p.OriginalPost.AuthorDisplayName != source.AuthorDisplayName {
+								t.Fatal("original video metadata changed", repost.Source)
+							}
+							checkMedia(t, repost.Source, p.OriginalPost.Attachments, source.Attachments)
+						}
+					}
+				}
+				offset = end
+				path = base + fmt.Sprintf("&before=%d", rows[len(rows)-1].ID)
 			}
-			before = rows[len(rows)-1].ID
-		}
-		if len(want) != 0 {
-			t.Fatal("videos missing", want)
+			var rest []post
+			decode(t, call(t, "owner", "GET", path, "", nil, 200), &rest)
+			if len(rest) != 0 {
+				t.Fatalf("limit %d returned extra videos", limit)
+			}
 		}
 	})
 	t.Run("denied writes and counts", func(t *testing.T) {
@@ -713,7 +826,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			t.Fatal("delete did not isolate cascade or preserve receipt")
 		}
 		heads, gets := videoHeads.Load(), videoGets.Load()
-		call(t, "owner", "POST", "/api/stories", "owner_video", map[string]any{"attachment": storyMedia["owner_video"]}, 410)
+		call(t, "owner", "POST", "/api/stories", "owner_video", map[string]any{"attachment": storyMedia["owner_video"], "music": storyTracks["owner_video"]}, 410)
 		call(t, "owner", "DELETE", path, "", nil, 404)
 		call(t, "", "GET", capability, "", nil, 404)
 		call(t, "friend", "PUT", path+"/view", "", nil, 404)

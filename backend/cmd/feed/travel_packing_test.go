@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +168,78 @@ func TestTravelPackingIntegration(t *testing.T) {
 	if v := list(0, owner); v.TotalCount != 200 || v.PackedCount != 0 {
 		t.Fatal("update at capacity failed")
 	}
+	// Reorder a full list twice and verify every item, including its metadata
+	// and contiguous position, in the write response and subsequent read.
+	call(0, "PUT", owner+"/"+a, `{"packed":true}`, 200)
+	before := list(0, owner)
+	if before.TotalCount != 200 || before.PackedCount != 1 {
+		t.Fatal("unexpected full-list fixture")
+	}
+	wantItems := slices.Clone(before.Items)
+	slices.Reverse(wantItems)
+	orderIDs := make([]string, len(wantItems))
+	for i := range wantItems {
+		wantItems[i].Position = i
+		orderIDs[i] = wantItems[i].ID
+	}
+	body, err := json.Marshal(map[string][]string{"itemIds": orderIDs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFullOrder := func(got packingList) {
+		t.Helper()
+		if got.TotalCount != before.TotalCount || got.PackedCount != before.PackedCount || !slices.Equal(got.Items, wantItems) {
+			t.Fatal("full reorder changed item metadata, count or position")
+		}
+	}
+	for range 2 {
+		var result packingList
+		if err := json.Unmarshal(call(0, "PUT", owner+"/order", string(body), 200), &result); err != nil {
+			t.Fatal(err)
+		}
+		checkFullOrder(result)
+		checkFullOrder(list(0, owner))
+	}
+	t.Run("delete packed item and refill full list", func(t *testing.T) {
+		want := slices.DeleteFunc(slices.Clone(wantItems), func(item packingItem) bool { return item.ID == a })
+		for range 2 {
+			var result struct {
+				ID                      string
+				Deleted                 bool
+				TotalCount, PackedCount int
+			}
+			if err := json.Unmarshal(call(0, "DELETE", owner+"/"+a, "", 200), &result); err != nil ||
+				result.ID != a || !result.Deleted || result.TotalCount != 199 || result.PackedCount != 0 {
+				t.Fatalf("delete replay result: %+v, %v", result, err)
+			}
+			got := list(0, owner)
+			if got.TotalCount != 199 || got.PackedCount != 0 || !slices.Equal(got.Items, want) {
+				t.Fatal("delete replay changed remaining item metadata or counts")
+			}
+		}
+		replacement := uuid.NewString()
+		body := `{"name":"Replacement travel adapter","packed":true}`
+		for range 2 {
+			var result struct {
+				Item                    packingItem
+				TotalCount, PackedCount int
+			}
+			if err := json.Unmarshal(call(0, "PUT", owner+"/"+replacement, body, 200), &result); err != nil ||
+				result.Item.ID != replacement || result.Item.Name != "Replacement travel adapter" || !result.Item.Packed ||
+				result.Item.Position != want[len(want)-1].Position+1 || result.TotalCount != 200 || result.PackedCount != 1 {
+				t.Fatalf("refill/replay result: %+v, %v", result, err)
+			}
+			got := list(0, owner)
+			if got.TotalCount != 200 || got.PackedCount != 1 || len(got.Items) != 200 ||
+				!slices.Equal(got.Items[:199], want) || got.Items[199] != result.Item {
+				t.Fatal("refill/replay changed the remaining list or duplicated replacement")
+			}
+		}
+		call(0, "PUT", owner+"/"+uuid.NewString(), `{"name":"Over capacity"}`, 409)
+		if got := list(0, owner); got.TotalCount != 200 || got.PackedCount != 1 || !slices.Equal(got.Items[:199], want) || got.Items[199].ID != replacement {
+			t.Fatal("full list was changed by rejected refill")
+		}
+	})
 	if v := list(1, member); v.TotalCount != 1 || v.Items[0].Name != "Personal item" {
 		t.Fatal("private list count changed")
 	}

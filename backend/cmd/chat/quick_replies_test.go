@@ -206,4 +206,51 @@ func TestQuickRepliesSyncRecoveryIntegration(t *testing.T) {
 	if snapshot() != before || !slices.Equal(list, read(2)) {
 		t.Fatal("migration replay changed quick replies")
 	}
+	t.Run("full_library_delete_refill_and_replay", func(t *testing.T) {
+		want := []quickReply{{maxKey, maxText}, {won, "edited at limit"}}
+		for i := 1; i <= 98; i++ {
+			want = append(want, quickReply{fmt.Sprintf("slot_%03d", i), "fixture"})
+		}
+		sortReplies := func() {
+			slices.SortFunc(want, func(a, b quickReply) int { return strings.Compare(a.Key, b.Key) })
+		}
+		sortReplies()
+		check(want)
+		for i, key := range []string{"slot_001", "slot_050", "slot_098"} {
+			actor := 2 * (i % 2)
+			f.request(t, actor, "DELETE", base+"/"+key, "", 200)
+			want = slices.DeleteFunc(want, func(r quickReply) bool { return r.Key == key })
+			check(want)
+			state := snapshot()
+			f.request(t, 2-actor, "DELETE", base+"/"+key, "", 200)
+			if snapshot() != state {
+				t.Fatal("delete replay changed the remaining library")
+			}
+		}
+		for i, item := range []quickReply{
+			{"slot_050", "Hẹn gặp tại Hà Nội 🌍\n09:30"},
+			{lost, "旅の準備 / 여행 준비"},
+			{"travel_return", "回程安排 / Return journey"},
+		} {
+			actor := 2 * (i % 2)
+			f.request(t, actor, "PUT", base+"/"+item.Key, payload(item.Text), 200)
+			want = append(want, item)
+			sortReplies()
+			check(want)
+			state := snapshot()
+			f.request(t, 2-actor, "PUT", base+"/"+item.Key, payload(item.Text), 200)
+			if snapshot() != state {
+				t.Fatal("refill replay changed the library")
+			}
+		}
+		f.count(t, 100, "SELECT count(*) FROM chat_quick_replies WHERE user_id=$1", owner)
+		state := snapshot()
+		if err := database.Migrate(f.ctx, f.db); err != nil {
+			t.Fatal(err)
+		}
+		check(want)
+		if snapshot() != state {
+			t.Fatal("migration changed the refilled library")
+		}
+	})
 }

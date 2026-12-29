@@ -162,6 +162,27 @@ func TestMLSRelayThreeAccountsIntegration(t *testing.T) {
 	mux.Handle("PATCH /api/messages/{id}", wrap(s.editMessage))
 	var users [3]int64
 	var tokens [3]string
+	var sessionKeys []string
+	startBucket := time.Now().Unix() / 60
+	defer func() {
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range users {
+				if uid == 0 {
+					continue
+				}
+				for _, scope := range []string{"e2ee_mls_bootstrap", "e2ee_mls_list", "e2ee_mls_publish"} {
+					sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		clean, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(clean, sessionKeys...).Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	for i := range users {
 		name := fmt.Sprintf("mlsqa_%d_%d", time.Now().UnixNano(), i)
 		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
@@ -175,6 +196,9 @@ func TestMLSRelayThreeAccountsIntegration(t *testing.T) {
 			testMLSUUID(t), users[i]).Scan(&sid); err != nil {
 			t.Fatal(err)
 		}
+		sessionKeys = append(sessionKeys,
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", users[i], sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", users[i], sid))
 		tokens[i], err = authx.Sign(s.jwtSecret, users[i], name, name, sid)
 		if err != nil {
 			t.Fatal(err)

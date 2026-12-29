@@ -405,4 +405,93 @@ func TestSocialEventNotificationsIntegration(t *testing.T) {
 	exec("UPDATE social_events SET starts_at=$2 WHERE id=$1", cancelled.ID, now.Add(20*time.Minute))
 	dispatch()
 	check(cancelled.ID, "event_reminder", [4]int{})
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		first, future := create(now.Add(2*time.Hour)), create(now.Add(3*time.Hour))
+		for _, id := range []int64{first.ID, future.ID} {
+			path := fmt.Sprintf("%s/%d", base, id)
+			rsvp(1, path, "going")
+			rsvp(2, path, "interested")
+		}
+		checkEvents()
+		futureBefore := snapshot(future.ID)
+		cancelledBefore := snapshot(cancelled.ID)
+		run := func(id int64) {
+			t.Helper()
+			// A fixture-only calendar transition makes one event eligible.
+			exec("UPDATE social_events SET starts_at=NOW()+interval '30 minutes' WHERE id=$1", id)
+			channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1])}
+			observer := rdb.Subscribe(ctx, channels...)
+			defer observer.Close()
+			for range channels {
+				if _, err := observer.Receive(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runSocialEventReminders(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("event reminder worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			want := map[string]bool{channels[0]: true, channels[1]: true}
+			for len(want) > 0 {
+				msg, err := observer.ReceiveMessage(deadline)
+				if err != nil {
+					t.Fatal("wait for event reminder", err)
+				}
+				if !want[msg.Channel] {
+					t.Fatal("duplicate reminder delivery")
+				}
+				delete(want, msg.Channel)
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("event reminder worker shutdown timed out")
+			}
+			// Wait for Redis to acknowledge both unsubscriptions before the
+			// existing single-subscriber marker checks.
+			if err := observer.Unsubscribe(deadline, channels...); err != nil {
+				t.Fatal(err)
+			}
+			for range channels {
+				reply, err := observer.Receive(deadline)
+				ack, ok := reply.(*redis.Subscription)
+				if err != nil || !ok || ack.Kind != "unsubscribe" {
+					t.Fatal("event observer unsubscribe not acknowledged", err)
+				}
+			}
+			if err := observer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			checkEvents(0, 1)
+			check(id, "event_reminder", [4]int{1, 1, 0, 0})
+		}
+		run(first.ID)
+		firstBefore := snapshot(first.ID)
+		if snapshot(future.ID) != futureBefore || snapshot(cancelled.ID) != cancelledBefore {
+			t.Fatal("event worker changed future or cancelled event")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot(first.ID) != firstBefore || snapshot(future.ID) != futureBefore {
+			t.Fatal("migration changed processed or future event")
+		}
+		run(future.ID)
+		if snapshot(first.ID) != firstBefore || snapshot(cancelled.ID) != cancelledBefore {
+			t.Fatal("restarted worker changed an earlier event")
+		}
+	})
 }

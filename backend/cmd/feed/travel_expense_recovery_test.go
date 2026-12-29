@@ -209,4 +209,59 @@ func TestTravelExpenseCommitRecoveryIntegration(t *testing.T) {
 	call(t, 2, http.MethodGet, item, "", http.StatusNotFound)
 	call(t, 2, http.MethodGet, base+"/balances", "", http.StatusNotFound)
 	t.Log("deferred commit fault preserved JPY30/-30 and USD10/-10; retry JPY80/-80, confirmed settlement history unchanged")
+	t.Run("stable expense pagination and budgets", func(t *testing.T) {
+		call(t, 0, http.MethodPut, base+"/budgets/USD", `{"amountMinor":500,"version":0}`, http.StatusOK)
+		call(t, 0, http.MethodPut, base+"/budgets/JPY", `{"amountMinor":2000,"version":0}`, http.StatusOK)
+		first, second := expense, otherExpense
+		if first < second {
+			first, second = second, first
+		}
+		expected := []travelBudget{{Currency: "JPY", AmountMinor: 2000, Version: 1}, {Currency: "USD", AmountMinor: 500, Version: 1}}
+		for _, tc := range []struct {
+			query string
+			ids   []string
+			next  int
+		}{
+			{"", []string{first, second}, 0},
+			{"?limit=1", []string{first}, 1},
+			{"?limit=1&offset=1", []string{second}, 0},
+			{"?limit=2", []string{first, second}, 0},
+			{"?limit=100&offset=2", nil, 0},
+			{"?limit=100&offset=1000000", nil, 0},
+		} {
+			var page struct {
+				Items      []travelExpense
+				Budgets    []travelBudget
+				NextOffset int
+			}
+			if err := json.Unmarshal(call(t, 1, http.MethodGet, base+"/expenses"+tc.query, "", http.StatusOK), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Items == nil || len(page.Items) != len(tc.ids) || page.NextOffset != tc.next || len(page.Budgets) != len(expected) {
+				t.Fatalf("pagination %q: got %d items, next=%d, %d budgets", tc.query, len(page.Items), page.NextOffset, len(page.Budgets))
+			}
+			for i, id := range tc.ids {
+				item := page.Items[i]
+				if item.ID != id {
+					t.Fatalf("pagination %q: unstable item order", tc.query)
+				}
+				if id == expense && (item.AmountMinor != 201 || item.Currency != "JPY" || item.Version != 2) ||
+					id == otherExpense && (item.AmountMinor != 10 || item.Currency != "USD" || item.Version != 1) {
+					t.Fatalf("pagination %q: stale amount, currency or version", tc.query)
+				}
+			}
+			for i, budget := range page.Budgets {
+				if budget != expected[i] {
+					t.Fatalf("pagination %q: budget %d differs", tc.query, i)
+				}
+			}
+		}
+		for _, query := range []string{"?limit=0", "?limit=101", "?limit=abc", "?offset=-1", "?offset=1000001", "?offset=abc"} {
+			call(t, 1, http.MethodGet, base+"/expenses"+query, "", http.StatusBadRequest)
+		}
+		if !bytes.Equal(checkExpense(t, "Lunch adjusted", 201, 2), afterExpense) ||
+			!bytes.Equal(checkBalances(t, 80), afterBalances) {
+			t.Fatal("pagination changed the ledger")
+		}
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -318,6 +319,35 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	}
 	saved := map[string]message{}
 	bodies := map[string]map[string]any{}
+	// Reuse existing ACK, replay and history reads to check durable data,
+	// not viewer-specific read state or per-session media download URLs.
+	checkMessageData := func(got, want message) {
+		t.Helper()
+		// The create ACK omits the default text kind; persisted reads
+		// include it. Both represent the same ordinary message.
+		if got.Kind == "" {
+			got.Kind = "text"
+		}
+		if want.Kind == "" {
+			want.Kind = "text"
+		}
+		if got.ID != want.ID || got.ConversationID != want.ConversationID || got.ChannelID != want.ChannelID ||
+			got.SenderID != want.SenderID || got.Sender != want.Sender || got.SenderDisplayName != want.SenderDisplayName ||
+			got.Text != want.Text || got.ClientID != want.ClientID || got.Kind != want.Kind || got.Silent != want.Silent ||
+			!got.CreatedAt.Equal(want.CreatedAt) || got.Deleted != want.Deleted ||
+			!reflect.DeepEqual(got.ReplyToMessageID, want.ReplyToMessageID) || got.ReplyToSender != want.ReplyToSender ||
+			got.ReplyToDisplayName != want.ReplyToDisplayName || got.ReplyToText != want.ReplyToText ||
+			len(got.Attachments) != len(want.Attachments) {
+			t.Fatalf("message %d durable data changed", want.ID)
+		}
+		for i, a := range got.Attachments {
+			expected := want.Attachments[i]
+			a.URL, expected.URL = "", ""
+			if a != expected {
+				t.Fatalf("message %d attachment %d metadata changed", want.ID, i)
+			}
+		}
+	}
 	for _, m := range data.Messages {
 		body := map[string]any{"text": m.Text, "clientId": "fixture-" + strings.ReplaceAll(m.Key, "_", "-"), "channelId": channels[m.Channel], "silent": m.Silent}
 		if m.Media != "" {
@@ -328,7 +358,9 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		var got message
 		decode(t, call(t, m.Sender, "POST", path(m.Room)+"/messages", body, 201), &got)
-		if got.ID <= 0 || got.Text != m.Text || got.SenderID != actors[m.Sender] || got.ChannelID != channels[m.Channel] || got.ClientID != body["clientId"] || got.Silent != m.Silent {
+		if got.ID <= 0 || got.Text != m.Text || got.SenderID != actors[m.Sender] || got.ChannelID != channels[m.Channel] ||
+			got.ClientID != body["clientId"] || got.Silent != m.Silent || got.ConversationID != rooms[m.Room] ||
+			got.Sender != names[m.Sender] || got.CreatedAt.IsZero() {
 			t.Fatalf("wrong created message %+v", got)
 		}
 		if m.ReplyTo != "" && (got.ReplyToMessageID == nil || *got.ReplyToMessageID != saved[m.ReplyTo].ID) {
@@ -336,9 +368,13 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		if m.Media != "" {
 			a := assets[m.Media]
-			if len(got.Attachments) != 1 || got.Attachments[0].Kind != a.kind || got.Attachments[0].ContentType != a.mime || got.Attachments[0].SizeBytes != int64(len(a.body)) {
+			if len(got.Attachments) != 1 || got.Attachments[0].Kind != a.kind || got.Attachments[0].ContentType != a.mime ||
+				got.Attachments[0].SizeBytes != int64(len(a.body)) || got.Attachments[0].Name != media[m.Key].Name ||
+				got.Attachments[0].StorageRef != media[m.Key].StorageRef || got.Attachments[0].ID <= 0 {
 				t.Fatal("media metadata mismatch", m.Key)
 			}
+		} else if len(got.Attachments) != 0 {
+			t.Fatal("unexpected attachment", m.Key)
 		}
 		saved[m.Key], bodies[m.Key] = got, body
 		verifyFanout(t, got, m.VisibleTo)
@@ -359,6 +395,7 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		if replay.ID != saved[m.Key].ID || replay.Text != m.Text {
 			t.Fatal("replay mismatch", m.Key)
 		}
+		checkMessageData(replay, saved[m.Key])
 		verifyFanout(t, replay, nil)
 	}
 	changed := map[string]any{"clientId": "fixture-direct1", "text": "changed"}
@@ -381,10 +418,10 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 				call(t, a, "GET", base, nil, 404)
 				continue
 			}
-			want := map[int64]string{}
+			want := map[int64]message{}
 			for _, m := range data.Messages {
 				if m.Room == r && m.Channel == ch && slices.Contains(m.VisibleTo, a) {
-					want[saved[m.Key].ID] = m.Text
+					want[saved[m.Key].ID] = saved[m.Key]
 				}
 			}
 			before := int64(0)
@@ -399,9 +436,11 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 					break
 				}
 				for _, m := range rows {
-					if v, ok := want[m.ID]; !ok || v != m.Text {
+					v, ok := want[m.ID]
+					if !ok || v.Text != m.Text {
 						t.Fatalf("history mismatch %s %s id=%d", a, ch, m.ID)
 					}
+					checkMessageData(m, v)
 					delete(want, m.ID)
 				}
 				before = rows[0].ID
@@ -809,8 +848,10 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 			}
 			checkEvents("", false)
 		}
-		edited := "QA · Đã đổi lịch trình 旅"
-		editBody := map[string]string{"text": edited}
+		// The existing editor measures the trimmed text in UTF-8 bytes.
+		// Exercise the actual boundary using multibyte content and ASCII.
+		edited := strings.Repeat("🌍", 999) + "旅!"
+		editBody := map[string]string{"text": "  " + edited + "  "}
 		checkView(target.Text, "fixture original translation", false)
 		for _, a := range []string{"friend", "stranger"} {
 			call(t, a, "PATCH", targetPath, editBody, 404)
@@ -818,6 +859,14 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 		}
 		checkEvents("", false)
 		original := snapshot()
+		originalView := view()
+		for _, invalid := range []string{edited + "a", strings.Repeat("🌍", 1001), " \t\n "} {
+			call(t, "owner", "PATCH", targetPath, map[string]string{"text": invalid}, 400)
+			if !slices.Equal(snapshot(), original) || view() != originalView {
+				t.Fatal("invalid edit changed existing message, translation, attachment or reply")
+			}
+			checkEvents("", false)
+		}
 		fault("PATCH", editBody)
 		var updated message
 		decode(t, call(t, "owner", "PATCH", targetPath, editBody, 200), &updated)
@@ -874,5 +923,48 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	}
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages)+1 {
 		t.Fatalf("durable rows %d err=%v", count, e)
+	}
+	// Forward an ordinary public-channel message after the local history clear.
+	// The destination keeps its own snapshot when the source is edited later.
+	source := saved["public1"]
+	body := map[string]any{"forwarded": true, "forwardSourceMessageId": source.ID, "clientId": "fixture-forward-after-clear"}
+	var forwarded message
+	decode(t, call(t, "owner", "POST", path("direct")+"/messages", body, 201), &forwarded)
+	if forwarded.ID == source.ID || forwarded.ID <= later.ID || forwarded.ConversationID != direct.ID || forwarded.SenderID != actors["owner"] || !forwarded.Forwarded || forwarded.Text != source.Text || forwarded.ReplyToMessageID != nil || len(forwarded.Attachments) != 0 {
+		t.Fatalf("wrong forward snapshot: %+v", forwarded)
+	}
+	verifyFanout(t, forwarded, []string{"owner", "friend"})
+	var sourceText string
+	if e = db.QueryRow(ctx, "SELECT text FROM messages WHERE id=$1", source.ID).Scan(&sourceText); e != nil || sourceText != source.Text {
+		t.Fatalf("forward changed source: %q %v", sourceText, e)
+	}
+	updatedText := "QA · Điểm đến mới 日本"
+	var editedSource message
+	decode(t, call(t, "owner", "PATCH", fmt.Sprintf("/api/messages/%d", source.ID), map[string]string{"text": updatedText}, 200), &editedSource)
+	if editedSource.ID != source.ID || editedSource.Text != updatedText || editedSource.EditedAt == nil {
+		t.Fatal("source edit did not persist")
+	}
+	for _, actor := range []string{"owner", "friend"} {
+		var history []message
+		decode(t, call(t, actor, "GET", fmt.Sprintf("%s/messages?after=%d", path("direct"), saved["direct3"].ID), nil, 200), &history)
+		if len(history) != 2 || history[0].ID != later.ID || history[1].ID != forwarded.ID || history[1].Text != source.Text || !history[1].Forwarded || history[1].ClientID != forwarded.ClientID || !history[1].CreatedAt.Equal(forwarded.CreatedAt) {
+			t.Fatalf("forward snapshot changed for %s: %+v", actor, history)
+		}
+	}
+	for range 2 {
+		var replay message
+		decode(t, call(t, "owner", "POST", path("direct")+"/messages", body, 200), &replay)
+		if replay.ID != forwarded.ID || replay.Text != source.Text || !replay.Forwarded || !replay.CreatedAt.Equal(forwarded.CreatedAt) {
+			t.Fatalf("forward replay changed snapshot: %+v", replay)
+		}
+		verifyFanout(t, replay, nil)
+	}
+	var durableText string
+	var durableForwarded bool
+	if e = db.QueryRow(ctx, "SELECT text,forwarded FROM messages WHERE id=$1 AND conversation_id=$2", forwarded.ID, direct.ID).Scan(&durableText, &durableForwarded); e != nil || durableText != source.Text || !durableForwarded {
+		t.Fatalf("durable forward changed: %q %v %v", durableText, durableForwarded, e)
+	}
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages)+2 {
+		t.Fatalf("forward duplicate or lost rows: %d %v", count, e)
 	}
 }

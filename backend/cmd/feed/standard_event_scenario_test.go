@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -220,6 +221,10 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		decode(call("owner", "POST", base, body, 201), &got)
 		if got.ID <= 0 || got.Title != v.Title || got.Visibility != v.Visibility || !got.StartsAt.Equal(when) || got.EndsAt == nil || !got.EndsAt.Equal(when.Add(time.Hour)) || got.GoingCount != 1 || got.MyRSVP != "going" {
 			t.Fatal("event projection", got)
+		}
+		if got.CreatedAt.IsZero() || got.Description != "Synthetic event" || got.Location != "QA · Điểm hẹn tổng hợp" ||
+			got.City != marker || got.CreatorID != ids["owner"] {
+			t.Fatal("new event did not preserve input fields", v.Key)
 		}
 		events[v.Key] = got
 	}
@@ -457,6 +462,7 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		t.Helper()
 		for _, a := range data.Actors {
 			expectedUpcoming := []int64{}
+			detailByID := make(map[int64]socialEvent, len(data.Events))
 			for _, v := range data.Events {
 				visible := slices.Contains(v.VisibleTo, a)
 				counts := data.Counts[v.Key]
@@ -490,6 +496,11 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 				if got.MyRSVP != expectedRSVP || !got.StartsAt.Equal(events[v.Key].StartsAt) || got.CreatorID != ids["owner"] || got.City != marker {
 					t.Fatal("event state mismatch", a, v.Key)
 				}
+				initial := events[v.Key]
+				if got.Description != "Synthetic event" || got.CoverURL != initial.CoverURL ||
+					!got.CreatedAt.Equal(initial.CreatedAt) || got.EndsAt == nil || initial.EndsAt == nil || !got.EndsAt.Equal(*initial.EndsAt) {
+					t.Fatalf("event %s durable fields changed", v.Key)
+				}
 				if v.Cancel && (got.CancelledAt == nil || !got.CancelledAt.Equal(*cancelled.CancelledAt)) {
 					t.Fatal("cancel timestamp lost")
 				}
@@ -514,6 +525,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 				}
 				if v.Upcoming {
 					expectedUpcoming = append(expectedUpcoming, got.ID)
+					// GroupMemberCount is documented as detail-only.
+					got.GroupMemberCount = nil
+					detailByID[got.ID] = got
 				}
 			}
 			// Manifest order is start time ascending with insertion ID as tie-breaker.
@@ -533,6 +547,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 					t.Fatal("page exceeded limit")
 				}
 				for _, item := range page.Items {
+					if expected, ok := detailByID[item.ID]; !ok || !reflect.DeepEqual(item, expected) {
+						t.Fatalf("upcoming page differs from detail for event %d", item.ID)
+					}
 					seen = append(seen, item.ID)
 				}
 				if page.NextCursor == nil {
@@ -551,6 +568,9 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 			seen = nil
 			for _, v := range legacy {
 				if v.City == marker {
+					if expected, ok := detailByID[v.ID]; !ok || !reflect.DeepEqual(v, expected) {
+						t.Fatalf("legacy event list differs from detail for event %d", v.ID)
+					}
 					seen = append(seen, v.ID)
 				}
 			}
@@ -655,6 +675,149 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 	} {
 		if e = db.QueryRow(ctx, v.query, ids["owner"]).Scan(&count); e != nil || count != v.want {
 			t.Fatalf("durable rows %s got %d want %d err=%v", v.query, count, v.want, e)
+		}
+	}
+
+	// Equivalent wall-clock representations must not create a new event
+	// revision. A real reschedule shifts paging order and the reminder version.
+	eventID := events["public"].ID
+	version := func() int {
+		t.Helper()
+		var v int
+		if e := db.QueryRow(ctx, "SELECT reminder_version FROM social_events WHERE id=$1", eventID).Scan(&v); e != nil {
+			t.Fatal(e)
+		}
+		return v
+	}
+	participants := func() string {
+		t.Helper()
+		var raw string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+		 'rsvps',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY event_id,user_id),'[]') FROM social_event_rsvps r JOIN social_events e ON e.id=r.event_id WHERE e.creator_id=$1),
+		 'invitees',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY event_id,user_id),'[]') FROM event_invitees i JOIN social_events e ON e.id=i.event_id WHERE e.creator_id=$1))::text`, ids["owner"]).Scan(&raw); e != nil {
+			t.Fatal(e)
+		}
+		return raw
+	}
+	previousVersion, previousParticipants := version(), participants()
+	initial := events["public"]
+	tz := time.FixedZone("ICT", 7*60*60)
+	call("owner", "PATCH", path("public"), map[string]any{"startsAt": initial.StartsAt.In(tz), "endsAt": initial.EndsAt.In(tz)}, 200)
+	verifyFanout("equivalent-offset", nil)
+	verifyRows("public", "event_changed", ones(data.Notifications["public"]))
+	if version() != previousVersion || participants() != previousParticipants {
+		t.Fatal("same instant changed event revision or participants")
+	}
+	newStart := start.Add(53*time.Hour + 123456*time.Microsecond)
+	newEnd := newStart.Add(90 * time.Minute)
+	var shifted socialEvent
+	decode(call("owner", "PATCH", path("public"), map[string]any{"startsAt": newStart.In(tz), "endsAt": newEnd.In(tz)}, 200), &shifted)
+	if shifted.ID != eventID || !shifted.CreatedAt.Equal(initial.CreatedAt) || !shifted.StartsAt.Equal(newStart) || shifted.EndsAt == nil || !shifted.EndsAt.Equal(newEnd) {
+		t.Fatal("event time changed incorrectly", shifted)
+	}
+	verifyFanout("rescheduled", data.Notifications["public"])
+	counts := map[string]int{}
+	for _, actor := range data.Notifications["public"] {
+		counts[actor] = 2
+	}
+	verifyRows("public", "event_changed", counts)
+	call("owner", "PATCH", path("public"), map[string]any{"startsAt": newStart, "endsAt": newEnd}, 200)
+	verifyFanout("rescheduled-replay", nil)
+	verifyRows("public", "event_changed", counts)
+	if version() != previousVersion+1 || participants() != previousParticipants {
+		t.Fatal("reschedule changed participants or advanced version more than once")
+	}
+	events["public"] = shifted
+	// Reorder the independent manifest using the known expected instants.
+	slices.SortStableFunc(data.Events, func(a, b struct {
+		Key, Title, Visibility  string
+		StartHours              int
+		Group, Upcoming, Cancel bool
+		Invitees, VisibleTo     []string
+	}) int {
+		aTime, bTime := start.Add(time.Duration(a.StartHours)*time.Hour), start.Add(time.Duration(b.StartHours)*time.Hour)
+		if a.Key == "public" {
+			aTime = newStart
+		}
+		if b.Key == "public" {
+			bTime = newStart
+		}
+		return aTime.Compare(bTime)
+	})
+	checkAudience(true)
+	for _, actor := range []string{"owner", "friend", "stranger", "member"} {
+		var got socialEvent
+		decode(call(actor, "GET", path("public"), nil, 200), &got)
+		if !got.StartsAt.Equal(newStart) || got.EndsAt == nil || !got.EndsAt.Equal(newEnd) {
+			t.Fatal("reschedule projection mismatch", actor, got)
+		}
+	}
+	foundRead = false
+	for _, notice := range center("friend") {
+		if notice.ID == target && notice.ReadAt != nil && notice.ReadAt.Equal(readAt) {
+			foundRead = true
+		}
+	}
+	if !foundRead {
+		t.Fatal("reschedule lost earlier read timestamp")
+	}
+	// An optional end time survives old-client edits and can be explicitly
+	// cleared. Retain the exact event, RSVP and notification rows on replay.
+	call("owner", "PATCH", path("public"), map[string]any{"description": "Lịch trình 日本語 🌄"}, 200)
+	verifyFanout("description-only", nil)
+	verifyRows("public", "event_changed", counts)
+	var edited socialEvent
+	decode(call("owner", "GET", path("public"), nil, 200), &edited)
+	if edited.EndsAt == nil || !edited.EndsAt.Equal(newEnd) || edited.Description != "Lịch trình 日本語 🌄" {
+		t.Fatal("old-client edit lost optional end time or description")
+	}
+	call("owner", "PATCH", path("public"), map[string]any{"endsAt": nil}, 200)
+	verifyFanout("clear-end", data.Notifications["public"])
+	for _, actor := range data.Notifications["public"] {
+		counts[actor]++
+	}
+	verifyRows("public", "event_changed", counts)
+	if version() != previousVersion+1 || participants() != previousParticipants {
+		t.Fatal("clearing end time changed start revision or participants")
+	}
+	snapshot := func(pool *pgxpool.Pool) string {
+		t.Helper()
+		var raw string
+		if err := pool.QueryRow(ctx, `SELECT jsonb_build_object(
+		 'event',(SELECT to_jsonb(e) FROM social_events e WHERE id=$1),
+		 'rsvps',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY user_id),'[]') FROM social_event_rsvps r WHERE event_id=$1),
+		 'notices',(SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY id),'[]') FROM social_event_notifications n WHERE event_id=$1))::text`, eventID).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before := snapshot(db)
+	actors := []string{"owner", "friend", "stranger", "member"}
+	details, inboxes := map[string][]byte{}, map[string][]byte{}
+	for _, actor := range actors {
+		details[actor] = call(actor, "GET", path("public"), nil, 200)
+		inboxes[actor] = call(actor, "GET", "/api/feed/notifications?limit=100", nil, 200)
+		var got socialEvent
+		decode(details[actor], &got)
+		if got.ID != eventID || got.EndsAt != nil || !got.StartsAt.Equal(newStart) || got.Description != edited.Description {
+			t.Fatal("optional end-time projection mismatch", actor)
+		}
+	}
+	call("owner", "PATCH", path("public"), map[string]any{"endsAt": nil}, 200)
+	verifyFanout("clear-end-replay", nil)
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, reopened); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux = makeMux(reopened)
+	if snapshot(reopened) != before {
+		t.Fatal("optional end-time replay or migration changed durable data")
+	}
+	for _, actor := range actors {
+		if !bytes.Equal(call(actor, "GET", path("public"), nil, 200), details[actor]) ||
+			!bytes.Equal(call(actor, "GET", "/api/feed/notifications?limit=100", nil, 200), inboxes[actor]) {
+			t.Fatal("event or inbox changed after migration replay", actor)
 		}
 	}
 }

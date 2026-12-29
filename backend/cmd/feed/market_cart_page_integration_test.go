@@ -64,6 +64,22 @@ func TestMarketCartPageVisibilityIntegration(t *testing.T) {
 		}
 		defer func(id int64) { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) }(ids[i])
 		sid := uuid.NewString()
+		active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid)
+		revoked := fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)
+		if n, e := rdb.Exists(ctx, active, revoked).Result(); e != nil || n != 0 {
+			t.Fatal("fixture session cache unavailable", e)
+		}
+		defer func() {
+			c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if e := rdb.Del(c, active, revoked).Err(); e != nil {
+				t.Error(e)
+				return
+			}
+			if n, e := rdb.Exists(c, active, revoked).Result(); e != nil || n != 0 {
+				t.Error("fixture session keys remain", e)
+			}
+		}()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {

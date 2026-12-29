@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -293,7 +294,26 @@ func TestConversationArchiveIntegration(t *testing.T) {
 	if _, ok := find(list(0, ""), room); !ok {
 		t.Fatal("explicit restore failed")
 	}
-	if err = database.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
+	// Replaying migrations must retain each account's independent archive,
+	// pin, unread cursor and message history, including scheduled delivery.
+	projections := func() []string {
+		t.Helper()
+		var views []string
+		for _, actor := range []int{0, 1, 2} {
+			for _, query := range []string{"", "?archived=true", "?q=archiveQA", "?archived=true&limit=1&offset=0", "?archived=true&limit=1&offset=1", "/unread"} {
+				views = append(views, string(call(actor, "GET", base+query, "", 200)))
+			}
+		}
+		return views
+	}
+	before := snapshot()
+	beforeViews := projections()
+	for range 2 {
+		if err = database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot() != before || !slices.Equal(projections(), beforeViews) {
+			t.Fatal("migration replay changed archive, pin, unread or history")
+		}
 	}
 }

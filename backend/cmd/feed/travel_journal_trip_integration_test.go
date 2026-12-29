@@ -373,4 +373,81 @@ func TestTravelJournalTripIntegration(t *testing.T) {
 	if p := read(2, journal(0)); len(p.Notes) != 1 || p.Notes[0].ID != legacy {
 		t.Fatal("detached note exposed", p)
 	}
+	// An explicit unlink/title clear is distinct from an omitted old-client field.
+	t.Run("explicit_unlink_and_identical_retry", func(t *testing.T) {
+		original := note(4, filter(0, other), otherNote)
+		if original.Title == nil || original.TripID == nil || original.TripOwnerID == nil {
+			t.Fatal("missing original journal metadata", original)
+		}
+		const cleared = `{"day":"2026-12-24","note":"Other trip","title":null,"tripId":null,"shared":false}`
+		req(0, "PUT", base+otherNote+"?version="+url.QueryEscape(original.UpdatedAt), cleared, 204)
+		// A detached note remains reachable in the owner's unfiltered journal.
+		var current travelNote
+		var day, updated time.Time
+		if err := db.QueryRow(ctx, `SELECT day,note,shared,title,trip_id::text,trip_owner_id,updated_at FROM travel_journal_notes WHERE user_id=$1 AND id=$2`, ids[0], otherNote).Scan(&day, &current.Note, &current.Shared, &current.Title, &current.TripID, &current.TripOwnerID, &updated); err != nil {
+			t.Fatal(err)
+		}
+		currentVersion := updated.UTC().Format(time.RFC3339Nano)
+		if day.Format("2006-01-02") != original.Day || current.Note != original.Note || current.Shared || current.Title != nil || current.TripID != nil || current.TripOwnerID != nil || currentVersion == original.UpdatedAt {
+			t.Fatal("explicit clear lost content or kept stale metadata", current)
+		}
+		if len(read(4, filter(0, other)).Notes) != 0 {
+			t.Fatal("unlinked note remained in the other trip")
+		}
+		after := snapshot()
+		retry := base + otherNote + "?version=" + url.QueryEscape(currentVersion)
+		req(4, "PUT", retry, cleared, 204)
+		if snapshot() != after {
+			t.Fatal("identical second-device retry changed journal rows or version")
+		}
+		req(4, "PUT", base+otherNote, `{"day":"2026-12-24","note":"Other trip","shared":false}`, 204)
+		if snapshot() != after {
+			t.Fatal("legacy retry restored cleared metadata or changed version")
+		}
+	})
+	t.Run("journal_calendar_and_unicode_boundaries", func(t *testing.T) {
+		id := uuid.NewString()
+		longNote, longTitle := strings.Repeat("🧳", 2000), strings.Repeat("旅", 160)
+		type fields struct {
+			day, content, title string
+		}
+		write := func(v fields, status int) {
+			t.Helper()
+			raw, e := json.Marshal(map[string]any{"day": v.day, "note": v.content, "title": v.title, "shared": false})
+			if e != nil {
+				t.Fatal(e)
+			}
+			req(3, "PUT", base+id, string(raw), status)
+		}
+		for _, v := range []fields{
+			{"1900-01-01", "  Hà Nội  ", "  Việt Nam  "},
+			{"2000-02-29", longNote, longTitle},
+			{"2028-02-29", "서울\n東京", ""},
+			{"2100-12-31", "Último día", "Final"},
+		} {
+			write(v, 204)
+			got := note(3, journal(3), id)
+			title := strings.TrimSpace(v.title)
+			if got.Day != v.day || got.Note != strings.TrimSpace(v.content) || got.Shared || len(got.Photos) != 0 ||
+				(title == "" && got.Title != nil) || (title != "" && (got.Title == nil || *got.Title != title)) {
+				t.Fatal("valid journal data did not round-trip", v.day)
+			}
+		}
+		before := snapshot()
+		for _, v := range []fields{
+			{"1899-12-31", "Travel", "Title"},
+			{"2101-01-01", "Travel", "Title"},
+			{"1900-02-29", "Travel", "Title"},
+			{"2100-02-29", "Travel", "Title"},
+			{"2026-04-31", "Travel", "Title"},
+			{"2026-12-24", "  ", "Title"},
+			{"2026-12-24", longNote + "🧳", "Title"},
+			{"2026-12-24", "Travel", longTitle + "旅"},
+		} {
+			write(v, 400)
+			if snapshot() != before {
+				t.Fatalf("rejected journal edit changed persisted data: %s", v.day)
+			}
+		}
+	})
 }

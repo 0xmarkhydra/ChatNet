@@ -43,6 +43,27 @@ func TestEventGroupJoinIntegration(t *testing.T) {
 	const secret = "event-management-fixture"
 	var ids [4]int64
 	var tokens [4]string
+	var sessionKeys []string
+	startBucket := time.Now().Unix() / 60
+	defer func() {
+		for bucket := startBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range ids {
+				if uid == 0 {
+					continue
+				}
+				for _, scope := range []string{"community:join"} {
+					sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		clean, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(clean, sessionKeys...).Err(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, q, args...); err != nil {
@@ -57,6 +78,9 @@ func TestEventGroupJoinIntegration(t *testing.T) {
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name, ids[i], sid)
+		sessionKeys = append(sessionKeys,
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid))
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {
 			t.Fatal(err)

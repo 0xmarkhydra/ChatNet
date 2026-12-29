@@ -147,6 +147,53 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 		t.Fatalf("secondary topic missing post: %+v", result)
 	}
 
+	t.Run("topic pagination preserves counts and discovery threshold", func(t *testing.T) {
+		base := "/api/feed/topics?q=" + url.QueryEscape(key)
+		for _, tc := range []struct {
+			query string
+			keys  []string
+			next  int
+			more  bool
+		}{
+			{"&paged=1&suggest=1&limit=1", []string{key}, 1, true},
+			{"&paged=1&suggest=1&limit=1&offset=1", []string{second}, 2, false},
+			{"&paged=1&suggest=1&limit=1&offset=2", nil, 2, false},
+			{"&paged=1&suggest=1&limit=100", []string{key, second}, 2, false},
+			{"&paged=1&suggest=1&limit=100&offset=1000000", nil, 1000000, false},
+			{"&paged=1&limit=1", []string{key}, 1, false},
+			{"&paged=1&limit=1&offset=1", nil, 1, false},
+			{"&paged=1&exact=1&limit=1", []string{key}, 1, false},
+		} {
+			var page struct {
+				Items      []topicSummary
+				NextOffset int
+				HasMore    bool
+			}
+			if err := json.Unmarshal(request(2, "GET", base+tc.query, "", 200), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Items == nil || len(page.Items) != len(tc.keys) || page.NextOffset != tc.next || page.HasMore != tc.more {
+				t.Fatalf("topic page %q: count=%d next=%d more=%t", tc.query, len(page.Items), page.NextOffset, page.HasMore)
+			}
+			for i, k := range tc.keys {
+				posts, authors := 4, 2
+				if k == second {
+					posts, authors = 1, 1
+				}
+				got := page.Items[i]
+				if got.Key != k || got.PostCount != posts || got.AuthorCount != authors || got.RecentCount != posts {
+					t.Fatalf("topic page %q: wrong key, order or counts", tc.query)
+				}
+			}
+		}
+		for _, query := range []string{"&limit=0", "&limit=101", "&limit=abc", "&offset=-1", "&offset=1000001"} {
+			request(2, "GET", base+query, "", 400)
+		}
+		if got := list(true); len(got) != 2 || got[0].Key != key || got[1].Key != second || got[0].PostCount != 4 || got[1].PostCount != 1 {
+			t.Fatal("paged queries changed legacy suggestion result")
+		}
+	})
+
 	// Following a visible Topic includes its posts even without a friend link.
 	pref := "/api/feed/topics/preference?key=" + url.QueryEscape(key)
 	request(2, "PUT", pref+"&preference=follow", "", 200)

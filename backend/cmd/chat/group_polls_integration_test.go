@@ -550,4 +550,154 @@ func TestGroupPollsIntegration(t *testing.T) {
 		t.Fatal("anonymous restored vote exposed identity", count, err)
 	}
 
+	t.Run("poll_unicode_option_capacity", func(t *testing.T) {
+		title := strings.Repeat("旅🌍", 100)
+		options := make([]string, 10)
+		for i := range options {
+			options[i] = fmt.Sprintf("%02d", i+1) + strings.Repeat("旅🌍", 59)
+		}
+		encode := func(name string, choices []string) string {
+			t.Helper()
+			b, err := json.Marshal(newGroupActivity{Kind: "poll", Title: name, Options: choices, MultipleChoice: true, Anonymous: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		before := snapshot()
+		longOption := slices.Clone(options)
+		longOption[0] += "旅"
+		duplicate := slices.Clone(options)
+		duplicate[9] = "  " + duplicate[0] + " "
+		for _, invalid := range []string{
+			encode(title+"旅", options), encode(title, longOption),
+			encode(title, append(slices.Clone(options), "extra")), encode(title, options[:1]), encode(title, duplicate),
+		} {
+			withEvents(false, func() { call(0, "POST", base, invalid, 400) })
+			if snapshot() != before {
+				t.Fatal("invalid poll changed durable rows")
+			}
+		}
+		padded := slices.Clone(options)
+		for i := range padded {
+			padded[i] = " " + padded[i] + " "
+		}
+		// Creation publishes group activity and feed-notification updates;
+		// the existing group-event-only helper is appropriate for votes on
+		// anonymous polls, not creation. Assert durable creation fanout.
+		id := create(encode(" "+title+" ", padded))
+		var created, notices int
+		if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind='created'),
+ (SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_activity')`, id).Scan(&created, &notices); err != nil || created != 1 || notices != 3 {
+			t.Fatalf("poll creation event/notifications: %d/%d %v", created, notices, err)
+		}
+		check := func(voted bool) {
+			t.Helper()
+			counts := make([]int, 10)
+			if voted {
+				counts[0], counts[4], counts[9] = 1, 1, 1
+			}
+			for actor := range ids {
+				a := load(actor, id)
+				if a.Title != title || !a.MultipleChoice || !a.Anonymous || a.Closed || !slices.Equal(a.Options, options) || !slices.Equal(a.Counts, counts) {
+					t.Fatalf("actor %d poll option projection mismatch", actor)
+				}
+				var selected []int
+				if voted && actor == 2 {
+					selected = []int{0, 4, 9}
+				}
+				if !slices.Equal(a.MyVotes, selected) {
+					t.Fatalf("actor %d poll selection mismatch", actor)
+				}
+			}
+		}
+		check(false)
+		withEvents(true, func() { call(2, "POST", path(id, "vote"), `{"optionIndices":[9,0,4]}`, 200) })
+		check(true)
+		state := snapshot()
+		withEvents(false, func() { call(2, "POST", path(id, "vote"), `{"optionIndices":[0,4,9]}`, 200) })
+		if snapshot() != state {
+			t.Fatal("replayed vote changed saved poll")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		check(true)
+		if snapshot() != state {
+			t.Fatal("migration replay changed full poll")
+		}
+	})
+
+	t.Run("note_unicode_boundaries_and_pin_retention", func(t *testing.T) {
+		encode := func(title, body string) string {
+			t.Helper()
+			b, err := json.Marshal(newGroupActivity{Kind: "note", Title: title, Body: body})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		title := strings.Repeat("旅", 200)
+		body := strings.Repeat("à", 4998) + "\n旅"
+		before := snapshot()
+		for _, invalid := range []string{
+			encode(title+"日", body),
+			encode(title, body+"X"),
+			encode("Note", " \t "),
+		} {
+			withEvents(false, func() { call(0, "POST", base, invalid, 400) })
+			if snapshot() != before {
+				t.Fatal("rejected note changed stored activities")
+			}
+		}
+		maxNote := create(encode(" "+title+" ", " "+body+" "))
+		defaultNote := create(encode(" ", "  Khởi hành 09:30 🌍  "))
+		checkNotes := func(pinned bool) {
+			t.Helper()
+			for _, actor := range []int{0, 1, 2, 3} {
+				for _, want := range []struct {
+					id          int64
+					title, body string
+					pin         bool
+				}{
+					{maxNote, title, body, pinned}, {defaultNote, "Ghi chú", "Khởi hành 09:30 🌍", false},
+				} {
+					a := load(actor, want.id)
+					if a.Kind != "note" || a.Title != want.title || a.Body != want.body || (a.PinnedAt != nil) != want.pin ||
+						a.ScheduledAt != nil || a.RemindBeforeMinutes != 0 || len(a.Options) != 0 || len(a.Counts) != 0 || len(a.MyVotes) != 0 || a.MyVote != nil || a.CreatorName != names[0] {
+						t.Fatalf("actor %d changed note %d metadata", actor, want.id)
+					}
+				}
+			}
+		}
+		checkNotes(false)
+		for _, id := range []int64{maxNote, defaultNote} {
+			var created, notifications int
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM group_activity_events WHERE activity_id=$1 AND kind='created'),
+ (SELECT count(*) FROM activity_notifications WHERE activity_id=$1 AND kind='group_activity')`, id).Scan(&created, &notifications); err != nil || created != 1 || notifications != 3 {
+				t.Fatalf("note %d creation notifications: %d/%d %v", id, created, notifications, err)
+			}
+		}
+		state := snapshot()
+		pin := path(maxNote, "pin")
+		withEvents(true, func() { call(1, "PUT", pin, "", 200) })
+		checkNotes(true)
+		pinnedState := snapshot()
+		withEvents(false, func() { call(0, "PUT", pin, "", 200) })
+		if snapshot() != pinnedState {
+			t.Fatal("replayed pin changed note")
+		}
+		withEvents(true, func() { call(0, "DELETE", pin, "", 200) })
+		checkNotes(false)
+		if snapshot() != state {
+			t.Fatal("pin/unpin changed saved note content or events")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		checkNotes(false)
+		if snapshot() != state {
+			t.Fatal("migration changed notes")
+		}
+	})
 }
