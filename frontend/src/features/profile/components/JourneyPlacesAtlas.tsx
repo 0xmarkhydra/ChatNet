@@ -64,7 +64,7 @@ export default function JourneyPlacesAtlas({ passport, privateData, photosFor, o
         </>}
       </div>
       <article className="grid min-w-0 gap-3 rounded-ui-xl bg-card p-2.5 pb-4 text-foreground @3xl:sticky @3xl:top-4">
-        <div className="relative isolate flex min-h-48 items-end overflow-hidden rounded-ui-lg p-4 text-white">
+        <div className="relative isolate flex aspect-5/3 min-h-48 items-end overflow-hidden rounded-ui-lg p-4 text-white">
           <TravelCover dark src={photos[0]?.url} destination={selected.name} className="absolute inset-0 -z-20 size-full" />
           <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
           <h3 className="m-0 text-2xl font-bold text-white wrap-anywhere">{selected.name}</h3>

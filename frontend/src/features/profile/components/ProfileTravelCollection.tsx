@@ -10,10 +10,10 @@ import JourneyBadgeArt, { type BadgeShape } from './JourneyBadgeArt'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
 export const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; shape: BadgeShape; tint: string; surface: string; icon: string }>([
-  ['first_checkin', { tint: 'text-blue-700', shape: 'circle', label: 'profile.badgeFirstCheckin', Icon: MapPin, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
-  ['ten_provinces', { tint: 'text-amber-700', shape: 'hexagon', label: 'profile.badgeTenProvinces', Icon: Compass, surface: 'bg-warning/10', icon: 'bg-warning/20 text-warning' }],
+  ['first_checkin', { tint: 'text-blue-700', shape: 'stamp', label: 'profile.badgeFirstCheckin', Icon: MapPin, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
+  ['ten_provinces', { tint: 'text-amber-700', shape: 'hex', label: 'profile.badgeTenProvinces', Icon: Compass, surface: 'bg-warning/10', icon: 'bg-warning/20 text-warning' }],
   ['all_vietnam', { tint: 'text-teal-700', shape: 'shield', label: 'profile.badgeAllVietnam', Icon: Mountain, surface: 'bg-success/10', icon: 'bg-success/20 text-success' }],
-  ['three_countries', { tint: 'text-violet-700', shape: 'octagon', label: 'profile.badgeThreeCountries', Icon: Globe, surface: 'bg-info/10', icon: 'bg-info/20 text-info' }],
+  ['three_countries', { tint: 'text-violet-700', shape: 'octa', label: 'profile.badgeThreeCountries', Icon: Globe, surface: 'bg-info/10', icon: 'bg-info/20 text-info' }],
   ['five_shared_trips', { tint: 'text-pink-700', shape: 'ticket', label: 'profile.badgeFiveTrips', Icon: Route, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
 ])
 

@@ -101,6 +101,9 @@ export function activityLabel(kind: PostMentionNotification['kind']) {
     case 'reply': return 'notifications.replySubtitle'
     case 'group_activity': return 'notifications.groupActivitySubtitle'
     case 'group_vote': return 'notifications.groupVoteSubtitle'
+    case 'travel_invite': return 'notifications.tripInviteSubtitle'
+    case 'travel_accepted': return 'notifications.tripAcceptedSubtitle'
+    case 'travel_stage_changed': return 'notifications.tripChangedSubtitle'
     default: return 'notifications.mentionSubtitle'
   }
 }
@@ -115,7 +118,7 @@ export function groupNotificationItems(items: readonly NotificationItem[]) {
     if (!groups) { groups = new Map(); days.set(day, groups) }
     const activity = item.mention
     const key = activity && activity.kind && activity.kind !== 'mention'
-      ? `${activity.kind}:${activity.conversationId || activity.postId}:${activity.activityId || 0}` : item.key
+      ? `${activity.kind}:${activity.conversationId || activity.tripId || activity.postId}:${activity.activityId || 0}` : item.key
     const group = groups.get(key)
     if (group) group.push(item)
     else groups.set(key, [item])

@@ -32,13 +32,13 @@ describe('leveled travel badges', () => {
     expect(html).toContain(t('profile.dashBadgeUnlocked', { earned: '3', total: '35' }))
     expect(html).toContain(t('profile.travelFilterAll'))
     expect(html).not.toContain('from_a_newer_server')
-    expect(html).toContain('hoian-rays')
-    expect(html).toContain('frame-5')
+    expect(html).toMatch(/data-emblem="hoian" data-tier="3"/)
+    expect(html).toMatch(/data-emblem="hue" data-tier="5"/)
   })
   it('features the highest levels first', () => {
     const html = render('en', <JourneyMedals data={parseTravelPassport(raw, true)} />)
-    expect(html.indexOf('hue-rays')).toBeGreaterThan(-1)
-    expect(html.indexOf('hue-rays')).toBeLessThan(html.indexOf('hoian-rays'))
+    expect(html.indexOf('data-emblem="hue"')).toBeGreaterThan(-1)
+    expect(html.indexOf('data-emblem="hue"')).toBeLessThan(html.indexOf('data-emblem="hoian"'))
   })
   it('keeps the original badges when an older server sends no levels', () => {
     const data = parseTravelPassport({ ...raw, badgeLevels: undefined }, true)

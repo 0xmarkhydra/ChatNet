@@ -24,6 +24,12 @@ export function createOpenMentionPost({
 }: Options) {
   async function openMentionPost(mention: PostMentionNotification) {
     if (!isCurrentMentionVisit()) return;
+    if (mention.kind?.startsWith('travel_')) {
+      setTab("travel");
+      navigate("/travel?tab=trips");
+      void readPostMention(mention.id);
+      return;
+    }
     try {
       const response = await apiFetch(`/api/posts/${mention.postId}?comments=preview`, { cache: "no-store" });
       if (!response.ok) throw new Error(response.status === 404

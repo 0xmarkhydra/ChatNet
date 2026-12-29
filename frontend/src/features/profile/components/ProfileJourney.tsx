@@ -205,14 +205,15 @@ function JourneyContent(props: Props & { preview: boolean }) {
                     ? formatUiNumber(entries.length, locale) + ' ' + t('profile.travelCheckIn')
                     : undefined
                   : key === 'year'
-                    ? years[0]
+                    ? 'Beta'
                     : undefined
               return (
                 <button
                   key={key}
                   type="button"
+                  disabled={key === 'year'}
                   onClick={() => setPanel(key)}
-                  className="flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-ui-lg border-0 bg-muted px-1 py-3 text-center text-ui-caption text-foreground hover:bg-accent hover:text-primary @min-[940px]:flex-row @min-[940px]:justify-start @min-[940px]:gap-2.5 @min-[940px]:px-4 @min-[940px]:py-4 @min-[940px]:text-start @min-[940px]:text-ui-label"
+                  className="disabled:pointer-events-none disabled:opacity-55 flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-ui-lg border-0 bg-muted px-1 py-3 text-center text-ui-caption text-foreground hover:bg-accent hover:text-primary @min-[940px]:flex-row @min-[940px]:justify-start @min-[940px]:gap-2.5 @min-[940px]:px-4 @min-[940px]:py-4 @min-[940px]:text-start @min-[940px]:text-ui-label"
                 >
                   <Icon className="shrink-0 text-primary" size={21} />
                   <span className="grid min-w-0 gap-0.5">

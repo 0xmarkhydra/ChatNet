@@ -15,6 +15,9 @@ import type { ProfileRequest } from '../api/profile'
 import { matches } from '../utils/travelEntries'
 import VisitedPlaces from './VisitedPlaces'
 import JourneyPlacesAtlas from './JourneyPlacesAtlas'
+import JourneySuggestions from './JourneySuggestions'
+import JourneyWishlist from './JourneyWishlist'
+import JourneyExplore from './JourneyExplore'
 import boundaries from '../assets/travel-boundaries.json'
 
 export function localValues(key: string): string[] {
@@ -54,6 +57,7 @@ export default function JourneyPlaces({
   const [region, setRegion] = useState(0),
     [filter, setFilter] = useState(search ? 2 : 0)
   const [localQuery, setLocalQuery] = useState('')
+  const [showAll, setShowAll] = useState(Boolean(search))
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
@@ -76,6 +80,9 @@ export default function JourneyPlaces({
   )
   const cards = filter === 0 && passport.catalog ? shown.filter(v => v.world) : shown
   const hideRail = filter === 0 && !!passport.catalog && !cards.length
+  const atlasView = filter === 0 && !search
+  // The full list: always for global search results, on demand in Explore.
+  const allView = !atlasView && filter !== 1 && (filter === 0 || showAll || !!search)
   const counts = [options.filter(v=>seen.has(v.code)).length, options.filter(v=>saved.includes(v.code)&&!seen.has(v.code)).length, options.length]
   const detail = selectedCode ? list.get(selectedCode) : undefined
   function toggle(code: string) {
@@ -95,8 +102,16 @@ export default function JourneyPlaces({
           </Button>
         ))}
       </div>
-      {!search && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} planAction={planAction} />}
-      {footprints}
+      {atlasView && <JourneyPlacesAtlas passport={passport} privateData={privateData} photosFor={photosFor} onCheckIn={onCheckIn} planAction={planAction} />}
+      {atlasView && !!passport.catalog && <JourneySuggestions visited={new Set(seen.keys())} privateData={privateData} onOpen={setSelectedCode} />}
+      {atlasView && footprints}
+      {filter === 1 && <JourneyWishlist places={saved.filter(code => !seen.has(code)).map(code => ({ code, label: list.get(code)?.label ?? code }))} visited={new Set(seen.keys())} privateData={privateData} onOpen={setSelectedCode} planAction={planAction}
+        onExplore={() => setFilter(2)} onSave={() => { setPickerQuery(''); setPickerOpen(true) }} />}
+      {filter === 2 && <>
+        <JourneyExplore visited={new Set(seen.keys())} privateData={privateData} onOpen={setSelectedCode} planAction={planAction} />
+        <Button variant="outline" className="justify-self-center" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{t('profile.previewAllDestinations')}</Button>
+      </>}
+      {allView && <>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-xl border border-solid border-border-subtle bg-card p-3">
         <div className="flex flex-wrap gap-1">
           {(['profile.travelFilterAll', 'profile.travelMapVietnam', 'profile.travelAbroad'] as const).map(
@@ -130,9 +145,9 @@ export default function JourneyPlaces({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!search && <div className="w-full @min-[740px]:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
       </div>
-      {filter !== 1 && onOpenId && <VisitedPlaces request={request} onOpenId={onOpenId} passport={passport} region={region} search={localQuery || search} onCheckIn={onCheckIn}/>}
+      {onOpenId && <VisitedPlaces request={request} onOpenId={onOpenId} passport={passport} region={region} search={localQuery || search} onCheckIn={onCheckIn}/>}
       {!hideRail && <div className="flex items-center justify-between gap-2">
-        <h3 className="m-0 text-ui-section font-bold">{t(filter===0?'profile.footprint':filter===1?'profile.travelWish':'profile.previewAllDestinations')}</h3>
+        <h3 className="m-0 text-ui-section font-bold">{t(filter===0?'profile.footprint':'profile.previewAllDestinations')}</h3>
         <div className="flex">
           <Button
             variant="ghost"
@@ -147,9 +162,10 @@ export default function JourneyPlaces({
           </Button>
         </div>
       </div>}
+      </>}
       {privateData.loading && <p role="status">{t('common.loading')}</p>}
-      {filter !== 0 && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
-      {!hideRail && <div
+      {allView && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
+      {allView && !hideRail && <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}
         className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @places-pair:auto-cols-[calc(50%-6px)] @places-trio:auto-cols-[calc((100%-24px)/3)]"
@@ -222,7 +238,7 @@ export default function JourneyPlaces({
           {privateData.error&&<p role="alert">{t('profile.travelSaveError')}</p>}
         </DialogContent>}
       </Dialog>
-      {!shown.length && !privateData.loading && !privateData.error && (
+      {(allView || filter === 0) && !shown.length && !privateData.loading && !privateData.error && (
         <div className="grid justify-items-center gap-2 rounded-ui-xl bg-card p-6">
           <span>{t('profile.travelNoResults')}</span>
           <Button
