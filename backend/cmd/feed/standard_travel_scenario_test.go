@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -414,6 +415,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 
 	expenseIDs := map[string]string{}
 	expenseBodies := map[string]map[string]any{}
+	expenseSnapshots := map[string]travelExpense{}
 	checkShares := func(got travelExpense, want map[string]int64, amount int64) {
 		t.Helper()
 		if got.AmountMinor != amount || len(got.Participants) != len(want) {
@@ -428,7 +430,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 					found = true
 				}
 			}
-			if !found || seen[part.UserID] {
+			if !found || seen[part.UserID] || part.Parts != nil {
 				t.Fatal("expense share mismatch", part)
 			}
 			seen[part.UserID] = true
@@ -453,14 +455,23 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		expenseBodies[ex.Key] = body
 		var got travelExpense
 		decode(call("owner", "POST", own+"/expenses", body, 201), &got)
-		if got.ID != id || got.Version != 1 || got.Currency != ex.Currency {
-			t.Fatal("expense mismatch", got)
+		if got.ID != id || got.Version != 1 || got.Currency != ex.Currency || got.CreatorID != actors["owner"] || got.Name != ex.Name || got.PaidBy != actors[ex.PaidBy] || got.Day != data.Stages[0].Day || got.SplitMethod != ex.SplitMethod {
+			t.Fatal("expense metadata mismatch", ex.Key)
 		}
 		checkShares(got, ex.Shares, ex.AmountMinor)
-		decode(call("owner", "POST", own+"/expenses", body, 200), &got)
-		checkShares(got, ex.Shares, ex.AmountMinor)
+		expenseSnapshots[got.ID] = got
+		var replay travelExpense
+		decode(call("owner", "POST", own+"/expenses", body, 200), &replay)
+		checkShares(replay, ex.Shares, ex.AmountMinor)
+		if !reflect.DeepEqual(replay, got) {
+			t.Fatal("expense replay changed snapshot", ex.Key)
+		}
 	}
-	call("owner", "PUT", own+"/budgets/VND", map[string]any{"amountMinor": 500000, "version": 0}, 200)
+	var budget travelBudget
+	decode(call("owner", "PUT", own+"/budgets/VND", map[string]any{"amountMinor": 500000, "version": 0}, 200), &budget)
+	if budget != (travelBudget{Currency: "VND", AmountMinor: 500000, Version: 1}) {
+		t.Fatal("budget creation metadata mismatch")
+	}
 	call("friend", "PUT", shared+"/budgets/VND", map[string]any{"amountMinor": 600000, "version": 1}, 403)
 	call("owner", "PUT", own+"/budgets/VND", map[string]any{"amountMinor": 600000, "version": 0}, 409)
 	checkBalances := func(actor string, want map[string]map[string]int64) {
@@ -507,18 +518,46 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	sid := uuid.NewString()
 	settle := map[string]any{"id": sid, "toUserId": actors[st.To], "currency": st.Currency, "amountMinor": st.AmountMinor}
 	p := shared + "/settlements/" + sid
-	call(st.From, "POST", shared+"/settlements", settle, 201)
-	call(st.From, "POST", shared+"/settlements", settle, 200)
+	var sent, settlementReplay travelSettlement
+	decode(call(st.From, "POST", shared+"/settlements", settle, 201), &sent)
+	if sent.ID != sid || sent.FromUserID != actors[st.From] || sent.ToUserID != actors[st.To] || sent.AmountMinor != st.AmountMinor || sent.Currency != st.Currency || sent.Status != "sent" || sent.CreatedAt.IsZero() || sent.ConfirmedAt != nil || sent.CancelledAt != nil || sent.CancelledBy != nil {
+		t.Fatal("settlement creation metadata mismatch")
+	}
+	decode(call(st.From, "POST", shared+"/settlements", settle, 200), &settlementReplay)
+	if !reflect.DeepEqual(settlementReplay, sent) {
+		t.Fatal("settlement creation replay changed snapshot")
+	}
 	checkBalances("owner", data.Balances)
 	call(st.From, "POST", p+"/confirm", nil, 403)
 	call("stranger", "POST", p+"/confirm", nil, 404)
-	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200)
-	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200)
+	var confirmed travelSettlement
+	decode(call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200), &confirmed)
+	wantConfirmed := sent
+	wantConfirmed.Status, wantConfirmed.ConfirmedAt = "confirmed", confirmed.ConfirmedAt
+	if confirmed.ConfirmedAt == nil || confirmed.ConfirmedAt.Before(sent.CreatedAt) || !reflect.DeepEqual(confirmed, wantConfirmed) {
+		t.Fatal("settlement confirmation changed original metadata")
+	}
+	settlementReplay = travelSettlement{}
+	decode(call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 200), &settlementReplay)
+	if !reflect.DeepEqual(settlementReplay, confirmed) {
+		t.Fatal("settlement confirmation replay changed snapshot")
+	}
 	old := data.Balances[st.Currency]
 	data.Balances[st.Currency] = st.ConfirmedBalances
 	checkBalances("owner", data.Balances)
-	call(st.From, "POST", p+"/cancel", nil, 200)
-	call(st.From, "POST", p+"/cancel", nil, 200)
+	var cancelled travelSettlement
+	decode(call(st.From, "POST", p+"/cancel", nil, 200), &cancelled)
+	wantCancelled := confirmed
+	canceller := actors[st.From]
+	wantCancelled.Status, wantCancelled.CancelledAt, wantCancelled.CancelledBy = "cancelled", cancelled.CancelledAt, &canceller
+	if cancelled.CancelledAt == nil || cancelled.CancelledAt.Before(*confirmed.ConfirmedAt) || !reflect.DeepEqual(cancelled, wantCancelled) {
+		t.Fatal("settlement cancellation changed historical metadata")
+	}
+	settlementReplay = travelSettlement{}
+	decode(call(st.From, "POST", p+"/cancel", nil, 200), &settlementReplay)
+	if !reflect.DeepEqual(settlementReplay, cancelled) {
+		t.Fatal("settlement cancellation replay changed snapshot")
+	}
 	data.Balances[st.Currency] = old
 	checkBalances("owner", data.Balances)
 	call(st.To, "POST", own+"/settlements/"+sid+"/confirm", nil, 409)
@@ -529,6 +568,13 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	var edited travelExpense
 	decode(call("owner", "PUT", ep, eb, 200), &edited)
 	checkShares(edited, data.ExpenseEdit.Shares, data.ExpenseEdit.AmountMinor)
+	wantEdited := expenseSnapshots[expenseIDs[data.ExpenseEdit.Key]]
+	wantEdited.AmountMinor, wantEdited.Version = data.ExpenseEdit.AmountMinor, wantEdited.Version+1
+	wantEdited.Participants = edited.Participants
+	if !reflect.DeepEqual(edited, wantEdited) {
+		t.Fatal("expense edit changed unrelated metadata")
+	}
+	expenseSnapshots[edited.ID] = edited
 	call("owner", "PUT", ep, eb, 409)
 	data.Balances["JPY"] = data.ExpenseEdit.Balances
 	// Reopen the service after replaying migrations, then compare cross-resource
@@ -610,7 +656,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		var pkg travelOfflinePackage
 		w := request(a, "GET", base(a)+"/offline-package", "", "", nil, 200)
 		decode(w.Body.Bytes(), &pkg)
-		if pkg.ViewerID != actors[a] || pkg.OwnerID != actors["owner"] || pkg.Trip["id"] != trips["shared"] || len(pkg.Stages) != 2 || len(pkg.Expenses) != 3 || len(pkg.Budgets) != 1 || pkg.Budgets[0].AmountMinor != 500000 || pkg.CanEdit != (a == "owner" || a == "friend") {
+		if pkg.ViewerID != actors[a] || pkg.OwnerID != actors["owner"] || pkg.Trip["id"] != trips["shared"] || len(pkg.Stages) != 2 || len(pkg.Expenses) != 3 || len(pkg.Budgets) != 1 || pkg.Budgets[0] != budget || pkg.CanEdit != (a == "owner" || a == "friend") {
 			t.Fatal("offline projection mismatch", a)
 		}
 		if (a == "owner") != (pkg.Trip["destination"] != nil) {
@@ -676,8 +722,8 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 					checkShares(v, shares, amount)
 				}
 			}
-			if !found || seenExpenses[v.ID] {
-				t.Fatal("offline expense mismatch", v.ID)
+			if want, ok := expenseSnapshots[v.ID]; !found || seenExpenses[v.ID] || !ok || !reflect.DeepEqual(v, want) {
+				t.Fatal("offline expense metadata mismatch", v.ID)
 			}
 			seenExpenses[v.ID] = true
 		}
@@ -812,7 +858,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	}
 	var history struct{ Items []travelSettlement }
 	decode(call("owner", "GET", own+"/settlements", nil, 200), &history)
-	if len(history.Items) != 1 || history.Items[0].ID != sid || history.Items[0].Status != "cancelled" || history.Items[0].ConfirmedAt == nil || history.Items[0].CancelledAt == nil {
+	if len(history.Items) != 1 || !reflect.DeepEqual(history.Items[0], cancelled) {
 		t.Fatal("settlement history lost", history)
 	}
 	// Old capability must fail after membership revocation. First share the
