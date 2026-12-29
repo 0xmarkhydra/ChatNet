@@ -79,7 +79,11 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	}
 	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE buyer_id=ANY($1::bigint[]) OR seller_id=ANY($1::bigint[])", ids[:])
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')", ids[0], ids[1])
+	favorites := []string{"sovi-hi", "cat-01-curious"}
 	for i, id := range ids {
+		exec("INSERT INTO user_sticker_favorites(user_id,sticker_id) SELECT $1,id FROM stickers WHERE slug=$2", id, favorites[i])
+		exec(`INSERT INTO travel_passport_settings(user_id,visibility,pinned_badge,appearance_json)
+			VALUES($1,'private',$2,jsonb_build_object('tagline',$2::text))`, id, marks[i])
 		var post, order int64
 		if err = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'private') RETURNING id", id, marks[i]).Scan(&post); err != nil {
 			t.Fatal(err)
@@ -176,6 +180,21 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 				t.Fatalf("foreign or secret data in %s", f.Name)
 			}
 			switch f.Name {
+			case "travel_passport_settings.json":
+				var settings []struct {
+					Visibility string
+					Badge      string `json:"pinned_badge"`
+					Appearance struct{ Tagline string }
+				}
+				if err := json.Unmarshal(b, &settings); err != nil || len(settings) != 1 ||
+					settings[0].Visibility != "private" || settings[0].Badge != marks[i] || settings[0].Appearance.Tagline != marks[i] {
+					t.Fatal("missing or foreign passport preferences", err)
+				}
+			case "sticker_favorites.json":
+				var rows []struct{ Slug string }
+				if err := json.Unmarshal(b, &rows); err != nil || len(rows) != 1 || rows[0].Slug != favorites[i] {
+					t.Fatal("expected only the owner's favorite sticker", rows, err)
+				}
 			case "comments.json", "stories.json", "trip_packing.json", "trip_documents.json", "saved_custom_places.json", "market_products.json", "market_reviews.json", "place_reviews.json", "events.json", "translation_history.json", "security_history.json", "trip_stages.json":
 				if !bytes.Contains(b, []byte(marks[i])) {
 					t.Fatalf("own data absent in %s", f.Name)

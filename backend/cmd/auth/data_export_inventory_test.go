@@ -49,6 +49,7 @@ var exportUserTables = map[string]string{
 	"user_blocks":                  "blocks",
 	"user_follows":                 "follows",
 	"user_preferences":             "preferences",
+	"user_sticker_favorites":       "sticker_favorites",
 }
 var excludedUserTables = map[string]string{
 	"account_data_exports":           "Export queue/download leases and deletion workflow records are internal operations, not exported recursively.",
