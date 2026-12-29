@@ -875,4 +875,47 @@ func TestStandardChatScenarioIntegration(t *testing.T) {
 	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages)+1 {
 		t.Fatalf("durable rows %d err=%v", count, e)
 	}
+	// Forward an ordinary public-channel message after the local history clear.
+	// The destination keeps its own snapshot when the source is edited later.
+	source := saved["public1"]
+	body := map[string]any{"forwarded": true, "forwardSourceMessageId": source.ID, "clientId": "fixture-forward-after-clear"}
+	var forwarded message
+	decode(t, call(t, "owner", "POST", path("direct")+"/messages", body, 201), &forwarded)
+	if forwarded.ID == source.ID || forwarded.ID <= later.ID || forwarded.ConversationID != direct.ID || forwarded.SenderID != actors["owner"] || !forwarded.Forwarded || forwarded.Text != source.Text || forwarded.ReplyToMessageID != nil || len(forwarded.Attachments) != 0 {
+		t.Fatalf("wrong forward snapshot: %+v", forwarded)
+	}
+	verifyFanout(t, forwarded, []string{"owner", "friend"})
+	var sourceText string
+	if e = db.QueryRow(ctx, "SELECT text FROM messages WHERE id=$1", source.ID).Scan(&sourceText); e != nil || sourceText != source.Text {
+		t.Fatalf("forward changed source: %q %v", sourceText, e)
+	}
+	updatedText := "QA · Điểm đến mới 日本"
+	var editedSource message
+	decode(t, call(t, "owner", "PATCH", fmt.Sprintf("/api/messages/%d", source.ID), map[string]string{"text": updatedText}, 200), &editedSource)
+	if editedSource.ID != source.ID || editedSource.Text != updatedText || editedSource.EditedAt == nil {
+		t.Fatal("source edit did not persist")
+	}
+	for _, actor := range []string{"owner", "friend"} {
+		var history []message
+		decode(t, call(t, actor, "GET", fmt.Sprintf("%s/messages?after=%d", path("direct"), saved["direct3"].ID), nil, 200), &history)
+		if len(history) != 2 || history[0].ID != later.ID || history[1].ID != forwarded.ID || history[1].Text != source.Text || !history[1].Forwarded || history[1].ClientID != forwarded.ClientID || !history[1].CreatedAt.Equal(forwarded.CreatedAt) {
+			t.Fatalf("forward snapshot changed for %s: %+v", actor, history)
+		}
+	}
+	for range 2 {
+		var replay message
+		decode(t, call(t, "owner", "POST", path("direct")+"/messages", body, 200), &replay)
+		if replay.ID != forwarded.ID || replay.Text != source.Text || !replay.Forwarded || !replay.CreatedAt.Equal(forwarded.CreatedAt) {
+			t.Fatalf("forward replay changed snapshot: %+v", replay)
+		}
+		verifyFanout(t, replay, nil)
+	}
+	var durableText string
+	var durableForwarded bool
+	if e = db.QueryRow(ctx, "SELECT text,forwarded FROM messages WHERE id=$1 AND conversation_id=$2", forwarded.ID, direct.ID).Scan(&durableText, &durableForwarded); e != nil || durableText != source.Text || !durableForwarded {
+		t.Fatalf("durable forward changed: %q %v %v", durableText, durableForwarded, e)
+	}
+	if e = db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE conversation_id=ANY($1::bigint[])", []int64{direct.ID, group.ID}).Scan(&count); e != nil || count != len(data.Messages)+2 {
+		t.Fatalf("forward duplicate or lost rows: %d %v", count, e)
+	}
 }
