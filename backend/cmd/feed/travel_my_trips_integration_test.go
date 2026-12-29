@@ -67,7 +67,7 @@ func TestMyTravelTripsIntegration(t *testing.T) {
 		for i, uid := range ids {
 			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
 			for bucket := firstBucket; bucket <= end; bucket++ {
-				for _, scope := range []string{"travel-invite-write", "travel-invites", "travel-member-write", "travel-trips-list"} {
+				for _, scope := range []string{"travel-invite-write", "travel-invites", "travel-member-write", "travel-trips-list", "travel-trip"} {
 					owned = append(owned, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
 				}
 			}
@@ -213,5 +213,49 @@ func TestMyTravelTripsIntegration(t *testing.T) {
 	var old struct{ Trips []travelTrip }
 	if err = json.Unmarshal(req(1, "GET", "/api/feed/travel/passports/"+names[1]+"/trips", "", 200), &old); err != nil || len(old.Trips) != 4 {
 		t.Fatal("legacy trip API changed", old, err)
+	}
+	// Both ends of a single-day trip are inclusive in UTC. Simulate the
+	// calendar advancing by moving only the synthetic trip's dates.
+	putCurrent := func(id, start, end string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"title":"Fixture","destination":"Fixture","startDate":%q,"endDate":%q,"current":true,"lookingForCompanion":true}`, start, end)
+		req(1, "PUT", base+"/"+id, body, 200)
+	}
+	putCurrent(current, day(0), day(0))
+	checkDay := func(id, group, start, end string, active bool) {
+		t.Helper()
+		v := find(list(base), 1, id)
+		if v == nil || v.TimeGroup != group || v.Current != active || v.LookingForCompanion != active ||
+			v.StartDate == nil || *v.StartDate != start || v.EndDate == nil || *v.EndDate != end || v.MemberCount != 1 {
+			t.Fatal("day boundary or current-trip projection mismatch", id, v)
+		}
+	}
+	checkDay(current, "current", day(0), day(0), true)
+	exec("UPDATE travel_trips SET start_date=$3::date,end_date=$3::date WHERE user_id=$1 AND id=$2::uuid", ids[1], current, day(-1))
+	checkDay(current, "past", day(-1), day(-1), false)
+	putCurrent(upcoming, day(0), day(0))
+	checkDay(upcoming, "current", day(0), day(0), true)
+	checkDay(current, "past", day(-1), day(-1), false)
+	var retired, retiredCompanion bool
+	if err := db.QueryRow(ctx, "SELECT current_trip,looking_for_companion FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", ids[1], current).Scan(&retired, &retiredCompanion); err != nil || retired || retiredCompanion {
+		t.Fatal("expired current trip was not retired atomically", err)
+	}
+	snapshot := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(t) ORDER BY user_id,id)::text FROM travel_trips t WHERE user_id=ANY($1::bigint[])", ids[:]).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before := snapshot()
+	beforeList := string(req(1, "GET", base, "", 200))
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if snapshot() != before || string(req(1, "GET", base, "", 200)) != beforeList {
+		t.Fatal("migration changed the retired or new current trip")
 	}
 }
