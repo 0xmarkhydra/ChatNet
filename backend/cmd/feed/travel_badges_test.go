@@ -149,36 +149,78 @@ func TestTravelPinnedBadgeIntegration(t *testing.T) {
 		t.Fatalf("summary %+v", out)
 	}
 	// Ẩm thực: whole-word #amthuc on public check-ins only.
-	post := func(content, visibility string) {
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	post := func(content, visibility string, at time.Time) int64 {
 		t.Helper()
-		if _, err := db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,$3)`, id, content, visibility); err != nil {
+		var postID int64
+		if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,visibility,created_at) VALUES($1,$2,$3,$4) RETURNING id`, id, content, visibility, at).Scan(&postID); err != nil {
 			t.Fatal(err)
 		}
+		return postID
 	}
 	for i := 0; i < 14; i++ {
-		post(fmt.Sprintf("📍 Quán %d\nNgon quá #AmThuc", i), "public")
+		post(fmt.Sprintf("📍 Quán %d\nNgon quá #AmThuc", i), "public", base.Add(time.Duration(i)*time.Minute))
 	}
-	post("📍 Quán khác\n#amthucviet", "public")
-	post("📍 Quán bạn bè\n#amthuc", "friends")
-	post("Không check-in #amthuc", "public")
+	post("📍 Quán khác\n#amthucviet", "public", base)
+	post("📍 Quán bạn bè\n#amthuc", "friends", base)
+	post("Không check-in #amthuc", "public", base)
 	request("PUT", "/api/feed/travel/me/pinned-badge", `{"badge":"local_food"}`, 200)
-	food := func() travelBadge {
+	food := func(count int, unlockedAt *time.Time) {
 		t.Helper()
-		var out travelPassport
-		if err := json.Unmarshal(request("GET", "/api/feed/travel/passports/"+name, "", 200).Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
+		// Identical reads from independently issued synthetic owner tokens.
+		for i := 0; i < 2; i++ {
+			var out travelPassport
+			if err := json.Unmarshal(request("GET", "/api/feed/travel/passports/"+name, "", 200).Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+			want := travelBadge{ID: badgeLocalFood, Rarity: "rare", XP: 250, Current: count, Target: 15, Unlocked: unlockedAt != nil, UnlockedAt: unlockedAt}
+			b := badgeByID(t, out.BadgeProgress, badgeLocalFood)
+			if b.UnlockedAt != nil {
+				at := b.UnlockedAt.UTC()
+				b.UnlockedAt = &at
+			}
+			if !reflect.DeepEqual(b, want) {
+				t.Fatalf("food badge: got %+v, want %+v", b, want)
+			}
+			xp, pin := 0, ""
+			if unlockedAt != nil {
+				xp, pin = 250, badgeLocalFood
+			}
+			if out.PinnedBadge != pin || out.Level == nil || out.Level.XP != xp {
+				t.Fatalf("pin/XP: pin %q level %+v, want %q/%d", out.PinnedBadge, out.Level, pin, xp)
+			}
 		}
-		if b := badgeByID(t, out.BadgeProgress, badgeLocalFood); b.Unlocked != (out.PinnedBadge == badgeLocalFood) {
-			t.Fatalf("pin shown for a locked badge: %+v %q", b, out.PinnedBadge)
+		var saved string
+		if err := db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&saved); err != nil || saved != badgeLocalFood {
+			t.Fatalf("stored pin changed: %q %v", saved, err)
 		}
-		return badgeByID(t, out.BadgeProgress, badgeLocalFood)
 	}
-	if b := food(); b.Unlocked || b.Current != 14 {
-		t.Fatalf("14 tagged check-ins %+v", b)
+	food(14, nil)
+	fifteenthAt, sixteenthAt := base.Add(14*time.Minute), base.Add(15*time.Minute)
+	const original = "📍 Bún chả\n#amthuc"
+	fifteenth := post(original, "public", fifteenthAt)
+	food(15, &fifteenthAt)
+	sixteenth := post("📍 Bánh mì\n#amthuc", "public", sixteenthAt)
+	food(15, &fifteenthAt)
+	edit := func(postID int64, content string) {
+		t.Helper()
+		tag, err := db.Exec(ctx, `UPDATE posts SET content=$1 WHERE id=$2 AND user_id=$3`, content, postID, id)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("edit fixture: %v %v", tag, err)
+		}
 	}
-	post("📍 Bún chả\n#amthuc", "public")
-	if b := food(); !b.Unlocked || b.Current != 15 || b.UnlockedAt == nil {
-		t.Fatalf("15 tagged check-ins %+v", b)
+	// A tag edit shifts the derived unlock timestamp to the next qualifying
+	// check-in. Removing the last qualifying tag hides rather than clears the pin.
+	edit(fifteenth, "📍 Bún chả")
+	food(15, &sixteenthAt)
+	edit(sixteenth, "📍 Bánh mì")
+	food(14, nil)
+	edit(fifteenth, original)
+	food(15, &fifteenthAt)
+	var content string
+	var created time.Time
+	if err := db.QueryRow(ctx, `SELECT content,created_at FROM posts WHERE id=$1 AND user_id=$2`, fifteenth, id).Scan(&content, &created); err != nil || content != original || !created.Equal(fifteenthAt) {
+		t.Fatalf("stored restored check-in: %q %v %v", content, created, err)
 	}
 	request("PUT", "/api/feed/travel/me/pinned-badge", `{"badge":""}`, 200)
 	var cleared *string
