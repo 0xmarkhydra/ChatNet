@@ -104,3 +104,54 @@ func TestTravelTripValidation(t *testing.T) {
 		t.Fatal("invalid dates accepted")
 	}
 }
+
+// A passport rebuilt from the same visits must retain its earliest evidence
+// and stable ordering regardless of import order or duplicate deliveries.
+func TestTravelVisitReplayOrderIndependence(t *testing.T) {
+	first := time.Date(2024, time.February, 29, 23, 59, 59, 999999000, time.UTC)
+	next := first.Add(time.Microsecond)
+	later := first.Add(24 * time.Hour)
+	events := []travelVisit{
+		{"VN", later},
+		{"JP", next},
+		{"KR", first},
+		{"VN", first},
+		{"JP", later},
+		{"", first.Add(-time.Hour)},
+	}
+	want := []travelVisit{{"KR", first}, {"VN", first}, {"JP", next}}
+	orders := 0
+	var permute func(int)
+	permute = func(i int) {
+		if i < len(events) {
+			for j := i; j < len(events); j++ {
+				events[i], events[j] = events[j], events[i]
+				permute(i + 1)
+				events[i], events[j] = events[j], events[i]
+			}
+			return
+		}
+		orders++
+		visits := map[string]time.Time{}
+		for _, v := range events {
+			travelRemember(visits, v.Code, v.FirstVisitedAt)
+		}
+		if got := travelVisitList(visits); !reflect.DeepEqual(got, want) {
+			t.Fatalf("order %d: got %+v, want %+v", orders, got, want)
+		}
+		for j := len(events) - 1; j >= 0; j-- {
+			v := events[j]
+			travelRemember(visits, v.Code, v.FirstVisitedAt)
+		}
+		if got := travelVisitList(visits); !reflect.DeepEqual(got, want) {
+			t.Fatalf("replay of order %d: got %+v, want %+v", orders, got, want)
+		}
+	}
+	permute(0)
+	if orders != 720 {
+		t.Fatalf("checked %d orders, want 720", orders)
+	}
+	if got := travelVisitList(nil); got == nil || len(got) != 0 {
+		t.Fatalf("empty passport must have an empty list: %#v", got)
+	}
+}
