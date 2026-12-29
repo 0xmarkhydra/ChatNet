@@ -251,20 +251,25 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 	// Pair adjacent accepted and pending actors with a visible accepted mutual.
 	// Compute counts independently from the seeded graph (no target-target blocks).
 	counts := map[int64]int64{}
+	var edgeA, edgeB []int64
 	for i := 0; i+2 < len(model); i += 4 {
 		a, b := model[i], model[i+2] // both accepted
-		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", a.ID, b.ID)
+		edgeA, edgeB = append(edgeA, a.ID), append(edgeB, b.ID)
 		if !a.BlockedByMe && !a.BlockedByOther && !b.BlockedByMe && !b.BlockedByOther {
 			counts[a.ID]++
 			counts[b.ID]++
 		}
 		if i+1 < len(model) {
 			p := model[i+1]
-			exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted')", a.ID, p.ID)
+			edgeA, edgeB = append(edgeA, a.ID), append(edgeB, p.ID)
 			if !a.BlockedByMe && !a.BlockedByOther && !p.BlockedByMe && !p.BlockedByOther {
 				counts[p.ID]++
 			}
 		}
+	}
+	for i := 0; i < len(edgeA); i += 500 {
+		end := min(i+500, len(edgeA))
+		exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) SELECT LEAST(a,b),GREATEST(a,b),a,'accepted' FROM unnest($1::bigint[],$2::bigint[]) AS edges(a,b)", edgeA[i:end], edgeB[i:end])
 	}
 	for i, row := range model {
 		blocked := row.BlockedByMe || row.BlockedByOther
