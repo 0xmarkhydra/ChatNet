@@ -69,6 +69,22 @@ func TestMarketStockStatusBatchIntegration(t *testing.T) {
 		}
 		defer func(id int64) { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) }(ids[i])
 		sid := uuid.NewString()
+		active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid)
+		revoked := fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid)
+		if n, e := rdb.Exists(ctx, active, revoked).Result(); e != nil || n != 0 {
+			t.Fatal("fixture session cache unavailable", e)
+		}
+		defer func() {
+			c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if e := rdb.Del(c, active, revoked).Err(); e != nil {
+				t.Error(e)
+				return
+			}
+			if n, e := rdb.Exists(c, active, revoked).Result(); e != nil || n != 0 {
+				t.Error("fixture session keys remain", e)
+			}
+		}()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", name+"-fixture", ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {
@@ -208,4 +224,38 @@ func TestMarketStockStatusBatchIntegration(t *testing.T) {
 	state(legacy, marketOrderCancelled, false, 2, 2)
 	stock(legacy, n, "p.stock=i.quantity")
 	takeEvents(buyer, seller)
+	// Both the previously reserved order and the legacy unreserved order
+	// must remain terminal across upgrades, without a second stock credit.
+	snapshot := func() string {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+		 'products',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM market_products p WHERE seller_id=$1),
+		 'orders',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM market_orders o WHERE seller_id=$1),
+		 'items',(SELECT jsonb_agg(to_jsonb(i) ORDER BY order_id,product_id) FROM market_order_items i WHERE order_id IN ($2,$3)),
+		 'history',(SELECT jsonb_agg(to_jsonb(h) ORDER BY id) FROM market_order_history h WHERE order_id IN ($2,$3)),
+		 'notifications',(SELECT jsonb_agg(to_jsonb(n) ORDER BY id) FROM market_order_notifications n WHERE order_id IN ($2,$3)))::text`, seller, id, legacy).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	before := snapshot()
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cancelled := range []int64{id, legacy} {
+		for _, actor := range []int{0, 1} {
+			r := call(cancelled, actor, marketOrderCancelled)
+			if r.code != 200 || r.order.ID != cancelled || r.order.Status != marketOrderCancelled || r.order.InventoryReserved {
+				t.Fatal("cancelled order replay changed terminal state", cancelled, actor)
+			}
+		}
+		stock(cancelled, n, "p.stock=i.quantity")
+	}
+	takeEvents()
+	if snapshot() != before {
+		t.Fatal("migration or cancel replay changed stock, order history or notifications")
+	}
 }
