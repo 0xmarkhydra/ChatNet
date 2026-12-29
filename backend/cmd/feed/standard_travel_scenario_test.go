@@ -277,16 +277,25 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	tripSpecs := make(map[string]travelTrip, len(data.Trips))
+	checkTrip := func(got, want travelTrip) {
+		t.Helper()
+		if got.ID != want.ID || got.Title != want.Title || got.Destination != want.Destination ||
+			got.StartDate != want.StartDate || got.EndDate != want.EndDate || got.Shared != want.Shared ||
+			got.Current != want.Current || got.LookingForCompanion != want.LookingForCompanion || got.Cover != nil {
+			t.Fatalf("trip content changed for %s", want.ID)
+		}
+	}
 	for _, tr := range data.Trips {
 		tr.ID = uuid.NewString()
 		trips[tr.Key] = tr.ID
 		p := "/api/feed/travel/me/trips/" + tr.ID
 		var got travelTrip
 		decode(call("owner", "PUT", p, tr.travelTrip, 200), &got)
-		if got.ID != tr.ID || got.Title != tr.Title || got.Shared != tr.Shared {
-			t.Fatal("trip mismatch", got)
-		}
-		call("owner", "PUT", p, tr.travelTrip, 200)
+		checkTrip(got, tr.travelTrip)
+		tripSpecs[tr.ID] = tr.travelTrip
+		decode(call("owner", "PUT", p, tr.travelTrip, 200), &got)
+		checkTrip(got, tr.travelTrip)
 	}
 	own := "/api/feed/travel/me/trips/" + trips["shared"]
 	shared := "/api/feed/travel/shared/" + names["owner"] + "/" + trips["shared"]
@@ -366,6 +375,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		call("owner", "PUT", "/api/feed/travel/me/journal/"+journalIDs[j.Key], body, 204)
 	}
 	docIDs := map[string]string{}
+	docSnapshots := make(map[string]travelDocument, len(data.Documents))
 	for _, d := range data.Documents {
 		body := map[string]any{"kind": d.Kind, "name": d.Name, "shared": d.Shared}
 		var raw []byte
@@ -386,8 +396,14 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		if got.ID == "" || got.Name != d.Name || got.Shared != d.Shared || strings.Contains(string(raw), "s3://") || strings.Contains(string(raw), "X-Amz-") {
 			t.Fatal("document mismatch", d.Key)
 		}
+		if got.CreatorID != actors[d.Actor] || got.Kind != d.Kind || got.EventAt != nil ||
+			got.BookingCode != "" || got.UpdatedAt.IsZero() || (got.Attachment != nil) != d.File {
+			t.Fatal("document fields mismatch", d.Key)
+		}
+		docSnapshots[got.ID] = got
 		if d.File {
-			if got.Attachment == nil || got.Attachment.SizeBytes != int64(len(pdf)) {
+			if got.Attachment == nil || got.Attachment.SizeBytes != int64(len(pdf)) ||
+				got.Attachment.Name != "fixture.pdf" || got.Attachment.ContentType != "application/pdf" {
 				t.Fatal("missing ticket file")
 			}
 			if b := request(d.Actor, "GET", got.Attachment.DownloadURL, "", "", nil, 200).Body.Bytes(); !bytes.Equal(b, pdf) {
@@ -536,10 +552,14 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 	if len(ownTrips.Trips) != 2 {
 		t.Fatal("own trips missing", ownTrips)
 	}
+	seenTrips := make(map[string]bool, len(ownTrips.Trips))
 	for _, tr := range ownTrips.Trips {
-		if tr.ID != trips["private"] && tr.ID != trips["shared"] {
-			t.Fatal("unexpected owned trip")
+		want, ok := tripSpecs[tr.ID]
+		if !ok || seenTrips[tr.ID] {
+			t.Fatal("unexpected or duplicate owned trip")
 		}
+		checkTrip(tr, want)
+		seenTrips[tr.ID] = true
 	}
 	var privatePackage travelOfflinePackage
 	decode(call("owner", "GET", "/api/feed/travel/me/trips/"+trips["private"]+"/offline-package", nil, 200), &privatePackage)
@@ -562,18 +582,25 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		}
 		var notes struct{ Notes []travelNote }
 		decode(call(a, "GET", "/api/feed/travel/passports/"+names["owner"]+"/journal", nil, 200), &notes)
-		expected := map[string]string{}
+		expected := map[string]travelNote{}
 		for _, j := range data.Journal {
 			if slices.Contains(j.VisibleTo, a) {
-				expected[journalIDs[j.Key]] = j.Note
+				tid, owner := trips["shared"], actors["owner"]
+				expected[journalIDs[j.Key]] = travelNote{Note: j.Note, Day: data.Stages[0].Day, Shared: j.Shared, TripID: &tid, TripOwnerID: &owner}
 			}
 		}
 		if len(notes.Notes) != len(expected) {
 			t.Fatal("journal visibility", a, notes)
 		}
 		for _, n := range notes.Notes {
-			if expected[n.ID] != n.Note {
-				t.Fatal("journal mismatch", a, n)
+			want, ok := expected[n.ID]
+			if !ok || n.Note != want.Note || n.Day != want.Day || n.Shared != want.Shared ||
+				n.TripID == nil || *n.TripID != *want.TripID || n.TripOwnerID == nil ||
+				*n.TripOwnerID != *want.TripOwnerID || n.Title != nil || len(n.Photos) != 0 {
+				t.Fatal("journal mismatch", a, n.ID)
+			}
+			if _, err := time.Parse(time.RFC3339Nano, n.UpdatedAt); err != nil {
+				t.Fatal("invalid journal update time", n.ID)
 			}
 			delete(expected, n.ID)
 		}
@@ -664,13 +691,22 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 			t.Fatal("offline document visibility", a)
 		}
 		for _, d := range pkg.Documents {
-			if expectedDocs[d.ID] != d.Name {
+			want, ok := docSnapshots[d.ID]
+			if !ok || expectedDocs[d.ID] != d.Name || d.CreatorID != want.CreatorID ||
+				d.Kind != want.Kind || d.Shared != want.Shared || d.BookingCode != want.BookingCode ||
+				d.EventAt != nil || !d.UpdatedAt.Equal(want.UpdatedAt) || (d.Attachment == nil) != (want.Attachment == nil) {
 				t.Fatal("offline doc mismatch", a, d.ID)
+			}
+			if d.Attachment != nil && (d.Attachment.Name != want.Attachment.Name ||
+				d.Attachment.ContentType != want.Attachment.ContentType || d.Attachment.SizeBytes != want.Attachment.SizeBytes) {
+				t.Fatal("offline file metadata mismatch", d.ID)
 			}
 			delete(expectedDocs, d.ID)
 		}
 		if a == "owner" {
-			if len(pkg.Files) != 1 || pkg.Files[0].SizeBytes != int64(len(pdf)) {
+			if len(pkg.Files) != 1 || pkg.Files[0].SizeBytes != int64(len(pdf)) ||
+				pkg.Files[0].Resource != "document" || pkg.Files[0].ResourceID != docIDs["private"] ||
+				pkg.Files[0].Name != "fixture.pdf" || pkg.Files[0].ContentType != "application/pdf" {
 				t.Fatal("owner file manifest")
 			}
 		} else if len(pkg.Files) != 0 {
@@ -769,6 +805,7 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		if len(visible.Trips) != 1 || visible.Trips[0].ID != trips["shared"] {
 			t.Fatal("passport exposed private trip", a, visible)
 		}
+		checkTrip(visible.Trips[0], tripSpecs[trips["shared"]])
 	}
 	for _, a := range []string{"blocked", "reverse"} {
 		call(a, "GET", "/api/feed/travel/passports/"+names["owner"]+"/trips", nil, 404)
