@@ -259,7 +259,7 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	exec("INSERT INTO travel_trip_budgets(user_id,trip_id,currency,amount_minor,version) VALUES($1,$2,'VND',2500000,3),($1,$2,'JPY',20000,1)", u[0], tripID)
 	exec("INSERT INTO travel_import_receipts(user_id,id,payload_hash) VALUES($1,$2,decode(repeat('ef',32),'hex'))", u[0], uuid.NewString())
 	exec("INSERT INTO travel_wishes(user_id,code) VALUES($1,'VN'),($1,'JP')", u[0])
-	exec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'private')", u[0])
+	exec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,'private'),($2,'counts'),($3,'details')", u[0], u[1], u[2])
 	callID := "call_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	exec("INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room,ended_at) VALUES($1,$2,$3,'video','cancelled',$4,NOW())", callID, f.Group, u[0], "cn_"+strings.ReplaceAll(uuid.NewString(), "-", ""))
 	exec("INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at) VALUES($1,$2,'host',NOW(),NOW(),NULL),($1,$3,'participant',NULL,NOW(),NOW())", callID, u[0], u[1])
@@ -370,6 +370,77 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 			t.FailNow()
 		}
 	}
+	// Model the pre-103/106/107 layout only in this owned synthetic schema.
+	// Before removing additive columns/tables, prove that no user data would
+	// be discarded. Static catalog seeds may be recreated; compare their
+	// logical content and IDs without the newly created timestamps.
+	legacy := snapshot(false)
+	if legacy["user_sticker_favorites"].Count != 0 || legacy["sticker_packs"].Count != 6 || legacy["stickers"].Count != 78 {
+		t.Fatal("unexpected initial sticker catalog")
+	}
+	var customized int64
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM travel_passport_settings WHERE appearance_json IS NOT NULL OR photos_json<>'[]'::jsonb").Scan(&customized); err != nil || customized != 0 {
+		t.Fatal("refusing to model old passport schema with user customization")
+	}
+	seedDigest := func(table string) [32]byte {
+		t.Helper()
+		var raw string
+		if err := db.QueryRow(ctx, "SELECT coalesce(jsonb_agg(v ORDER BY v::text)::text,'[]') FROM (SELECT to_jsonb(t)-'created_at'-'updated_at' v FROM "+pgx.Identifier{schema, table}.Sanitize()+" t) rows").Scan(&raw); err != nil {
+			t.Fatal("cannot snapshot catalog seed", table)
+		}
+		return sha256.Sum256([]byte(raw))
+	}
+	packs, stickers := seedDigest("sticker_packs"), seedDigest("stickers")
+	exec("DROP TABLE " + pgx.Identifier{schema, "user_sticker_favorites"}.Sanitize() + ", " + pgx.Identifier{schema, "stickers"}.Sanitize() + ", " + pgx.Identifier{schema, "sticker_packs"}.Sanitize())
+	exec("ALTER TABLE " + pgx.Identifier{schema, "travel_passport_settings"}.Sanitize() + " DROP COLUMN appearance_json, DROP COLUMN photos_json")
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal("fixture upgrade through 103–107 failed")
+	}
+	if packs != seedDigest("sticker_packs") || stickers != seedDigest("stickers") {
+		t.Fatal("catalog content or identities changed on first upgrade")
+	}
+	afterAdditive := snapshot(false)
+	for _, name := range []string{"sticker_packs", "stickers", "user_sticker_favorites"} {
+		if afterAdditive[name].Count != legacy[name].Count {
+			t.Fatal("incorrect additive table row count", name)
+		}
+		delete(legacy, name)
+		delete(afterAdditive, name)
+	}
+	compare("pre-103/106/107 preserved data and passport defaults", legacy, afterAdditive)
+
+	// Two accounts customize independent passports, one legacy account keeps
+	// NULL appearance and an empty photo list. Store only synthetic metadata;
+	// no storage provider is needed to verify migration preservation.
+	const appearanceA = `{"designId":"01","material":"fabric","foil":"gold","tagline":"Hà Nội • 東京 • 서울","stickers":[
+	{"id":"id-tr","url":"/stickers/sovi/clean/sovi-hi.webp","target":"identity","x":84,"y":22,"scale":0.85,"rotate":8},
+	{"id":"id-br","url":"/stickers/cats/clean/cat-01-curious.webp","target":"identity","x":84,"y":74,"scale":0.85,"rotate":-7},
+	{"id":"prov-br","url":"/stickers/sovi/clean/daily-hungry.webp","target":"provinces","x":76,"y":76,"scale":0.9,"rotate":8},
+	{"id":"ctry-br","url":"/stickers/sovi/clean/sovi-ok.webp","target":"countries","x":76,"y":76,"scale":0.9,"rotate":-9}]}`
+	const appearanceB = `{"designId":null,"material":"plastic","foil":"rose","tagline":"","stickers":[]}`
+	photosA := fmt.Sprintf(`[
+	{"slot":1,"caption":"Hồ Tây","image":{"storageRef":"s3://fixture/chatnet/feed/%d/passport-1.jpg","name":"Hồ Tây.jpg","sizeBytes":32,"contentType":"image/jpeg","kind":"image"}},
+	{"slot":2,"caption":"東京","image":{"storageRef":"s3://fixture/chatnet/feed/%d/passport-2.png","name":"旅.png","sizeBytes":64,"contentType":"image/png","kind":"image"}},
+	{"slot":3,"caption":"서울","image":{"storageRef":"s3://fixture/chatnet/feed/%d/passport-3.jpg","name":"서울.jpg","sizeBytes":128,"contentType":"image/jpeg","kind":"image"}},
+	{"slot":4,"caption":"","image":{"storageRef":"s3://fixture/chatnet/feed/%d/passport-4.jpg","name":"memory.jpg","sizeBytes":256,"contentType":"image/jpeg","kind":"image"}}]`, u[0], u[0], u[0], u[0])
+	photosB := fmt.Sprintf(`[{"slot":4,"caption":"Đà Lạt","image":{"storageRef":"s3://fixture/chatnet/feed/%d/passport-4.png","name":"Đà Lạt.png","sizeBytes":96,"contentType":"image/png","kind":"image"}}]`, u[1])
+	exec("UPDATE travel_passport_settings SET appearance_json=$2::jsonb,photos_json=$3::jsonb WHERE user_id=$1", u[0], appearanceA, photosA)
+	exec("UPDATE travel_passport_settings SET appearance_json=$2::jsonb,photos_json=$3::jsonb WHERE user_id=$1", u[1], appearanceB, photosB)
+	exec(`INSERT INTO user_sticker_favorites(user_id,sticker_id) SELECT v.user_id,s.id FROM
+	(VALUES ($1::bigint,'sovi-hi'),($1,'daily-hungry'),($2,'sovi-hi'),($2,'cat-01-curious')) v(user_id,slug)
+	JOIN stickers s USING(slug)`, u[0], u[1])
+	var correct int64
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM travel_passport_settings WHERE
+	(user_id=$1 AND visibility='private' AND appearance_json=$4::jsonb AND photos_json=$5::jsonb)
+	OR (user_id=$2 AND visibility='counts' AND appearance_json=$6::jsonb AND photos_json=$7::jsonb)
+	OR (user_id=$3 AND visibility='details' AND appearance_json IS NULL AND photos_json='[]'::jsonb)`,
+		u[0], u[1], u[2], appearanceA, photosA, appearanceB, photosB).Scan(&correct); err != nil || correct != 3 {
+		t.Fatal("passport fixture lost customized or legacy values")
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM user_sticker_favorites f JOIN stickers s ON s.id=f.sticker_id WHERE
+	(f.user_id=$1 AND s.slug IN ('sovi-hi','daily-hungry')) OR (f.user_id=$2 AND s.slug IN ('sovi-hi','cat-01-curious'))`, u[0], u[1]).Scan(&correct); err != nil || correct != 4 {
+		t.Fatal("favorite fixture missing expected user/sticker pairs")
+	}
 	// Ensure the fixture covers the named domains and all nonempty tables.
 	baseline := snapshot(false)
 	for _, name := range []string{"users", "auth_sessions", "messages", "message_attachments", "group_channel_reads", "posts", "post_attachments", "stories", "story_views", "story_likes", "saved_posts", "saved_collections", "saved_collection_items", "notification_preferences", "call_translation_settings", "travel_packing_items", "travel_expense_settlements", "feed_create_receipts", "saved_places", "saved_custom_places", "travel_trips", "travel_documents", "travel_expenses", "travel_expense_shares", "market_products", "market_orders", "market_order_history", "social_events", "social_event_rsvps", "call_sessions", "call_participants", "call_callback_reminders", "trusted_contacts", "safety_alerts", "safety_alert_recipients"} {
@@ -395,6 +466,7 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"travel_next_polls": 2, "travel_next_poll_options": 4, "travel_next_poll_votes": 3,
 		"travel_trip_join_requests": 2, "travel_trip_budgets": 2,
 		"travel_import_receipts": 1, "travel_wishes": 2,
+		"sticker_packs": 6, "stickers": 78, "user_sticker_favorites": 4, "travel_passport_settings": 3,
 		"market_orders": 3, "market_order_items": 3, "market_order_history": 7,
 		"market_order_notifications": 7, "market_order_reviews": 1,
 		"profile_notes": 2, "friend_contact_metadata": 2, "friend_connections": 4,
@@ -431,6 +503,11 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		{"travel_trip_budgets", "UPDATE travel_trip_budgets SET amount_minor=amount_minor+1 WHERE user_id=$1 AND trip_id=$2 AND currency='JPY'", []any{u[0], tripID}},
 		{"translation_history", "UPDATE translation_history SET translated_text='駅に到着' WHERE user_id=$1 AND target_language='ja'", []any{u[0]}},
 		{"group_channel_reads", "UPDATE group_channel_reads SET last_read_message_id=0 WHERE conversation_id=$1 AND user_id=$2 AND channel_id=$3", []any{f.Group, u[1], f.Channel}},
+		{"sticker_packs", "UPDATE sticker_packs SET sort_order=sort_order+1 WHERE slug='sovi'", nil},
+		{"stickers", "UPDATE stickers SET sort_order=sort_order+1 WHERE slug='sovi-hi'", nil},
+		{"user_sticker_favorites", "UPDATE user_sticker_favorites SET created_at=created_at+interval '1 second' WHERE user_id=$1 AND sticker_id=(SELECT id FROM stickers WHERE slug='sovi-hi')", []any{u[0]}},
+		{"travel_passport_settings", "UPDATE travel_passport_settings SET appearance_json=jsonb_set(appearance_json,'{tagline}',to_jsonb('changed note'::text)) WHERE user_id=$1", []any{u[0]}},
+		{"travel_passport_settings", "UPDATE travel_passport_settings SET photos_json=jsonb_set(photos_json,'{0,caption}',to_jsonb('changed caption'::text)) WHERE user_id=$1", []any{u[0]}},
 	} {
 		t.Run("digest_detects_"+tc.table, func(t *testing.T) {
 			mut, err := db.Begin(ctx)
@@ -681,7 +758,6 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 		"user_two_factor":            "two-factor fixture",
 		"user_blocks":                "block policy fixture",
 		"user_chat_locks":            "chat lock fixture",
-		"user_sticker_favorites":     "sticker favorite fixture",
 	}
 	for name, reason := range intentionallyEmpty {
 		if v, ok := baseline[name]; !ok || v.Count != 0 {
@@ -701,5 +777,5 @@ func TestStandardUpgradeSnapshotIntegration(t *testing.T) {
 	if t.Failed() {
 		t.FailNow()
 	}
-	t.Logf("standard upgrade: %d tables (%d nonempty), %d rows, %d sequences, exact full-value digests, pre-102 projection, concurrent replay and append", len(baseline), populated, total, len(sequences))
+	t.Logf("standard upgrade: %d tables (%d nonempty), %d rows, %d sequences, exact full-value digests, pre-102 projection and pre-103/106/107 upgrade, concurrent replay and append", len(baseline), populated, total, len(sequences))
 }
