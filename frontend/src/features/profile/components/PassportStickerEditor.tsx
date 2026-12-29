@@ -104,7 +104,7 @@ export default function PassportStickerEditor({ appearance, onChange }: Props) {
         </div>
         <div className="grid gap-1.5 rounded-ui-lg border border-border bg-accent/20 p-2.5">
           <span className="text-ui-caption font-semibold text-foreground">{t('profile.passportTargetIdentity')}</span>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-2">
             {identitySlots.map(slot => renderSlot(slot.id))}
           </div>
         </div>

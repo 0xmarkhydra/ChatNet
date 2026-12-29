@@ -108,7 +108,7 @@ export default function CreateStickerPanel({ userId, request, disabled, onSelect
           setPhoto(selected); setBaseSticker(undefined); setSticker(undefined); setSaved(false); showImage(selected)
         }} />
     </label>
-    {photo && preview && <div className="flex min-h-0 items-center justify-center rounded-ui-md border border-border bg-accent p-ui-2">
+    {photo && preview && <div className="flex shrink-0 items-center justify-center rounded-ui-md border border-border bg-accent p-ui-2">
       <img src={preview} alt={sticker ? trUi('chat.stickerProcessedAlt') : trUi('chat.stickerSelectedAlt')} className="max-h-40 max-w-full object-contain" />
     </div>}
     {baseSticker && <div className="flex flex-col gap-ui-2 rounded-ui-md border border-border bg-card p-ui-2">

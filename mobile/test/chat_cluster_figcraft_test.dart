@@ -7,6 +7,11 @@ import 'package:soco/widgets.dart';
 
 Finder _message(int id) => find.byKey(ValueKey('chat-message-$id'));
 
+Finder _dayDivider(WidgetTester tester, int messageId, DateTime date) {
+  final locale = MaterialLocalizations.of(tester.element(_message(messageId)));
+  return find.byKey(ValueKey('conversation-day-divider-${locale.formatCompactDate(date)}'));
+}
+
 Finder _avatar(int id) =>
     find.descendant(of: _message(id), matching: find.byType(UserAvatar));
 
@@ -143,9 +148,7 @@ void main() {
       _row(api, 214, 1, DateTime(2026, 1, 13, 0, 3)),
     ];
     await _open(tester, api, 320);
-    final divider = find.byKey(
-      const ValueKey('conversation-day-divider-13/01/2026'),
-    );
+    final divider = _dayDivider(tester, 212, DateTime(2026, 1, 13));
     expect(_message(211), findsOneWidget);
     expect(_message(212), findsOneWidget);
     expect(divider, findsOneWidget);
@@ -259,7 +262,7 @@ void main() {
           lessThanOrEqualTo(tester.getTopLeft(_bubble(303)).dy),
         );
         expect(
-          find.byKey(const ValueKey('conversation-day-divider-13/01/2026')),
+          _dayDivider(tester, 306, DateTime(2026, 1, 13)),
           findsOneWidget,
         );
         for (final (id, name) in [

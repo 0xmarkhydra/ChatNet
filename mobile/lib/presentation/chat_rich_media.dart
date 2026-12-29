@@ -316,100 +316,104 @@ class _StickerPickerState extends State<_StickerPicker> {
         ),
         child: FractionallySizedBox(
           heightFactor: .78,
-          child: Column(
-            children: [
-              const ComposerPanelTabs(current: 'sticker'),
-              SizedBox(
-                height: SocoTokens.touch,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SocoTokens.space3,
+          child: CustomScrollView(
+            slivers: [
+              SliverList.list(
+                children: [
+                  const ComposerPanelTabs(current: 'sticker'),
+                  SizedBox(
+                    height: SocoTokens.touch,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SocoTokens.space3,
+                      ),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: SocoTokens.space1),
+                          child: ChoiceChip(
+                            label: Text(tr(context, 'chat.sticker.allPacks')),
+                            selected: selectedPack == 'all',
+                            onSelected: (_) =>
+                                setState(() => selectedPack = 'all'),
+                          ),
+                        ),
+                        for (final pack in packs)
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(right: SocoTokens.space1),
+                            child: ChoiceChip(
+                              avatar: stickerAssetPath(pack.coverUrl) != null
+                                  ? Image.asset(
+                                      stickerAssetPath(pack.coverUrl)!,
+                                      fit: BoxFit.contain,
+                                    )
+                                  : null,
+                              label: Text(pack.nameFor(localeCode)),
+                              selected: selectedPack == pack.slug,
+                              onSelected: (_) =>
+                                  setState(() => selectedPack = pack.slug),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: SocoTokens.space1),
-                      child: ChoiceChip(
-                        label: Text(tr(context, 'chat.sticker.allPacks')),
-                        selected: selectedPack == 'all',
-                        onSelected: (_) =>
-                            setState(() => selectedPack = 'all'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      SocoTokens.space3,
+                      SocoTokens.space2,
+                      SocoTokens.space3,
+                      SocoTokens.space1,
+                    ),
+                    child: Wrap(
+                      spacing: SocoTokens.space2,
+                      runSpacing: SocoTokens.space1,
+                      children: [
+                        for (final option in [
+                          ('all', tr(context, 'chat.sticker.all')),
+                          ('sticker', tr(context, 'chat.sticker.stickers')),
+                          ('meme', tr(context, 'chat.sticker.memes')),
+                        ])
+                          ChoiceChip(
+                            label: Text(option.$2),
+                            selected: kindFilter == option.$1,
+                            onSelected: (_) =>
+                                setState(() => kindFilter = option.$1),
+                          ),
+                        if (hasMemes)
+                          ChoiceChip(
+                            label: Text(
+                              useMemeVi
+                                  ? tr(context, 'chat.sticker.captionVi')
+                                  : tr(context, 'chat.sticker.clean'),
+                            ),
+                            selected: useMemeVi,
+                            onSelected: (_) =>
+                                setState(() => memeCaptionVi = !useMemeVi),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(SocoTokens.space3),
+                    child: TextField(
+                      onChanged: (value) => setState(() => query = value.trim()),
+                      decoration: InputDecoration(
+                        prefixIcon: const AppIcon(LucideIcons.search),
+                        hintText: tr(context, 'chat.sticker.search'),
                       ),
                     ),
-                    for (final pack in packs)
-                      Padding(
-                        padding:
-                            const EdgeInsets.only(right: SocoTokens.space1),
-                        child: ChoiceChip(
-                          avatar: stickerAssetPath(pack.coverUrl) != null
-                              ? Image.asset(
-                                  stickerAssetPath(pack.coverUrl)!,
-                                  fit: BoxFit.contain,
-                                )
-                              : null,
-                          label: Text(pack.nameFor(localeCode)),
-                          selected: selectedPack == pack.slug,
-                          onSelected: (_) =>
-                              setState(() => selectedPack = pack.slug),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  SocoTokens.space3,
-                  SocoTokens.space2,
-                  SocoTokens.space3,
-                  SocoTokens.space1,
-                ),
-                child: Wrap(
-                  spacing: SocoTokens.space2,
-                  runSpacing: SocoTokens.space1,
-                  children: [
-                    for (final option in [
-                      ('all', tr(context, 'chat.sticker.all')),
-                      ('sticker', tr(context, 'chat.sticker.stickers')),
-                      ('meme', tr(context, 'chat.sticker.memes')),
-                    ])
-                      ChoiceChip(
-                        label: Text(option.$2),
-                        selected: kindFilter == option.$1,
-                        onSelected: (_) =>
-                            setState(() => kindFilter = option.$1),
-                      ),
-                    if (hasMemes)
-                      ChoiceChip(
-                        label: Text(
-                          useMemeVi
-                              ? tr(context, 'chat.sticker.captionVi')
-                              : tr(context, 'chat.sticker.clean'),
-                        ),
-                        selected: useMemeVi,
-                        onSelected: (_) =>
-                            setState(() => memeCaptionVi = !useMemeVi),
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(SocoTokens.space3),
-                child: TextField(
-                  onChanged: (value) => setState(() => query = value.trim()),
-                  decoration: InputDecoration(
-                    prefixIcon: const AppIcon(LucideIcons.search),
-                    hintText: tr(context, 'chat.sticker.search'),
                   ),
-                ),
+                  if (catalogItems.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(SocoTokens.space3),
+                      child: Text(tr(context, 'chat.sticker.empty')),
+                    ),
+                ],
               ),
-              if (catalogItems.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(SocoTokens.space3),
-                  child: Text(tr(context, 'chat.sticker.empty')),
-                ),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(SocoTokens.space3),
+              SliverPadding(
+                padding: const EdgeInsets.all(SocoTokens.space3),
+                sliver: SliverGrid.builder(
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
                     mainAxisSpacing: SocoTokens.space2,
