@@ -455,6 +455,35 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			exec(t, "UPDATE stories SET moderation_removed_at=NOW() WHERE id=$1", created.ID)
 		}
 	}
+	commentSnapshots := map[string][]comment{}
+	reactionOwners := map[string]map[string]string{}
+	savedBy := map[string]string{}
+	checkEngagement := func(t *testing.T, actor, key string, got post) {
+		t.Helper()
+		comments := commentSnapshots[key]
+		if got.ID != postIDs[key] || len(got.Comments) != len(comments) {
+			t.Fatal("post comment count mismatch", key)
+		}
+		for i, want := range comments {
+			if !reflect.DeepEqual(got.Comments[i], want) {
+				t.Fatal("comment identity, parent or metadata changed", key, i)
+			}
+		}
+		owners := reactionOwners[key]
+		counts := map[string]int{}
+		for _, emoji := range owners {
+			counts[emoji]++
+		}
+		if got.Likes != len(owners) || got.MyReaction != owners[actor] || got.Liked != (owners[actor] != "") || len(got.Reactions) != len(counts) || got.Saved != (savedBy[key] == actor) {
+			t.Fatal("post interaction state mismatch", key)
+		}
+		for _, reaction := range got.Reactions {
+			if n, ok := counts[reaction.Emoji]; !ok || n != reaction.Count {
+				t.Fatal("reaction count mismatch", key)
+			}
+			delete(counts, reaction.Emoji)
+		}
+	}
 	for _, i := range data.Interactions {
 		switch i.Type {
 		case "comment", "reply":
@@ -462,13 +491,38 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 			if i.Parent != "" {
 				body["parentId"] = commentIDs[i.Parent]
 			}
-			call(t, i.Actor, "POST", postPath(i.Post)+"/comments", i.Key, body, 201)
-			call(t, i.Actor, "POST", postPath(i.Post)+"/comments", i.Key, body, 201)
+			var created, replay post
+			decode(t, call(t, i.Actor, "POST", postPath(i.Post)+"/comments", i.Key, body, 201), &created)
 			commentIDs[i.Key] = id(t, "SELECT id FROM comments WHERE post_id=$1 AND user_id=$2 AND content=$3", postIDs[i.Post], actors[i.Actor], i.Text)
+			if len(created.Comments) != len(commentSnapshots[i.Post])+1 {
+				t.Fatal("comment create changed thread cardinality", i.Key)
+			}
+			c := created.Comments[len(created.Comments)-1]
+			var parent *int64
+			if i.Parent != "" {
+				parentID := commentIDs[i.Parent]
+				parent = &parentID
+			}
+			if c.ID != commentIDs[i.Key] || c.ID <= 0 || c.Author != usernames[i.Actor] || c.AuthorDisplayName != displayNames[i.Actor] || c.Content != i.Text || !reflect.DeepEqual(c.ParentID, parent) || c.CreatedAt.IsZero() || len(c.Attachments) != 0 || c.Likes != 0 || c.Liked {
+				t.Fatal("comment creation metadata mismatch", i.Key)
+			}
+			commentSnapshots[i.Post] = append(commentSnapshots[i.Post], c)
+			checkEngagement(t, i.Actor, i.Post, created)
+			decode(t, call(t, i.Actor, "POST", postPath(i.Post)+"/comments", i.Key, body, 201), &replay)
+			checkEngagement(t, i.Actor, i.Post, replay)
 		case "reaction":
-			call(t, i.Actor, "POST", postPath(i.Post)+"/reactions", "", map[string]string{"emoji": i.Emoji}, 200)
+			var got post
+			decode(t, call(t, i.Actor, "POST", postPath(i.Post)+"/reactions", "", map[string]string{"emoji": i.Emoji}, 200), &got)
+			if reactionOwners[i.Post] == nil {
+				reactionOwners[i.Post] = map[string]string{}
+			}
+			reactionOwners[i.Post][i.Actor] = i.Emoji
+			checkEngagement(t, i.Actor, i.Post, got)
 		case "save":
-			call(t, i.Actor, "POST", postPath(i.Post)+"/save", "", nil, 200)
+			var got post
+			decode(t, call(t, i.Actor, "POST", postPath(i.Post)+"/save", "", nil, 200), &got)
+			savedBy[i.Post] = i.Actor
+			checkEngagement(t, i.Actor, i.Post, got)
 		case "story_view":
 			call(t, i.Actor, "PUT", storyPath(i.Story)+"/view", "", nil, 204)
 			call(t, i.Actor, "PUT", storyPath(i.Story)+"/view", "", nil, 204)
@@ -495,6 +549,7 @@ func TestStandardFeedScenarioIntegration(t *testing.T) {
 					var item post
 					decode(t, got, &item)
 					checkPost(t, p.Key, item, durablePosts[p.Key])
+					checkEngagement(t, a.Key, p.Key, item)
 					if item.Archived != (p.State == "archive_after_repost") {
 						t.Fatal("archive state changed", p.Key)
 					}
