@@ -283,6 +283,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"trip_documents", `SELECT trip_id,id,kind,name,event_at,shared,file_name,content_type,size_bytes,updated_at FROM travel_documents WHERE creator_id=$1`},
 	{"trusted_contacts", `SELECT contact_id,status,requested_safety,requested_location,receive_safety,receive_location,created_at,accepted_at FROM trusted_contacts WHERE owner_id=$1`},
 	{"saved_places", `SELECT place_id,created_at FROM saved_places WHERE user_id=$1`},
+	{"sticker_favorites", `SELECT s.slug,f.created_at FROM user_sticker_favorites f JOIN stickers s ON s.id=f.sticker_id WHERE f.user_id=$1`},
 	{"saved_custom_places", `SELECT id,place_key,name,category,address,note,lat,lng,created_at FROM saved_custom_places WHERE user_id=$1`},
 	{"market_products", `SELECT id,title,description,price_amount,price_unit,stock,status,category,item_condition,city,district,created_at,updated_at,moderation_removed_at FROM market_products WHERE seller_id=$1`},
 	{"market_reviews", `SELECT r.order_id,r.rating,r.comment,r.created_at,r.updated_at FROM market_order_reviews r JOIN market_orders o ON o.id=r.order_id WHERE o.buyer_id=$1`},

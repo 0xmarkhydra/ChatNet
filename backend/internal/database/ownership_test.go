@@ -17,6 +17,7 @@ import (
 // ownerOverride names the owner of tables that more than one service writes.
 // Every other table is owned by its only writer (or only reader).
 var ownerOverride = map[string]string{
+	"stickers":                  "chat", // catalogue seeded by migrations, served by chat
 	"messages":                  "chat",
 	"message_attachments":       "chat",
 	"message_pins":              "chat",
@@ -47,6 +48,8 @@ var crossServiceAccess = map[string]string{
 	"market_order_reviews auth r":                "draft account data export (not mounted) copies the user's own rows",
 	"social_events auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"saved_places auth r":                        "draft account data export (not mounted) copies the user's own rows",
+	"user_sticker_favorites auth r":              "draft account data export (not mounted) copies the user's own rows",
+	"stickers auth r":                            "draft account data export (not mounted) names the favourite stickers",
 	"place_reviews auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"comments auth r":                            "draft account data export (not mounted) copies the user's own rows",
 	"travel_documents auth r":                    "draft account data export (not mounted) copies the user's own rows",

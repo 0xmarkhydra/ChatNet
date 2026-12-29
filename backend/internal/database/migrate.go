@@ -332,6 +332,9 @@ var catMemePackSQL string
 //go:embed migrations/106_passport_customization.sql
 var passportCustomizationSQL string
 
+//go:embed migrations/107_passport_photos.sql
+var passportPhotosSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -697,6 +700,9 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, passportCustomizationSQL); err != nil {
 		return fmt.Errorf("migration 106 passport customization: %w", err)
+	}
+	if _, err = tx.Exec(ctx, passportPhotosSQL); err != nil {
+		return fmt.Errorf("migration 107 passport photos: %w", err)
 	}
 	if _, err = tx.Exec(ctx, expiringMessagesSQL); err != nil {
 		return fmt.Errorf("apply expiring messages migration: %w", err)
