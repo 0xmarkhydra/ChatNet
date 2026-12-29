@@ -65,6 +65,27 @@ Future<void> showAuth(
 }
 
 void main() {
+  testWidgets('auth subtitle fits above the card on compact Android screens', (
+    tester,
+  ) async {
+    await showAuth(tester, PasswordAuthDemoApi(), () {}, openPassword: false);
+    tester.view.padding = FakeViewPadding(top: 44);
+    for (final size in [const Size(320, 640), const Size(360, 800)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final subtitle = find.textContaining('Mạng xã hội');
+      final card = find.byType(CustomScrollView).first;
+      final end = tester.getBottomRight(subtitle);
+      expect(end.dy, lessThanOrEqualTo(tester.getTopLeft(card).dy - 43));
+      expect(end.dx, lessThanOrEqualTo(size.width - 23));
+      expect(tester.widget<Text>(subtitle).maxLines, isNull);
+    }
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('auth-method-password')), findsOneWidget);
+  });
+
   testWidgets('auth artwork is bundled under its actual JPEG format', (
     tester,
   ) async {
