@@ -584,8 +584,8 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		}
 		decode(call(o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), 200), &replay)
 		fanout(o.Key+"-replay", nil)
-		if replay.ID != got.ID || replay.AmountTotal != got.AmountTotal {
-			t.Fatal("checkout duplicate")
+		if replay != got {
+			t.Fatal("checkout replay changed receipt")
 		}
 		// The current API reserves inventory but retains the shopping cart;
 		// the client removes ordered lines explicitly after the ACK.
@@ -607,6 +607,8 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	call("stranger", "PUT", orderPath("received")+"/status", map[string]string{"status": "cancelled"}, 404)
 	call("friend", "PUT", orderPath("received")+"/status", map[string]string{"status": "confirmed"}, 403)
 	call("owner", "PUT", orderPath("received")+"/status", map[string]string{"status": "shipping", "trackingCode": "bad"}, 409)
+	finalOrders := map[int64]marketOrder{}
+	var previous marketOrder
 	for _, v := range []struct{ actor, status, tracking string }{{"owner", "confirmed", ""}, {"owner", "shipping", data.Orders[0].Tracking}, {"friend", "received", ""}} {
 		body := map[string]string{"status": v.status}
 		if v.tracking != "" {
@@ -615,21 +617,45 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		if v.status != "confirmed" {
 			failCommit(v.status+" commit failure", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='%s'", orders["received"], v.status), v.actor, "PUT", orderPath("received")+"/status", body, []orderRead{{"owner", orderPath("received")}, {"friend", orderPath("received")}, {"owner", inboxPath}, {"friend", inboxPath}})
 		}
-		call(v.actor, "PUT", orderPath("received")+"/status", body, 200)
+		var updated, replay marketOrder
+		decode(call(v.actor, "PUT", orderPath("received")+"/status", body, 200), &updated)
 		fanout(v.status, []string{"friend"})
-		call(v.actor, "PUT", orderPath("received")+"/status", body, 200)
+		wantTracking := ""
+		if v.status != "confirmed" {
+			wantTracking = data.Orders[0].Tracking
+		}
+		if updated.ID != orders["received"] || updated.SellerID != ids["owner"] || updated.BuyerID != ids["friend"] || updated.AmountTotal != data.Orders[0].Amount || updated.PriceUnit != data.Orders[0].Currency || updated.CreatedAt == "" || updated.Status != v.status || updated.TrackingCode != wantTracking || updated.InventoryReserved != (v.status == "confirmed") {
+			t.Fatal("transition order metadata mismatch", v.status)
+		}
+		if previous.ID != 0 && updated.CreatedAt != previous.CreatedAt {
+			t.Fatal("transition changed order creation time")
+		}
+		decode(call(v.actor, "PUT", orderPath("received")+"/status", body, 200), &replay)
 		fanout(v.status+"-replay", nil)
+		if replay != updated {
+			t.Fatal("transition replay changed order metadata", v.status)
+		}
+		previous = updated
 		stock("camera", 0)
 	}
+	finalOrders[previous.ID] = previous
 	call("friend", "PUT", orderPath("received")+"/status", map[string]string{"status": "cancelled"}, 409)
 	cancelBody := map[string]string{"status": "cancelled"}
 	failCommit("cancel commit failure", "UPDATE", fmt.Sprintf("NEW.id=%d AND NEW.status='cancelled'", orders["cancelled"]), "member", "PUT", orderPath("cancelled")+"/status", cancelBody, []orderRead{{"owner", orderPath("cancelled")}, {"member", orderPath("cancelled")}, {"owner", inboxPath}, {"member", inboxPath}})
 	stock("camera", 0)
-	call("member", "PUT", orderPath("cancelled")+"/status", cancelBody, 200)
+	var cancelled, cancelReplay marketOrder
+	decode(call("member", "PUT", orderPath("cancelled")+"/status", cancelBody, 200), &cancelled)
 	fanout("cancel", []string{"owner", "member"})
+	if cancelled.ID != orders["cancelled"] || cancelled.SellerID != ids["owner"] || cancelled.BuyerID != ids["member"] || cancelled.AmountTotal != data.Orders[1].Amount || cancelled.PriceUnit != data.Orders[1].Currency || cancelled.CreatedAt == "" || cancelled.Status != "cancelled" || cancelled.InventoryReserved || cancelled.TrackingCode != "" {
+		t.Fatal("cancelled order metadata mismatch")
+	}
 	stock("camera", 2)
-	call("member", "PUT", orderPath("cancelled")+"/status", cancelBody, 200)
+	decode(call("member", "PUT", orderPath("cancelled")+"/status", cancelBody, 200), &cancelReplay)
 	fanout("cancel-replay", nil)
+	if cancelReplay != cancelled {
+		t.Fatal("cancellation replay changed order metadata")
+	}
+	finalOrders[cancelled.ID] = cancelled
 	stock("camera", 2)
 	call("owner", "PUT", orderPath("cancelled")+"/status", map[string]string{"status": "confirmed"}, 409)
 	call("member", "POST", orderPath("cancelled")+"/review", map[string]int{"rating": 5}, 409)
@@ -697,7 +723,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	for _, o := range data.Orders {
 		var replay marketOrder
 		decode(call(o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), 200), &replay)
-		if replay.ID != orders[o.Key] || replay.Status != o.History[len(o.History)-1] || replay.AmountTotal != o.Amount || replay.InventoryReserved {
+		if replay.ID != orders[o.Key] || replay.Status != o.History[len(o.History)-1] || replay.AmountTotal != o.Amount || replay.PriceUnit != o.Currency || replay.InventoryReserved {
 			t.Fatal("restarted checkout replay mismatch", o.Key)
 		}
 		fanout(o.Key+"-restarted-replay", nil)
@@ -707,11 +733,13 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	for k, n := range data.FinalStock {
 		stock(k, n)
 	}
-	var filteredSales struct{ Orders []marketOrder }
+	var filteredSales struct{ Orders []marketSellerOrder }
 	decode(call("owner", "GET", base+"/orders/seller?status=received", nil, 200), &filteredSales)
-	if len(filteredSales.Orders) != 1 || filteredSales.Orders[0].ID != orders["received"] {
+	if len(filteredSales.Orders) != 1 || filteredSales.Orders[0].marketOrder != finalOrders[orders["received"]] {
 		t.Fatal("seller status filter")
 	}
+	orderItems := map[int64][]marketOrderItem{}
+	orderViews := map[int64][]byte{}
 	for _, o := range data.Orders {
 		for _, a := range data.Actors {
 			if a != "owner" && a != o.Buyer {
@@ -723,7 +751,16 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 				Items   []marketOrderItem
 				History []marketOrderEvent
 			}
-			decode(call(a, "GET", orderPath(o.Key), nil, 200), &d)
+			raw := call(a, "GET", orderPath(o.Key), nil, 200)
+			decode(raw, &d)
+			if d.marketOrder != finalOrders[orders[o.Key]] {
+				t.Fatal("detail differs from final transition", o.Key)
+			}
+			if previous, ok := orderViews[d.ID]; ok && !bytes.Equal(previous, raw) {
+				t.Fatal("buyer and seller order detail disagree", o.Key)
+			}
+			orderViews[d.ID] = raw
+			orderItems[d.ID] = d.Items
 			if d.ID != orders[o.Key] || d.SellerID != ids["owner"] || d.BuyerID != ids[o.Buyer] || d.AmountTotal != o.Amount || d.PriceUnit != o.Currency || d.Status != o.History[len(o.History)-1] || d.TrackingCode != o.Tracking || d.InventoryReserved || len(d.Items) != len(o.Lines) || len(d.History) != len(o.History) {
 				t.Fatal("order projection mismatch", a, o.Key, d)
 			}
@@ -758,11 +795,15 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 						t.Fatal("tracking history mismatch")
 					}
 				}
-				if h.Status != o.History[i] {
-					t.Fatal("order history mismatch", d.History)
+				if h.Status != o.History[i] || h.CreatedAt == "" || (i == 0 && h.CreatedAt != d.CreatedAt) || (i > 0 && h.CreatedAt < d.History[i-1].CreatedAt) {
+					t.Fatal("order history or chronology mismatch", o.Key)
 				}
 			}
 		}
+	}
+	receivedSale := filteredSales.Orders[0]
+	if receivedSale.BuyerName != "friend" || receivedSale.BuyerUsername != marker+"_friend" || !slices.Equal(receivedSale.Items, orderItems[receivedSale.ID]) {
+		t.Fatal("filtered seller order summary differs from detail")
 	}
 	for _, a := range data.Actors {
 		for _, sale := range []bool{false, true} {
@@ -784,7 +825,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 				if before > 0 {
 					q += fmt.Sprintf("&before=%d", before)
 				}
-				var page struct{ Orders []marketOrder }
+				var page struct{ Orders []marketSellerOrder }
 				decode(call(a, "GET", q, nil, 200), &page)
 				if len(page.Orders) == 0 {
 					break
@@ -792,7 +833,23 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 				if len(page.Orders) != 1 {
 					t.Fatal("order page limit")
 				}
-				before = page.Orders[0].ID
+				row := page.Orders[0]
+				if expected, ok := finalOrders[row.ID]; !ok || row.marketOrder != expected {
+					t.Fatal("order page differs from final transition")
+				}
+				if sale {
+					buyer := ""
+					for _, spec := range data.Orders {
+						if orders[spec.Key] == row.ID {
+							buyer = spec.Buyer
+							break
+						}
+					}
+					if row.BuyerName != buyer || row.BuyerUsername != marker+"_"+buyer || !slices.Equal(row.Items, orderItems[row.ID]) {
+						t.Fatal("seller order line snapshot differs from detail")
+					}
+				}
+				before = row.ID
 				seen = append(seen, before)
 			}
 			if !slices.Equal(seen, want) {
