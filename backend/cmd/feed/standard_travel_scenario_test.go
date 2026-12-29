@@ -685,6 +685,82 @@ func TestStandardTravelScenarioIntegration(t *testing.T) {
 		}
 	}
 
+	// Personal packing changes invalidate only that traveler's offline package.
+	// Preserve the other shared sections and both fellow travelers' cache tags.
+	type cachedPackage struct {
+		actor, path, etag string
+		body              []byte
+	}
+	cache := func(actor, path string) cachedPackage {
+		t.Helper()
+		w := request(actor, "GET", path, "", "", nil, 200)
+		if w.Header().Get("ETag") == "" {
+			t.Fatal("offline cache tag missing", actor)
+		}
+		return cachedPackage{actor, path, w.Header().Get("ETag"), bytes.Clone(w.Body.Bytes())}
+	}
+	unchanged := func(v cachedPackage) {
+		t.Helper()
+		w := request(v.actor, "GET", v.path, "", v.etag, nil, 304)
+		if w.Header().Get("ETag") != v.etag || w.Body.Len() != 0 {
+			t.Fatal("offline package changed unexpectedly", v.actor)
+		}
+	}
+	beforeFriend := cache("friend", shared+"/offline-package")
+	otherPackages := []cachedPackage{
+		cache("owner", own+"/offline-package"),
+		cache("member", shared+"/offline-package"),
+		cache("owner", "/api/feed/travel/me/trips/"+trips["private"]+"/offline-package"),
+	}
+	var oldPackage travelOfflinePackage
+	decode(beforeFriend.body, &oldPackage)
+	if len(oldPackage.Packing.Items) != 1 {
+		t.Fatal("unexpected personal packing fixture")
+	}
+	oldItem := oldPackage.Packing.Items[0]
+	if oldItem.ID != packIDs["friend1"] {
+		t.Fatal("unexpected friend packing item")
+	}
+	newName := strings.Repeat("旅", 120)
+	patch := map[string]any{"name": " " + newName + "　", "packed": !oldItem.Packed}
+	itemPath := shared + "/packing/" + oldItem.ID
+	call("friend", "PUT", itemPath, patch, 200)
+	w := request("friend", "GET", beforeFriend.path, "", beforeFriend.etag, nil, 200)
+	var updated travelOfflinePackage
+	decode(w.Body.Bytes(), &updated)
+	want := oldItem
+	want.Name, want.Packed = newName, !oldItem.Packed
+	if updated.Packing.TotalCount != 1 || len(updated.Packing.Items) != 1 || updated.Packing.Items[0] != want || updated.Packing.PackedCount != 1 || w.Header().Get("ETag") == beforeFriend.etag || w.Header().Get("ETag") == "" {
+		t.Fatal("personal packing update mismatch", updated.Packing)
+	}
+	// Compare every unaffected field directly, not only selected counters.
+	previous, current := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+	decode(beforeFriend.body, &previous)
+	decode(w.Body.Bytes(), &current)
+	delete(previous, "packing")
+	delete(current, "packing")
+	if len(previous) != len(current) {
+		t.Fatal("packing update changed offline schema")
+	}
+	for key, value := range previous {
+		if !bytes.Equal(value, current[key]) {
+			t.Fatal("packing update changed unrelated offline data", key)
+		}
+	}
+	afterFriend := cachedPackage{"friend", beforeFriend.path, w.Header().Get("ETag"), bytes.Clone(w.Body.Bytes())}
+	call("friend", "PUT", itemPath, patch, 200)
+	unchanged(afterFriend)
+	for _, v := range otherPackages {
+		unchanged(v)
+	}
+	call("friend", "PUT", itemPath, map[string]any{"name": oldItem.Name, "packed": oldItem.Packed}, 200)
+	restored := request("friend", "GET", beforeFriend.path, "", afterFriend.etag, nil, 200)
+	if restored.Header().Get("ETag") != beforeFriend.etag || !bytes.Equal(restored.Body.Bytes(), beforeFriend.body) {
+		t.Fatal("restored packing did not restore exact offline package")
+	}
+	for _, v := range otherPackages {
+		unchanged(v)
+	}
 	// Public passport details may expose the shared trip, never the private one.
 	call("owner", "PUT", "/api/feed/travel/me/settings", map[string]string{"visibility": "details"}, 200)
 	for _, a := range []string{"friend", "stranger", "member"} {
