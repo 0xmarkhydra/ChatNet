@@ -11,7 +11,6 @@ import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_tokens.dart';
 
@@ -5767,9 +5766,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                       .surfaceContainer
                                                 : context.sovo.primarySoft)
                                           : pinned && !compactRail
-                                          ? (dark
-                                                ? SocoDarkColors.surfaceMuted
-                                                : SovoHues.surfaceMuted)
+                                          ? context.sovo.surfaceMuted
                                           : Colors.transparent,
                                     ),
                                     padding: EdgeInsets.symmetric(
