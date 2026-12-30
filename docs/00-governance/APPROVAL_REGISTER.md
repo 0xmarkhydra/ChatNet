@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.5
+version: 1.1.6
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -42,6 +42,15 @@ Approval of a document does not imply approval of the following items.
 
 This decision records design scope. Phase 1 still covers Web and PWA.
 
+### AGENT-66 baseline decisions and open gates
+
+| Gate | Record | Decision / status |
+|---|---|---|
+| Mobile design | [Flutter UI standards](../engineering/FLUTTER_UI_STANDARDS.md#3-token-và-typography), AGENT-66 | Owner decisions recorded 2026-12-23: FigCraft colors; approved outgoing bubble gradient; typography limits. This does not approve runtime or release. |
+| P0-1 priority | AGENT-72, [crosswalk](../proposals/SOVO-MOBILE-v1/SOLID-ADR-SRS-CROSSWALK.md) | Roadmap documented; completion of individual phases is not asserted. |
+| P0-2 SOLID separation | [Crosswalk, 2026-12-28 decision](../proposals/SOVO-MOBILE-v1/SOLID-ADR-SRS-CROSSWALK.md#quyết-định-ngày-2026-12-28) | Existing Product decision: Sovo first; separate SOLID Slice D after an approved SHA. |
+| P0-3 E2EE | AGENT-47, [feature matrix](../proposals/SOVO-MOBILE-v1/E2EE-MOBILE-DECISION.md) | Draft; Product/Security approval pending. E2EE stays disabled. |
+
 ## 3. Approval records
 
 This table lists documents with version metadata. Use the [documentation portal](../README.md) to find documents by task.
@@ -54,7 +63,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.5 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.6 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -140,6 +149,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.6 (2026-12-30) — Recorded AGENT-66 existing design and baseline decisions, with E2EE approval explicitly pending.
 - 1.1.5 (2026-12-30) — Named the approving reviewer, narrowed the blank-column rule, and synced ADR-INDEX-001 to 1.2.2.
 - 1.1.4 (2026-12-30) — Recorded approval of DATA_CONTRACT_STANDARD and ADR-0007 to ADR-0009 by delegation of the project owner.
 - 1.1.3 (2026-12-30) — Bumped GOV-LEG-001 to 1.1.3 after AGENTS.md was pointed to DATA_CONTRACT_STANDARD.
