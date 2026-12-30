@@ -338,6 +338,7 @@ extension _MarketViews on _MarketScreenState {
               child: MarketSellerOrderCard(
                 order: order,
                 onConfirm: busy ? null : () => _confirmSellerOrder(order),
+                onShip: busy ? null : () => _shipSellerOrder(order),
                 onMessage: () =>
                     _openChatWith(order['buyerUsername']?.toString() ?? ''),
               ),

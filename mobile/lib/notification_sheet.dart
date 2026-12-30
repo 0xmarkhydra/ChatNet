@@ -7,6 +7,8 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
 import 'features/feed/presentation/screens/event_detail_screen.dart';
 import 'features/market/market.dart';
 import 'features/profile/profile.dart';
@@ -19,6 +21,8 @@ import 'presentation/notification_store.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
+
+part 'features/feed/presentation/screens/moderation_appeal_screen.dart';
 
 Future<void> showNotificationSheet(
   BuildContext context,
@@ -59,16 +63,17 @@ Future<VoidCallback?> notificationTarget(
   VoidCallback? onOpenInvitations,
 }) async {
   final api = store.api;
+  final generation = api.generation;
   final navigator = Navigator.of(context);
   final kind = (notice['kind'] ?? notice['type'])?.toString() ?? '';
   int id(String key) => (notice[key] as num?)?.toInt() ?? 0;
   void openRoom(Json room) =>
       _leaveTo(navigator, () => onOpenConversation?.call(room));
   void openPost(int post) => _leaveTo(navigator, () => onOpenPost?.call(post));
-  VoidCallback page(WidgetBuilder builder) =>
-      () => unawaited(
-        navigator.push<void>(MaterialPageRoute<void>(builder: builder)),
-      );
+  VoidCallback page(WidgetBuilder builder) => () {
+    if (generation != api.generation || !navigator.mounted) return;
+    unawaited(navigator.push<void>(MaterialPageRoute<void>(builder: builder)));
+  };
 
   if (id('safetyAlertId') > 0) {
     return () => unawaited(
@@ -91,6 +96,15 @@ Future<VoidCallback?> notificationTarget(
   }
   if (kind == 'security.login') {
     return page((_) => SecuritySessionsScreen(api: api));
+  }
+  if ((kind == 'moderation_removed' || kind == 'moderation_kept') &&
+      id('moderationDecisionId') > 0) {
+    return page(
+      (_) => ModerationAppealScreen(
+        api: api,
+        decisionId: id('moderationDecisionId'),
+      ),
+    );
   }
   if (kind.startsWith('event_') && id('eventId') > 0) {
     return page(
@@ -138,6 +152,7 @@ Future<VoidCallback?> notificationTarget(
             body: MarketScreen(
               api: api,
               initialSection: MarketSection.sell,
+              initialSellerOrderId: order,
               onOpenConversation: openRoom,
             ),
           ),
@@ -167,7 +182,8 @@ Future<VoidCallback?> notificationTarget(
   }
   // A removed post can no longer be read, not even by its author.
   if (id('postId') > 0 &&
-      (!isModerationNotice(notice) || kind == 'moderation_restored')) {
+      ((!isModerationNotice(notice) && !kind.startsWith('moderation_')) ||
+          kind == 'moderation_restored')) {
     return () => openPost(id('postId'));
   }
   return null;

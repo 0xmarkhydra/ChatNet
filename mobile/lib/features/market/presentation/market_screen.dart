@@ -30,6 +30,7 @@ class MarketScreen extends StatefulWidget {
     required this.api,
     this.query = '',
     this.initialSection = MarketSection.products,
+    this.initialSellerOrderId,
     this.onOpenConversation,
     this.sectionRequest,
     this.sectionRequestId = 0,
@@ -42,6 +43,7 @@ class MarketScreen extends StatefulWidget {
   final Api api;
   final String query;
   final MarketSection initialSection;
+  final int? initialSellerOrderId;
   final ValueChanged<Json>? onOpenConversation;
 
   /// Places the header of the open section. Without it no header is shown.
