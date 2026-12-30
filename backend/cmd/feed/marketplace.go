@@ -350,6 +350,12 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
+		// Ordered lines leave the cart, or the next checkout would order them
+		// again. A quantity changed meanwhile was not ordered, so it stays.
+		if _, err = tx.Exec(ctx, "DELETE FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=$3", buyer, l.ID, l.Quantity); err != nil {
+			httpx.Error(w, 503, "checkout unavailable")
+			return
+		}
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil {
 		httpx.Error(w, 503, "checkout unavailable")
