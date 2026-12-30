@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,12 +49,12 @@ void main() {
       find.descendant(of: selector, matching: find.text('Tối')),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<ColoredBox>(canvas).color, SocoDarkColors.canvas);
+    expect(tester.widget<ColoredBox>(canvas).color, SovoDark.bg);
     expect(cards, findsWidgets);
     for (final card in tester.widgetList<Container>(cards)) {
       final decoration = card.decoration! as BoxDecoration;
-      expect(decoration.color, SocoDarkColors.surface);
-      expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+      expect(decoration.color, SovoDark.surface);
+      expect((decoration.border! as Border).top.color, SovoDark.line);
     }
     expect(
       tester.widget<Text>(find.text('Cài đặt').first).style!.color,
@@ -62,7 +63,7 @@ void main() {
     final logout = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('profile-logout')),
     );
-    expect(logout.style!.backgroundColor!.resolve({}), SocoDarkColors.surface);
+    expect(logout.style!.backgroundColor!.resolve({}), SovoDark.surface);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

@@ -82,7 +82,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final canvas = context.sovo.bg;
     final muted = context.sovo.text2;
-    final danger = dark ? context.sovo.like : socoRed;
+    final danger = dark ? context.sovo.like : context.sovo.badge;
     return Scaffold(
       key: const ValueKey('inbox-folders-screen'),
       backgroundColor: canvas,

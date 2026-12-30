@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -311,7 +312,7 @@ void main() {
       await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('chat-info-panel'));
       final panelColor = tester.widget<Material>(panel).color!;
-      expect(panelColor, dark ? SocoDarkColors.canvas : SovoColors.light.bg);
+      expect(panelColor, dark ? SovoDark.bg : SovoColors.light.bg);
       final panelTitle = tester.widget<Text>(find.text('Thông tin hội thoại'));
       final panelInk = panelTitle.style!.color!;
       expect(panelInk, SkyColors.ink);
@@ -336,13 +337,10 @@ void main() {
       final ink = text.style!.color!;
       expect(
         (tester.widget<Container>(shell).decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : SovoColors.light.surface,
+        dark ? SovoDark.surface : SovoColors.light.surface,
       );
-      expect(
-        background,
-        dark ? SocoDarkColors.surfaceSoft : SovoColors.light.surface2,
-      );
-      expect(ink, dark ? SocoDarkColors.muted : SovoColors.light.text2);
+      expect(background, dark ? SovoDark.surface2 : SovoColors.light.surface2);
+      expect(ink, dark ? SovoDark.text2 : SovoColors.light.text2);
       if (dark) {
         final contrast =
             (ink.computeLuminance() + .05) /

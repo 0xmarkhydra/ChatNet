@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -98,7 +99,7 @@ void main() {
       final input = key('explore-compact-search');
       expect(
         tester.widget<TextField>(input).decoration!.fillColor,
-        SocoDarkColors.surface,
+        SovoDark.surface,
       );
       final people = key('explore-compact-people-card');
       await tester.scrollUntilVisible(
@@ -113,15 +114,15 @@ void main() {
       );
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
-      expect(card.color, SocoDarkColors.surface);
-      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(card.color, SovoDark.surface);
+      expect((card.border! as Border).top.color, SovoDark.line);
       expect(
         tester.widget<Text>(find.text('fixtureperson0')).style!.color,
-        SocoDarkColors.ink,
+        SovoDark.text,
       );
       expect(
         tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
-        SocoDarkColors.muted,
+        SovoDark.text2,
       );
       await tester.enterText(input, 'query-not-matching-anyone');
       await tester.pumpAndSettle();

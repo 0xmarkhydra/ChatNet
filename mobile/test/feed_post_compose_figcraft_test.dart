@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,22 +48,19 @@ void main() {
       final launcherSurface = tester.widget<Container>(
         find.byKey(const ValueKey('feed-composer-launcher-surface')),
       );
-      expect(launcherSurface.color, SocoDarkColors.canvas);
+      expect(launcherSurface.color, SovoDark.bg);
       expect(
         tester
             .widget<ColoredBox>(
               find.byKey(const ValueKey('feed-timeline-canvas')),
             )
             .color,
-        SocoDarkColors.canvas,
+        SovoDark.bg,
       );
       final button = tester.widget<FilledButton>(
         find.byKey(const ValueKey('feed-composer-publish')),
       );
-      expect(
-        button.style?.backgroundColor?.resolve({}),
-        SocoDarkColors.primary,
-      );
+      expect(button.style?.backgroundColor?.resolve({}), SovoDark.primary);
       await tester.tap(launcher.hitTestable());
       await tester.pumpAndSettle();
       final canvas = tester.widget<Scaffold>(
@@ -71,8 +69,8 @@ void main() {
       final tools = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('feed-compose-media-tools')),
       );
-      expect(canvas.backgroundColor, SocoDarkColors.canvas);
-      expect(tools.color, SocoDarkColors.surface);
+      expect(canvas.backgroundColor, SovoDark.bg);
+      expect(tools.color, SovoDark.surface);
       final draft = find.byKey(const ValueKey('feed-post-compose-input'));
       await tester.ensureVisible(draft);
       await tester.enterText(draft, 'OLED fixture draft');

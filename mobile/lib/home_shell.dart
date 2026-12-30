@@ -908,7 +908,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
         label: Text(
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
-        backgroundColor: socoRed,
+        backgroundColor: context.sovo.badge,
         child: const SocoIcon(SocoIconType.bell, size: SocoTokens.iconMd),
       ),
     ),

@@ -1162,7 +1162,7 @@ class _PlaceMarker extends StatelessWidget {
       onTap: onTap,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: selected ? socoOrange : context.sovo.primary,
+          color: selected ? context.sovo.warning : context.sovo.primary,
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],

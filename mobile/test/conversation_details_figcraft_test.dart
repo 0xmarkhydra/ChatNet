@@ -1,3 +1,5 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
@@ -25,18 +27,18 @@ void main() {
       final page = tester.widget<Scaffold>(
         find.byKey(const ValueKey('conversation-details-screen')),
       );
-      expect(page.backgroundColor, dark ? SocoDarkColors.canvas : socoCanvas);
+      expect(page.backgroundColor, dark ? SovoDark.bg : SovoHues.canvas);
       expect(find.byType(SkyAppBar), findsOneWidget);
       final row = find.byKey(const ValueKey('details-Ảnh và tệp'));
       final card = tester.widget<Material>(
         find.ancestor(of: row, matching: find.byType(Material)).first,
       );
-      expect(card.color, dark ? SocoDarkColors.surface : Colors.white);
+      expect(card.color, dark ? SovoDark.surface : Colors.white);
       final value = tester.widget<Text>(
         find.descendant(of: row, matching: find.text('2')),
       );
       final ink = value.style!.color!;
-      expect(ink, dark ? SocoDarkColors.muted : socoMuted);
+      expect(ink, dark ? SovoDark.text2 : SovoHues.inkMuted);
       if (dark) {
         final contrast =
             (ink.computeLuminance() + .05) /

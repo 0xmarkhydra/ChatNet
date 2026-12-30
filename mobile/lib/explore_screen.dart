@@ -1484,7 +1484,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         'explore-communities',
         'feed.communities',
         LucideIcons.users,
-        socoViolet,
+        context.sovo.secondary,
         () => _select(ExploreCategory.communities),
       ),
       if (widget.onOpenMarket case final open?)
@@ -1492,14 +1492,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
           'explore-market',
           'explore.marketTitle',
           LucideIcons.shoppingBag,
-          socoTeal,
+          context.sovo.info,
           open,
         ),
       (
         'explore-saved',
         'common.saved',
         LucideIcons.bookmark,
-        socoOrange,
+        context.sovo.warning,
         _openSavedPosts,
       ),
     ];
