@@ -401,6 +401,42 @@ describe('Marketplace read fallback', () => {
     }
   })
 
+  it('settles a lost reply with the old key after the server emptied the cart', async () => {
+    const keys: string[] = []
+    let items = [{ ...product, quantity: 1 }]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        keys.push((JSON.parse(String(init.body)) as { idempotencyKey: string }).idempotencyKey)
+        if (keys.length === 1) {
+          items = []
+          throw new TypeError('ACK lost after commit')
+        }
+        return Response.json({ id: 82 })
+      }
+      if (path === '/api/marketplace/cart') return Response.json({ items })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label))
+      expect(button, label).toBeDefined()
+      await act(async () => button?.click())
+    }
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={79} request={request} />))
+      await click('Giỏ')
+      await click('Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      await click('Kiểm tra đơn hàng') // reloads the now empty cart
+      expect(keys).toHaveLength(1)
+      await click('Gửi lại để xác nhận')
+      expect(keys).toEqual([keys[0], keys[0]])
+      expect(host.textContent).toContain('Đã lưu yêu cầu #82')
+      expect(host.textContent).not.toContain('đang chờ xác nhận')
+      expect(window.sessionStorage.getItem('chatnet.checkout-intent.v1:79:2')).toBeNull()
+    } finally {
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:79:2')
+    }
+  })
+
   it.each(['localStorage', 'sessionStorage'] as const)('queues checkout in %s and explicitly resumes the same key after account switching', async (storeName) => {
     let online = false
     const network = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)
