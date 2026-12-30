@@ -141,6 +141,40 @@ class StubApi extends Api {
   }
 }
 
+class _OfflineApi extends StubApi {
+  bool offline = true;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (offline) throw const ApiError('offline');
+    switch (path) {
+      case '/api/profile':
+        return {
+          'username': 'user1',
+          'displayName': 'User 1',
+          'avatarSet': false,
+          'coverSet': false,
+        };
+      case '/api/privacy':
+        return {
+          'searchableByUsername': true,
+          'searchableByName': true,
+          'searchableByEmail': false,
+          'allowFriendRequests': true,
+          'showOnlineStatus': false,
+        };
+      case '/api/preferences':
+        return {
+          'targetLanguage': 'vi',
+          'autoTranslate': true,
+          'appLocale': 'vi',
+        };
+      default:
+        return super.request(method, path, body);
+    }
+  }
+}
+
 class PresignedMediaApi extends Api {
   PresignedMediaApi(Dio dio) : super(dio: dio);
 
@@ -185,6 +219,67 @@ void main() {
       expect(friends.friends.single.status, FriendStatus.accepted);
     },
   );
+
+  for (final (name, load, retry)
+      in <
+        (
+          String,
+          Future<Object?> Function(ProviderContainer),
+          void Function(ProviderContainer),
+        )
+      >[
+        (
+          'feed',
+          (c) => c.read(feedProvider.future),
+          (c) => c.invalidate(feedProvider),
+        ),
+        (
+          'contacts',
+          (c) => c.read(contactsProvider.future),
+          (c) => c.invalidate(contactsProvider),
+        ),
+        (
+          'call history',
+          (c) => c.read(callHistoryProvider.future),
+          (c) => c.invalidate(callHistoryProvider),
+        ),
+        (
+          'profile',
+          (c) => c.read(profileProvider.future),
+          (c) => c.invalidate(profileProvider),
+        ),
+        (
+          'privacy',
+          (c) => c.read(privacyProvider.future),
+          (c) => c.invalidate(privacyProvider),
+        ),
+        (
+          'preferences',
+          (c) => c.read(preferencesProvider.future),
+          (c) => c.invalidate(preferencesProvider),
+        ),
+      ]) {
+    test('$name load reports a failure instead of waiting forever', () async {
+      final api = _OfflineApi();
+      final container = ProviderContainer(
+        overrides: [apiProvider.overrideWithValue(api)],
+      );
+      addTearDown(() {
+        container.dispose();
+        api.dispose();
+      });
+      await expectLater(
+        load(container).timeout(const Duration(seconds: 3)),
+        throwsA(isA<ApiError>()),
+      );
+      api.offline = false;
+      retry(container);
+      expect(
+        await load(container).timeout(const Duration(seconds: 3)),
+        isNotNull,
+      );
+    });
+  }
 
   test(
     'call history AsyncNotifier supports forced refresh and session isolation',

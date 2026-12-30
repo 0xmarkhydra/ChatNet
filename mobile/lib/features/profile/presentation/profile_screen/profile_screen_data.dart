@@ -12,6 +12,7 @@ extension _ProfileData on _ProfileScreenState {
 
   Future<void> _refreshOverview() async {
     if (mounted) _rebuild(() => _overviewRefresh++);
+    if (ref.read(contactsProvider).hasError) ref.invalidate(contactsProvider);
     await Future.wait([_load(), _loadTravel()]);
   }
 
@@ -123,9 +124,16 @@ extension _ProfileData on _ProfileScreenState {
   }
 
   Future<void> _load() async {
+    // Do not reuse failures cached on an earlier visit.
+    if (ref.read(profileProvider).hasError) ref.invalidate(profileProvider);
+    if (ref.read(preferencesProvider).hasError) {
+      ref.invalidate(preferencesProvider);
+    }
     try {
       final profileRequest = ref.read(profileProvider.future);
       final preferencesRequest = ref.read(preferencesProvider.future);
+      // Observe both failures, even when the device is completely offline.
+      await Future.wait<Object>([profileRequest, preferencesRequest]);
       final loadedProfile = await profileRequest;
       final loadedPreferences = await preferencesRequest;
       if (!mounted) return;

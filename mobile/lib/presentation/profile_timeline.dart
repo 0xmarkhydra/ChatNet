@@ -10,7 +10,7 @@ import '../core/widgets/sovo_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../localization.dart';
-import '../features/feed/presentation/widgets/feed_attachment_image.dart';
+import '../features/feed/feed.dart';
 
 /// Native Dart counterpart of the PWA ProfilePage tabs. The profile editor
 /// remains outside this widget, so tab switching never discards edits.

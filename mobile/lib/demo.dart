@@ -33,7 +33,13 @@ class DemoApi extends Api {
     ],
   };
   final _travelBadges = TravelBadgeDemo();
-  late final _chatRecords = ChatRecordsDemo(this);
+  late final _chatRecords = ChatRecordsDemo(
+    messages: () => messages,
+    rooms: rooms,
+    groupMembers: () => groupMembers,
+    currentUser: () => user,
+    nextId: () => ++serial,
+  );
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
