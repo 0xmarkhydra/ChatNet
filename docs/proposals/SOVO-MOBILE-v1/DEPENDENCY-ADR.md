@@ -61,7 +61,7 @@ Chưa có số đo delta từng package hoặc số đo iOS. Package candidate c
 
 ## AGENT-65 / SOCCO-257 — đề xuất provider và ngân sách (2026-12-30)
 
-Trạng thái DRAFT, chờ Product/Security và ngân sách. D `996f32af` có tích hợp dịch phía server và Gemini Live theo [chính sách AI/call](../../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md); weather, FX và sắp xếp lịch trình còn ở [travel_utilities.go](../../../backend/cmd/feed/travel_utilities.go#L19) dạng draft chưa mount. Giữ `flutter_map`; không bật route, không thay SDK/provider đang chạy, không đăng ký hoặc gọi API thật trong review này.
+Trạng thái: Product đã duyệt hoãn provider mới cho bản đầu (2026-12-30); danh sách ứng viên bên dưới chỉ phục vụ đánh giá tương lai, chưa được duyệt kích hoạt. D `996f32af` có tích hợp dịch phía server và Gemini Live theo [chính sách AI/call](../../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md); weather, FX và sắp xếp lịch trình còn ở [travel_utilities.go](../../../backend/cmd/feed/travel_utilities.go#L19) dạng draft chưa mount. Giữ `flutter_map`; không bật route, không thay SDK/provider đang chạy, không đăng ký hoặc gọi API thật trong review này.
 
 | Dịch vụ | Candidate và hạn chế điều khoản | Quota công bố / đề xuất |
 |---|---|---|
@@ -92,4 +92,4 @@ Phương án tiết kiệm trước duyệt là giữ các route/provider mới 
 
 **Bằng chứng fixture:** `TestTravelExchangePrecision`, `TestTravelWeatherLocalDay`, `TestTravelUtilitiesIntegration`, `TestTravelStageSuggestionIntegration` đều PASS (4/4, 0 FAIL/SKIP) trên PostgreSQL/Redis cô lập; adapter giả, database test đã dọn. Không chứng minh nhà cung cấp thật hỗ trợ dữ liệu, quota, latency hoặc chi phí giả định.
 
-**Chờ Product/Security xác nhận:** chấp nhận candidate không đồng nghĩa với kích hoạt; đặc biệt chốt điều kiện tuổi của AI, ngân sách 50 USD/tháng, phạm vi map online và không mua tự động. Nếu chưa duyệt, giữ các phần mới tắt. AGENT-65 tiếp tục In Progress.
+**Quyết định Product, 2026-12-30 21:00 ICT:** chủ dự án chọn hoãn provider mới, chi phí phát sinh 0 USD. Không có danh sách provider mới được phép kích hoạt trong bản đầu, không mua gói, không bật route draft, không tự fallback sang provider khác; giữ dịch vụ đang chạy nguyên trạng. Con số 41,40 USD và trần đề xuất 50 USD chỉ là hồ sơ ước tính, không phải ngân sách đã duyệt. Việc chọn và kích hoạt trong tương lai cần Product/Security duyệt điều khoản tuổi, DPA, quota, ngân sách và chứng minh runtime riêng. Quyết định phạm vi bản đầu của AGENT-65 đã chốt; implementation và nhà cung cấp thật NOT RUN.
