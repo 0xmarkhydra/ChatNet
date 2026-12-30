@@ -25,8 +25,8 @@ it.each([
     await act(async () => root.render(<MemoryRouter initialEntries={[url]}>
       <MarketSection searchQuery="" apiFetch={request} session={session} switchTab={() => {}} />
     </MemoryRouter>))
-    await vi.waitFor(() => expect(host.querySelector('button[aria-pressed="true"]')).not.toBeNull())
-    await act(async () => {})
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect(host.querySelector('button[aria-pressed="true"]')).not.toBeNull()
     expect(host.querySelector('button[aria-pressed="true"]')!.textContent!.includes('Đơn hàng')).toBe(orders)
   } finally {
     await act(async () => root.unmount())
