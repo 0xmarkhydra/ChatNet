@@ -1,10 +1,10 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.4
+version: 1.1.5
 status: Draft
 owner: Quality Engineering
-baseline_commit: 6fb0000aad13b842c9e34a75d9e3a6edc06cb4aa
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 29148:2018; ISO/IEC/IEEE 29119-3:2021"
 ---
@@ -27,11 +27,11 @@ Follow each SRS ID to its design, source reference and acceptance checkpoint. A 
 |---|---|---|---|---|---|
 | <a name="trace-nfr-sync-001"></a>[NFR-SYNC-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-001) | [Design reference](../05-clients/FRONTEND_ARCHITECTURE.md) | [frontend/src/shared/api/entityStore.ts](../../frontend/src/shared/api/entityStore.ts) | [TC-SYNC-001 · AC-SYNC-001](ACCEPTANCE_CASES.md#ac-sync-001) | Controlled integration test | PARTIAL: session store tests |
 | <a name="trace-nfr-sync-002"></a>[NFR-SYNC-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-002) | [Design reference](../06-security/THREAT_MODEL.md) | [backend/cmd/chat/realtime_stream.go](../../backend/cmd/chat/realtime_stream.go) | [TC-SYNC-002 · AC-SYNC-002](ACCEPTANCE_CASES.md#ac-sync-002) | Controlled integration test | PARTIAL: server permission checks |
-| <a name="trace-nfr-sync-003"></a>[NFR-SYNC-003](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-003) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [mobile/lib/core/api/entity_store.dart](../../mobile/lib/core/api/entity_store.dart) | [TC-SYNC-003 · AC-SYNC-003](ACCEPTANCE_CASES.md#ac-sync-003) | Controlled integration test | PARTIAL: TS and Dart revision tests |
-| <a name="trace-nfr-sync-004"></a>[NFR-SYNC-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-004) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [frontend/src/app/hooks/useAppRealtime.ts](../../frontend/src/app/hooks/useAppRealtime.ts) | [TC-SYNC-004 · AC-SYNC-004](ACCEPTANCE_CASES.md#ac-sync-004) | Controlled integration test | PARTIAL: Web and Flutter transport tests |
+| <a name="trace-nfr-sync-003"></a>[NFR-SYNC-003](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-003) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [mobile/lib/core/api/entity_store.dart](../../mobile/lib/core/api/entity_store.dart) | [TC-SYNC-003 · AC-SYNC-003](ACCEPTANCE_CASES.md#ac-sync-003) | Controlled integration test | PASS: focused Web and Flutter live Contacts tests |
+| <a name="trace-nfr-sync-004"></a>[NFR-SYNC-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-004) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [frontend/src/app/hooks/useAppRealtime.ts](../../frontend/src/app/hooks/useAppRealtime.ts) | [TC-SYNC-004 · AC-SYNC-004](ACCEPTANCE_CASES.md#ac-sync-004) | Controlled integration test | PASS: focused Web and Flutter Contacts recovery tests; other domains remain pending |
 | <a name="trace-nfr-sync-005"></a>[NFR-SYNC-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-005) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [backend/cmd/chat/realtime_outbox.go](../../backend/cmd/chat/realtime_outbox.go) | [TC-SYNC-005 · AC-SYNC-005](ACCEPTANCE_CASES.md#ac-sync-005) | Controlled integration test | PARTIAL: PostgreSQL and Redis integration tests |
 | <a name="trace-nfr-scale-001"></a>[NFR-SCALE-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-scale-001) | [Design reference](../09-decisions/0009-cursor-pagination-standard.md) | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) | [TC-SCALE-001 · AC-SCALE-001](ACCEPTANCE_CASES.md#ac-scale-001) | Controlled integration test | PARTIAL: Contacts cursor integration tests |
-| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md](../../docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | PARTIAL: local pilot measurements |
+| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md](../../docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | PARTIAL: [live fixture](CONTACTS_PILOT_MEASUREMENTS.md); device RAM and production network remain NOT RUN |
 | <a name="trace-req-auth-001"></a>[REQ-AUTH-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-001) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `registerVerify` | [TC-AUTH-001 · AC-AUTH-001](ACCEPTANCE_CASES.md#ac-auth-001) | Test API | NOT RUN |
 | <a name="trace-req-auth-005"></a>[REQ-AUTH-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-005) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `consumeOTP` | [TC-AUTH-001 · AC-AUTH-005](ACCEPTANCE_CASES.md#ac-auth-005) | Test API | NOT RUN |
 | <a name="trace-req-auth-002"></a>[REQ-AUTH-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-002) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | [main.go](../../backend/cmd/auth/main.go) — `login` | [TC-AUTH-001 · AC-AUTH-002](ACCEPTANCE_CASES.md#ac-auth-002) | Test API | NOT RUN |
@@ -151,3 +151,7 @@ Conclusion limited to this fixture: the full unversioned snapshot increases enco
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Assigned one trace row and one checkpoint per identifier.
 - 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.
+
+### Live Contacts evidence
+
+[Measurements](CONTACTS_PILOT_MEASUREMENTS.md) record the PostgreSQL and Redis fixture, response sizes, handler p95 and stream memory. [Web tests](../../frontend/src/features/contacts/api/liveContacts.test.ts) and [Flutter tests](../../mobile/test/live_contacts_repository_test.dart) cover live changes and recovery. The server remains gated. Production and device measurements are NOT RUN.

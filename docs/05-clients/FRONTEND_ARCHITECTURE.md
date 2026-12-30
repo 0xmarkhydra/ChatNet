@@ -1,10 +1,10 @@
 ---
 document_id: WEB-ARC-001
 title: Web Client Architecture
-version: 1.1.1
+version: 1.1.2
 status: Draft
 owner: Web Engineering
-baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -21,7 +21,7 @@ Client developers, designers and QA engineers. Source reference: [frontend/src/a
 
 ### Experimental Contacts pilot
 
-The [Web and PWA adapter](../../frontend/src/features/contacts/api/contacts.ts#L9) requests the friend snapshot routes first. Only a 404 on a request that has not been aborted triggers legacy fallback. [readSnapshot](../../frontend/src/shared/api/entityStore.ts#L27) restores array order. The session-scoped SDK reads versions and list revisions. The separate `/api/v1/entities/contacts` pilot is gated on the server. The Contacts screen does not yet apply live entity events.
+The [Web and PWA adapter](../../frontend/src/features/contacts/api/contacts.ts#L9) requests the friend snapshot routes first. Only a 404 on a request that has not been aborted triggers legacy fallback. [readSnapshot](../../frontend/src/shared/api/entityStore.ts#L27) restores array order. The session-scoped SDK reads versions and list revisions. The [live Contacts store](../../frontend/src/features/contacts/api/liveContacts.ts) applies authorized contact events and fetches deltas after a gap. The server gates the route.
 
 ### Proposed session ownership
 

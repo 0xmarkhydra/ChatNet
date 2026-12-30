@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.16
+version: 1.1.17
 status: Draft
 owner: Engineering Governance
 baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
@@ -75,12 +75,12 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.14 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.17 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
 | PRD-PROD-001 | [ChatNet Product Overview](../01-product/PRODUCT_OVERVIEW.md) | 2.0.0 | Product and Engineering | | | |
-| REQ-SRS-001 | [ChatNet Software Requirements Specification](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) | 1.2.4 | Product and Engineering | | | |
+| REQ-SRS-001 | [ChatNet Software Requirements Specification](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) | 1.2.5 | Product and Engineering | | | |
 | BA-DOM-001 | [Domain Business and Data Analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) | 0.1.1 | Product and Engineering | | | New |
 | UC-CHATNET-001 | [ChatNet Core Use Cases](../01-product/USE_CASES.md) | 1.0.1 | Product and Engineering | | | |
 | ARC-DATA-001 | [ChatNet Data Architecture](../02-architecture/DATA_ARCHITECTURE.md) | 2.0.2 | Data and Backend Engineering | | | |
@@ -100,7 +100,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | BE-CHAT-001 | [Messaging, Conversations and Groups](../04-backend/CHAT_AND_GROUPS.md) | 1.2.0 | Messaging Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.0 | Data and Backend Engineering | | | |
-| BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.0 | Identity and Backend Engineering | | | |
+| BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.1 | Identity and Backend Engineering | | | |
 | BE-MKT-001 | [Marketplace Backend Foundation](../04-backend/MARKETPLACE.md) | 1.1.2 | Commerce Engineering | | | |
 | BE-MEDIA-001 | [ChatNet Media Storage and Access](../04-backend/MEDIA_STORAGE.md) | 1.2.0 | Backend and Security Engineering | | | |
 | PRD-ECON-001 | [Point and Coin Product Specification](../04-backend/POINT_COIN_PRODUCT_SPEC.md) | 1.1.0 | Product and Finance | | | |
@@ -109,15 +109,15 @@ This table lists documents with version metadata. Use the [documentation portal]
 | BE-TRAVEL-PRIVATE-001 | [Private Journey API](../04-backend/TRAVEL_PRIVATE_API.md) | 1.0.0 | Backend Engineering | | | |
 | UX-STD-001 | [Sovo Design System and Accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md) | 1.1.0 | Product Design and Frontend Engineering | | | |
 | DESK-ARC-001 | [Sovo Desktop Electron Architecture](../05-clients/DESKTOP_ELECTRON.md) | 1.1.0 | Desktop Engineering | | | |
-| WEB-ARC-001 | [ChatNet Frontend Architecture](../05-clients/FRONTEND_ARCHITECTURE.md) | 1.1.1 | Web Engineering | | | |
-| MOB-ARC-001 | [ChatNet Flutter Client](../05-clients/MOBILE_FLUTTER.md) | 1.1.1 | Mobile Engineering | | | |
+| WEB-ARC-001 | [ChatNet Frontend Architecture](../05-clients/FRONTEND_ARCHITECTURE.md) | 1.1.2 | Web Engineering | | | |
+| MOB-ARC-001 | [ChatNet Flutter Client](../05-clients/MOBILE_FLUTTER.md) | 1.1.2 | Mobile Engineering | | | |
 | WEB-PWA-001 | [ChatNet Web and PWA](../05-clients/WEB_PWA.md) | 1.1.0 | Web Engineering | | | |
 | PRIV-AI-001 | [AI and Call Translation Privacy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md) | 1.1.0 | Privacy and Realtime Engineering | | | |
 | SEC-E2EE-001 | [ChatNet E2EE and MLS Status](../06-security/E2EE_MLS_STATUS.md) | 1.1.0 | Cryptography and Security Engineering | | | |
 | SEC-ID-001 | [Identity, Privacy and Blocking Security Policy](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md) | 1.1.0 | Security and Identity Engineering | | | |
 | SEC-MEDIA-001 | [ChatNet Media Access Control and Revocation](../06-security/MEDIA_ACCESS_CONTROL.md) | 1.1.0 | Security and Backend Engineering | | | |
 | SEC-OVW-001 | [ChatNet Security Architecture Overview](../06-security/SECURITY_OVERVIEW.md) | 1.1.0 | Security Engineering | | | |
-| SEC-THREAT-001 | [ChatNet Threat Model](../06-security/THREAT_MODEL.md) | 1.1.1 | Security Engineering | | | |
+| SEC-THREAT-001 | [ChatNet Threat Model](../06-security/THREAT_MODEL.md) | 1.1.2 | Security Engineering | | | |
 | QA-ACC-001 | [Acceptance Cases by Requirement](../07-quality/ACCEPTANCE_CASES.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.2.0 | Build and Quality Engineering | | | |
 | QA-DESK-SMOKE-001 | [Windows Desktop Smoke Test](../07-quality/DESKTOP-WINDOWS-SMOKE.md) | 1.0.0 | Quality Engineering | | | |
@@ -126,14 +126,14 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
-| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
+| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.5 | Quality Engineering | | | |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
 | OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.2 | Platform Engineering | | | |
 | OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-DEV-001 | [Local Development for ChatNet](../08-operations/LOCAL_DEVELOPMENT.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-MAINT-001 | [ChatNet Maintenance, Recovery and Retirement](../08-operations/MAINTENANCE_AND_RETIREMENT.md) | 1.1.0 | Platform Engineering | | | |
 | OPS-INDEX-001 | [ChatNet Operations and Releases](../08-operations/README.md) | 1.2.0 | Platform Engineering | | | |
-| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.2 | Platform Engineering | | | |
+| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.3 | Platform Engineering | | | |
 | ADR-0001 | [Electron for the First Desktop Release](../09-decisions/0001-electron-desktop-shell.md) | 1.0.2 | Desktop Architecture | | | |
 | ADR-0002 | [SSE and Redis Pub/Sub for Realtime Chat Updates](../09-decisions/0002-sse-realtime-delivery.md) | 1.0.3 | System Architecture | | | |
 | ADR-0003 | [Server-Side Storage of AI Provider Keys](../09-decisions/0003-server-side-ai-provider-secrets.md) | 1.0.2 | System Architecture | | | |
