@@ -14,6 +14,7 @@ for(const [f,s] of Object.entries(src)){
 }
 const events=new Map;function evt(type,f){if(!events.has(type))events.set(type,new Set);events.get(type).add(f);}
 for(const [f,s] of Object.entries(src)){
+ if(f==='backend/cmd/chat/entity_contacts_sync.go')for(const q of s.matchAll(/"type":\s*"(contacts\.[a-z]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/fmt\.Sprintf\(\x60\{"type":"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/(?:realtimeEvent|callEvent)\s*\{\s*Type:\s*"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/publishCallEvent\([^\n]*?,\s*"(call\.[^"]+)"/g))evt(q[1],f);

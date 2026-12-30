@@ -31251,7 +31251,7 @@
           "chat"
         ],
         "summary": "Read a page of visible contacts",
-        "description": "Pilot requires CHATNET_CONTACTS_ENTITY_PILOT=1. Each request checks current access. First page replaces contact:all; subsequent pages append. Reload from the first page after a relationship change. Legacy /api/contacts is unchanged.",
+        "description": "Pilot requires CHATNET_CONTACTS_ENTITY_PILOT=1. Without sync, return an unversioned page. With sync=1, return a revision-bound snapshot or changes since a revision. Each request checks current access. A changed snapshot cursor or expired revision returns CURSOR_EXPIRED. Membership changes return the ordered IDs and tombstones for revoked contacts. Presence is short-lived state. Legacy routes are unchanged.",
         "security": [
           {
             "bearerAuth": []
@@ -31282,6 +31282,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sync",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Enable revision-bound synchronization."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Return changes after this revision. Cannot be combined with cursor."
           }
         ],
         "responses": {
@@ -31370,6 +31391,70 @@
                         },
                         "nextCursor": {
                           "type": "string"
+                        },
+                        "revisions": {
+                          "type": "object",
+                          "properties": {
+                            "contact:all": {
+                              "type": "integer",
+                              "format": "int64",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "syncCursor": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "removed": {
+                      "type": "object",
+                      "properties": {
+                        "contact": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "state": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "online",
+                          "offlineSince",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "online": {
+                            "type": "boolean"
+                          },
+                          "offlineSince": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
                         }
                       }
                     }
@@ -31382,7 +31467,7 @@
             "description": "Authorized response unchanged."
           },
           "400": {
-            "description": "Invalid limit or cursor. Cursor errors include code and requestId.",
+            "description": "Invalid request or expired cursor/revision. Restart the snapshot for CURSOR_EXPIRED.",
             "content": {
               "application/json": {
                 "schema": {

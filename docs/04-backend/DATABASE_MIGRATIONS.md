@@ -150,6 +150,7 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 109. 108_entity_versions.sql
 110. 109_realtime_outbox.sql
 111. 110_contact_entity_pages.sql
+112. 111_contact_sync.sql
 
 ## 3. Change control
 

@@ -30,7 +30,7 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
 | session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
-### 25 update types
+### 27 update types
 
 | Type | Publisher | Minimum handling |
 |---|---|---|
@@ -41,6 +41,8 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | call.reminder | [callback_reminders.go:186](../../backend/cmd/call/callback_reminders.go#L186) | Use callId to reconcile the call session. |
 | call.updated | [calls.go:240](../../backend/cmd/call/calls.go#L240) | Use callId to reconcile the call session. |
 | category.updated | [categories.go:40](../../backend/cmd/chat/categories.go#L40) | Check viewer scope before applying conversationId. Zero is allowed. |
+| contacts.changed | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Apply the authorized envelope only at the next revision. Otherwise sync. |
+| contacts.resync | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Sync Contacts from the last applied revision. |
 | conversation.created | [conversations.go:473](../../backend/cmd/chat/conversations.go#L473) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.read | [read_state.go:64](../../backend/cmd/chat/read_state.go#L64) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.removed | [groups.go:558](../../backend/cmd/chat/groups.go#L558) | Check viewer scope before applying conversationId. Zero is allowed. |

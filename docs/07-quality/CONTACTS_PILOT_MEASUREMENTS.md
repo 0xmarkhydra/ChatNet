@@ -26,3 +26,22 @@ go test ./cmd/chat -run '^TestContactsPilotMeasurements$' -count=1 -v
 ## Remaining evidence
 
 Measure app-open requests, 20-second refresh requests, resync counts, client store memory and real network bytes after live Contacts integration. Measure true deltas and stream load with representative payloads. Device and production measurements remain NOT RUN. No performance budget or rollout approval follows from this fixture.
+
+
+## Live synchronization fixture, 2026-12-30
+
+The same local test measures revision-bound snapshots and deltas. The fixture uses 100 accepted contacts, PostgreSQL and Redis on loopback. Each row uses five warm-up requests and 50 measured requests. Latency covers the authenticated in-process handler, including database and Redis work. It excludes network transit and compression time. Concurrent system load can affect latency.
+
+| Scenario | HTTP | JSON bytes | Gzip bytes | Handler p95 |
+|---|---:|---:|---:|---:|
+| Legacy first read | 200 | 15,880 | 925 | 9.37 ms |
+| Unversioned pilot first read | 200 | 22,367 | 1,876 | 4.02 ms |
+| Live first read | 200 | 35,129 | 2,359 | 11.18 ms |
+| Live unchanged with ETag | 304 | 0 | 0 | 11.31 ms |
+| Live after one metadata change | 200 | 543 | 335 | 8.48 ms |
+
+The first live read is larger than the legacy response. A delta sends one changed contact. The 304 still builds the response before comparing its ETag. These measurements do not establish a latency budget.
+
+The production Redis append script stored 1,000 short contact markers in 60,488 bytes of stream memory. Its 1,000 deduplication keys used another 160,000 bytes. The test measures Redis `MEMORY USAGE`, not total process memory. Stream entries expire after 24 hours and the stream retains at most 1,000 entries. Deduplication keys expire after 48 hours.
+
+Run the command above to reproduce. Real device RAM, network transit, background refresh traffic and production throughput remain NOT RUN. Focused client tests cover pagination, delta application, revocation, session changes and gap recovery. No rollout approval follows from this fixture.
