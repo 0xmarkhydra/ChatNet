@@ -147,6 +147,9 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 106. 060_expiring_messages.sql
 107. 050_travel_social.sql
 108. 101_travel_community.sql
+109. 108_entity_versions.sql
+110. 109_realtime_outbox.sql
+111. 110_contact_entity_pages.sql
 
 ## 3. Change control
 

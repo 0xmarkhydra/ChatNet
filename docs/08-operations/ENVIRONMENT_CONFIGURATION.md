@@ -94,6 +94,7 @@ Each row links one static reference. Dynamic names, deployment secrets, indirect
 | `PORT` | [backend/cmd/auth/main.go:104](../../backend/cmd/auth/main.go#L104) |
 | `RAILWAY_ENVIRONMENT` | [backend/cmd/auth/local_mail_env.go:56](../../backend/cmd/auth/local_mail_env.go#L56) |
 | `RAILWAY_PROJECT_ID` | [backend/cmd/auth/local_mail_env.go:57](../../backend/cmd/auth/local_mail_env.go#L57) |
+| `CHATNET_CONTACTS_ENTITY_PILOT` | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) |
 | `REDIS_ADDR` | [backend/internal/redisx/redis.go:22](../../backend/internal/redisx/redis.go#L22) |
 | `REDIS_URL` | [backend/internal/redisx/redis.go:16](../../backend/internal/redisx/redis.go#L16) |
 | `REMOVE_BG_API_KEY` | [backend/cmd/chat/sticker_ai.go:84](../../backend/cmd/chat/sticker_ai.go#L84) |

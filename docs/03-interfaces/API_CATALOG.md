@@ -21,7 +21,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 
 ## 2. Implemented routes
 
-497 operations across 376 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 192 handler-derived entries, 3 handler-verified entries and 24 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
+499 operations across 378 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 192 handler-derived entries, 3 handler-verified entries and 24 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
 
 ### auth (44)
 
@@ -102,7 +102,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | PUT | /api/calls/{id}/reminder | [main.go:127](../../backend/cmd/call/main.go#L127) |
 | PUT | /api/calls/translation/settings | [main.go:119](../../backend/cmd/call/main.go#L119) |
 
-### chat (186)
+### chat (188)
 
 | Method | Path | Source |
 |---|---|---|
@@ -175,6 +175,8 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | GET | /api/friends/requests | [main.go:123](../../backend/cmd/chat/main.go#L123) |
 | GET | /api/v1/entities/friends | [main.go:115](../../backend/cmd/chat/main.go#L115) |
 | GET | /api/v1/entities/friends/requests | [main.go:124](../../backend/cmd/chat/main.go#L124) |
+| GET | /api/v1/entities/contacts | [main.go:237](../../backend/cmd/chat/main.go#L237) |
+| POST | /api/v1/entities/users/batch | [main.go:234](../../backend/cmd/chat/main.go#L234) |
 | GET | /api/group-invites/{token} | [main.go:227](../../backend/cmd/chat/main.go#L227) |
 | GET | /api/groups/joined | [main.go:163](../../backend/cmd/chat/main.go#L163) |
 | GET | /api/groups/public | [main.go:164](../../backend/cmd/chat/main.go#L164) |

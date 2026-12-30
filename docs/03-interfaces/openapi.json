@@ -31246,7 +31246,7 @@
       "get": {
         "operationId": "listEntityContacts",
         "x-source": "backend/cmd/chat/main.go",
-        "x-source-line": 235,
+        "x-source-line": 237,
         "tags": [
           "chat"
         ],
