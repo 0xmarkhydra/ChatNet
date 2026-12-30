@@ -49,8 +49,7 @@ final sessionSnapshotProvider = Provider<SessionSnapshot>((ref) {
   );
 });
 
-/// Reconcile-only SSE transport: server has no replay cursor. One subscription
-/// per provider container, shared across all consumers and canceled on logout.
+/// One replayable SSE subscription per provider container, shared by consumers.
 final sessionEventsProvider = Provider.autoDispose<Stream<Json>>((ref) {
   final api = ref.watch(apiProvider);
   return api

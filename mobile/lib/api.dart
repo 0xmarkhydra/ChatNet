@@ -441,8 +441,9 @@ class Api {
     try {
       return await _send('POST', '/api/posts', body, idempotencyKey: key);
     } on ApiError catch (error) {
-      if (error.status != 401 || session == null || epoch != generation)
+      if (error.status != 401 || session == null || epoch != generation) {
         rethrow;
+      }
       await refreshToken();
       if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
       return _send('POST', '/api/posts', body, idempotencyKey: key);
@@ -914,13 +915,21 @@ class Api {
         subscription == _eventSubscription;
     var immediateRetry = true;
     var failures = 0;
+    String? lastAppliedId;
+    var opened = false;
     _closeEventClient();
     while (current()) {
       final streamClient = _eventClientFactory();
       _eventClient = streamClient;
       var connected = false;
       try {
-        final req = http.Request('GET', uri('/api/events'));
+        final endpoint = uri('/api/events');
+        final req = http.Request(
+          'GET',
+          lastAppliedId == null
+              ? endpoint
+              : endpoint.replace(queryParameters: {'after': lastAppliedId}),
+        );
         req.followRedirects = false;
         req.headers['Authorization'] = 'Bearer ${session!['token']}';
         req.headers['Accept'] = 'text/event-stream';
@@ -937,8 +946,14 @@ class Api {
           failures = 0;
           immediateRetry = true;
           final revocationFrame = SessionRevocationFrame();
-          lastRealtimeEvent = const {'type': 'reconnect'};
-          yield null; // Reconcile on every connect: server has no replay cursor.
+          if (!opened) {
+            opened = true;
+            lastRealtimeEvent = const {'type': 'reconnect'};
+            yield null;
+          }
+          String? frameId;
+          String? frameType;
+          String? frameData;
           await for (final line
               in response.stream
                   .transform(utf8.decoder)
@@ -951,15 +966,39 @@ class Api {
               }
               return;
             }
-            if (line.startsWith('data:')) {
+            if (line.startsWith('id:')) {
+              final id = line.substring(3).trim();
+              frameId = RegExp(r'^\d+-\d+$').hasMatch(id) ? id : null;
+            } else if (line.startsWith('event:')) {
+              frameType = line.substring(6).trim();
+            } else if (line.startsWith('data:')) {
+              frameData = line.substring(5).trim();
+            } else if (line.isEmpty) {
               try {
-                final data = object(jsonDecode(line.substring(5).trim()));
-                if (data['type'] is! String) continue;
-                lastRealtimeEvent = data;
-                yield null;
+                if (frameType == 'resync' && frameData != null) {
+                  lastRealtimeEvent = const {
+                    'type': 'reconnect',
+                    'scope': 'all',
+                  };
+                  yield null;
+                  if (frameId != null) lastAppliedId = frameId;
+                } else if (frameData != null &&
+                    (frameType == null || frameType == 'update')) {
+                  final data = object(jsonDecode(frameData));
+                  if (data['type'] is! String) {
+                    throw const FormatException('Invalid realtime event');
+                  }
+                  lastRealtimeEvent = data;
+                  yield null;
+                  if (frameId != null) lastAppliedId = frameId;
+                }
               } catch (_) {
-                /* ignore malformed frames */
+                if (frameId != null) {
+                  lastAppliedId = '0-0';
+                  break;
+                }
               }
+              frameId = frameType = frameData = null;
             }
           }
         }
@@ -969,6 +1008,7 @@ class Api {
         if (identical(_eventClient, streamClient)) _closeEventClient();
       }
       if (!current()) return;
+      if (opened) lastAppliedId ??= '0-0';
       if (!connected) failures++;
       await Future<void>.delayed(
         realtimeReconnectDelay(failures, _reconnectJitter.nextDouble()),

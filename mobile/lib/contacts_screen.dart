@@ -863,7 +863,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       if (next.hasValue) _queuePresence();
     });
     ref.listen(realtimeEventProvider, (_, next) {
-      if (next.asData?.value['type'] == 'reconnect') _queuePresence();
+      final event = next.asData?.value;
+      if (event?['type'] == 'reconnect') _queuePresence();
+      if (widget.visible &&
+          (event?['scope'] == 'all' ||
+              event?['type'] == 'friend.updated' ||
+              event?['type'] == 'privacy.updated')) {
+        unawaited(_load());
+      }
     });
     final tabs = [
       _t('settings.friendsOnly'),
