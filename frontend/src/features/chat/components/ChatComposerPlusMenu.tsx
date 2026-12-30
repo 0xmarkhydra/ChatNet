@@ -1,7 +1,7 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, CalendarClock, ClipboardList, Clock3, FileText, Images, Plus, Smile } from 'lucide-react'
+import { ArrowLeft, CalendarClock, ClipboardList, Clock3, FileText, Film, Images, Plus, Smile, Sticker } from 'lucide-react'
 import ChatEmojiPicker from './ChatEmojiPicker'
 import type { ApiRequest } from '@/shared/types/api'
 import ChatStickerPicker from './ChatStickerPicker'
@@ -96,7 +96,11 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
   }, [mode, triggerRef, actionHeight, groupHeight])
 
   useEffect(() => {
-    if (mode !== 'closed') panelRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    if (mode !== 'closed') {
+      const panel = panelRef.current
+      const active = panel?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? panel?.querySelector('button')
+      active?.focus({ preventScroll: true })
+    }
   }, [mode])
 
   const choose = (action: () => void) => {
@@ -123,7 +127,8 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
       {mode !== 'closed' && position && createPortal(
         <div
           ref={panelRef}
-          className="chat-composer-plus-popover"
+          className={mode === 'actions' ? 'chat-composer-plus-popover' :
+            'chat-composer-plus-popover [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_*]:[scrollbar-width:none] [&_*::-webkit-scrollbar]:hidden [&_.chat-emoji-picker-grid]:grid-cols-[repeat(auto-fill,minmax(36px,1fr))]! [&_.chat-emoji-picker-grid>button]:aspect-auto'}
           role="dialog"
           aria-label={mode === 'emoji' ? trUi("chat.selectEmoji") : mode === 'sticker' ? trUi("chat.selectSticker") : mode === 'giphy' ? trUi("chat.giphy") : trUi("chat.addMessageContent")}
           style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight }}
@@ -141,9 +146,9 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
                 <Smile size={19} aria-hidden="true" /><span>Emoji</span>
               </button>
               {onSelectSticker && <button type="button" className="chat-composer-plus-option" onClick={() => show('sticker')}>
-                <Smile size={19} aria-hidden="true" /><span>Sticker</span>
+                <Sticker size={19} aria-hidden="true" /><span>{trUi("chat.stickerLabel")}</span>
               </button>}
-              {onSelectGiphy && <button type="button" className="chat-composer-plus-option" onClick={() => show('giphy')}><Images size={19} aria-hidden="true" /><span>{trUi("chat.gif")}</span></button>}
+              {onSelectGiphy && <button type="button" className="chat-composer-plus-option" onClick={() => show('giphy')}><Film size={19} aria-hidden="true" /><span>{trUi("chat.gif")}</span></button>}
               {onQuickReplies && <button type="button" className="chat-composer-plus-option" onClick={() => choose(onQuickReplies)}><ClipboardList size={19}/><span>{trUi("chat.quickMessage")}</span></button>}
               {onSchedule && (
                 <button type="button" className="chat-composer-plus-option" onClick={() => choose(onSchedule)}>
@@ -164,13 +169,26 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
             </>
           ) : (
             <>
-              <div className="chat-composer-plus-heading">
-                <button type="button" aria-label={trUi("chat.backMoreMenu")} onClick={() => show('actions')}>
+              <div className="mb-ui-1 flex items-center gap-ui-1">
+                <button type="button" aria-label={trUi("chat.backMoreMenu")} onClick={() => show('actions')}
+                  className="flex size-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground hover:bg-muted">
                   <ArrowLeft size={19} aria-hidden="true" />
                 </button>
-                <strong>{mode === 'sticker' ? trUi("chat.selectSticker") : mode === 'giphy' ? 'GIPHY' : trUi("chat.selectEmoji")}</strong>
+                <div role="group" aria-label={trUi('chat.addMessageContent')} className="flex min-w-0 flex-1 rounded-full bg-muted p-ui-1">
+                  {([['emoji', 'Emoji', true], ['sticker', trUi('chat.stickerLabel'), onSelectSticker], ['giphy', trUi('chat.gif'), onSelectGiphy]] as const)
+                    .map(([id, label, enabled]) => enabled && <button key={id} type="button" aria-pressed={mode === id}
+                      onClick={() => show(id)}
+                      className="min-h-9 min-w-0 flex-auto cursor-pointer whitespace-nowrap rounded-full border-0 bg-transparent px-ui-1 text-ui-label font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-ui-sm">
+                      {label}
+                    </button>)}
+                </div>
               </div>
-              {mode === 'giphy' && onSelectGiphy ? <GiphyPicker disabled={disabled} onSelect={url => choose(() => onSelectGiphy(url))} /> : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker request={request} userId={userId} disabled={disabled} onSelect={file => choose(() => onSelectSticker(file))} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} /> : <ChatEmojiPicker onSelect={(emoji) => choose(() => onInsertEmoji(emoji))} />}
+              {mode === 'giphy' && onSelectGiphy ? <GiphyPicker key={userId} userId={userId} disabled={disabled}
+                onFile={onSelectSticker ? file => choose(() => onSelectSticker(file)) : undefined}
+                onSelect={url => choose(() => onSelectGiphy(url))} />
+                : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker request={request} userId={userId} disabled={disabled}
+                  onSelect={file => choose(() => onSelectSticker(file))} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} />
+                : <ChatEmojiPicker onSelect={emoji => choose(() => onInsertEmoji(emoji))} />}
             </>
           )}
         </div>,

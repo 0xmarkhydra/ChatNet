@@ -5,6 +5,8 @@ import AppRouter from './app/router/AppRouter'
 import { PWAUpdate } from './features/pwa/components/PWAUpdate'
 import DesktopBootstrap from './app/DesktopBootstrap'
 import { isDesktopBuild } from './platform/desktop'
+import { watchAppearance } from './shared/theme/appearance'
+import { watchSky } from './shared/theme/sky'
 import './styles/sovo-tokens.css'
 import './styles/tailwind.css'
 import './styles/styles.css'
@@ -40,10 +42,17 @@ import './features/chat/styles/rail-header-compact-actions.css'
 import './features/chat/styles/rail-names-stable.css'
 import './features/chat/styles/conversation-rail-menu.css'
 import './styles/bottom-nav-glass.css'
+import './styles/sky-shell.css'
+import './styles/view-transitions.css'
 
 if (window.location.search.includes('pwa=')) {
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.hash}`)
 }
+
+// Light, dark or following the device (Settings → Appearance).
+watchAppearance()
+// Dawn, day, dusk or night tint behind the desktop shell.
+watchSky()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

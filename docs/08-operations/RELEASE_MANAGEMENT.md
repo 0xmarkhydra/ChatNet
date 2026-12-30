@@ -1,32 +1,58 @@
 ---
 document_id: OPS-REL-001
-title: Quản lý phát hành và rollback
-version: 1.0.0
+title: Release Management
+version: 1.1.1
 status: Draft
 owner: Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
-# Quản lý phát hành và rollback
+# Release Management
 
-| Gói | Bằng chứng trước khi phát hành |
+## Summary
+
+Treat build, verification, approval and publication as distinct release states.
+
+## 1. Scope and audience
+
+Operators, service owners and release engineers. Source reference: [.github/workflows/mobile-policy-ci.yml:32](../../.github/workflows/mobile-policy-ci.yml#L32).
+
+## 2. Decision flow
+
+| State | Evidence required |
 |---|---|
-| Web/PWA | Build, luồng chính, service-worker update, cache theo phiên, responsive và accessibility |
-| Backend | Container theo SHA, migration trên DB tương đương staging, health, tích hợp PostgreSQL/Redis và provider |
-| Electron | Bản chạy trên OS/kiến trúc công bố, kiểm quyền native, ký/notarize theo nền tảng, update và rollback. Bản cài nội bộ không thay thế bằng chứng |
-| Flutter | Build và thiết bị thật cho từng nền tảng công bố, signing/store, Auth và dữ liệu |
+| Built | Commit, toolchain, target, artifact identity and digest |
+| Verified | [CI results](../07-quality/CI_QUALITY_GATES.md), [acceptance scope](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md), known defects and skipped checks |
+| Approved | Owner decision, rollout limits, rollback target and accepted risks |
+| Published | Actual target, timestamp, release identifier, health and post-release checks |
 
-## Luồng quyết định
+For Web/PWA include service worker update and cache compatibility. For desktop distinguish unsigned internal builds from distributed packages. For Flutter verify native signing, store metadata and device acceptance independently. For backend assess database compatibility and client support before rollback.
 
-1. Ghi phạm vi, SHA, artifact digest, schema tương thích, QA evidence, các mục `NOT RUN` hoặc `BLOCKED` và người duyệt.
-2. Kiểm smoke sau rollout staging và diễn tập quay về artifact trước. Với Electron, kiểm phiên và outbox qua install/update/rollback.
-3. Khi rollout lỗi, dừng mở rộng. Kiểm tương thích schema trước khi quay lại artifact cũ. Chỉ phục hồi từ backup theo quy trình đã xác minh.
-4. Phân biệt `Built`, `Verified`, `Approved`, `Published` và ghi kết quả thực tế.
+## 3. Rollback
 
-Xem [V&V](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md), [CI](../07-quality/CI_QUALITY_GATES.md) và [báo cáo Desktop B05](../archive/desktop/10_BATCH_05_STATUS.md).
+Stop expansion when agreed error, latency or correctness limits are crossed. Identify the last compatible build. Rehearse database recovery if required. After rollback verify authentication, delivery and critical reads. Preserve evidence from both versions and document the decision.
 
-## Lịch sử thay đổi
+## 4. Contacts entity-route pilot (AGENT-191)
 
-- 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
+The current D snapshot exposes legacy and versioned friends/request reads in parallel. The Web adapter selects the new route directly and falls back only on a non-aborted 404. It is not a server-controlled rollout flag. Before activating a pilot, the client owner must implement and verify a session-scoped, default-off selection of legacy versus entity routes; do not enable it by changing authentication, making 401/403 into fallback, or persisting cross-account data. Keep legacy reads and writes compatible.
+
+| Phase | Gate before expansion |
+|---|---|
+| Isolated fixture | Verify ordered IDs, empty lists, authorization, account switching, late responses, legacy fallback, malformed responses and both read routes; complete AGENT-188/189 evidence. |
+| Internal opt-in | Owner approves flag control, release SHA, cohort, measurement window and numerical budgets. Start with internal test accounts only. |
+| Limited cohort | Owner approves each increase after comparing route-specific metrics with a matching legacy control; no deployment is implied by acceptance of this plan. |
+| General availability | Require contract and client parity, measured budgets, verified rollback and explicit owner approval. |
+
+Stop expansion immediately on any data integrity, session isolation, permission or compatibility regression. Stop when an agreed numerical budget is crossed; until budgets are set and measured, remain at isolated fixtures. Roll back the client cohort to legacy reads with session/query cache invalidation and cancellation of in-flight entity reads; retain legacy endpoints and do not roll back data or replay writes. If a flag is unavailable, roll back to the previously verified compatible client build instead. See the [monitoring and recovery runbook](DEPLOYMENT_AND_OPERATIONS.md#4-contacts-entity-route-monitoring).
+
+## Verification and limitations
+
+Review the [desktop evidence](../archive/desktop/10_BATCH_05_STATUS.md) only for its recorded scope. A build does not authorize merge, deployment or store submission. Release actions: NOT RUN.
+
+## Change history
+
+- 1.1.1 (2026-12-30) — Added the proposed Contacts entity-route staged rollout and rollback gates (AGENT-191); no release authorization.
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Initial baseline draft.

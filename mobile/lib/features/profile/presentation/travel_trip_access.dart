@@ -36,7 +36,7 @@ class TravelTrips {
     return rows;
   }
 
-  Future<bool> create(BuildContext context) => _createTrip(context, api);
+  Future<bool> create(BuildContext context) => createTravelTrip(context, api);
 
   Future<void> openAll(BuildContext context) =>
       Navigator.of(context).push<void>(

@@ -281,7 +281,7 @@ extension _PostDetailComments on _FeedPostDetailState {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: dark
-                              ? SocoDarkColors.accentSoft.withAlpha(0x40)
+                              ? context.sovo.primarySoft.withAlpha(0x40)
                               : SocoTokens.accentSoft,
                           borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(10),

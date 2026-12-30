@@ -9,7 +9,7 @@ class ContactInvitationLoadFailure extends StatelessWidget {
     'vi': ('Không tải được lời mời kết bạn.', 'Thử lại'),
     'en': ('Could not load friend invitations.', 'Try again'),
     'zh': ('无法加载好友邀请。', '重试'),
-    'ja': ('友達リクエストを読み込めませんでした。', '再試行'),
+    'ja': ('友だちリクエストを読み込めませんでした。', '再試行'),
     'ko': ('친구 요청을 불러오지 못했습니다.', '다시 시도'),
   };
 

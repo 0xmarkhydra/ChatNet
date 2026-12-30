@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -176,9 +177,9 @@ void main() {
       find.ancestor(of: post, matching: find.byType(Card)).first,
     );
     final author = tester.widget<Text>(find.text('Fixture Author'));
-    expect(timeline.color, SocoDarkColors.canvas);
-    expect(card.color, SocoDarkColors.surface);
-    expect(author.style?.color, SocoDarkColors.muted);
+    expect(timeline.color, SovoDark.bg);
+    expect(card.color, SovoDark.surface);
+    expect(author.style?.color, SovoDark.text2);
     await tester.tap(post);
     expect(opened, [401]);
     expect(tester.takeException(), isNull);

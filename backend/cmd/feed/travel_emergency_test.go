@@ -74,23 +74,31 @@ func TestTravelEmergencyCatalog(t *testing.T) {
 	}
 }
 
-func TestTravelEmergencyIntegration(t *testing.T) {
+func travelTestSession(t *testing.T) (*server, string) {
+	t.Helper()
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
 		t.Skip("isolated PostgreSQL and Redis required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	t.Cleanup(cancel)
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") {
+		t.Fatal("disposable test database required")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
-	defer rdb.Close()
+	t.Cleanup(func() { rdb.Close() })
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +107,43 @@ func TestTravelEmergencyIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id", name+"@example.invalid", name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id)
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if _, e := db.Exec(c, "DELETE FROM users WHERE id=$1", id); e != nil {
+			t.Error(e)
+		}
+	})
 	sid := uuid.NewString()
+	firstBucket := time.Now().Unix() / 86400
+	sessionKeys := []string{
+		fmt.Sprintf("chatnet:auth:session:active:%d:%s", id, sid),
+		fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", id, sid),
+	}
+	scopes := []string{"travel-exchange", "travel-weather", "travel-order"}
+	keys := append([]string{}, sessionKeys...)
+	for _, scope := range scopes {
+		keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, firstBucket, id))
+	}
+	if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+		t.Fatalf("fixture needs unused rate and session keys: %d %v", n, e)
+	}
+	t.Cleanup(func() {
+		c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		for bucket := firstBucket + 1; bucket <= time.Now().Unix()/86400; bucket++ {
+			for _, scope := range scopes {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, id))
+			}
+		}
+		if e := rdb.Del(c, keys...).Err(); e != nil {
+			t.Error(e)
+			return
+		}
+		if n, e := rdb.Exists(c, keys...).Result(); e != nil || n != 0 {
+			t.Errorf("fixture keys remain: %d %v", n, e)
+		}
+	})
 	if _, err = db.Exec(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", id, sid); err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +153,11 @@ func TestTravelEmergencyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
+	return s, token
+}
+func TestTravelEmergencyIntegration(t *testing.T) {
+	s, token := travelTestSession(t)
+	ctx := t.Context()
 	mux := http.NewServeMux()
 	s.mountTravelPassport(mux)
 	for _, tc := range []struct {

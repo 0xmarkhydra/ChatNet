@@ -57,6 +57,21 @@ func TestTrustedLocationIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sids[i] = uuid.NewString()
+		keys := []string{fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sids[i]), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sids[i])}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("fixture session cache unavailable", e)
+		}
+		defer func() {
+			c, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if err := rdb.Del(c, keys...).Err(); err != nil {
+				t.Error(err)
+				return
+			}
+			if n, err := rdb.Exists(c, keys...).Result(); err != nil || n != 0 {
+				t.Error("fixture session keys remain", err)
+			}
+		}()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name+"-fixture", ids[i], sids[i])
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sids[i])
 		if err != nil {
@@ -230,6 +245,83 @@ func TestTrustedLocationIntegration(t *testing.T) {
 	}
 	rowCount(0)
 	call(0, "PUT", base, point, 409)
+	t.Run("worker_stop_and_restart", func(t *testing.T) {
+		// Two different synthetic owners share coordinates through the
+		// ordinary API. Only the location that reaches its deadline expires.
+		exec("INSERT INTO trusted_contacts(owner_id,contact_id,friend_low,friend_high,status,requested_safety,requested_location,receive_safety,receive_location,accepted_at) VALUES($1,$2,LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),'accepted',TRUE,TRUE,TRUE,TRUE,NOW())", ids[1], ids[0])
+		defer exec("DELETE FROM trusted_contacts WHERE owner_id=$1 AND contact_id=$2", ids[1], ids[0])
+		start()
+		call(1, "POST", base, `{"latitude":10,"longitude":20,"durationMinutes":120}`, 201)
+		row := func(owner int64) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, "SELECT COALESCE((SELECT to_jsonb(l)::text FROM trusted_live_locations l WHERE owner_id=$1),'null')", owner).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		contacts := func() string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(t) ORDER BY owner_id,contact_id)::text FROM trusted_contacts t WHERE owner_id IN ($1,$2)", ids[0], ids[1]).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		future, contactsBefore := row(ids[1]), contacts()
+		cycle := func(owner int64) {
+			t.Helper()
+			exec("UPDATE trusted_live_locations SET expires_at=NOW()-interval '1 second' WHERE owner_id=$1", owner)
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runTrustedLocations(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("trusted location worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for row(owner) != "null" {
+				select {
+				case <-ticker.C:
+				case <-deadline.Done():
+					t.Fatal("trusted location expiry timed out")
+				}
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("trusted location worker shutdown timed out")
+			}
+		}
+		cycle(ids[0])
+		if row(ids[1]) != future || contacts() != contactsBefore {
+			t.Fatal("worker removed unexpired location or contact data")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if row(ids[0]) != "null" || row(ids[1]) != future || contacts() != contactsBefore {
+			t.Fatal("migration changed expired, active or contact state")
+		}
+		cycle(ids[1])
+		if row(ids[0]) != "null" || row(ids[1]) != "null" || contacts() != contactsBefore {
+			t.Fatal("worker restart changed contact data or resurrected expired row")
+		}
+	})
+	if t.Failed() {
+		return
+	}
 	start()
 	call(0, "DELETE", fmt.Sprintf("/api/users/%d/trusted-contact", ids[1]), "", 204)
 	rowCount(0)

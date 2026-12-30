@@ -1,7 +1,8 @@
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Settings2, Plus, Pencil, Trash2, Route } from 'lucide-react'
+import { Settings2, Plus, Pencil, Trash2, Route, ImagePlus } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import type { ProfileRequest } from '../api/profile'
 import { readTravelTrips, TravelRequestError, type TravelTrip, type TravelVisibility } from '../api/travelPassport'
@@ -12,7 +13,10 @@ import { SessionContext } from '@/shared/context/SessionContext'
 import { useLatest } from '@/shared/hooks/useLatest'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import TravelCover from './TravelCover'
-import { TripDestinationPicker, TripFriendPicker, TripPlanStages, plannerDays } from './TripPlannerFields'
+import { uploadStagePhotos } from '../api/travelResources'
+import { attachmentRequestBody } from '@/shared/utils/media'
+import TripCreateForm from './TripCreateForm'
+import { TripDestinationPicker, plannerDays } from './TripPlannerFields'
 import { finishTripSetup, persistTripSetup, readTripSetup, type TripSetup } from './TripPlannerSetup'
 import type { TripStage } from '../api/travelResources'
 
@@ -25,8 +29,16 @@ function newTrip(): TravelTrip {
   return { id: crypto.randomUUID(), title: '', destination: '', startDate: '', endDate: '', shared: false, current: false, lookingForCompanion: false }
 }
 
-function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy, createOnOpen, destination, editTrip, inline, coverSrc, coverFor, onFormClose }: {
+// A new trip starts two weeks out so that only the destination is left to choose.
+function plannedTrip(destination = 'Ninh Bình'): TravelTrip {
+  const day = (ahead: number) => { const date = new Date(); date.setDate(date.getDate() + ahead); return date.toLocaleDateString('sv') }
+  return { ...newTrip(), destination, startDate: day(14), endDate: day(15) }
+}
+
+function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy, createOnOpen, onCreated, provinces = [], destination, editTrip, inline, coverSrc, coverFor, onFormClose }: {
   createOnOpen?: boolean
+  onCreated?: (id: string) => void
+  provinces?: string[]
   destination?: string
   editTrip?: TravelTrip
   inline?: boolean
@@ -57,14 +69,17 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
     catch { return { value: null, failed: true } }
   })
   const [setup, setSetup] = useState<TripSetup | null>(setupRecovery.value)
-  const [planStages, setPlanStages] = useState<TripStage[]>(setupRecovery.value?.stages ?? [])
-  const [invitees, setInvitees] = useState<string[]>(setupRecovery.value?.invitees ?? [])
+  const [planStages] = useState<TripStage[]>(setupRecovery.value?.stages ?? [])
+  const [invitees] = useState<string[]>(setupRecovery.value?.invitees ?? [])
   const [setupFailed, setSetupFailed] = useState(setupRecovery.failed)
   const [discardSetup, setDiscardSetup] = useState(false)
   const [pending, setPending] = useState<TravelMutation | null>(recovery.pending)
   const [storageFailed, setStorageFailed] = useState(!recovery.journal)
-  const [draft, setDraft] = useState<TravelTrip | null>(() => recovery.pending?.kind === 'save' ? recovery.pending.trip : !recovery.pending && recovery.journal ? editTrip ?? (createOnOpen ? (setupRecovery.value?.confirmed ? null : setupRecovery.value?.trip ?? { ...newTrip(), destination: destination ?? '' }) : null) : null)
+  const [draft, setDraft] = useState<TravelTrip | null>(() => recovery.pending?.kind === 'save' ? recovery.pending.trip : !recovery.pending && recovery.journal ? editTrip ?? (createOnOpen ? (setupRecovery.value?.confirmed ? null : setupRecovery.value?.trip ?? plannedTrip(destination)) : null) : null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [newCover, setNewCover] = useState<{ image: ReturnType<typeof attachmentRequestBody>; preview: string } | null>(null)
+  const [coverUpload, setCoverUpload] = useState<'busy' | 'failed' | null>(null)
+  useEffect(() => () => { if (newCover) URL.revokeObjectURL(newCover.preview) }, [newCover])
   const engine = useMemo(() => createSessionMutationEngine(), [])
   const writable = useLatest(canWrite)
   const [confirmId, setConfirmId] = useState<string | null>(null)
@@ -192,6 +207,7 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
               }
               if (!confirmedPlan) { onChanged(); reload() }
               if (inline && !confirmedPlan && (result.kind === 'save' || result.kind === 'delete')) onFormClose?.()
+              if (createOnOpen && !confirmedPlan && result.kind === 'save') onCreated?.(result.trip.id)
             },
             rollback: () => {},
           })
@@ -243,22 +259,44 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); onBusy(false); setConfirmDiscard(false) }
     }
   }
+  async function pickCover(file: File) {
+    setCoverUpload('busy')
+    try {
+      const [uploaded] = await uploadStagePhotos(request, [file])
+      if (!isCurrent()) return
+      setNewCover({ image: attachmentRequestBody(uploaded), preview: URL.createObjectURL(file) })
+      setCoverUpload(null)
+    } catch { setCoverUpload('failed') }
+  }
   function createTrip() {
     setError(null); setConfirmId(null)
     setDraft(newTrip())
   }
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!draft || !draft.title.trim() || !draft.destination.trim() || !draft.startDate || !draft.endDate || draft.endDate < draft.startDate || (draft.lookingForCompanion && !draft.current)) return
-    const value = { ...draft, title: draft.title.trim(), destination: draft.destination.trim() }
-    if (inline && createOnOpen) {
+    if (!draft || (!createOnOpen && !draft.title.trim()) || !draft.destination.trim() || !draft.startDate || !draft.endDate || draft.endDate < draft.startDate || (draft.lookingForCompanion && !draft.current)) return
+    if (coverUpload === 'busy') return
+    const value = { ...draft, title: draft.title.trim() || t('profile.tripAutoTitle', { place: draft.destination.trim() }).slice(0, 120), destination: draft.destination.trim(), ...(newCover && { coverImage: newCover.image, cover: undefined }) }
+    if (inline && createOnOpen && (planStages.length || invitees.length)) {
       const days=plannerDays(value.startDate,value.endDate)
       if (planStages.some(s=>!days.includes(s.day)||!(s.note.trim()||s.placeId))) { setSetupFailed(true); return }
-      const planned: TripSetup | null=planStages.length||invitees.length ? {trip:value,stages:planStages,invitees,confirmed:false} : null
+      const planned: TripSetup = {trip:value,stages:planStages,invitees,confirmed:false}
       setSetupFailed(false)
       void mutate({kind:'save',trip:value},false,planned)
     } else void mutate({ kind: 'save', trip: value })
   }
+  const coverField = draft && <>
+      <div className="relative h-44 overflow-hidden rounded-ui-lg">
+        <TravelCover src={newCover?.preview ?? draft.cover?.url ?? coverFor?.(draft.destination,draft.startDate,draft.endDate) ?? coverSrc} destination={draft.destination} className="absolute inset-0 size-full"/>
+        <label className="absolute end-2 top-2 flex min-h-control-touch cursor-pointer items-center gap-2 rounded-full bg-card px-4 text-ui-label font-semibold text-foreground shadow-ui-sm hover:text-primary has-focus-visible:outline-2 has-focus-visible:outline-ring has-disabled:cursor-wait has-disabled:opacity-60">
+          <ImagePlus size={18} aria-hidden="true" />
+          {t(coverUpload === 'busy' ? 'common.loading' : newCover || draft.cover?.url ? 'common.ui.changeCover' : 'profile.addCover')}
+          <input type="file" accept="image/*" className="sr-only" disabled={busy || Boolean(pending) || coverUpload === 'busy' || !canWrite}
+            onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void pickCover(file) }} />
+        </label>
+      </div>
+      {coverUpload === 'failed' && <p role="alert" className="m-0 text-sm text-danger">{t('profile.tripCoverFailed')}</p>}
+  </>
   const disabled = busy || loading || listError || Boolean(pending) || storageFailed || !canWrite
   return <div className="grid min-w-0 gap-4">
     {setup?.confirmed && !pending && <section className="grid gap-3 rounded-ui-lg border border-border bg-card p-4">
@@ -295,24 +333,23 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
       <h3 className="m-0 font-bold">{t('profile.manageTrips')}</h3>
       <Button variant="outline" disabled={disabled || !!draft} onClick={createTrip}><Plus size={16} aria-hidden="true" />{t('profile.addTrip')}</Button>
     </div>}
-    {draft && <form onSubmit={submit} className={inline ? '@container grid min-w-0 gap-4 @min-[720px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : 'grid gap-3 rounded-ui-lg border border-border p-3'}>
+    {draft && createOnOpen && <TripCreateForm draft={draft} provinces={provinces} disabled={busy || Boolean(pending)} submitDisabled={disabled || coverUpload === 'busy'} cover={coverField} onChange={setDraft} onSubmit={submit} />}
+    {draft && !createOnOpen && <form onSubmit={submit} className={inline ? '@container grid min-w-0 gap-4 @min-[720px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : 'grid gap-3 rounded-ui-lg border border-border p-3'}>
       <div className={inline ? 'grid content-start gap-4 rounded-ui-xl border border-border-subtle bg-card p-5' : 'contents'}>
-      <label className={field}>{t('profile.tripTitle')}<input className={input} value={draft.title} required maxLength={120} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripTitle')}<Input className="h-control-touch" value={draft.title} required maxLength={120} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
       {inline ? <TripDestinationPicker request={request} value={draft.destination} disabled={busy || Boolean(pending)} onChange={destination=>setDraft({...draft,destination})}/> : <label className={field}>{t('profile.tripDestination')}<input className={input} value={draft.destination} required maxLength={160} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, destination: event.target.value })} /></label>}
       <div className={inline ? 'grid gap-3 sm:grid-cols-2' : 'contents'}>
-      <label className={field}>{t('profile.tripStart')}<input type="date" className={input} required min="1900-01-01" max="2100-12-31" value={draft.startDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, startDate: event.target.value })} /></label>
-      <label className={field}>{t('profile.tripEnd')}<input type="date" className={input} required min={draft.startDate || "1900-01-01"} max="2100-12-31" value={draft.endDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, endDate: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripStart')}<Input type="date" className="h-control-touch" required min="1900-01-01" max="2100-12-31" value={draft.startDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, startDate: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripEnd')}<Input type="date" className="h-control-touch" required min={draft.startDate || "1900-01-01"} max="2100-12-31" value={draft.endDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, endDate: event.target.value })} /></label>
       </div>
-      {inline && createOnOpen && <TripPlanStages request={request} trip={draft} stages={planStages} onChange={setPlanStages} disabled={busy||Boolean(pending)}/>}
       </div>
       <div className={inline ? 'grid min-w-0 content-start gap-3 rounded-ui-xl border border-border-subtle bg-card p-5' : 'contents'}>
-      {inline && <div className="relative h-44 overflow-hidden rounded-ui-lg"><TravelCover src={coverFor?.(draft.destination,draft.startDate,draft.endDate) ?? coverSrc} destination={draft.destination} className="absolute inset-0 size-full"/></div>}
-      {inline && createOnOpen && <TripFriendPicker request={request} selected={invitees} onChange={setInvitees} disabled={busy||Boolean(pending)}/>}
-      {(['shared', 'current', 'lookingForCompanion'] as const).map(key => <label key={key} className="flex min-h-control-touch items-center gap-2 text-sm">
+      {inline && coverField}
+      {(['shared', 'current', 'lookingForCompanion'] as const).map(key => <label key={key} className="flex min-h-control-touch cursor-pointer flex-row-reverse items-center justify-between gap-3 rounded-ui-md border border-border-subtle px-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60">
         <input type="checkbox" className="size-5 accent-primary" checked={draft[key]} disabled={busy || Boolean(pending) || (key === "lookingForCompanion" && !draft.current)} onChange={event => setDraft({ ...draft, [key]: event.target.checked, ...(key === "current" && !event.target.checked ? { lookingForCompanion: false } : {}) })} />
         {t(key === 'shared' ? 'profile.tripShared' : key === 'current' ? 'profile.travelCurrentTrip' : 'profile.travelCompanion')}
       </label>)}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={busy || Boolean(pending)} onClick={() => { if(inline && createOnOpen){try{storeSetup(null)}catch{setSetupFailed(true);return}} setDraft(null); setError(null); if(inline) onFormClose?.() }}>{t('common.cancel')}</Button><Button type="submit" disabled={disabled || (inline && !draft.destination.trim())}>{t('common.save')}</Button></div>
+      <div className="mt-1 grid grid-cols-2 gap-2"><Button type="button" variant="outline" disabled={busy || Boolean(pending)} onClick={() => { setDraft(null); setError(null); if(inline) onFormClose?.() }}>{t('common.cancel')}</Button><Button type="submit" disabled={disabled || coverUpload === 'busy' || (inline && !draft.destination.trim())}>{t('common.save')}</Button></div>
       </div>
     </form>}
     {loading && <p role="status" aria-busy="true">{t('common.loading')}</p>}
@@ -330,9 +367,9 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   </div>
 }
 
-type ManagerProps = { outline?:boolean; inline?:boolean; coverSrc?:string; coverFor?:(destination:string,start:string,end:string)=>string|undefined; onFormClose?:()=>void; editTrip?:TravelTrip; compact?:boolean; createOnOpen?: boolean; /** Prefills a new trip. */ destination?: string; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
+type ManagerProps = { onCreated?:(id:string)=>void; outline?:boolean; inline?:boolean; coverSrc?:string; coverFor?:(destination:string,start:string,end:string)=>string|undefined; onFormClose?:()=>void; editTrip?:TravelTrip; compact?:boolean; createOnOpen?: boolean; /** Prefills a new trip. */ destination?: string; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
 
-export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose, outline }: ManagerProps) {
+export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose, outline, onCreated }: ManagerProps) {
   const context = useContext(SessionContext)
   if (!request || !context || !sessionKey || context.session.sessionId !== sessionKey ||
       context.session.user.username.trim().toLowerCase() !== username.trim().toLowerCase()) return null
@@ -342,10 +379,11 @@ export default function ProfileTravelManager({ request, username, sessionKey, pa
     return !!current && current.sessionId === sessionKey && current.user.id === accountId &&
       current.user.username.trim().toLowerCase() === username.trim().toLowerCase()
   }
-  return <ScopedTravelManager outline={outline} inline={inline} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} compact={compact} createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
+  return <ScopedTravelManager onCreated={onCreated} outline={outline} inline={inline} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} compact={compact} createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
 }
 
-function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose, outline }: {
+function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen, destination, compact, editTrip, inline, coverSrc, coverFor, onFormClose, outline, onCreated }: {
+  onCreated?: (id: string) => void
   outline?: boolean
   destination?: string
   compact?: boolean
@@ -362,7 +400,8 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
   const [busy, setBusy] = useState(false)
   const [initialVisibility, setInitialVisibility] = useState<TravelVisibility>('counts')
   const canWrite = !!passport.data?.isOwner && !passport.busy && !passport.error
-  if (inline) return <TravelManagerBody inline createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={passport.data?.visibility ?? 'counts'} onChanged={passport.retry} onBusy={setBusy}/>
+  const provinces = passport.catalog?.provinces.map(item => item.name)
+  if (inline) return <TravelManagerBody provinces={provinces} onCreated={onCreated} inline createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} coverSrc={coverSrc} coverFor={coverFor} onFormClose={onFormClose} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={passport.data?.visibility ?? 'counts'} onChanged={passport.retry} onBusy={setBusy}/>
   return <Dialog open={open} onOpenChange={next => {
     if (busy) return
     if (next && !canWrite) return
@@ -370,10 +409,10 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
     setOpen(next)
   }}>
     <DialogTrigger asChild>{editTrip ? <Button variant="outline" disabled={!canWrite}><Pencil size={16}/>{t('common.edit')}</Button> : createOnOpen ? <Button size="lg" variant={outline ? 'outline' : 'default'} disabled={!canWrite}>{outline ? <Route/> : <Plus/>}{t('profile.previewCreateTrip')}</Button> : compact ? <Button type="button" variant="outline" aria-label={t("profile.journeyDisplay")} className="min-h-control-touch gap-2 px-2 md:px-4" disabled={!canWrite}><Settings2 size={17}/><span className="hidden md:inline">{t("profile.journeyDisplay")}</span></Button> : <Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button>}</DialogTrigger>
-    <DialogContent showCloseButton={!busy}>
+    <DialogContent showCloseButton={!busy} className={createOnOpen ? 'max-w-110 rounded-ui-xl' : undefined}>
       <DialogTitle>{t(editTrip ? 'common.edit' : createOnOpen ? 'profile.previewCreateTrip' : 'profile.managePassport')}</DialogTitle>
-      <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>
-      {open && <TravelManagerBody createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
+      <DialogDescription className={createOnOpen ? 'sr-only' : undefined}>{t('profile.managePassportHint')}</DialogDescription>
+      {open && <TravelManagerBody inline={createOnOpen} coverFor={coverFor} provinces={provinces} onCreated={onCreated} onFormClose={createOnOpen ? () => { setBusy(false); setOpen(false) } : undefined} createOnOpen={createOnOpen} destination={destination} editTrip={editTrip} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
     </DialogContent>
   </Dialog>
 }

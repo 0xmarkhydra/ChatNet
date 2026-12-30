@@ -82,8 +82,8 @@ extension _CallHistoryDetails on _CallHistoryScreenState {
     final value = DateTime.tryParse(date?.toString() ?? '')?.toLocal();
     if (value == null) return date?.toString() ?? '';
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(value.day)}/${two(value.month)} '
-        '${two(value.hour)}:${two(value.minute)}';
+    final day = MaterialLocalizations.of(context).formatShortMonthDay(value);
+    return '$day · ${two(value.hour)}:${two(value.minute)}';
   }
 
   Future<void> _openDetails(Json call) async {
@@ -99,8 +99,8 @@ extension _CallHistoryDetails on _CallHistoryScreenState {
         final theme = Theme.of(dialogContext);
         final dark = theme.brightness == Brightness.dark;
         final colors = theme.colorScheme;
-        final ink = dark ? colors.onSurface : socoNavy;
-        final muted = dark ? colors.onSurfaceVariant : socoMuted;
+        final ink = dialogContext.sovo.text;
+        final muted = dialogContext.sovo.text2;
         String t(String key) => tr(dialogContext, 'calls.detail.$key');
         Widget detail(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
@@ -316,7 +316,7 @@ extension _CallHistoryDetails on _CallHistoryScreenState {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: SocoTokens.caption,
-                        color: dark ? colors.onSurfaceVariant : socoMuted,
+                        color: muted,
                       ),
                     ),
                 ],

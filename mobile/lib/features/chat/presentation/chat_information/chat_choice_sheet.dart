@@ -26,9 +26,7 @@ class ChatSheetHeader extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Theme.of(context).colorScheme.onSurface
-                  : socoNavy,
+              color: context.sovo.text,
             ),
           ),
         ),

@@ -15,6 +15,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -24,7 +25,8 @@ func TestPrivacyIntegration(t *testing.T) {
 	if dbURL == "" || redisAddr == "" {
 		t.Skip("set CHATNET_TEST_DATABASE_URL and CHATNET_TEST_REDIS_ADDR for integration tests")
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	db, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -35,33 +37,53 @@ func TestPrivacyIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
 	defer rdb.Close()
-	s := &server{db: db, redis: rdb}
+	const secret = "privacy-recovery-fixture"
+	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	ids := make([]int64, 2)
 	names := make([]string, 2)
 	emails := make([]string, 2)
-	tokens := make([]string, 2)
+	tokens := make([]string, 3)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, sql, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	session := func(id int64, name string) (string, string) {
+		t.Helper()
+		sid := uuid.NewString()
+		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,now()+interval '1 hour',$3::uuid)", sid+"-fixture", id, sid)
+		token, e := authx.Sign(secret, id, name, name, sid)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token, sid
+	}
 	for i := range ids {
 		names[i] = fmt.Sprintf("privacy_%d_%d", time.Now().UnixNano(), i)
-		emails[i] = names[i] + "@example.com"
+		emails[i] = names[i] + "@example.invalid"
 		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
             VALUES($1,$2,'!',$2) RETURNING id`, emails[i], names[i]).Scan(&ids[i]); err != nil {
 			t.Fatal(err)
 		}
 		defer db.Exec(ctx, "DELETE FROM users WHERE id=$1", ids[i])
-		tokens[i], err = authx.Sign("test", ids[i], names[i], names[i])
-		if err != nil {
-			t.Fatal(err)
+		var sid string
+		tokens[i], sid = session(ids[i], names[i])
+		defer rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid))
+		if i == 1 {
+			tokens[2], sid = session(ids[i], names[i])
+			defer rdb.Del(context.Background(), fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid), fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid))
 		}
 	}
 	call := func(actor int, method, endpoint string, handler http.HandlerFunc, body []byte, targetID int64) *httptest.ResponseRecorder {
 		t.Helper()
-		request := httptest.NewRequest(method, endpoint, bytes.NewReader(body))
+		request := httptest.NewRequest(method, endpoint, bytes.NewReader(body)).WithContext(ctx)
 		request.Header.Set("Authorization", "Bearer "+tokens[actor])
 		if targetID != 0 {
 			request.SetPathValue("id", fmt.Sprint(targetID))
 		}
 		recorder := httptest.NewRecorder()
-		authx.Middleware("test", handler).ServeHTTP(recorder, request)
+		authx.CachedSessionMiddleware(secret, db, rdb, handler).ServeHTTP(recorder, request)
 		return recorder
 	}
 	edit := func(visibility userPrivacy) {
@@ -75,7 +97,45 @@ func TestPrivacyIntegration(t *testing.T) {
 			t.Fatalf("update privacy: %d %s", res.Code, res.Body.String())
 		}
 	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(u) ORDER BY id),'[]')::text FROM users u WHERE id=ANY($1)`, ids).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	views := func() [3]string {
+		t.Helper()
+		var result [3]string
+		for actor := range result {
+			w := call(actor, "GET", "/api/privacy", s.getPrivacy, nil, 0)
+			if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("privacy view failed", w.Code)
+			}
+			result[actor] = w.Body.String()
+		}
+		return result
+	}
+	fault := func(next userPrivacy) {
+		t.Helper()
+		before, prior := snapshot(), views()
+		name := fmt.Sprintf("privacy_commit_%d", ids[1])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture privacy commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d) EXECUTE FUNCTION %s()", name, ids[1], name))
+		defer exec("DROP TRIGGER " + name + " ON users")
+		body, e := json.Marshal(next)
+		if e != nil {
+			t.Fatal(e)
+		}
+		w := call(2, "PUT", "/api/privacy", s.updatePrivacy, body, 0)
+		if w.Code != 500 || snapshot() != before || views() != prior {
+			t.Fatal("failed privacy write changed durable state or views", w.Code)
+		}
+	}
 	privacy := userPrivacy{SearchableByUsername: false, SearchableByName: false, SearchableByEmail: false, AllowFriendRequests: false, ShowOnlineStatus: false}
+	fault(privacy)
 	edit(privacy)
 	privacy.WhoCanMessage = "everyone"
 	res := call(1, "GET", "/api/privacy", s.getPrivacy, nil, 0)
@@ -119,6 +179,13 @@ func TestPrivacyIntegration(t *testing.T) {
 	privacy.SearchableByUsername = true
 	privacy.SearchableByEmail = true
 	privacy.AllowFriendRequests = true
+	fault(privacy)
+	if len(search(names[1])) != 0 || len(search(emails[1])) != 0 {
+		t.Fatal("failed opt-in made account discoverable")
+	}
+	if w := call(0, "POST", "/api/friends/test", s.sendFriendRequest, nil, ids[1]); w.Code != 403 {
+		t.Fatal("failed opt-in allowed invitation", w.Code)
+	}
 	edit(privacy)
 	matches := search(emails[1])
 	if len(matches) != 1 || matches[0]["online"] != false {
@@ -155,6 +222,7 @@ func TestPrivacyIntegration(t *testing.T) {
 	if json.Unmarshal(res.Body.Bytes(), &direct) != nil || direct.ID == 0 || direct.Online {
 		t.Fatalf("direct creation leaked hidden presence: %s", res.Body.String())
 	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", direct.ID)
 	// Parallel direct creation from both accounts must reuse the same conversation.
 	var wg sync.WaitGroup
 	failures := make(chan string, 12)
@@ -192,6 +260,7 @@ func TestPrivacyIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", groupID)
 	for i, userID := range ids {
 		role := "member"
 		if i == 0 {
@@ -249,6 +318,11 @@ func TestPrivacyIntegration(t *testing.T) {
 	}()
 
 	privacy.ShowOnlineStatus = true
+	fault(privacy)
+	w := call(0, "GET", "/api/friends", s.listFriends, nil, 0)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &friends) != nil || len(friends) != 1 || friends[0].Online {
+		t.Fatal("failed presence opt-in exposed online state")
+	}
 	edit(privacy)
 	res = call(0, "GET", "/api/friends", s.listFriends, nil, 0)
 	if json.Unmarshal(res.Body.Bytes(), &friends) != nil || len(friends) != 1 || !friends[0].Online {
@@ -332,5 +406,30 @@ func TestPrivacyIntegration(t *testing.T) {
 	}
 	if !nearbyVisible {
 		t.Fatalf("opted-in nearby online status missing: %s", res.Body.String())
+	}
+	privacy.WhoCanMessage = "friends"
+	edit(privacy)
+	oldClient := privacy
+	oldClient.WhoCanMessage = ""
+	oldClient.SearchableByName = true
+	body, e := json.Marshal(oldClient)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if w := call(2, "PUT", "/api/privacy", s.updatePrivacy, body, 0); w.Code != 200 {
+		t.Fatal("legacy privacy write", w.Code)
+	}
+	got := views()
+	var legacySaved userPrivacy
+	oldClient.WhoCanMessage = "friends"
+	if json.Unmarshal([]byte(got[1]), &legacySaved) != nil || legacySaved != oldClient || got[1] != got[2] {
+		t.Fatal("legacy device cleared newer whoCanMessage preference")
+	}
+	beforeMigration := snapshot()
+	if e := database.Migrate(ctx, db); e != nil {
+		t.Fatal(e)
+	}
+	if snapshot() != beforeMigration || views() != got {
+		t.Fatal("migration replay changed privacy settings")
 	}
 }

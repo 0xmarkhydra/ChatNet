@@ -1,9 +1,9 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 
 void main() {
@@ -24,7 +24,7 @@ void main() {
       MaterialApp app() =>
           tester.widget<MaterialApp>(find.byType(MaterialApp).first);
       expect(app().themeMode, ThemeMode.dark);
-      expect(app().darkTheme?.scaffoldBackgroundColor, SocoDarkColors.canvas);
+      expect(app().darkTheme?.scaffoldBackgroundColor, SovoDark.bg);
       expect(
         find.byWidgetPredicate(
           (widget) =>

@@ -1,9 +1,10 @@
-import { useRef } from "react";
+import { useCallback, useRef, type SetStateAction } from "react";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { validGroupChannels, type GroupChannel } from "../utils/groupChannels";
 import { type Message } from "../types";
 import { type GroupActivityKind } from "../components/GroupActivities";
+import { detailsColumnDefault } from "../lib/detailsColumn";
 
 export type ChatShareTarget =
   | { kind: 'post'; url: string }
@@ -43,7 +44,14 @@ export function useChatPanelState({
   const [groupActivityViewedId, setGroupActivityViewedId] = useScopedState<number | null>(conversationDialogScope, null);
   const [sharedContentOpen, setSharedContentOpen] = useScopedState(channelScope, false);
   const [messageSearchOpen, setMessageSearchOpen] = useScopedState(channelScope, false);
-  const [conversationDetailsOpen, setConversationDetailsOpen] = useScopedState(conversationScope, false);
+  // Wide desktops show the details column next to the conversation unless the person closed it;
+  // `null` means nobody chose for this conversation yet, so the screen-size default applies.
+  const [detailsChoice, setDetailsChoice] = useScopedState<boolean | null>(conversationScope, null);
+  const detailsDefault = activeConversationId !== null && detailsColumnDefault();
+  const conversationDetailsOpen = detailsChoice ?? detailsDefault;
+  const setConversationDetailsOpen = useCallback((next: SetStateAction<boolean>) => {
+    setDetailsChoice(previous => typeof next === 'function' ? next(previous ?? detailsDefault) : next);
+  }, [setDetailsChoice, detailsDefault]);
   const [historyActionBusy, setHistoryActionBusy] = useScopedState(`${sessionId ?? ''}:${activeConversationId ?? ''}`, false);
 
   const [shareTarget, setShareTarget] = useScopedState<ChatShareTarget | null>(sessionId, null);

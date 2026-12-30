@@ -11,7 +11,6 @@ import 'core/widgets/app_icon.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 

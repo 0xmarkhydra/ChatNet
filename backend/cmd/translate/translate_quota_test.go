@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"chatnet/internal/ratelimit"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -103,19 +106,43 @@ func TestRedisTranslationQuotaIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
-	q := redisTranslationQuota{limiter: ratelimit.Limiter{Redis: rdb}, scope: "translate:test:" + t.Name(), limit: 3}
 	ctx := context.Background()
 	user := int64(900000 + os.Getpid())
-	for i := 1; i <= 4; i++ {
-		ok, err := q.allow(ctx, user)
-		if err != nil {
-			t.Fatal(err)
+	// A repeated or parallel test must never consume another run's quota.
+	// A complete burst must fall within one fixed minute bucket.
+attempts:
+	for range 3 {
+		q := redisTranslationQuota{limiter: ratelimit.Limiter{Redis: rdb}, scope: "translate:test:" + t.Name() + ":" + uuid.NewString(), limit: 3}
+		firstBucket := time.Now().Unix() / 60
+		defer func() {
+			cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+			defer done()
+			var keys []string
+			for b := firstBucket; b <= time.Now().Unix()/60; b++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%d", q.scope, b, user), fmt.Sprintf("chatnet:rate:%s:%d:%d", q.scope, b, user+1))
+			}
+			if len(keys) > 0 {
+				if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+					t.Error("clean translation quota fixture keys failed", err)
+				}
+			}
+		}()
+		for i := 1; i <= 4; i++ {
+			ok, err := q.allow(ctx, user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if time.Now().Unix()/60 != firstBucket {
+				continue attempts
+			}
+			if ok != (i <= 3) {
+				t.Fatalf("call %d allowed=%v", i, ok)
+			}
 		}
-		if ok != (i <= 3) {
-			t.Fatalf("call %d allowed=%v", i, ok)
+		if ok, err := q.allow(ctx, user+1); err != nil || !ok {
+			t.Fatal("quota leaked across users", err)
 		}
+		return
 	}
-	if ok, _ := q.allow(ctx, user+1); !ok {
-		t.Fatal("quota leaked across users")
-	}
+	t.Fatal("could not verify quota within a single minute bucket")
 }

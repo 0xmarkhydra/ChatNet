@@ -214,6 +214,7 @@ extension _ExpensesData on _TravelExpensesScreenState {
                   color: SovoTileColors.orange,
                   title: '${expense['name']}',
                   subtitle: _expenseHint(expense),
+                  subtitleMaxLines: null,
                   value: _money(
                     asId(expense['amountMinor']),
                     expense['currency'],

@@ -4,13 +4,16 @@ import '../../../api.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/mobile_subtab_bar.dart';
+import '../../../core/widgets/sky_app_bar.dart';
+import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../../widgets.dart';
 import 'market_order_tracking_screen.dart';
 import 'market_product_pages.dart';
 import 'widgets/market_product_card.dart';
+import 'widgets/market_product_image.dart';
+import 'widgets/market_seller_order_card.dart';
 import '../../../core/theme/sovo_hues.dart';
 
 export 'market_product_pages.dart';
@@ -30,6 +33,8 @@ class MarketScreen extends StatefulWidget {
     this.onOpenConversation,
     this.sectionRequest,
     this.sectionRequestId = 0,
+    this.headerBuilder,
+    this.onBack,
   });
 
   final MarketSection? sectionRequest;
@@ -38,6 +43,10 @@ class MarketScreen extends StatefulWidget {
   final String query;
   final MarketSection initialSection;
   final ValueChanged<Json>? onOpenConversation;
+
+  /// Places the header of the open section. Without it no header is shown.
+  final Widget Function(SkyAppBar header)? headerBuilder;
+  final VoidCallback? onBack;
 
   @override
   State<MarketScreen> createState() => _MarketScreenState();
@@ -57,11 +66,13 @@ class _MarketScreenState extends State<MarketScreen> {
   List<Json> myProducts = [];
   List<Json> cart = [];
   List<Json> orders = [];
+  List<Json> sellerOrders = [];
 
   bool loading = true;
   bool busy = false;
   bool _loadFailed = false;
 
+  final _listingForm = GlobalKey();
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final priceController = TextEditingController();
@@ -100,6 +111,7 @@ class _MarketScreenState extends State<MarketScreen> {
     color: context.sovo.bg,
     child: Column(
       children: [
+        if (widget.headerBuilder case final place?) place(_header()),
         _subNav(),
         Expanded(
           child: loading

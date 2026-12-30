@@ -252,7 +252,7 @@ extension _ChatBubble on _ChatScreenState {
                                     style: TextStyle(
                                       color: mine && !deleted
                                           ? Colors.white
-                                          : _tone(socoText, (c) => c.text),
+                                          : context.sovo.text,
                                       fontStyle: deleted
                                           ? FontStyle.italic
                                           : FontStyle.normal,

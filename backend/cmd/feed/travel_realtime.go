@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"chatnet/internal/authx"
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 )
@@ -36,7 +36,9 @@ func (s *server) publishTravelUpdate(ctx context.Context, scope string, userIDs 
 				continue
 			}
 			seen[id] = true
-			pipe.Publish(ctx, authx.UserChannel(id), payload)
+			if err := redisx.PublishRealtime(ctx, pipe, id, payload); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

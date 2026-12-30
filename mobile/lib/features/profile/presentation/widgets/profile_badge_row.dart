@@ -33,13 +33,25 @@ class ProfileBadgeRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: SocoTokens.space4),
-        Text(
-          tr(context, 'profile.unlockedBadges'),
-          style: TextStyle(
-            color: colors.text,
-            fontSize: SocoTokens.subtitle,
-            fontWeight: FontWeight.w700,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr(context, 'profile.unlockedBadges'),
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: SocoTokens.subtitle,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('profile-badges-all'),
+              onPressed: onOpen,
+              style: TextButton.styleFrom(foregroundColor: colors.accent),
+              child: Text(tr(context, 'explore.viewAll')),
+            ),
+          ],
         ),
         const SizedBox(height: SocoTokens.space2),
         SingleChildScrollView(

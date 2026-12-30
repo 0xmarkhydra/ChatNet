@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,6 +15,21 @@ import 'package:soco/theme.dart';
 final _samplePng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
 );
+
+/// Uncompressed 32-bit BMP, used to build a valid photo over the size limit.
+Uint8List _bmp(int width, int height) {
+  final bytes = Uint8List(54 + width * height * 4);
+  ByteData.sublistView(bytes)
+    ..setUint16(0, 0x4d42, Endian.little)
+    ..setUint32(2, bytes.length, Endian.little)
+    ..setUint32(10, 54, Endian.little)
+    ..setUint32(14, 40, Endian.little)
+    ..setInt32(18, width, Endian.little)
+    ..setInt32(22, height, Endian.little)
+    ..setUint16(26, 1, Endian.little)
+    ..setUint16(28, 32, Endian.little);
+  return bytes;
+}
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -73,7 +89,22 @@ void main() {
     expect(saved.blur, ChatPhotoWallpaper.defaultBlur);
   });
 
-  testWidgets('DS-009 rejects images larger than 10MB', (tester) async {
+  testWidgets('DS-009 shrinks a photo larger than 10MB', (tester) async {
+    final photo = _bmp(2000, 1500);
+    expect(photo.length, greaterThan(ChatPhotoWallpaper.maxBytes));
+
+    await tester.runAsync(() async {
+      final shrunk = await shrinkPhotoWallpaper(photo);
+      expect(shrunk!.length, lessThan(ChatPhotoWallpaper.maxBytes));
+      final codec = await ui.instantiateImageCodec(shrunk);
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (1600, 1200));
+    });
+  });
+
+  testWidgets('DS-009 rejects unreadable files larger than 10MB', (
+    tester,
+  ) async {
     final api = DemoApi();
     final oversized = Uint8List(ChatPhotoWallpaper.maxBytes + 1);
     await tester.pumpWidget(
@@ -91,7 +122,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('wallpaper-pick-photo')));
+    // Image decoding completes only outside the fake async zone.
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('wallpaper-pick-photo')));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(

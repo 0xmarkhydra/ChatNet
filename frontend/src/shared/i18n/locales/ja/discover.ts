@@ -283,6 +283,7 @@ export default {
   "discover.checkoutPendingCount": "{v1} 件の注文リクエストが確認待ちです。注文を確認するか、再接続後に同じカートで再試行してください。",
   "discover.marketplaceCachedCatalog": "端末に保存された公開商品一覧を表示しています。価格・在庫は変わっている可能性があります。再接続して更新してください。",
   "discover.reviewPendingOrders": "注文を確認",
+  "discover.cartIncomplete": "カートの読み込みが完了していません。注文前に再読み込みしてください。",
   "discover.checkoutUnconfirmed": "注文リクエストを確認できませんでした。サーバーが受信済みの可能性があります。注文を確認し、再試行する場合は同じカートを使用してください。",
   "discover.savedPlaces.title": "保存した場所",
   "discover.savedPlaces.namePlaceholder": "場所名",
@@ -297,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "ホテル",
   "discover.savedPlaces.cat.attraction": "観光",
   "discover.savedPlaces.cat.shop": "買い物",
-  "discover.savedPlaces.cat.other": "その他"
+  "discover.savedPlaces.cat.other": "その他",
+  "discover.mapTitle": "インスピレーションマップ",
+  "discover.mapHint": "地図かリストのピンを選ぶと場所を表示します。",
 } as const

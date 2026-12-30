@@ -30,7 +30,7 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,16 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	cleanup := func(t *testing.T, sql string, id int64) {
+		t.Helper()
+		t.Cleanup(func() {
+			cleanupCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if _, err := db.Exec(cleanupCtx, sql, id); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 	var users [3]int64
 	stamp := time.Now().UnixNano()
 	for i := range users {
@@ -56,12 +66,14 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 			VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.com", name).Scan(&users[i]); err != nil {
 			t.Fatal(err)
 		}
+		cleanup(t, "DELETE FROM users WHERE id=$1", users[i])
 	}
 	var room int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,direct_key,created_by)
 		VALUES('direct',$1,$2) RETURNING id`, directKey(users[0], users[1]), users[0]).Scan(&room); err != nil {
 		t.Fatal(err)
 	}
+	cleanup(t, "DELETE FROM conversations WHERE id=$1", room)
 	for _, id := range users[:2] {
 		mustExec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)", room, id)
 	}
@@ -93,11 +105,11 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 		mux.Handle("GET "+queue, authx.Middleware("test", http.HandlerFunc(s.listScheduledMessages)))
 		mux.Handle("PATCH "+queue+"/{scheduleId}", authx.Middleware("test", http.HandlerFunc(s.moveScheduledMessage)))
 		mux.Handle("DELETE "+queue+"/{scheduleId}", authx.Middleware("test", http.HandlerFunc(s.removeScheduledMessage)))
-		req := func(method string, suffix string, body string, user int64, want int) *httptest.ResponseRecorder {
+		req := func(method string, suffix string, body string, user int64, want int, device ...string) *httptest.ResponseRecorder {
 			t.Helper()
 			r := httptest.NewRequest(method, fmt.Sprintf("/api/conversations/%d/scheduled-messages%s", room, suffix), strings.NewReader(body))
 			if user != 0 {
-				token, err := authx.Sign("test", user, "schedule-user", "Schedule User")
+				token, err := authx.Sign("test", user, "schedule-user", "Schedule User", device...)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -131,6 +143,59 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 		req("DELETE", item, "", b, http.StatusNotFound)
 		req("DELETE", item, "", a, http.StatusNoContent)
 		req("DELETE", item, "", a, http.StatusNoContent)
+		t.Run("queue_order_and_cross_device_edits", func(t *testing.T) {
+			now := when.UTC().Truncate(time.Microsecond)
+			type draft struct {
+				id     int64
+				text   string
+				at     time.Time
+				silent bool
+			}
+			drafts := []draft{
+				{text: "Hẹn đến ga", at: now.Add(time.Hour), silent: true},
+				{text: "東京", at: now},
+				{text: "서울", at: now, silent: true},
+				{text: "Đặt vé", at: now.Add(30 * time.Minute)},
+			}
+			for i := range drafts {
+				d := &drafts[i]
+				payload := fmt.Sprintf(`{"text":%q,"clientId":"queue-order-%d","sendAt":%q,"silent":%t}`, d.text, i, d.at.Format(time.RFC3339Nano), d.silent)
+				w := req("POST", "", payload, a, http.StatusCreated, "fixture-device-one")
+				var m scheduledMessage
+				if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil || m.ID <= 0 {
+					t.Fatal("queue fixture", err)
+				}
+				d.id = m.ID
+			}
+			check := func(device string, want ...int) {
+				t.Helper()
+				w := req("GET", "", "", a, http.StatusOK, device)
+				var got []scheduledMessage
+				if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got) != len(want) || w.Header().Get("Cache-Control") != "no-store" {
+					t.Fatal("queue list mismatch", len(got), err)
+				}
+				for i, index := range want {
+					d := drafts[index]
+					m := got[i]
+					if m.ID != d.id || !m.SendAt.Equal(d.at) || m.Text == nil || *m.Text != d.text || m.Silent != d.silent || m.State != "pending" || m.MessageID != nil {
+						t.Fatalf("queue entry %d not synchronized", i)
+					}
+				}
+			}
+			check("fixture-device-one", 1, 2, 3, 0)
+			check("fixture-device-two", 1, 2, 3, 0)
+			drafts[0].at = now.Add(-10 * time.Minute)
+			req("PATCH", fmt.Sprintf("/%d", drafts[0].id), fmt.Sprintf(`{"sendAt":%q}`, drafts[0].at.Format(time.RFC3339Nano)), a, http.StatusOK, "fixture-device-two")
+			check("fixture-device-one", 0, 1, 2, 3)
+			req("DELETE", fmt.Sprintf("/%d", drafts[1].id), "", a, http.StatusNoContent, "fixture-device-two")
+			req("DELETE", fmt.Sprintf("/%d", drafts[1].id), "", a, http.StatusNoContent, "fixture-device-one")
+			check("fixture-device-one", 0, 2, 3)
+			check("fixture-device-two", 0, 2, 3)
+			for _, i := range []int{0, 2, 3} {
+				req("DELETE", fmt.Sprintf("/%d", drafts[i].id), "", a, http.StatusNoContent, "fixture-device-one")
+			}
+			check("fixture-device-two")
+		})
 	})
 
 	job := create("delivery-retry")
@@ -207,6 +272,7 @@ func TestScheduledMessageStoreIntegration(t *testing.T) {
 		if err := db.QueryRow(ctx, "INSERT INTO conversations(type,created_by) VALUES('group',$1) RETURNING id", a).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
+		cleanup(t, "DELETE FROM conversations WHERE id=$1", group)
 		mustExec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)", group, a)
 		if err := db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by) VALUES($1,$2,$3) RETURNING id", group, "scheduled-test", a).Scan(&channel); err != nil {
 			t.Fatal(err)

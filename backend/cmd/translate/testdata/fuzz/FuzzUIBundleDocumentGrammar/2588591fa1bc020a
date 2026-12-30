@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"loCAle\":\"0\xa40000\"}0")

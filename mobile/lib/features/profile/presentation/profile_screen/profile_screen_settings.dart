@@ -3,11 +3,31 @@ part of '../../../../profile_screen.dart';
 /// Profile tabs, privacy and settings groups.
 extension _ProfileSettings on _ProfileScreenState {
   Widget _buildProfileTabs(BuildContext context) {
-    const tabs = [
-      ('posts', 'profile.posts'),
-      ('image', 'profile.photos'),
-      ('video', 'profile.videos'),
+    final trips = _trips.value;
+    final tripCount = trips?.trips.length ?? 0;
+    final badgeCount = _passport.value?.badges ?? 0;
+    final tabs = [
+      (
+        'trips',
+        'profile.travelTrips',
+        tripCount == 0 ? '' : '$tripCount${trips!.hasMore ? '+' : ''}',
+      ),
+      ('badges', 'travel.badges', badgeCount == 0 ? '' : '$badgeCount'),
+      ('posts', 'profile.posts', ''),
+      ('image', 'profile.photos', ''),
+      ('saved', 'explore.quick.saved', ''),
+      ('video', 'profile.videos', ''),
     ];
+    Widget count(String id, String value) => Text(
+      value,
+      style: TextStyle(
+        fontSize: SocoTokens.label,
+        fontWeight: FontWeight.w600,
+        color: _profileTab == id
+            ? Theme.of(context).colorScheme.onPrimary
+            : context.sovo.accent,
+      ),
+    );
     void select(String id) {
       if (_profileTab == id) return;
       widget.onSearchScopeChanged?.call();
@@ -22,6 +42,10 @@ extension _ProfileSettings on _ProfileScreenState {
           labels: [for (final tab in tabs) tr(context, tab.$2)],
           tabKeys: [for (final tab in tabs) ValueKey('profile-tab-${tab.$1}')],
           selectedIndex: tabs.indexWhere((tab) => tab.$1 == _profileTab),
+          badges: {
+            for (final (i, tab) in tabs.indexed)
+              if (tab.$3.isNotEmpty) i: count(tab.$1, tab.$3),
+          },
           onSelected: (i) => select(tabs[i].$1),
         ),
       );
@@ -59,7 +83,12 @@ extension _ProfileSettings on _ProfileScreenState {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          child: Text(tr(context, tab.$2)),
+                          child: Text(
+                            [
+                              tr(context, tab.$2),
+                              if (tab.$3.isNotEmpty) tab.$3,
+                            ].join(' '),
+                          ),
                         ),
                       ),
                   ],
@@ -117,7 +146,7 @@ extension _ProfileSettings on _ProfileScreenState {
           Column(
             children: [
               Text(
-                privacyError,
+                '${tr(context, 'ui.couldNotLoadThePrivacySettings')}: ${tr(context, privacyError)}',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(
@@ -238,7 +267,7 @@ extension _ProfileSettings on _ProfileScreenState {
             fontWeight: FontWeight.w700,
             color: _settingsUseOled(context)
                 ? Theme.of(context).colorScheme.secondary
-                : socoBlue,
+                : context.sovo.primary,
           ),
         ),
       ),
@@ -305,7 +334,7 @@ extension _ProfileSettings on _ProfileScreenState {
         _settingRow(
           key: const ValueKey('profile-settings-travel-passport'),
           icon: LucideIcons.map,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.travelPassport'),
           onTap: _openPassport,
         ),
@@ -530,7 +559,7 @@ extension _ProfileSettings on _ProfileScreenState {
         _settingRow(
           key: const ValueKey('profile-settings-wallpaper'),
           icon: LucideIcons.image,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'wallpaper.photo.title'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
@@ -547,7 +576,7 @@ extension _ProfileSettings on _ProfileScreenState {
         _settingRow(
           key: const ValueKey('profile-settings-reduced-motion'),
           icon: LucideIcons.move,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.reduceMotion'),
           trailing: Switch.adaptive(
             value: motion.value,

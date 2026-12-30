@@ -18,6 +18,7 @@ import 'features/discover/presentation/widgets/explore_entry_links.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 
 import 'package:soco/features/map/presentation/soco_map_view.dart';
 
@@ -259,6 +260,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 }
 
-String _count(num value) => value >= 1000
-    ? '${(value / 1000).toStringAsFixed(value >= 10000 ? 0 : 1)}K'
+String _count(BuildContext context, num value) => value >= 1000
+    ? '${localeDecimal(context, value / 1000, digits: value >= 10000 ? 0 : 1)}K'
     : '$value';

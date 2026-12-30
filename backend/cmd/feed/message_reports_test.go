@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,18 @@ func TestMessageReportModerationIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'edited source') RETURNING id", room, ids[1]).Scan(&target); err != nil {
 		t.Fatal(err)
 	}
+	// Real durable artifacts on the target and a different message in the
+	// same conversation. Only the selected message may be recalled.
+	var independent int64
+	if err := db.QueryRow(ctx, "INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'independent source') RETURNING id", room, ids[1]).Scan(&independent); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE messages SET edited_at=NOW() WHERE id=$1", target)
+	for _, mid := range []int64{target, independent} {
+		exec("INSERT INTO message_pins(message_id,pinned_by) VALUES($1,$2)", mid, ids[1])
+		exec("INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind,position) VALUES($1,$2,'fixture.pdf','application/pdf',7,'file',0)", mid, fmt.Sprintf("s3://fixture/chatnet/chat/%d/fixture-%d.pdf", ids[1], mid))
+		exec("INSERT INTO message_translations(message_id,target_language,translated_text,provider,model) VALUES($1,'en','fixture translation','fixture','fixture')", mid)
+	}
 	report := func(actor int, encrypted bool, target int64, snapshot string) int64 {
 		t.Helper()
 		var id int64
@@ -71,6 +84,39 @@ func TestMessageReportModerationIntegration(t *testing.T) {
 	first := report(0, false, target, "snapshot original")
 	second := report(3, false, target, "second snapshot")
 	enc := report(0, true, target, "consented body")
+	messageState := func(mid int64) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'message',(SELECT to_jsonb(m) FROM messages m WHERE id=$1),
+ 'pins',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY message_id),'[]') FROM message_pins p WHERE message_id=$1),
+ 'attachments',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM message_attachments a WHERE message_id=$1),
+ 'translations',(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY target_language),'[]') FROM message_translations t WHERE message_id=$1))::text`, mid).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	reportState := func(id int64) string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, "SELECT to_jsonb(r)::text FROM message_reports r WHERE id=$1", id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	snapshot := func() string {
+		return messageState(target) + messageState(independent) + reportState(first) + reportState(second) + reportState(enc)
+	}
+	withCommitFault := func(id int64, status string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("message_report_commit_%d", id)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture report commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER UPDATE ON message_reports DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id=%d AND NEW.status='%s') EXECUTE FUNCTION %s()", name, id, status, name))
+		defer exec("DROP TRIGGER " + name + " ON message_reports")
+		attempt()
+	}
+
 	s := &server{db: db}
 	mux := http.NewServeMux()
 	const base = "/api/feed/moderation/reports"
@@ -115,9 +161,49 @@ func TestMessageReportModerationIntegration(t *testing.T) {
 	if got := list(2, base+fmt.Sprintf("?before=%d&limit=1", enc)); len(got) != 1 || got[second].ID != second {
 		t.Fatalf("queue pagination %+v", got)
 	}
+	before := snapshot()
 	call(2, "PATCH", path(enc), `{"decision":"remove"}`, 409)
+	if snapshot() != before {
+		t.Fatal("encrypted recall rejection changed data")
+	}
+	withCommitFault(enc, "dismissed", func() {
+		body := call(2, "PATCH", path(enc), `{"decision":"dismiss"}`, 500)
+		if !strings.Contains(string(body), "cannot save moderation decision") || snapshot() != before || !reflect.DeepEqual(list(2, base), p) {
+			t.Fatal("failed encrypted dismissal changed report or message")
+		}
+	})
+	targetBefore, otherBefore := messageState(target), messageState(independent)
+	firstBefore, secondBefore := reportState(first), reportState(second)
 	call(2, "PATCH", path(enc), `{"decision":"dismiss"}`, 200)
+	if messageState(target) != targetBefore || messageState(independent) != otherBefore || reportState(first) != firstBefore || reportState(second) != secondBefore {
+		t.Fatal("encrypted dismissal mutated plain report or content")
+	}
+	if item := list(2, base+"?status=dismissed")[enc]; item.Status != "dismissed" || item.Snapshot == nil || *item.Snapshot != "consented body" {
+		t.Fatal("encrypted dismissal lost consented evidence")
+	}
+
+	encryptedState := reportState(enc)
+	otherState := messageState(independent)
+	before = snapshot()
+	pending := list(2, base)
+	// Fail the second duplicate report update at COMMIT, after deleting
+	// pins, attachments and translations of the reported message.
+	withCommitFault(second, "removed", func() {
+		body := call(2, "PATCH", path(first), `{"decision":"remove"}`, 500)
+		if !strings.Contains(string(body), "cannot save moderation decision") || snapshot() != before || !reflect.DeepEqual(list(2, base), pending) {
+			t.Fatal("failed review changed target artifacts or reports")
+		}
+	})
 	call(2, "PATCH", path(first), `{"decision":"remove"}`, 200)
+	var pins, attachments, translations int
+	var edited *time.Time
+	if err := db.QueryRow(ctx, `SELECT edited_at,(SELECT count(*) FROM message_pins WHERE message_id=$1),(SELECT count(*) FROM message_attachments WHERE message_id=$1),(SELECT count(*) FROM message_translations WHERE message_id=$1) FROM messages WHERE id=$1`, target).Scan(&edited, &pins, &attachments, &translations); err != nil || edited != nil || pins != 0 || attachments != 0 || translations != 0 {
+		t.Fatal("target artifact cleanup incomplete", err)
+	}
+	if messageState(independent) != otherState || reportState(enc) != encryptedState {
+		t.Fatal("review altered unrelated message or encrypted report")
+	}
+
 	var deleted bool
 	var text string
 	if err = db.QueryRow(ctx, "SELECT deleted_at IS NOT NULL,text FROM messages WHERE id=$1", target).Scan(&deleted, &text); err != nil || !deleted || text != "" {
@@ -127,5 +213,12 @@ func TestMessageReportModerationIntegration(t *testing.T) {
 	if p[first].Snapshot == nil || *p[first].Snapshot != "snapshot original" || p[second].Status != "removed" {
 		t.Fatalf("resolved %+v", p)
 	}
+	if p[second].Snapshot == nil || *p[second].Snapshot != "second snapshot" {
+		t.Fatal("duplicate evidence changed")
+	}
+	after := snapshot()
 	call(2, "PATCH", path(second), `{"decision":"remove"}`, 409)
+	if snapshot() != after {
+		t.Fatal("duplicate review changed persistent state")
+	}
 }

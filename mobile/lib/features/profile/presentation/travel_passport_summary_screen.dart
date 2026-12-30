@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/theme/sovo_colors.dart';
@@ -9,16 +10,15 @@ import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
 import '../../travel/travel.dart';
+import '../data/my_travel_repository.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/passport_book.dart';
-import '../models/travel_badge_level.dart';
+import '../models/travel_counts.dart';
 import 'screens/travel_badges_screen.dart';
 import 'screens/travel_passport_book_screen.dart';
 import 'journey_data.dart';
 import 'passport_stamps.dart';
 import 'travel_badge_gallery.dart';
-import 'widgets/profile_badge_row.dart';
-import 'widgets/profile_trip_ticket.dart';
 import 'widgets/travel_passport_theme_sheet.dart';
 import '../../../core/theme/sovo_hues.dart';
 part 'travel_passport_card.dart';
@@ -49,25 +49,25 @@ class _TravelPassportSummaryScreenState
     'global': 'global',
   };
 
-  late Future<_TravelCounts?> _summary;
+  late Future<TravelCounts?> _summary;
   bool _showBadges = false;
 
   @override
   void initState() {
     super.initState();
-    _summary = _loadPassport(widget.api);
+    _summary = loadTravelPassport(widget.api);
     restorePassportTheme(widget.api);
   }
 
   void _retry() {
-    final pending = _loadPassport(widget.api);
+    final pending = loadTravelPassport(widget.api);
     setState(() {
       _summary = pending;
     });
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_TravelCounts?>(
+  Widget build(BuildContext context) => FutureBuilder<TravelCounts?>(
     future: _summary,
     builder: (context, snapshot) {
       final ready = snapshot.connectionState == ConnectionState.done
@@ -114,7 +114,7 @@ class _TravelPassportSummaryScreenState
 
   Widget _body(
     BuildContext context,
-    AsyncSnapshot<_TravelCounts?> snapshot, {
+    AsyncSnapshot<TravelCounts?> snapshot, {
     required bool showHero,
   }) {
     if (snapshot.connectionState != ConnectionState.done) {
@@ -226,7 +226,7 @@ class _TravelPassportSummaryScreenState
     );
   }
 
-  Widget _passportBookletHero(BuildContext context, _TravelCounts summary) {
+  Widget _passportBookletHero(BuildContext context, TravelCounts summary) {
     final displayName =
         widget.api.user['displayName']?.toString().trim().isNotEmpty == true
         ? widget.api.user['displayName'].toString().trim()
@@ -523,7 +523,7 @@ class _TravelPassportSummaryScreenState
     ),
   );
 
-  Widget _heroLink(BuildContext context, _TravelCounts summary) =>
+  Widget _heroLink(BuildContext context, TravelCounts summary) =>
       GestureDetector(
         onTap: () => _openBook(summary.book),
         child: _passportBookletHero(context, summary),
@@ -612,7 +612,7 @@ class _TravelPassportSummaryScreenState
     );
   }
 
-  Widget _statsCard(BuildContext context, _TravelCounts summary) {
+  Widget _statsCard(BuildContext context, TravelCounts summary) {
     final sovo = context.sovo;
     final tileBg = sovo.surface2;
     Widget statTile({

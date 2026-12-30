@@ -105,6 +105,8 @@ extension _ShellNavigation on HomeShellState {
     final delta = switch (notification) {
       ScrollUpdateNotification update => update.scrollDelta ?? 0.0,
       OverscrollNotification overscroll => overscroll.overscroll,
+      // A scroll that comes to rest at the top brings the header back.
+      ScrollEndNotification() => 0.0,
       _ => null,
     };
     if (delta == null) return;
@@ -114,7 +116,14 @@ extension _ShellNavigation on HomeShellState {
       _ => false,
     };
     final metrics = notification.metrics;
-    // Every tab, the feed included, hides and reveals the bars the same way.
+    // Remember the list that scrolled, so the back-to-top arrow and the
+    // reverse-gesture check use the page the user is actually reading.
+    final scrolled = notification.context;
+    final position = scrolled == null
+        ? null
+        : Scrollable.maybeOf(scrolled)?.position;
+    if (position != null) _scrollTargets[tab] = position;
+    // Every tab, the feed included, hides and reveals the header the same way.
     if (_scrollChrome.update(
       offset: metrics.pixels - metrics.minScrollExtent,
       scrollRange: metrics.maxScrollExtent - metrics.minScrollExtent,
@@ -136,16 +145,43 @@ extension _ShellNavigation on HomeShellState {
   }
 
   // A genuine reverse finger drag or upward wheel/trackpad event can occur
-  // while the inbox is clamped at an edge, producing no scroll notification.
-  // Reveal both bars together without changing the list's scroll position.
+  // while the inbox is clamped at its top, producing no scroll notification.
+  // Reveal the header there, but never in the middle of the list.
   void _revealMobileChrome() {
     if (!_hideChromeOnScroll ||
         !mounted ||
         (tab != SocoTab.contacts &&
-            (tab != SocoTab.chat || conversationOpen))) {
+            (tab != SocoTab.chat || conversationOpen)) ||
+        !_atTop(tab)) {
       return;
     }
     if (_scrollChrome.reveal()) _rebuild(() {});
+  }
+
+  bool _atTop(SocoTab page) {
+    final position = _scrollTargets[page];
+    if (position == null || !position.hasPixels) return true;
+    return position.pixels <= position.minScrollExtent + 1;
+  }
+
+  void _backToTop() {
+    _scrollChrome.reveal();
+    if (tab == SocoTab.feed) {
+      _rebuild(() => feedTopRequest++);
+      return;
+    }
+    _rebuild(() {});
+    final position = _scrollTargets[tab];
+    if (position == null || !position.hasPixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(position.minScrollExtent);
+    } else {
+      position.animateTo(
+        position.minScrollExtent,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   void _select(int index) {
@@ -155,6 +191,10 @@ extension _ShellNavigation on HomeShellState {
     final reselectedChat = destination == SocoTab.chat && tab == SocoTab.chat;
     // IA-007: light selection feedback when the destination changes.
     if (destination != tab) unawaited(HapticFeedback.selectionClick());
+    // People may have been blocked or renamed on another tab.
+    if (destination == SocoTab.chat && tab != SocoTab.chat) {
+      ref.invalidate(frequentContactsProvider);
+    }
     ref.read(mobileShellProvider.notifier).select(destination);
     _rebuild(() {
       _mobileSearchOpen = false;

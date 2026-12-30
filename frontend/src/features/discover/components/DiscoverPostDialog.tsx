@@ -43,7 +43,7 @@ export default function DiscoverPostDialog({posts,id,select}:Props) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         {posts.length > 1 && <Button variant="outline" size="icon" className="size-control-touch" aria-label={t('discover.prevPost')} disabled={index===0} onClick={()=>select(posts[index-1].id)}><ArrowLeft size={17}/></Button>}
-        <Button asChild className="h-auto min-h-control-touch min-w-0 flex-1 whitespace-normal px-2 text-center text-ui-label text-primary-foreground! no-underline!"><Link to={feedPostPath(post.id,post.author)}>{t('discover.viewPost')}<ExternalLink size={16}/></Link></Button>
+        <Button asChild className="h-auto min-h-control-touch min-w-0 flex-1 whitespace-normal px-2 text-center text-ui-label text-primary-foreground no-underline"><Link to={feedPostPath(post.id,post.author)}>{t('discover.viewPost')}<ExternalLink size={16}/></Link></Button>
         {posts.length > 1 && <Button variant="outline" size="icon" className="size-control-touch" aria-label={t('discover.nextPost')} disabled={index===posts.length-1} onClick={()=>select(posts[index+1].id)}><ArrowRight size={17}/></Button>}
       </div>
     </DialogContent>

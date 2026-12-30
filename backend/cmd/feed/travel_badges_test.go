@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -148,40 +149,165 @@ func TestTravelPinnedBadgeIntegration(t *testing.T) {
 		t.Fatalf("summary %+v", out)
 	}
 	// Ẩm thực: whole-word #amthuc on public check-ins only.
-	post := func(content, visibility string) {
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	post := func(content, visibility string, at time.Time) int64 {
 		t.Helper()
-		if _, err := db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,$3)`, id, content, visibility); err != nil {
+		var postID int64
+		if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,visibility,created_at) VALUES($1,$2,$3,$4) RETURNING id`, id, content, visibility, at).Scan(&postID); err != nil {
 			t.Fatal(err)
 		}
+		return postID
 	}
 	for i := 0; i < 14; i++ {
-		post(fmt.Sprintf("📍 Quán %d\nNgon quá #AmThuc", i), "public")
+		post(fmt.Sprintf("📍 Quán %d\nNgon quá #AmThuc", i), "public", base.Add(time.Duration(i)*time.Minute))
 	}
-	post("📍 Quán khác\n#amthucviet", "public")
-	post("📍 Quán bạn bè\n#amthuc", "friends")
-	post("Không check-in #amthuc", "public")
+	post("📍 Quán khác\n#amthucviet", "public", base)
+	post("📍 Quán bạn bè\n#amthuc", "friends", base)
+	post("Không check-in #amthuc", "public", base)
 	request("PUT", "/api/feed/travel/me/pinned-badge", `{"badge":"local_food"}`, 200)
-	food := func() travelBadge {
+	food := func(count int, unlockedAt *time.Time) {
 		t.Helper()
-		var out travelPassport
-		if err := json.Unmarshal(request("GET", "/api/feed/travel/passports/"+name, "", 200).Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
+		// Identical reads from independently issued synthetic owner tokens.
+		for i := 0; i < 2; i++ {
+			var out travelPassport
+			if err := json.Unmarshal(request("GET", "/api/feed/travel/passports/"+name, "", 200).Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+			want := travelBadge{ID: badgeLocalFood, Rarity: "rare", XP: 250, Current: count, Target: 15, Unlocked: unlockedAt != nil, UnlockedAt: unlockedAt}
+			b := badgeByID(t, out.BadgeProgress, badgeLocalFood)
+			if b.UnlockedAt != nil {
+				at := b.UnlockedAt.UTC()
+				b.UnlockedAt = &at
+			}
+			if !reflect.DeepEqual(b, want) {
+				t.Fatalf("food badge: got %+v, want %+v", b, want)
+			}
+			xp, pin := 0, ""
+			if unlockedAt != nil {
+				xp, pin = 250, badgeLocalFood
+			}
+			if out.PinnedBadge != pin || out.Level == nil || out.Level.XP != xp {
+				t.Fatalf("pin/XP: pin %q level %+v, want %q/%d", out.PinnedBadge, out.Level, pin, xp)
+			}
 		}
-		if b := badgeByID(t, out.BadgeProgress, badgeLocalFood); b.Unlocked != (out.PinnedBadge == badgeLocalFood) {
-			t.Fatalf("pin shown for a locked badge: %+v %q", b, out.PinnedBadge)
+		var saved string
+		if err := db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&saved); err != nil || saved != badgeLocalFood {
+			t.Fatalf("stored pin changed: %q %v", saved, err)
 		}
-		return badgeByID(t, out.BadgeProgress, badgeLocalFood)
 	}
-	if b := food(); b.Unlocked || b.Current != 14 {
-		t.Fatalf("14 tagged check-ins %+v", b)
+	food(14, nil)
+	fifteenthAt, sixteenthAt := base.Add(14*time.Minute), base.Add(15*time.Minute)
+	const original = "📍 Bún chả\n#amthuc"
+	fifteenth := post(original, "public", fifteenthAt)
+	food(15, &fifteenthAt)
+	sixteenth := post("📍 Bánh mì\n#amthuc", "public", sixteenthAt)
+	food(15, &fifteenthAt)
+	edit := func(postID int64, content string) {
+		t.Helper()
+		tag, err := db.Exec(ctx, `UPDATE posts SET content=$1 WHERE id=$2 AND user_id=$3`, content, postID, id)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("edit fixture: %v %v", tag, err)
+		}
 	}
-	post("📍 Bún chả\n#amthuc", "public")
-	if b := food(); !b.Unlocked || b.Current != 15 || b.UnlockedAt == nil {
-		t.Fatalf("15 tagged check-ins %+v", b)
+	// A tag edit shifts the derived unlock timestamp to the next qualifying
+	// check-in. Removing the last qualifying tag hides rather than clears the pin.
+	edit(fifteenth, "📍 Bún chả")
+	food(15, &sixteenthAt)
+	edit(sixteenth, "📍 Bánh mì")
+	food(14, nil)
+	edit(fifteenth, original)
+	food(15, &fifteenthAt)
+	var content string
+	var created time.Time
+	if err := db.QueryRow(ctx, `SELECT content,created_at FROM posts WHERE id=$1 AND user_id=$2`, fifteenth, id).Scan(&content, &created); err != nil || content != original || !created.Equal(fifteenthAt) {
+		t.Fatalf("stored restored check-in: %q %v %v", content, created, err)
 	}
 	request("PUT", "/api/feed/travel/me/pinned-badge", `{"badge":""}`, 200)
 	var cleared *string
 	if err = db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&cleared); err != nil || cleared != nil {
 		t.Fatalf("pin not cleared: %v %v", cleared, err)
+	}
+}
+
+func TestTravelBadgeThresholds(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	countryCodes := strings.Fields("VN TH SG JP KR MY ID KH LA PH AU NZ IN NP FR GB DE IT ES PT CA US MX BR AR CL")
+	provinceCodes := strings.Fields("01 79 48 31 46 56 66 75 92 96 04")
+	for _, tc := range []struct {
+		id, rarity string
+		target, xp int
+	}{
+		{badgeDeparture, "common", 1, 100},
+		{badgeCrossVietnam, "rare", 10, 250},
+		{badgeEastAsia, "epic", 3, 500},
+		{badgeTenCountries, "epic", 10, 500},
+		{badgeLocalFood, "rare", 15, 250},
+		{badgeGlobalExplore, "legendary", 25, 1000},
+	} {
+		for _, count := range []int{tc.target - 1, tc.target, tc.target + 1} {
+			t.Run(fmt.Sprintf("%s/%d", tc.id, count), func(t *testing.T) {
+				var provinces, countries []travelVisit
+				var food []time.Time
+				for i := 0; i < count; i++ {
+					// The visit order deliberately differs from chronological order.
+					visit := travelVisit{Code: countryCodes[i], FirstVisitedAt: base.AddDate(0, 0, count-1-i)}
+					switch tc.id {
+					case badgeCrossVietnam:
+						visit.Code = provinceCodes[i]
+						provinces = append(provinces, visit)
+					case badgeEastAsia:
+						visit.Code = []string{"JP", "KR", "TW", "MN"}[i]
+						countries = append(countries, visit)
+					case badgeLocalFood:
+						// The SQL producer returns food posts oldest first.
+						food = append(food, base.AddDate(0, 0, i))
+					default:
+						countries = append(countries, visit)
+					}
+				}
+				if tc.id == badgeEastAsia {
+					countries = append(countries, travelVisit{Code: "TH", FirstVisitedAt: base.AddDate(0, 0, -1)})
+				}
+				beforeProvinces := append([]travelVisit(nil), provinces...)
+				beforeCountries := append([]travelVisit(nil), countries...)
+				beforeFood := append([]time.Time(nil), food...)
+				got := badgeByID(t, travelBadgeProgress(provinces, countries, food), tc.id)
+				want := travelBadge{ID: tc.id, Rarity: tc.rarity, XP: tc.xp, Current: min(count, tc.target), Target: tc.target}
+				if count >= tc.target {
+					at := base.AddDate(0, 0, tc.target-1)
+					want.Unlocked, want.UnlockedAt = true, &at
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("badge = %+v, want %+v", got, want)
+				}
+				if !reflect.DeepEqual(provinces, beforeProvinces) || !reflect.DeepEqual(countries, beforeCountries) || !reflect.DeepEqual(food, beforeFood) {
+					t.Fatal("badge calculation changed its input")
+				}
+			})
+		}
+	}
+}
+
+func TestTravelXPLevelThresholds(t *testing.T) {
+	// Explicit product thresholds, independent of the implementation table.
+	thresholds := []int{0, 500, 1200, 2000, 3000, 5000}
+	for i := 1; i < len(thresholds); i++ {
+		for _, xp := range []int{thresholds[i] - 1, thresholds[i], thresholds[i] + 1} {
+			t.Run(fmt.Sprintf("%d", xp), func(t *testing.T) {
+				level := i
+				if xp < thresholds[i] {
+					level--
+				}
+				want := travelLevel{XP: xp, Level: level, LevelAt: thresholds[level]}
+				if level+1 < len(thresholds) {
+					want.NextLevel = thresholds[level+1]
+				}
+				// Locked XP is not counted, regardless of its advertised reward.
+				got := travelLevelFor([]travelBadge{{XP: xp, Unlocked: true}, {XP: 1000}})
+				if got != want {
+					t.Fatalf("XP %d: got %+v, want %+v", xp, got, want)
+				}
+			})
+		}
 	}
 }

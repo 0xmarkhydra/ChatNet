@@ -79,7 +79,9 @@ extension _MarketViews on _MarketScreenState {
                               ),
                             ),
                             TextButton(
-                              onPressed: () => _openChatWithSeller(lines.first),
+                              onPressed: () => _openChatWith(
+                                lines.first['sellerUsername']?.toString() ?? '',
+                              ),
                               child: Text(tr(context, 'market.messageShop')),
                             ),
                           ],
@@ -88,7 +90,7 @@ extension _MarketViews on _MarketScreenState {
                           _itemSummary(
                             line,
                             line['variant']?.toString() ?? '',
-                            marketPriceOf(line),
+                            marketPriceOf(context, line),
                           ),
                           Row(
                             children: [
@@ -140,7 +142,7 @@ extension _MarketViews on _MarketScreenState {
                     child: Text(
                       [
                         for (final MapEntry(:key, :value) in totals.entries)
-                          formatMarketPrice(value, key),
+                          formatMarketPrice(context, value, key),
                       ].join(' + '),
                       textAlign: TextAlign.end,
                       style: TextStyle(
@@ -250,7 +252,7 @@ extension _MarketViews on _MarketScreenState {
             _itemSummary(
               order,
               '${tr(context, 'market.quantity')}: ${order['quantity'] ?? 1}',
-              marketPriceOf(order, 'amountTotal'),
+              marketPriceOf(context, order, 'amountTotal'),
             ),
             const SizedBox(height: SocoTokens.space3),
             Row(
@@ -264,7 +266,9 @@ extension _MarketViews on _MarketScreenState {
                         MaterialPageRoute(
                           builder: (_) => MarketOrderTrackingScreen(
                             order: order,
-                            onChatSeller: () => _openChatWithSeller(order),
+                            onChatSeller: () => _openChatWith(
+                              order['sellerUsername']?.toString() ?? '',
+                            ),
                           ),
                         ),
                       ),
@@ -273,7 +277,9 @@ extension _MarketViews on _MarketScreenState {
                   ),
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => _openChatWithSeller(order),
+                    onPressed: () => _openChatWith(
+                      order['sellerUsername']?.toString() ?? '',
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: sovo.accent,
                     ),
@@ -288,106 +294,137 @@ extension _MarketViews on _MarketScreenState {
     );
   }
 
-  Widget _buildSellView() => ListView(
+  // Not a lazy list: the header scrolls to the form, which must exist.
+  Widget _buildSellView() => SingleChildScrollView(
     key: const ValueKey('market-sell-view'),
     padding: _listPadding,
-    children: [
-      if (myProducts.isNotEmpty) ...[
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         SovoSectionTitle(tr(context, 'market.myProducts')),
-        SovoCard(
-          child: Column(
-            children: [for (final item in myProducts) _myProduct(item)],
-          ),
-        ),
-      ],
-      SovoSectionTitle(tr(context, 'market.newListing')),
-      if (widget.api.isDemo)
-        _samplePhotos()
-      else
-        Text(
-          tr(context, 'market.draftUploadsUnavailable'),
-          style: TextStyle(color: context.sovo.text2),
-        ),
-      _field(
-        'market.productName',
-        TextField(
-          key: const ValueKey('sell-title'),
-          controller: titleController,
-          decoration: InputDecoration(
-            hintText: tr(context, 'market.productNameHint'),
-          ),
-        ),
-      ),
-      _field(
-        'market.description',
-        TextField(
-          key: const ValueKey('sell-description'),
-          controller: descriptionController,
-          maxLines: 3,
-          decoration: InputDecoration(
-            hintText: tr(context, 'market.descriptionHint'),
-          ),
-        ),
-      ),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: SocoTokens.space3,
-        children: [
-          Expanded(
-            flex: 2,
-            child: _field(
-              'market.listedPrice',
-              TextField(
-                key: const ValueKey('sell-price'),
-                controller: priceController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(hintText: '250000'),
-              ),
+        if (myProducts.isEmpty)
+          Text(
+            tr(context, 'market.noProducts'),
+            style: TextStyle(color: context.sovo.text2),
+          )
+        else
+          SovoCard(
+            child: Column(
+              children: [for (final item in myProducts) _myProduct(item)],
             ),
           ),
-          Expanded(
-            child: _field(
-              'market.priceUnit',
-              TextField(
-                key: const ValueKey('sell-unit'),
-                controller: unitController,
-                textCapitalization: TextCapitalization.characters,
+        if (sellerOrders.isNotEmpty) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: SovoSectionTitle(tr(context, 'market.sellerOrders')),
+              ),
+              Text(
+                '${sellerOrders.length}',
+                key: const ValueKey('seller-order-count'),
+                style: TextStyle(
+                  fontSize: SocoTokens.label,
+                  fontWeight: FontWeight.w600,
+                  color: context.sovo.accent,
+                ),
+              ),
+            ],
+          ),
+          for (final order in sellerOrders)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SocoTokens.space3),
+              child: MarketSellerOrderCard(
+                order: order,
+                onConfirm: busy ? null : () => _confirmSellerOrder(order),
+                onMessage: () =>
+                    _openChatWith(order['buyerUsername']?.toString() ?? ''),
               ),
             ),
-          ),
         ],
-      ),
-      const SizedBox(height: SocoTokens.space3),
-      Row(
-        children: [
-          Expanded(child: _fieldLabel('market.quantity')),
-          _QtyStepper(
-            value: stockDraft,
-            busy: busy,
-            min: 1,
-            onChanged: (next) => _rebuild(() => stockDraft = next),
+        SovoSectionTitle(tr(context, 'market.newListing'), key: _listingForm),
+        if (widget.api.isDemo)
+          _samplePhotos()
+        else
+          Text(
+            tr(context, 'market.draftUploadsUnavailable'),
+            style: TextStyle(color: context.sovo.text2),
           ),
-        ],
-      ),
-      const SizedBox(height: SocoTokens.space3),
-      MarketNotice(
-        icon: LucideIcons.info,
-        text: tr(context, 'market.paymentNotice'),
-      ),
-      const SizedBox(height: SocoTokens.space3),
-      FilledButton(
-        key: const ValueKey('sell-create-draft'),
-        onPressed: busy ? null : _createDraft,
-        child: Text(tr(context, 'market.createDraft')),
-      ),
-      if (myProducts.isEmpty) ...[
-        SovoSectionTitle(tr(context, 'market.myProducts')),
-        Text(
-          tr(context, 'market.noProducts'),
-          style: TextStyle(color: context.sovo.text2),
+        _field(
+          'market.productName',
+          TextField(
+            key: const ValueKey('sell-title'),
+            controller: titleController,
+            decoration: InputDecoration(
+              hintText: tr(context, 'market.productNameHint'),
+            ),
+          ),
+        ),
+        _field(
+          'market.description',
+          TextField(
+            key: const ValueKey('sell-description'),
+            controller: descriptionController,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: tr(context, 'market.descriptionHint'),
+            ),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SocoTokens.space3,
+          children: [
+            Expanded(
+              flex: 2,
+              child: _field(
+                'market.listedPrice',
+                TextField(
+                  key: const ValueKey('sell-price'),
+                  controller: priceController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(hintText: '250000'),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _field(
+                'market.priceUnit',
+                TextField(
+                  key: const ValueKey('sell-unit'),
+                  controller: unitController,
+                  textCapitalization: TextCapitalization.characters,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: SocoTokens.space3),
+        Row(
+          children: [
+            Expanded(child: _fieldLabel('market.quantity')),
+            _QtyStepper(
+              value: stockDraft,
+              busy: busy,
+              min: 1,
+              onChanged: (next) => _rebuild(() => stockDraft = next),
+            ),
+          ],
+        ),
+        const SizedBox(height: SocoTokens.space3),
+        MarketNotice(
+          icon: LucideIcons.info,
+          text: tr(context, 'market.paymentNotice'),
+        ),
+        const SizedBox(height: SocoTokens.space3),
+        FilledButton(
+          key: const ValueKey('sell-create-draft'),
+          onPressed: busy ? null : _createDraft,
+          child: Text(tr(context, 'market.createDraft')),
         ),
       ],
-    ],
+    ),
   );
 
   Widget _fieldLabel(String key) => Text(
@@ -461,40 +498,93 @@ extension _MarketViews on _MarketScreenState {
   }
 
   Widget _myProduct(Json item) {
-    final draft = item['status'] == 'draft';
+    final sovo = context.sovo;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (label, color) = switch (item['status']) {
+      'published' => (
+        'market.onSale',
+        dark ? SovoHues.green400 : SovoHues.green700,
+      ),
+      'draft' => ('market.draft', dark ? SovoHues.amber400 : SovoHues.amber700),
+      _ => ('market.removed', sovo.text2),
+    };
+    final stock = tr(
+      context,
+      'market.stockLeft',
+    ).replaceFirst('{stock}', '${item['stock'] ?? 0}');
     return Padding(
-      padding: const EdgeInsets.all(SocoTokens.space3),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
-          Expanded(
-            child: _itemSummary(
-              item,
-              tr(
-                context,
-                'market.stockRemaining',
-              ).replaceFirst('{stock}', '${item['stock'] ?? 0}'),
-              marketPriceOf(item),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            child: SizedBox.square(
+              dimension: 48,
+              child: widget.api.isDemo
+                  ? Image.asset(marketSamplePhoto(item), fit: BoxFit.cover)
+                  : MarketProductImage(product: item),
             ),
           ),
-          const SizedBox(width: SocoTokens.space2),
-          if (draft)
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () => _publishDraft((item['id'] as num).toInt()),
-              child: Text(tr(context, 'market.publish')),
-            )
-          else
-            Text(
-              tr(context, 'market.onSale'),
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? SovoHues.green400
-                    : SovoHues.green700,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(width: SocoTokens.space3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  item['title']?.toString() ?? '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: SocoTokens.body,
+                    fontWeight: FontWeight.w600,
+                    color: sovo.text,
+                  ),
+                ),
+                Text(
+                  '${marketPriceOf(context, item)} · $stock',
+                  style: TextStyle(
+                    fontSize: SocoTokens.caption,
+                    fontWeight: FontWeight.w500,
+                    color: sovo.text2,
+                  ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: SocoTokens.space3),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                tr(context, label),
+                style: TextStyle(
+                  fontSize: SocoTokens.caption,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+              // The server also refuses to republish what moderation removed.
+              if (item['status'] == 'draft')
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => _publishDraft((item['id'] as num).toInt()),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: SocoTokens.space3,
+                      ),
+                    ),
+                    child: Text(
+                      tr(context, 'market.publish'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

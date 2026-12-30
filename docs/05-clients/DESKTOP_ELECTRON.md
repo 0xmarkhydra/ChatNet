@@ -1,21 +1,25 @@
 ---
 document_id: DESK-ARC-001
-title: Sovo Desktop Electron Architecture
-version: 1.0.1
+title: Electron Desktop Architecture
+version: 1.1.0
 status: Draft
 owner: Desktop Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# Sovo Desktop Electron Architecture
+# Electron Desktop Architecture
 
-## Tóm tắt
+## Summary
 
-Main quản lý quyền native, Preload cung cấp IPC hẹp, renderer dùng chung React. Bằng chứng B05 chỉ áp cho bản internal đã nêu, không chứng minh signing, updater hoặc UAT hiện tại.
+The main process isolates renderer code through context isolation, sandboxing and a limited preload surface.
 
-## 1. Current source status
+## 1. Scope and audience
+
+Client developers, designers and QA engineers. Source reference: [desktop/src/main.cjs:157](../../desktop/src/main.cjs#L157).
+
+## 1.1.Current source status
 
 The committed source baseline contains an Electron 45.1.0 shell in desktop/ and a shared React renderer built from frontend/ in desktop mode. The shell is implemented in source; this does not establish a signed, notarized or fully accepted public release.
 
@@ -113,7 +117,12 @@ A current successful build does not prove signing, notarization, Windows runtime
 
 [Electron Main](../../desktop/src/main.cjs) and [Preload](../../desktop/src/preload.cjs) own desktop-native notifications, screenshot/capture and session integration. Messaging, contacts, Feed/Story and profile remain shared renderer features; their presence in the Web source does not establish native packaging or release acceptance. Use the [desktop workflow](../../.github/workflows/desktop-foundation-ci.yml) and platform-specific evidence independently.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Check outbound navigation, preload permissions, reopening and account changes in packaged builds. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

@@ -30,5 +30,13 @@ export default {
   "settings.newRequests": "Allow new requests",
   "settings.newRequestsHint": "Turn off to prevent new friend requests from others.",
   "settings.onlineHint": "Hide your presence in lists and search results.",
-  "settings.saveFailed": "Saving failed. Your previous settings have been kept."
+  "settings.saveFailed": "Saving failed. Your previous settings have been kept.",
+  "settings.themeLabel": "Colour mode",
+  "settings.themeIntro": "Choose a light or dark look, or follow your device. Saved on this device.",
+  "settings.themeSystem": "Match device",
+  "settings.themeSystemHint": "Switches between light and dark with your phone or computer.",
+  "settings.themeLight": "Light",
+  "settings.themeLightHint": "Bright background, easy to read by day.",
+  "settings.themeDark": "Dark",
+  "settings.themeDarkHint": "Dark background, easier on the eyes at night.",
 } as const

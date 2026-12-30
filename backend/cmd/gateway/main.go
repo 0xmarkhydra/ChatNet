@@ -77,6 +77,8 @@ func run() error {
 	mux.Handle("/api/users/suggestions", chatProxy)
 	mux.Handle("/api/users/nearby", chatProxy)
 	mux.Handle("/api/friends", chatProxy)
+	mux.Handle("/api/v1/entities/friends", chatProxy)
+	mux.Handle("/api/v1/entities/friends/requests", chatProxy)
 	mux.Handle("/api/friends/", chatProxy)
 	mux.Handle("/api/contacts", chatProxy)
 	mux.Handle("/api/contacts/", chatProxy)
@@ -90,6 +92,7 @@ func run() error {
 	mux.Handle("/api/group-invites/", chatProxy)
 	mux.Handle("/api/groups/", chatProxy)
 	mux.Handle("/api/chat/", chatProxy)
+	mux.Handle("/api/stickers/", chatProxy)
 	mux.Handle("/api/chat-lock", chatProxy)
 	mux.Handle("/api/chat-lock/", chatProxy)
 	mux.Handle("/api/places/saved", chatProxy)
@@ -106,6 +109,8 @@ func run() error {
 	mux.Handle("/api/stories", feedProxy)
 	mux.Handle("/api/stories/", feedProxy)
 	mux.Handle("/api/marketplace/", feedProxy)
+	mux.Handle("/api/v1/entities/users/batch", chatProxy)
+	mux.Handle("/api/v1/entities/contacts", chatProxy)
 
 	if staticDir := strings.TrimSpace(os.Getenv("STATIC_DIR")); staticDir != "" {
 		mux.Handle("/", spaHandler(staticDir))

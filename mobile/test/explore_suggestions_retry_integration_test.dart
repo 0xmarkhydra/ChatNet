@@ -43,7 +43,7 @@ class _SuggestionsMetadataApi extends DemoApi {
           'id': 82,
           'username': 'mutual_friends_fixture',
           'displayName': 'Friend Fixture',
-          'mutualFriends': 3,
+          'mutualFriendsCount': 3,
         },
         {
           'id': 83,
@@ -98,16 +98,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        if (!compact) {
-          final people = find.byKey(const ValueKey('explore-shortcut-people'));
-          await tester.ensureVisible(people);
-          await tester.tap(people);
-          await tester.pumpAndSettle();
-        } else {
+        if (compact) {
           await showInCompactOverview(
             tester,
             find.textContaining('Shared groups: 2'),
           );
+        } else {
+          final people = find.byKey(const ValueKey('explore-shortcut-people'));
+          await tester.ensureVisible(people);
+          await tester.tap(people);
+          await tester.pumpAndSettle();
         }
         expect(find.textContaining('Shared groups: 2'), findsOneWidget);
         expect(find.textContaining('Mutual friends: 3'), findsOneWidget);
@@ -175,16 +175,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        if (!compact) {
-          final people = find.byKey(const ValueKey('explore-shortcut-people'));
-          await tester.ensureVisible(people);
-          await tester.tap(people);
-          await tester.pumpAndSettle();
-        } else {
+        if (compact) {
           await showInCompactOverview(
             tester,
             find.text('Could not load connection suggestions.'),
           );
+        } else {
+          final people = find.byKey(const ValueKey('explore-shortcut-people'));
+          await tester.ensureVisible(people);
+          await tester.tap(people);
+          await tester.pumpAndSettle();
         }
 
         final error = find.text('Could not load connection suggestions.');

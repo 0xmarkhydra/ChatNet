@@ -36,7 +36,7 @@ extension _ChatInboxList on _ChatScreenState {
 
   Widget _conversationList(List<Json> filtered) {
     return ColoredBox(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Column(
         children: [
           SectionHeading(
@@ -49,13 +49,13 @@ extension _ChatInboxList on _ChatScreenState {
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: SovoHues.linkBlue,
-                backgroundColor: const Color(0xFFEDF3FF),
+                foregroundColor: context.sovo.onPrimarySoft,
+                backgroundColor: context.sovo.primarySoft,
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: SovoHues.outlineBlue),
+                  side: BorderSide(color: context.sovo.line),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -113,16 +113,22 @@ extension _ChatInboxList on _ChatScreenState {
                         child: Ink(
                           decoration: BoxDecoration(
                             gradient: selected
-                                ? const LinearGradient(
+                                ? LinearGradient(
                                     colors: [
-                                      SovoHues.accentWash,
-                                      SovoHues.washLilac,
+                                      context.sovo.primarySoft,
+                                      _tone(
+                                        SovoHues.washLilac,
+                                        (c) => c.surface2,
+                                      ),
                                     ],
                                   )
                                 : null,
                             border: selected
-                                ? const Border(
-                                    left: BorderSide(color: socoBlue, width: 3),
+                                ? Border(
+                                    left: BorderSide(
+                                      color: context.sovo.primary,
+                                      width: 3,
+                                    ),
                                   )
                                 : null,
                             borderRadius: BorderRadius.circular(16),
@@ -145,10 +151,10 @@ extension _ChatInboxList on _ChatScreenState {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Container(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: SovoHues.rowLine,
+                                              color: context.sovo.line,
                                             ),
                                           ),
                                         ),
@@ -167,8 +173,8 @@ extension _ChatInboxList on _ChatScreenState {
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: socoNavy,
+                                                    style: TextStyle(
+                                                      color: context.sovo.text,
                                                       fontWeight:
                                                           FontWeight.w700,
                                                     ),
@@ -521,9 +527,9 @@ extension _ChatInboxList on _ChatScreenState {
                   label: Text(
                     searchDates == null
                         ? tr(context, 'chat.find.period')
-                        : '${searchDates!.start.day}/${searchDates!.start.month}'
-                              ' – ${searchDates!.end.day}/${searchDates!.end.month}',
-                    maxLines: 1,
+                        : '${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.start)}'
+                              ' – ${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.end)}',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
                   ),

@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -79,7 +80,7 @@ void main() {
       expect(decoration.fillColor, colors.surface);
       expect(
         decoration.hintStyle?.color,
-        dark ? SocoDarkColors.muted : const Color(0xFF64748B),
+        dark ? SovoDark.text2 : const Color(0xFF64748B),
       );
       expect(field.style?.color, colors.text);
       expect(decoration.focusedBorder?.borderSide.color, colors.accent);

@@ -353,8 +353,8 @@ extension _ChatInboxActions on _ChatScreenState {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: muted && !folderBadge
-          ? (railBadge ? SovoHues.badgeMuted : socoMuted)
-          : socoBlue,
+          ? (railBadge ? SovoHues.badgeMuted : SovoHues.inkMuted)
+          : context.sovo.primary,
       border: railBadge
           ? Border.all(color: SovoHues.badgeRing, width: 1.5)
           : null,
@@ -370,7 +370,9 @@ extension _ChatInboxActions on _ChatScreenState {
           : '$unread',
       maxLines: 1,
       style: TextStyle(
-        color: !folderBadge && railBadge && muted ? socoNavy : Colors.white,
+        color: !folderBadge && railBadge && muted
+            ? SovoHues.navy
+            : Colors.white,
         fontSize: compact ? 11 : 13,
         fontWeight: FontWeight.w600,
         height: 1.15,

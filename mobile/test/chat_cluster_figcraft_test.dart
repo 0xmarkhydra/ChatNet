@@ -7,6 +7,11 @@ import 'package:soco/widgets.dart';
 
 Finder _message(int id) => find.byKey(ValueKey('chat-message-$id'));
 
+Finder _dayDivider(WidgetTester tester, int messageId, DateTime date) {
+  final locale = MaterialLocalizations.of(tester.element(_message(messageId)));
+  return find.byKey(ValueKey('conversation-day-divider-${locale.formatCompactDate(date)}'));
+}
+
 Finder _avatar(int id) =>
     find.descendant(of: _message(id), matching: find.byType(UserAvatar));
 
@@ -61,6 +66,12 @@ Future<void> _close(WidgetTester tester) async {
 void main() {
   const small = Radius.circular(6);
   const large = Radius.circular(18);
+  const loneIncoming = BorderRadius.only(
+    topLeft: large,
+    topRight: large,
+    bottomLeft: small,
+    bottomRight: large,
+  );
 
   testWidgets(
     'CH-02b: five minutes joins but five minutes and a second splits',
@@ -101,7 +112,7 @@ void main() {
           bottomRight: large,
         ),
       );
-      expect(_corners(tester, 204), const BorderRadius.all(large));
+      expect(_corners(tester, 204), loneIncoming);
       for (final pair in [(201, 202), (202, 203)]) {
         expect(
           tester.getTopLeft(_bubble(pair.$2)).dy -
@@ -137,9 +148,7 @@ void main() {
       _row(api, 214, 1, DateTime(2026, 1, 13, 0, 3)),
     ];
     await _open(tester, api, 320);
-    final divider = find.byKey(
-      const ValueKey('conversation-day-divider-13/01/2026'),
-    );
+    final divider = _dayDivider(tester, 212, DateTime(2026, 1, 13));
     expect(_message(211), findsOneWidget);
     expect(_message(212), findsOneWidget);
     expect(divider, findsOneWidget);
@@ -152,7 +161,7 @@ void main() {
       lessThanOrEqualTo(tester.getTopLeft(_bubble(212)).dy),
     );
     for (final id in [211, 212]) {
-      expect(_corners(tester, id), const BorderRadius.all(large));
+      expect(_corners(tester, id), loneIncoming);
       expect(_avatar(id), findsNothing);
     }
     expect(
@@ -253,7 +262,7 @@ void main() {
           lessThanOrEqualTo(tester.getTopLeft(_bubble(303)).dy),
         );
         expect(
-          find.byKey(const ValueKey('conversation-day-divider-13/01/2026')),
+          _dayDivider(tester, 306, DateTime(2026, 1, 13)),
           findsOneWidget,
         );
         for (final (id, name) in [
@@ -265,7 +274,7 @@ void main() {
           expect(sender(id, name), findsOneWidget);
           expect(_avatar(id), findsOneWidget);
           expect(tester.widget<UserAvatar>(_avatar(id)).name, name);
-          expect(_corners(tester, id), const BorderRadius.all(large));
+          expect(_corners(tester, id), loneIncoming);
         }
         expect(sender(307, 'Minh Anh'), findsNothing);
         expect(_avatar(307), findsNothing);

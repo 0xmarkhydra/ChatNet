@@ -52,12 +52,13 @@ class _TravelSafetyScreenState extends State<TravelSafetyScreen> {
     // The names of the countries need the translations of this context.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final place = '${widget.trip?['destination'] ?? ''}'.toLowerCase();
+      final place = '${widget.trip?['destination'] ?? ''}'
+          .split(',')
+          .last
+          .trim()
+          .toLowerCase();
       final guess = emergencyCountries
-          .where(
-            (c) =>
-                place.contains(tr(context, 'safety.country.$c').toLowerCase()),
-          )
+          .where((c) => place == tr(context, 'safety.country.$c').toLowerCase())
           .firstOrNull;
       if (guess != null) _pickCountry(guess);
     });

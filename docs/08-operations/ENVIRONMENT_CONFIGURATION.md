@@ -1,59 +1,125 @@
 ---
 document_id: OPS-ENV-001
-title: Cấu hình môi trường ChatNet
-version: 1.1.0
+title: Environment Configuration
+version: 1.2.0
 status: Draft
 owner: Platform Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
-# Cấu hình môi trường ChatNet
+# Environment Configuration
 
-| Nhóm | Biến hoặc nguồn | Khi nào cần |
+## Summary
+
+Separate build-time settings, runtime configuration, test fixtures and credentials. Keep secret values out of documentation and evidence.
+
+## 1. Scope and audience
+
+Operators, service owners and release engineers. See [Compose](../../docker-compose.yml#L1).
+
+## 2. Configuration groups
+
+| Group | Variables or source | Use |
 |---|---|---|
-| Auth và dữ liệu | `JWT_SECRET`, `OTP_PEPPER`, `DATABASE_URL`, `REDIS_URL` | Runtime backend. Mỗi môi trường dùng cấu hình riêng, không dùng mặc định demo cho production |
-| Xoay vòng khóa | `JWT_SECRET_PREVIOUS`, `JWT_SECRET_PREVIOUS_UNTIL`, `OTP_PEPPER_PREVIOUS`, `OTP_PEPPER_PREVIOUS_UNTIL` | Chỉ khi đổi khóa: khóa cũ chỉ dùng để xác minh đến hạn RFC 3339; mọi dịch vụ backend phải nhận cùng giá trị. Xem [xác thực và phiên](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
-| Xác thực hai lớp (TOTP) | `CHATNET_TOTP_ENCRYPTION_KEY` | Khóa riêng của backend, Base64 chuẩn của 32 byte ngẫu nhiên. Compose mặc định rỗng; thiếu khóa thì không cho thiết lập TOTP. Chỉ cung cấp từ kho bí mật của môi trường. |
-| Email | `RESEND_API_KEY`, `RESEND_API_BASE_URL`, `CHATNET_EMAIL_FROM` | OTP thật cần nhà cung cấp và sender hợp lệ |
-| Dịch văn bản | `AI_PROVIDER`, `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_STYLE`, `AI_AUTH_HEADER`, `AI_AUTH_SCHEME` | [Translate service](../../backend/cmd/translate/main.go) |
-| Gọi và dịch thoại | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GEMINI_API_KEY` | Compose ở baseline truyền ba biến LiveKit nhưng không truyền `GEMINI_API_KEY`. Để kiểm dịch thoại trên môi trường QA, cần tiêm biến này riêng vào tiến trình/container backend. Chỉ đặt biến trong shell hoặc `.env` không tự làm Compose truyền vào container |
-| Media | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, `MEDIA_PUBLIC_ORIGIN` | Dùng bucket thử nghiệm cho QA |
-| Push | `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, `CHATNET_WEB_URL` | Provider push và liên kết mở ứng dụng |
-| Gateway | `AUTH_URL`, `CHAT_URL`, `FEED_URL`, `TRANSLATE_URL`, `CALL_URL`, `PORT` | [Backend runner](../../backend-run.sh) đặt các upstream URL của Gateway trỏ về loopback trong cùng container. Không phải cấu hình bind của các dịch vụ |
-| Web | `VITE_API_URL`, `VITE_API_PROXY`, `BACKEND_URL`, `PORT` | Hai biến Vite dành cho build/dev, có thể xuất hiện trong bundle. Hai biến còn lại dành cho Nginx |
-| Desktop | [Main](../../desktop/src/main.cjs), [package](../../desktop/package.json) | Main chọn API origin theo mode. Chứng chỉ và khóa ký nằm ngoài repo |
+| Identity and data | `JWT_SECRET`, `OTP_PEPPER`, `DATABASE_URL`, `REDIS_URL` | Use separate runtime values per environment. Never rely on demo defaults in production. |
+| Rotation | `JWT_SECRET_PREVIOUS`, `JWT_SECRET_PREVIOUS_UNTIL`, `OTP_PEPPER_PREVIOUS`, `OTP_PEPPER_PREVIOUS_UNTIL` | Old values are verification-only until the RFC 3339 cutoff. Coordinate all services. See [session handling](../04-backend/AUTHENTICATION_AND_SESSIONS.md). |
+| TOTP | `CHATNET_TOTP_ENCRYPTION_KEY` | Use a separate server-side key supplied by the secret manager. Supply 32 random bytes in standard Base64. Missing configuration disables setup. |
+| Email | `RESEND_API_KEY`, `RESEND_API_BASE_URL`, `CHATNET_EMAIL_FROM` | Real OTP delivery requires an authorized sender and provider. |
+| Text translation | `AI_PROVIDER`, `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_STYLE`, `AI_AUTH_HEADER`, `AI_AUTH_SCHEME` | Configure the server adapter and provider. Keep credentials out of client builds. |
+| Calls and speech | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GEMINI_API_KEY` | Verify LiveKit and interpretation settings independently. Default Compose wiring does not prove provider readiness. |
+| Media | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, `MEDIA_PUBLIC_ORIGIN` | Confirm account, bucket, region and addressing mode on a disposable object store before testing. |
+| Push | `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, `CHATNET_WEB_URL` | Verify notification delivery and the destination origin separately. |
+| Gateway | `AUTH_URL`, `CHAT_URL`, `FEED_URL`, `TRANSLATE_URL`, `CALL_URL`, `PORT` | The [process launcher](../../backend-run.sh) and individual services must agree on addresses and ports. |
+| Web | `VITE_API_URL`, `VITE_API_PROXY`, `BACKEND_URL`, `PORT` | Build-time Vite settings can reach the client bundle. The runtime reverse proxy has separate settings. |
+| Desktop | [Main](../../desktop/src/main.cjs), [package](../../desktop/package.json) | Confirm the origin selected by the packaged main process before signing in. |
 
-Đối chiếu [Compose](../../docker-compose.yml) và nơi thực sự đọc biến. Khi thay đổi, ghi owner, môi trường, nơi tiêm biến và cách xác minh. Không lưu giá trị bí mật trong docs hoặc log.
+## 3. Runtime boundaries
 
-## Runtime: phần bổ sung và ranh giới triển khai
+- [Redis](../../backend/internal/redisx/redis.go) can use REDIS_ADDR when REDIS_URL is absent. Compose supplies REDIS_URL.
+- RAILWAY_ENVIRONMENT, RAILWAY_PROJECT_ID or DATABASE_URL prevent [local mail fallback](../../backend/cmd/auth/local_mail_env.go). Permitted fallback reads only email settings.
+- [Gateway](../../backend/cmd/gateway/main.go) can use STATIC_DIR for an SPA. The separate frontend image uses Nginx.
+- [Interpretation](../../backend/cmd/call/interpretation.go) uses GEMINI_API_KEY with optional GEMINI_INTERPRETATION_MODEL. Verify service configuration separately from Compose.
+- [Travel geography](../../backend/cmd/feed/traveldata/README.md) defaults to the embedded snapshot. TRAVEL_BOUNDARIES_PATH accepts a normalized read-only JSON or JSON.gz override. An invalid override can disable statistics.
+- [Orphan cleanup](../../backend/cmd/chat/media_cleanup.go) requires object storage and MEDIA_ORPHAN_CLEANUP_ENABLED=true. REMOVE_BG_API_KEY belongs to the [sticker service](../../backend/cmd/chat/sticker_ai.go).
+- CHATNET_E2EE_EXPERIMENTAL and CHATNET_E2EE_AUTO_DEFAULT must both be 1 for automatic pilot defaults. Check [Auth](../../backend/cmd/auth/e2ee_devices.go) and [Chat](../../backend/cmd/chat/e2ee_mls.go) before changing either flag.
 
-| Biến | Nơi đọc và hành vi tại baseline |
+## 4. Client build and proxy
+
+[Client configuration](../../frontend/src/shared/lib/config.ts) prioritizes VITE_API_URL. When empty, VITE_API_PROXY=1 selects same-origin requests. CHATNET_API_PROXY_TARGET controls the [development proxy](../../frontend/vite.config.ts). [Compose](../../docker-compose.yml#L78) defaults to a cloud API even when the local proxy targets backend:8080. Verify the actual browser request origin before any write.
+
+VITE_GIPHY_API_KEY, VITE_JAMENDO_CLIENT_ID and VITE_STORY_REPLY_REFERENCE affect media integration. VITE_FEED_CREATE_IDEMPOTENCY, VITE_FEED_CREATE_PERSISTENCE and VITE_FEED_CREATE_REPLAY control different stages of recovery. Never put server credentials in VITE_* settings. Flutter has its own [build configuration](../05-clients/MOBILE_FLUTTER.md#3-api-configuration).
+
+## 5. Go environment inventory
+
+Each row links one static reference. Dynamic names, deployment secrets, indirect configuration and build variables require separate checks. The table deliberately omits values.
+
+| Name | Source |
 |---|---|
-| `REDIS_ADDR` | Fallback địa chỉ trong [redisx](../../backend/internal/redisx/redis.go) khi không có `REDIS_URL`. Compose cấp `REDIS_URL`. |
-| `RAILWAY_ENVIRONMENT`, `RAILWAY_PROJECT_ID` | Cùng với `DATABASE_URL`, chặn fallback đọc file .env cục bộ của Auth. Khi fallback được phép, Auth chỉ đọc ba biến email đã liệt kê, không nhập URL database/Redis hoặc secret JWT từ file. [Nguồn](../../backend/cmd/auth/local_mail_env.go). |
-| `STATIC_DIR` | Tùy chọn thư mục phục vụ SPA của [Gateway](../../backend/cmd/gateway/main.go); ảnh frontend riêng dùng Nginx. |
-| `GEMINI_INTERPRETATION_MODEL` | Tùy chọn model cho interpretation; cần `GEMINI_API_KEY` khi sử dụng. Hai biến không được chuyển vào container backend bởi Compose mặc định. [Nguồn](../../backend/cmd/call/interpretation.go). |
-| `TRAVEL_BOUNDARIES_PATH` | Feed dùng snapshot nhúng theo mặc định; override là JSON/JSON.gz đã chuẩn hóa, chỉ đọc. Override lỗi làm phần thống kê địa lý không khả dụng, không phải chỉ dẫn sửa dữ liệu Travel trong database. [Nguồn](../../backend/cmd/feed/main.go), [dữ liệu địa lý](../../backend/cmd/feed/traveldata/README.md). |
-| `MEDIA_ORPHAN_CLEANUP_ENABLED` | Chat chỉ chạy bộ dọn media mồ côi khi bật rõ bằng giá trị `true` và có object store. [Nguồn](../../backend/cmd/chat/media_cleanup.go). |
-| `REMOVE_BG_API_KEY` | Tích hợp gỡ nền sticker phía Chat; không thuộc cài đặt client. [Nguồn](../../backend/cmd/chat/sticker_ai.go). |
-| `CHATNET_E2EE_EXPERIMENTAL`, `CHATNET_E2EE_AUTO_DEFAULT` | Cờ server của pilot MLS; auto-default cần cả hai bằng `1`. Đọc [Auth](../../backend/cmd/auth/e2ee_devices.go) và [Chat](../../backend/cmd/chat/e2ee_mls.go) trước khi đổi; không diễn giải thành E2EE toàn hệ thống. |
+| `AI_API_KEY` | [backend/cmd/translate/main.go:55](../../backend/cmd/translate/main.go#L55) |
+| `AI_API_STYLE` | [backend/cmd/translate/main.go:58](../../backend/cmd/translate/main.go#L58) |
+| `AI_AUTH_HEADER` | [backend/cmd/translate/main.go:60](../../backend/cmd/translate/main.go#L60) |
+| `AI_AUTH_SCHEME` | [backend/cmd/translate/main.go:61](../../backend/cmd/translate/main.go#L61) |
+| `AI_BASE_URL` | [backend/cmd/translate/main.go:56](../../backend/cmd/translate/main.go#L56) |
+| `AI_MODEL` | [backend/cmd/translate/main.go:57](../../backend/cmd/translate/main.go#L57) |
+| `AI_PROVIDER` | [backend/cmd/translate/main.go:59](../../backend/cmd/translate/main.go#L59) |
+| `AUTH_TRUSTED_PROXY_CIDRS` | [backend/cmd/auth/main.go:56](../../backend/cmd/auth/main.go#L56) |
+| `AUTH_URL` | [backend/cmd/gateway/main.go:27](../../backend/cmd/gateway/main.go#L27) |
+| `CALL_URL` | [backend/cmd/gateway/main.go:31](../../backend/cmd/gateway/main.go#L31) |
+| `CHATNET_E2EE_AUTO_DEFAULT` | [backend/cmd/chat/e2ee_mls.go:157](../../backend/cmd/chat/e2ee_mls.go#L157) |
+| `CHATNET_E2EE_EXPERIMENTAL` | [backend/cmd/auth/e2ee_devices.go:47](../../backend/cmd/auth/e2ee_devices.go#L47) |
+| `CHATNET_EMAIL_FROM` | [backend/cmd/auth/local_mail_env.go:30](../../backend/cmd/auth/local_mail_env.go#L30) |
+| `CHATNET_SAMPLE_PASSWORD` | [backend/cmd/sample-data/main.go:401](../../backend/cmd/sample-data/main.go#L401) |
+| `CHATNET_TEST_DATABASE_URL` | [backend/internal/routecontract/credentials.go:56](../../backend/internal/routecontract/credentials.go#L56) |
+| `CHATNET_TEST_REDIS_ADDR` | [backend/internal/routecontract/credentials.go:56](../../backend/internal/routecontract/credentials.go#L56) |
+| `CHATNET_TOTP_ENCRYPTION_KEY` | [backend/cmd/auth/main.go:83](../../backend/cmd/auth/main.go#L83) |
+| `CHATNET_WEB_URL` | [backend/cmd/call/main.go:79](../../backend/cmd/call/main.go#L79) |
+| `CHAT_LOCK_PEPPER` | [backend/cmd/chat/chat_lock.go:38](../../backend/cmd/chat/chat_lock.go#L38) |
+| `CHAT_URL` | [backend/cmd/call/main.go:80](../../backend/cmd/call/main.go#L80) |
+| `DATABASE_URL` | [backend/cmd/auth/local_mail_env.go:55](../../backend/cmd/auth/local_mail_env.go#L55) |
+| `FEED_URL` | [backend/cmd/gateway/main.go:29](../../backend/cmd/gateway/main.go#L29) |
+| `GEMINI_API_KEY` | [backend/cmd/call/interpretation.go:68](../../backend/cmd/call/interpretation.go#L68) |
+| `GEMINI_INTERPRETATION_MODEL` | [backend/cmd/call/interpretation.go:109](../../backend/cmd/call/interpretation.go#L109) |
+| `JWT_SECRET` | [backend/cmd/auth/main.go:76](../../backend/cmd/auth/main.go#L76) |
+| `LIVEKIT_API_KEY` | [backend/cmd/call/main.go:77](../../backend/cmd/call/main.go#L77) |
+| `LIVEKIT_API_SECRET` | [backend/cmd/call/main.go:78](../../backend/cmd/call/main.go#L78) |
+| `LIVEKIT_URL` | [backend/cmd/call/main.go:76](../../backend/cmd/call/main.go#L76) |
+| `MEDIA_ORPHAN_CLEANUP_ENABLED` | [backend/cmd/chat/media_cleanup.go:21](../../backend/cmd/chat/media_cleanup.go#L21) |
+| `MEDIA_PUBLIC_ORIGIN` | [backend/cmd/chat/media_access.go:45](../../backend/cmd/chat/media_access.go#L45) |
+| `ONESIGNAL_APP_ID` | [backend/cmd/auth/main.go:89](../../backend/cmd/auth/main.go#L89) |
+| `ONESIGNAL_REST_API_KEY` | [backend/cmd/auth/main.go:89](../../backend/cmd/auth/main.go#L89) |
+| `ONESIGNAL_SILENT_ANDROID_CHANNEL_ID` | [backend/internal/onesignalx/client.go:41](../../backend/internal/onesignalx/client.go#L41) |
+| `OTP_PEPPER` | [backend/cmd/auth/main.go:84](../../backend/cmd/auth/main.go#L84) |
+| `PORT` | [backend/cmd/auth/main.go:104](../../backend/cmd/auth/main.go#L104) |
+| `RAILWAY_ENVIRONMENT` | [backend/cmd/auth/local_mail_env.go:56](../../backend/cmd/auth/local_mail_env.go#L56) |
+| `RAILWAY_PROJECT_ID` | [backend/cmd/auth/local_mail_env.go:57](../../backend/cmd/auth/local_mail_env.go#L57) |
+| `CHATNET_CONTACTS_ENTITY_PILOT` | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) |
+| `REDIS_ADDR` | [backend/internal/redisx/redis.go:22](../../backend/internal/redisx/redis.go#L22) |
+| `REDIS_URL` | [backend/internal/redisx/redis.go:16](../../backend/internal/redisx/redis.go#L16) |
+| `REMOVE_BG_API_KEY` | [backend/cmd/chat/sticker_ai.go:84](../../backend/cmd/chat/sticker_ai.go#L84) |
+| `RESEND_API_BASE_URL` | [backend/cmd/auth/local_mail_env.go:30](../../backend/cmd/auth/local_mail_env.go#L30) |
+| `RESEND_API_KEY` | [backend/cmd/auth/local_mail_env.go:30](../../backend/cmd/auth/local_mail_env.go#L30) |
+| `S3_ACCESS_KEY_ID` | [backend/internal/objectstore/s3.go:65](../../backend/internal/objectstore/s3.go#L65) |
+| `S3_BUCKET` | [backend/internal/objectstore/s3.go:63](../../backend/internal/objectstore/s3.go#L63) |
+| `S3_ENDPOINT` | [backend/internal/objectstore/s3.go:48](../../backend/internal/objectstore/s3.go#L48) |
+| `S3_FORCE_PATH_STYLE` | [backend/internal/objectstore/s3.go:55](../../backend/internal/objectstore/s3.go#L55) |
+| `S3_REGION` | [backend/internal/objectstore/s3.go:64](../../backend/internal/objectstore/s3.go#L64) |
+| `S3_SECRET_ACCESS_KEY` | [backend/internal/objectstore/s3.go:66](../../backend/internal/objectstore/s3.go#L66) |
+| `SEED_PASSWORD` | [backend/internal/devseed/seed/main.go:36](../../backend/internal/devseed/seed/main.go#L36) |
+| `STATIC_DIR` | [backend/cmd/gateway/main.go:111](../../backend/cmd/gateway/main.go#L111) |
+| `TESTFLIGHT_ISSUER_ID` | [backend/cmd/auth/testflight.go:32](../../backend/cmd/auth/testflight.go#L32) |
+| `TESTFLIGHT_KEY_ID` | [backend/cmd/auth/testflight.go:32](../../backend/cmd/auth/testflight.go#L32) |
+| `TESTFLIGHT_PRIVATE_KEY` | [backend/cmd/auth/testflight.go:33](../../backend/cmd/auth/testflight.go#L33) |
+| `TRANSLATE_URL` | [backend/cmd/gateway/main.go:30](../../backend/cmd/gateway/main.go#L30) |
+| `TRAVEL_BOUNDARIES_PATH` | [backend/cmd/feed/main.go:61](../../backend/cmd/feed/main.go#L61) |
 
-Không coi [.env.example](../../.env.example) là danh sách runtime đầy đủ hay hợp đồng truyền biến vào mọi container. Các biến server nêu trên phải được tiêm vào tiến trình cần chúng; kiểm danh sách `environment` thực tế trong [Compose](../../docker-compose.yml). Giá trị phát triển trong code/Compose không phải cấu hình an toàn cho production. Các mẫu cấu hình không xác nhận provider đã bật hoặc hoạt động.
+## Verification and limitations
 
-## Client/build và proxy
+Run `node docs/03-interfaces/verify-inventory.cjs` from the repository root. Confirm the deployed configuration through authorized redacted records. Production settings: NOT RUN.
 
-- React/Vite: `VITE_API_URL` ưu tiên khi chọn API; nếu bỏ trống, `VITE_API_PROXY=1` chọn cùng origin, nếu không dùng mặc định của client. `CHATNET_API_PROXY_TARGET` cấu hình proxy dev của Vite. [Client config](../../frontend/src/shared/lib/config.ts), [Vite](../../frontend/vite.config.ts).
-- `VITE_GIPHY_API_KEY`, `VITE_JAMENDO_CLIENT_ID` dùng cho nội dung tích hợp; `VITE_STORY_REPLY_REFERENCE` bật tham chiếu story có cấu trúc. Các cờ `VITE_FEED_CREATE_IDEMPOTENCY`, `VITE_FEED_CREATE_PERSISTENCE` và `VITE_FEED_CREATE_REPLAY` điều khiển các phần khác nhau của tạo bài và khôi phục. Chúng có thể xuất hiện trong bundle; không đưa secret của provider backend vào `VITE_*`. [Dockerfile](../../Dockerfile.frontend), [story](../../frontend/src/features/feed/hooks/useStoryActions.ts), [journal](../../frontend/src/shared/lib/feedCreateJournal.ts), [mutation engine](../../frontend/src/shared/lib/mutationEngine.ts).
-- Flutter: `API_URL` và `WEB_URL` là `--dart-define`; bản web container yêu cầu API HTTPS tại build. `GIPHY_API_KEY` là define của picker, không phải biến server và không được Dockerfile này cấp. `PORT` chọn cổng Nginx runtime. [API client](../../mobile/lib/api.dart), [picker](../../mobile/lib/presentation/chat_rich_media.dart), [Dockerfile](../../mobile/Dockerfile).
-### Vận hành khóa TOTP
+## Change history
 
-- Giữ khóa ổn định và sao lưu an toàn. Đổi hoặc mất khóa làm mã TOTP của các tài khoản đã bật không dùng được nữa; chỉ mã dự phòng còn hiệu lực.
-- Không ghi khóa thật vào repo, tài liệu hoặc log. Chỉ cho người dùng thật bật 2FA sau khi Web và mobile có màn nhập mã.
-
-## Lịch sử thay đổi
-
-- 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
-
-- 1.1.0 (2026-12-15) — Bổ sung kiểm kê biến server, feature flag, client build và ranh giới Compose.
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Initial baseline draft.
+- 1.1.0 (2026-12-15) — Expanded server variables, feature flags, client build settings and Compose boundaries.

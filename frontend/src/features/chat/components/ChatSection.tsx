@@ -30,6 +30,7 @@ import { isDesktopBuild } from "../../../platform/desktop";
 import VoiceRecorder from "./VoiceRecorder";
 import { shouldSendChatOnEnter } from "../utils/composerKeyboard";
 import ConversationDetailsPanel from "./ConversationDetailsPanel";
+import { rememberDetailsColumn } from "../lib/detailsColumn";
 import GroupSettingsPanel, { type GroupManagementSection } from "./GroupSettingsPanel";
 import type { GroupPhotoTarget } from "./GroupAvatarEditor";
 import { type ChatTranslationSettings } from "../lib/conversationTranslationSettings";
@@ -1003,7 +1004,12 @@ export default function ChatSection({
                       initialTab={sharedContentInitialTab}
                       channelId={selectedChannelId}
                       request={apiFetch}
-                      onClose={() => setSharedContentOpen(false)}
+                      onClose={() => {
+                        setSharedContentOpen(false)
+                        // The button that opened this dialog may be gone; only the visible toggle takes focus.
+                        splitLayoutRef.current?.querySelectorAll<HTMLElement>('[aria-controls="conversation-details-panel"]')
+                          .forEach(button => button.focus())
+                      }}
                     />
                   )}
 
@@ -1173,7 +1179,8 @@ export default function ChatSection({
                 notificationBusy={notificationBusyId === activeConversation.id}
                 onToggleNotifications={() => { void toggleConversationNotifications(activeConversation) }}
                 onUnblock={() => { if (activeConversation.otherUserId) void unblockContact(activeConversation.otherUserId) }}
-                onClose={() => setConversationDetailsOpen(false)}
+                onClose={() => { rememberDetailsColumn(false); setConversationDetailsOpen(false) }}
+                viewerUsername={session?.user.username}
                 onBlock={() => {
                   if (activeConversation.otherUserId && activeConversation.otherUsername) {
                     void blockContact({
@@ -1234,7 +1241,12 @@ export default function ChatSection({
                   else if (activeConversation.otherUsername) openVisitor(activeConversation.otherUsername)
                   else setNotice('Không thể mở hồ sơ từ cuộc trò chuyện này.', 'warning')
                 }}
-                onShared={(tab = 'media') => { setSharedContentInitialTab(tab); setSharedContentOpen(true) }}
+                onShared={(tab = 'media') => {
+                  // On phones the details drawer sits above the shared content dialog.
+                  if (window.matchMedia('(max-width: 760px)').matches) setConversationDetailsOpen(false)
+                  setSharedContentInitialTab(tab)
+                  setSharedContentOpen(true)
+                }}
               />
             )}
             {groupSettingsOpen && activeConversation?.type === 'group' && (

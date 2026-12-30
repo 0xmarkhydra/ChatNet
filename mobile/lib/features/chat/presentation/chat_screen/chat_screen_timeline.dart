@@ -159,7 +159,7 @@ extension _ChatTimeline on _ChatScreenState {
       )) {
         return _t('ui.yesterday');
       }
-      return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+      return MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
     final lastRead = <Object, Object>{};
@@ -379,7 +379,7 @@ extension _ChatTimeline on _ChatScreenState {
                       elevation: 3,
                       child: IconButton(
                         tooltip: _t('ui.goToTheLatestMessage'),
-                        color: _tone(socoBlue, (c) => c.accent),
+                        color: context.sovo.accent,
                         onPressed: () => unawaited(_scrollToBottom()),
                         icon: const AppIcon(LucideIcons.arrowDown),
                       ),
@@ -500,9 +500,7 @@ extension _ChatTimeline on _ChatScreenState {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         color: _tone(Colors.white, (c) => c.surface),
-        border: Border(
-          bottom: BorderSide(color: _tone(socoLine, (c) => c.line)),
-        ),
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Wrap(
         spacing: 8,
@@ -514,7 +512,7 @@ extension _ChatTimeline on _ChatScreenState {
                 ? LucideIcons.userCheck
                 : LucideIcons.userPlus,
             size: 17,
-            color: _tone(socoBlue, (c) => c.accent),
+            color: context.sovo.accent,
           ),
           Text(
             status,
@@ -672,7 +670,7 @@ extension _ChatTimeline on _ChatScreenState {
                     switch (message['replyToText']?.toString()) {
                       null => _t('ui.messageRecalled'),
                       '' => tr(context, 'chat.pins.attachment'),
-                      final text => _cardLabel(text) ?? text,
+                      final text => _messagePreview(text),
                     },
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,

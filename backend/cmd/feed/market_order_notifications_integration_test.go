@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -12,10 +14,15 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/onesignalx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
+
+type orderPushTransport func(*http.Request) (*http.Response, error)
+
+func (f orderPushTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
@@ -175,6 +182,29 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	}
 	exec("DROP TRIGGER fixture_order_notice_rollback ON market_order_notifications")
 	exec("DROP FUNCTION fixture_order_notice_rollback()")
+	var push struct {
+		Data struct {
+			OrderID, NotificationID int64
+			NotificationSource      string
+		}
+	}
+	old := http.DefaultTransport
+	http.DefaultTransport = orderPushTransport(func(r *http.Request) (*http.Response, error) {
+		if err := json.NewDecoder(r.Body).Decode(&push); err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: make(http.Header)}, nil
+	})
+	defer func() { http.DefaultTransport = old }()
+	s.push = onesignalx.New("fixture", "fixture")
+	exec("INSERT INTO push_subscriptions(subscription_id,user_id) VALUES($1::uuid,$2)", uuid.NewString(), ids[1])
 	status(0, third, confirm, 200)
 	check(1, third, 1)
+	// The push names the exact inbox row the buyer can mark as read.
+	if push.Data.OrderID != third || push.Data.NotificationID != inbox(1, third)[0].ID {
+		t.Fatal("order push data", push)
+	}
+	read := fmt.Sprintf("/api/feed/notifications/%s/%d/read", push.Data.NotificationSource, push.Data.NotificationID)
+	req(2, "POST", read, "", 404)
+	req(1, "POST", read, "", 204)
 }

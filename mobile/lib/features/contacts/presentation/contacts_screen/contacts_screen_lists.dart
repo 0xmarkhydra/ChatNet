@@ -4,15 +4,15 @@ part of '../../../../contacts_screen.dart';
 extension _ContactsLists on _ContactsScreenState {
   Widget _buildCompactFriends(List<Json> filtered) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
-    final line = dark ? SocoDarkColors.line : context.sovo.line;
-    final ink = dark ? SocoDarkColors.ink : context.sovo.text;
-    final actionInk = dark ? SocoDarkColors.ink : context.sovo.text;
-    final actionAccent = dark ? SocoDarkColors.accentText : context.sovo.accent;
-    final actionSoft = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
-    final online = dark ? SocoDarkColors.emeraldText : SovoHues.green600;
-    final offline = dark ? SocoDarkColors.muted : context.sovo.text2;
+    final canvas = context.sovo.bg;
+    final panel = context.sovo.surface;
+    final line = context.sovo.line;
+    final ink = context.sovo.text;
+    final actionInk = context.sovo.text;
+    final actionAccent = context.sovo.accent;
+    final actionSoft = context.sovo.surface2;
+    final online = context.sovo.online;
+    final offline = context.sovo.text2;
     Widget action(
       Key key,
       IconData icon,
@@ -72,7 +72,7 @@ extension _ContactsLists on _ContactsScreenState {
                         error,
                         style: TextStyle(
                           color: dark
-                              ? SocoDarkColors.reactionLike
+                              ? context.sovo.like
                               : Theme.of(context).colorScheme.error,
                           fontSize: 12,
                         ),
@@ -105,10 +105,7 @@ extension _ContactsLists on _ContactsScreenState {
                         ? _t('ui.noFriendsYetTapTheAdd')
                         : _t('ui.noMatchingFriends'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: dark ? SocoDarkColors.muted : context.sovo.text2,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: context.sovo.text2, fontSize: 13),
                   ),
                 ),
               ),
@@ -373,10 +370,8 @@ extension _ContactsLists on _ContactsScreenState {
           key: surfaceKey,
           margin: const EdgeInsets.fromLTRB(11, 0, 11, 14),
           decoration: BoxDecoration(
-            color: oled ? SocoDarkColors.surface : Colors.white,
-            border: Border.all(
-              color: oled ? SocoDarkColors.line : context.sovo.line,
-            ),
+            color: context.sovo.surface,
+            border: Border.all(color: context.sovo.line),
             borderRadius: BorderRadius.circular(19),
             boxShadow: oled
                 ? null
@@ -396,7 +391,7 @@ extension _ContactsLists on _ContactsScreenState {
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: oled ? SocoDarkColors.ink : context.sovo.text,
+                    color: context.sovo.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),

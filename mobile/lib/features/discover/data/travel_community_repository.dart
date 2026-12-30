@@ -13,8 +13,11 @@ String hubDraftId() {
 }
 
 class HubPage {
-  const HubPage(this.items, this.more);
+  const HubPage(this.items, this.more, [this.topics = const []]);
   final List<Json> items;
+
+  /// Topics of the matching groups, only on their first page.
+  final List<String> topics;
   final bool more;
 }
 
@@ -48,18 +51,23 @@ class TravelCommunityRepository {
   ) async {
     final query = {...filter, if (before > 0) 'before': '$before'};
     if (kind == 'groups') {
-      final rows = objects(
+      final raw = object(
         await api.request(
           'GET',
           _path('/api/groups/public', {
             'q': query['q'] ?? '',
             'place': query['place'] ?? '',
+            'topic': query['topic'] ?? '',
+            'facets': '1',
             'limit': '30',
             if (before > 0) 'before': '$before',
           }),
         ),
       );
-      return HubPage(rows, rows.length == 30);
+      final rows = objects(raw['items']);
+      return HubPage(rows, rows.length == 30, [
+        ...?(raw['topics'] as List?)?.cast<String>(),
+      ]);
     }
     final raw = object(
       await api.request(

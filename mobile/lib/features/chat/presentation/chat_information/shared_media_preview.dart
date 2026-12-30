@@ -140,7 +140,7 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                                 LucideIcons.imageOff,
                                 color: dark
                                     ? scheme.onSurfaceVariant
-                                    : socoMuted,
+                                    : context.sovo.text2,
                               ),
                             )
                           else
@@ -149,7 +149,7 @@ class _SharedMediaPreviewState extends State<_SharedMediaPreview> {
                                 LucideIcons.film,
                                 color: dark
                                     ? scheme.onSurfaceVariant
-                                    : socoMuted,
+                                    : context.sovo.text2,
                                 size: 24,
                               ),
                             ),

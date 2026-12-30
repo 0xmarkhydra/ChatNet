@@ -14,13 +14,13 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #6684b6;
+  color: var(--sovo-text2);
   box-shadow: none;
   cursor: pointer;
 }
 .modern-shell.app-layout .social-chat-layout .media-composer > .group-activity-composer-trigger:hover,
 .modern-shell.app-layout .social-chat-layout .media-composer > .group-activity-composer-trigger[aria-expanded="true"] {
-  color: #3266d5;
+  color: var(--sovo-accent);
   background: transparent;
 }
 .group-activity-composer-menu {
@@ -31,7 +31,7 @@
   width: 216px;
   gap: 3px;
   padding: 7px;
-  border: 1px solid #e3eaf6;
+  border: 1px solid var(--sovo-line);
   border-radius: 15px;
   background: var(--soco-surface);
   box-shadow: 0 18px 46px rgba(28, 47, 87, .23);
@@ -48,15 +48,15 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: #2f4262;
+  color: var(--sovo-text2);
   font: inherit;
   font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
-.group-activity-composer-menu button svg { color: #5176d4; flex: 0 0 19px; }
+.group-activity-composer-menu button svg { color: var(--sovo-accent); flex: 0 0 19px; }
 .group-activity-composer-menu button:hover,
-.group-activity-composer-menu button:focus-visible { background: #f1f5ff; }
+.group-activity-composer-menu button:focus-visible { background: var(--sovo-bg); }
 
 .group-activity-timeline {
   display: flex;
@@ -75,8 +75,8 @@
   padding: 8px 14px;
   border: 0;
   border-radius: 22px;
-  background: #fbfcff;
-  color: #5b6d8d;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   font-size: 13px;
   line-height: 19px;
   text-align: center;
@@ -87,14 +87,14 @@
 }
 .group-activity-marker svg {
   flex: 0 0 auto;
-  color: #3f73da;
+  color: var(--sovo-accent);
 }
 .group-activity-marker strong {
   font-weight: 600;
 }
 .group-activity-marker b {
   font-weight: 600;
-  color: #415472;
+  color: var(--sovo-text2);
   overflow-wrap: anywhere;
 }
 .group-activity-marker em {
@@ -104,7 +104,7 @@
 }
 .group-activity-marker:hover,
 .group-activity-marker:focus-visible {
-  background: #eaf1ff;
+  background: var(--sovo-primary-soft);
   transform: translateY(-1px);
 }
 .group-activity-backdrop {
@@ -122,11 +122,11 @@
   width: min(100%, 510px);
   max-height: min(86dvh, 760px);
   overflow: auto;
-  border: 1px solid #e5ebf6;
+  border: 1px solid var(--sovo-line);
   border-radius: 22px;
   background: var(--soco-surface);
   box-shadow: 0 32px 100px #0c1f4150;
-  color: #253954;
+  color: var(--sovo-text);
   outline: 0;
 }
 .group-activity-dialog > header {
@@ -134,7 +134,7 @@
   align-items: center;
   gap: 12px;
   padding: 20px 22px 16px;
-  border-bottom: 1px solid #edf0f7;
+  border-bottom: 1px solid var(--sovo-line-soft);
 }
 .group-activity-title-icon {
   width: 43px;
@@ -142,8 +142,8 @@
   border-radius: 13px;
   display: grid;
   place-items: center;
-  background: #edf2ff;
-  color: #4771e4;
+  background: var(--sovo-primary-soft);
+  color: var(--sovo-accent);
   flex: 0 0 auto;
 }
 .group-activity-dialog header div {
@@ -152,7 +152,7 @@
 }
 .group-activity-dialog header small {
   display: block;
-  color: #7b8da9;
+  color: var(--sovo-text2);
   font-size: 12px;
   margin-bottom: 3px;
 }
@@ -169,8 +169,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: #71819d;
-  background: #f4f6fb;
+  color: var(--sovo-text2);
+  background: var(--sovo-bg);
   cursor: pointer;
 }
 .group-activity-form,
@@ -184,17 +184,17 @@
   gap: 7px;
   font-size: 13px;
   font-weight: 650;
-  color: #425775;
+  color: var(--sovo-text2);
 }
 .group-activity-form input,
 .group-activity-form textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 11px 13px;
-  border: 1px solid #dce4f1;
+  border: 1px solid var(--sovo-line);
   border-radius: 11px;
-  background: #fbfcff;
-  color: #263b5d;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text);
   font: inherit;
   font-weight: 450;
   font-size: 14px;
@@ -222,16 +222,16 @@
   gap: 8px;
   min-height: 36px;
   padding: 8px 12px;
-  border: 1px solid #dbe5f6;
+  border: 1px solid var(--sovo-line);
   border-radius: 10px;
-  background: #f7f9ff;
+  background: var(--sovo-surface-tint);
   color: #3e69bb;
   font: inherit;
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
 }
-.group-activity-toggle-pin:hover { background: #ecf3ff; }
+.group-activity-toggle-pin:hover { background: var(--sovo-primary-soft); }
 .group-activity-toggle-pin:disabled { opacity: .6; cursor: not-allowed; }
 .group-activity-form input:focus-visible,
 .group-activity-form textarea:focus-visible {
@@ -252,7 +252,7 @@
 }
 .group-activity-form legend {
   margin-bottom: 9px;
-  color: #425775;
+  color: var(--sovo-text2);
   font-size: 13px;
   font-weight: 650;
 }
@@ -263,20 +263,20 @@
 }
 .group-activity-option-input > button {
   border: 0;
-  background: #f1f4fa;
+  background: var(--sovo-bg);
   border-radius: 9px;
   width: 34px;
   height: 34px;
   flex: 0 0 34px;
   cursor: pointer;
-  color: #7a8ca8;
+  color: var(--sovo-text2);
 }
 .group-activity-add-option {
   justify-self: start;
   border: 0;
   padding: 7px 0;
   background: transparent;
-  color: #326de6;
+  color: var(--sovo-accent);
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
@@ -285,8 +285,8 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #f5f8ff;
-  color: #637591;
+  background: var(--sovo-surface-tint);
+  color: var(--sovo-text2);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -306,9 +306,9 @@
   min-height: 39px;
   padding: 9px 18px;
   border-radius: 11px;
-  border: 1px solid #e0e6f0;
-  background: #f4f6fa;
-  color: #47617e;
+  border: 1px solid var(--sovo-line);
+  background: var(--sovo-bg);
+  color: var(--sovo-text2);
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
@@ -317,7 +317,7 @@
 .group-activity-submit-vote {
   border-color: transparent;
   background: linear-gradient(115deg, #86a8fc, #7e72ec);
-  color: var(--soco-surface);
+  color: var(--sovo-on-primary);
 }
 .group-activity-dialog button:disabled {
   opacity: 0.55;
@@ -325,7 +325,7 @@
 }
 .group-activity-author {
   margin: 0;
-  color: #8190a8;
+  color: var(--sovo-text2);
   font-size: 12px;
 }
 .group-activity-description {
@@ -342,7 +342,7 @@
   margin: 0;
   padding: 14px;
   border-radius: 13px;
-  background: #f0f5ff;
+  background: var(--sovo-bg);
   color: #4564a0;
   font-size: 14px;
   font-weight: 600;
@@ -354,7 +354,7 @@
 .group-activity-votes > p {
   margin: 0 0 3px;
   font-size: 12px;
-  color: #7a8ba5;
+  color: var(--sovo-text2);
 }
 .group-activity-votes > label {
   display: flex;
@@ -362,13 +362,13 @@
   gap: 12px;
   min-height: 58px;
   padding: 7px 10px;
-  border: 1px solid #e4e9f2;
+  border: 1px solid var(--sovo-line);
   border-radius: 12px;
   cursor: pointer;
 }
 .group-activity-votes > label.selected {
   border-color: #819df0;
-  background: #f6f8ff;
+  background: var(--sovo-surface-tint);
 }
 .group-activity-votes input {
   accent-color: #5c75ea;
@@ -388,7 +388,7 @@
   font-weight: 550;
 }
 .group-activity-vote-option small {
-  color: #7288a5;
+  color: var(--sovo-text2);
   font-size: 12px;
   white-space: nowrap;
 }

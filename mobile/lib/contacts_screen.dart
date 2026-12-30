@@ -9,7 +9,6 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/contacts/presentation/widgets/friends_sky.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +31,6 @@ import 'localization.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -167,7 +165,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       if (next.hasValue) _queuePresence();
     });
     ref.listen(realtimeEventProvider, (_, next) {
-      if (next.asData?.value['type'] == 'reconnect') _queuePresence();
+      final event = next.asData?.value;
+      if (event?['type'] == 'reconnect') _queuePresence();
+      if (widget.visible &&
+          (event?['scope'] == 'all' ||
+              event?['type'] == 'friend.updated' ||
+              event?['type'] == 'privacy.updated')) {
+        unawaited(_load());
+      }
     });
     final tabs = [
       _t('settings.friendsOnly'),
@@ -183,9 +188,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         .length;
     final selectedColor = context.sovo.accent;
     final selectedBackground = context.sovo.primarySoft;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: dark ? SocoDarkColors.canvas : socoCanvas,
+      color: context.sovo.bg,
       child: Column(
         children: [
           if (compact)
@@ -196,7 +200,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               padding: compact
                   ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
                   : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              color: dark ? SocoDarkColors.surface : Colors.white,
+              color: context.sovo.surface,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(

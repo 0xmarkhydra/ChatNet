@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -71,7 +73,59 @@ class _TopicPagingFixture extends DemoApi {
   }
 }
 
+class _DelayedTopics extends DemoApi {
+  final requests = <Completer<Json>>[];
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    final gate = Completer<Json>();
+    requests.add(gate);
+    return gate.future;
+  }
+
+  Json page(String name) => {
+    'items': [
+      {'key': name, 'name': name, 'postCount': 1, 'authorCount': 1},
+    ],
+    'hasMore': false,
+  };
+}
+
 void main() {
+  for (final switchAccount in [false, true]) {
+    testWidgets(
+      'late topic response cannot replace new results: account=$switchAccount',
+      (tester) async {
+        final api = _DelayedTopics();
+        Future<void> mount(String query) => tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExploreTopicCommunities(api: api, query: query),
+              ),
+            ),
+          ),
+        );
+        await mount('old');
+        expect(api.requests.length, 1);
+        if (switchAccount) {
+          api.session = {
+            ...api.session!,
+            'user': {...api.user, 'id': 999},
+          };
+        }
+        await mount(switchAccount ? 'old' : 'new');
+        expect(api.requests.length, 2);
+        api.requests[1].complete(api.page('Fresh fixture'));
+        await tester.pumpAndSettle();
+        expect(find.text('Fresh fixture'), findsOneWidget);
+        api.requests[0].complete(api.page('Stale fixture'));
+        await tester.pumpAndSettle();
+        expect(find.text('Fresh fixture'), findsOneWidget);
+        expect(find.text('Stale fixture'), findsNothing);
+      },
+    );
+  }
+
   Future<void> mount(
     WidgetTester tester,
     _TopicPagingFixture api, {

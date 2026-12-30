@@ -231,7 +231,8 @@ extension _ChatComposer on _ChatScreenState {
   ) async {
     final roomId = active?['id'];
     final channel = selectedChannelId;
-    final epoch = widget.api.generation;
+    final api = widget.api;
+    final epoch = api.generation;
     if (roomId == null ||
         uploading ||
         conversationBlocked ||
@@ -242,17 +243,20 @@ extension _ChatComposer on _ChatScreenState {
         mounted &&
         active?['id'] == roomId &&
         selectedChannelId == channel &&
-        widget.api.generation == epoch;
+        identical(api, widget.api) &&
+        api.generation == epoch;
     var ownUpload = false;
     try {
       final data = await choose();
       if (data == null || !current()) return;
       ownUpload = true;
       _rebuild(() => uploading = true);
-      final attachment = await widget.api.upload('chat', name, mime, data);
+      final attachment = await api.upload('chat', name, mime, data);
       if (current()) {
         _rebuild(() => pendingAttachments.add(attachment));
         _saveDraftSoon();
+      } else {
+        unawaited(api.discardChatMedia(['${attachment['storageRef']}'], epoch));
       }
     } catch (e) {
       if (current()) _show(e.toString());
@@ -266,18 +270,35 @@ extension _ChatComposer on _ChatScreenState {
   Future<void> _openComposerPanel(String tab, bool Function() current) async {
     if (tab == 'emoji') return _showComposerMenu(emojiOnly: true);
     final choice = tab == 'sticker'
-        ? await showStickerPicker(context)
+        ? await showStickerPicker(
+            context,
+            loadPacks: () async {
+              final loaded = parseStickerPacksResponse(
+                await widget.api.request('GET', '/api/stickers/packs'),
+              );
+              if (mounted && loaded.isNotEmpty) _stickerPacks = loaded;
+              return loaded;
+            },
+          )
         : await showGiphyPicker(context);
     if (!mounted || choice == null || !current()) return;
     if (choice.startsWith('@tab:')) {
       return _openComposerPanel(choice.substring(5), current);
     }
     if (tab == 'sticker') {
-      await _addGeneratedMedia(
-        'sticker.png',
-        'image/png',
-        () => createStickerPng(choice),
-      );
+      if (choice.startsWith('asset:') || choice.startsWith('url:')) {
+        await _addGeneratedMedia(
+          'sticker.webp',
+          'image/webp',
+          () => loadCatalogStickerBytes(choice),
+        );
+      } else {
+        await _addGeneratedMedia(
+          'sticker.png',
+          'image/png',
+          () => createStickerPng(choice),
+        );
+      }
     } else if (isGiphyMedia(choice)) {
       final old = messageController.text;
       messageController.text = old.isEmpty ? choice : '$old\n$choice';
@@ -521,7 +542,7 @@ extension _ChatComposer on _ChatScreenState {
   Color _tone(Color light, Color Function(SovoColors colors) dark) =>
       context.sovo.isDark ? dark(context.sovo) : light;
 
-  Color get _mutedText => _tone(socoMuted, (c) => c.text2);
+  Color get _mutedText => context.sovo.text2;
 
   Color _wallpaperColor(Object? name) => _tone(
     _wallpapers[name] ?? _defaultWallpaper,
@@ -598,6 +619,12 @@ extension _ChatComposer on _ChatScreenState {
                                     () => pendingAttachments.removeAt(index),
                                   );
                                   _saveDraftSoon();
+                                  final ref = attachment['storageRef'];
+                                  if (localReady && ref is String) {
+                                    unawaited(
+                                      localChat.discardRemovedMedia(ref),
+                                    );
+                                  }
                                 },
                         ),
                       );
@@ -623,9 +650,36 @@ extension _ChatComposer on _ChatScreenState {
               fetchProfileImages: !widget.api.isDemo,
               onSelect: _selectMention,
             ),
+          _buildStickerSuggestionBar(),
           _composerInputRow(compact: compact, hasContent: hasMessageContent),
         ],
       ),
+    );
+  }
+
+  Widget _buildStickerSuggestionBar() {
+    final draft = messageController.text.trim();
+    if (draft.isEmpty ||
+        draft == _dismissedStickerDraft ||
+        uploading ||
+        conversationBlocked ||
+        !localReady) {
+      return const SizedBox.shrink();
+    }
+    final items = suggestCatalogStickers(_stickerPacks, draft, limit: 6);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return StickerSuggestionBar(
+      items: items,
+      onDismiss: () => _rebuild(() => _dismissedStickerDraft = draft),
+      onSelect: (selection) async {
+        messageController.clear();
+        _rebuild(() => _dismissedStickerDraft = null);
+        await _addGeneratedMedia(
+          'sticker.webp',
+          'image/webp',
+          () => loadCatalogStickerBytes(selection),
+        );
+      },
     );
   }
 

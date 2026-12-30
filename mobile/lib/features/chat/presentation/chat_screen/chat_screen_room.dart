@@ -675,17 +675,7 @@ extension _ChatRoom on _ChatScreenState {
     if (mounted) _rebuild(() => _selectedMessageIds.clear());
   }
 
-  /// Cards have a fixed English text on the server.
-  String? _cardLabel(String? text) => switch (text) {
-    'Contact card' => _t('chat.composerMenu.contact'),
-    'Trip card' => _t('chatx.tripCard'),
-    'Location' => _t('chatx.currentLocation'),
-    'Live location' => _t('chatx.liveLocation'),
-    _ => null,
-  };
-
-  String _messagePreview(String text) =>
-      _cardLabel(text) ?? conversationMessagePreview(text);
+  String _messagePreview(String text) => roomMessagePreview(context, text);
 
   Future<void> _roomActions(Json room) async {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;

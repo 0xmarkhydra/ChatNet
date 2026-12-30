@@ -56,18 +56,20 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		defer beginEventSessionFixture(t, ctx, rdb, ids[i], sid)()
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", name, ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], name, name, sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	defer beginEventCreateRateFixture(t, ctx, rdb, ids[:])()
 	var group int64
 	if err = db.QueryRow(ctx, "INSERT INTO conversations(type,name,created_by) VALUES('group','Fixture',$1) RETURNING id", ids[0]).Scan(&group); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group)
-	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[0])
+	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'owner')", group, ids[0])
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
 	mux := http.NewServeMux()
 	s.registerSocialEvents(mux)
@@ -87,7 +89,7 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 	end := start.Add(time.Hour)
 	city := "ev-" + uuid.NewString()
 	body := fmt.Sprintf(`{"title":"Fixture","startsAt":%q,"endsAt":%q,"city":%q,"coverUrl":"https://example.invalid/cover.png","conversationId":%d}`, start.Format(time.RFC3339), end.Format(time.RFC3339), city, group)
-	req(1, "POST", base, body, 404)
+	req(1, "POST", base, body, 403)
 	req(0, "POST", base, fmt.Sprintf(`{"title":"Invalid","startsAt":%q,"endsAt":%q}`, end.Format(time.RFC3339), start.Format(time.RFC3339)), 400)
 	parse := func(b []byte) socialEvent {
 		t.Helper()
@@ -164,4 +166,56 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 		req(2, "POST", base, fmt.Sprintf(`{"title":"Rate fixture","startsAt":%q}`, start.Format(time.RFC3339)), 201)
 	}
 	req(2, "POST", base, fmt.Sprintf(`{"title":"Rate fixture","startsAt":%q}`, start.Format(time.RFC3339)), 429)
+}
+
+// Keep event rate limits active until every actor has completed the scenario.
+func beginEventCreateRateFixture(t *testing.T, ctx context.Context, rdb *redis.Client, ids []int64) func() {
+	t.Helper()
+	keys := func(start, end int64) []string {
+		var result []string
+		for bucket := start; bucket <= end; bucket++ {
+			for _, uid := range ids {
+				result = append(result, fmt.Sprintf("chatnet:rate:feed:event-create:%d:%d", bucket, uid))
+			}
+		}
+		return result
+	}
+	start := time.Now().Unix() / 3600
+	if n, err := rdb.Exists(ctx, keys(start, start)...).Result(); err != nil || n != 0 {
+		t.Fatal("event fixture rate keys occupied", err)
+	}
+	return func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(start, time.Now().Unix()/3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("event fixture rate keys remain", err)
+		}
+	}
+}
+
+func beginEventSessionFixture(t *testing.T, ctx context.Context, rdb *redis.Client, uid int64, sid string) func() {
+	t.Helper()
+	keys := []string{
+		fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sid),
+		fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", uid, sid),
+	}
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("event fixture session keys occupied", err)
+	}
+	return func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("event fixture session keys remain", err)
+		}
+	}
 }

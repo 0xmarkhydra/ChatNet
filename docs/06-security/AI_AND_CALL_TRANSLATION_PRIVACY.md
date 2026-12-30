@@ -1,21 +1,25 @@
 ---
 document_id: PRIV-AI-001
-title: AI and Call Translation Privacy
-version: 1.0.1
+title: Translation Privacy and Call Consent
+version: 1.1.0
 status: Draft
 owner: Privacy and Realtime Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# AI and Call Translation Privacy
+# Translation Privacy and Call Consent
 
-## Tóm tắt
+## Summary
 
-Dịch văn bản và dịch âm thanh là hai luồng khác nhau. Âm thanh có thể rời vùng E2EE để provider xử lý sau consent. Chưa xác nhận retention của provider từ source ứng dụng.
+Speech translation depends on call and speaker consent. Ticket issuance, provider connections and withdrawal require separate evidence.
 
-## 1. Scope
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [backend/cmd/call/translation.go:99](../../backend/cmd/call/translation.go#L99).
+
+## 1.1.Scope
 
 ChatNet has a Translation service for text/UI translation and a separate Call service workflow for live call translation. The two paths use different server configuration and transport.
 
@@ -40,7 +44,7 @@ The maximum PCM frame size is bounded in source. The ticket is sent in the first
 - Session and consent must be rechecked after reconnect and during the stream.
 - When consent is absent, expired or withdrawn, the system must not continue sending that participant's audio to the provider. This is the acceptance target, not a claim that the baseline meets it.
 
-**Static finding at the baseline:** [streamCallTranslation](../../backend/cmd/call/translation.go) checks consent before connecting to the provider and again on a nominal 2-second tick. The forwarding path does not recheck before each frame. This design permits a window before withdrawal is detected and does not establish a 2-second worst-case bound. [REQ-CALL-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-call-004) được ghi là khoảng hở tĩnh ở baseline. Điều kiện nghiệm thu vẫn giữ nguyên trừ khi Product/Security quyết định khác. Provider retention and already-delivered frames are separate questions.
+**Static finding at the baseline:** [streamCallTranslation](../../backend/cmd/call/translation.go) checks consent before connecting to the provider and again on a nominal 2-second tick. The forwarding path does not recheck before each frame. This design permits a window before withdrawal is detected and does not establish a 2-second worst-case bound. [REQ-CALL-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-call-004) remains an open finding from static review. Its acceptance criterion still applies unless Product and Security approve a change. Provider retention and already-delivered frames are separate questions.
 
 ## 5. User transparency and provider governance
 
@@ -63,7 +67,12 @@ See [Calls and translation](../04-backend/CALLS_AND_TRANSLATION.md).
 
 Treat [in-call translation](../../backend/cmd/call/translation.go) and [standalone interpretation](../../backend/cmd/call/interpretation.go) as separately initiated flows. The participant consent rules in this document refer to in-call processing; they should not be assumed to describe the standalone flow or certify provider retention. [Text/UI translation](../../backend/cmd/translate/main.go) is a separate service integration from call media.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Use synthetic audio and a controlled provider. Record whether any new frame reaches the provider after acknowledged withdrawal. Redact audio, transcripts and credentials. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

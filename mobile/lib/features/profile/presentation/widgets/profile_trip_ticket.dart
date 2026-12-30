@@ -3,16 +3,30 @@ import 'package:flutter/material.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/theme/sovo_colors.dart';
+import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/sky_scene.dart';
 import '../../../../localization.dart';
 import '../journey_widgets.dart';
+import '../trip_cover_art.dart';
 import '../../../../core/theme/sovo_hues.dart';
 
-/// The current trip as a boarding pass.
+/// A trip as a boarding pass. A trip under way also shows its day.
 class ProfileTripTicket extends StatelessWidget {
   const ProfileTripTicket({super.key, required this.trip, required this.onTap});
   final Json trip;
   final VoidCallback onTap;
+
+  /// Day number and length of a trip that covers [today].
+  static (int, int)? _day(Json trip, String today) {
+    final start = journeyDate(trip['startDate']);
+    final end = journeyDate(trip['endDate']);
+    final now = journeyDate(today);
+    if (start == null || end == null || now == null) return null;
+    if (now.isBefore(start) || now.isAfter(end)) return null;
+    // Rounded, because a day has 23 or 25 hours when the clock changes.
+    int days(DateTime to) => (to.difference(start).inHours / 24).round() + 1;
+    return (days(now), days(end));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +38,19 @@ class ProfileTripTicket extends StatelessWidget {
       if (title.isNotEmpty) destination,
       dates,
     ].where((part) => part.isNotEmpty).join(' · ');
+    final members = trip['memberCount'];
+    final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    final day = _day(trip, today);
+    final ongoing = trip['current'] == true || day != null;
+    final (caption, soon) = journeyTripCaption(context, trip, today);
+    final status = day != null
+        ? tr(context, 'profile.tripOngoingDay')
+              .replaceFirst('{day}', '${day.$1}')
+              .replaceFirst('{total}', '${day.$2}')
+        : ongoing
+        ? tr(context, 'profile.tripOngoing')
+        : caption;
+    final cover = trip['cover'] is Json ? trip['cover'] as Json : null;
     return Semantics(
       button: true,
       child: Material(
@@ -46,10 +73,17 @@ class ProfileTripTicket extends StatelessWidget {
                   children: [
                     SizedBox(
                       width: 88,
-                      child: Image.asset(
-                        'assets/travel/scenes/tokyo.jpg',
-                        fit: BoxFit.cover,
-                        excludeFromSemantics: true,
+                      child: ColoredBox(
+                        color: colors.primarySoft,
+                        child: TripCoverArt.available(cover)
+                            ? TripCoverArt(cover: cover)
+                            : Center(
+                                child: AppIcon(
+                                  LucideIcons.mapPin,
+                                  size: SocoTokens.iconLg,
+                                  color: colors.accent,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(width: SocoTokens.space4),
@@ -64,13 +98,18 @@ class ProfileTripTicket extends StatelessWidget {
                           spacing: SocoTokens.space1,
                           children: [
                             Text(
-                              tr(context, 'profile.travelTripActive'),
+                              status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color:
-                                    Theme.of(context).brightness ==
-                                        Brightness.dark
-                                    ? SovoHues.emerald400
-                                    : SovoHues.emerald700,
+                                color: ongoing
+                                    ? Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? SovoHues.emerald400
+                                          : SovoHues.emerald700
+                                    : soon
+                                    ? colors.accent
+                                    : colors.text2,
                                 fontSize: SocoTokens.caption,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -96,6 +135,20 @@ class ProfileTripTicket extends StatelessWidget {
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
+                            if (members is int && members > 0)
+                              Text(
+                                tr(
+                                  context,
+                                  'feedx.members',
+                                ).replaceFirst('{n}', '$members'),
+                                style: TextStyle(
+                                  color: colors.text2,
+                                  fontSize: SocoTokens.caption,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            if (day != null && day.$2 > 1)
+                              _DayProgress(day: day.$1, total: day.$2),
                           ],
                         ),
                       ),
@@ -107,6 +160,45 @@ class ProfileTripTicket extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One dash for each day with a plane on today; a long trip is scaled down.
+class _DayProgress extends StatelessWidget {
+  const _DayProgress({required this.day, required this.total});
+  final int day, total;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.sovo;
+    final slots = total.clamp(2, 7);
+    final at = ((day - 1) * (slots - 1) / (total - 1)).round();
+    return ExcludeSemantics(
+      child: Row(
+        key: const ValueKey('profile-trip-progress'),
+        spacing: SocoTokens.space1,
+        children: [
+          for (var i = 0; i < slots; i++)
+            if (i == at)
+              AppIcon(
+                LucideIcons.plane,
+                size: SocoTokens.iconSm,
+                color: colors.accent,
+              )
+            else
+              Flexible(
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 28),
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: i < at ? colors.accent : colors.line,
+                    borderRadius: BorderRadius.circular(SocoTokens.radiusFull),
+                  ),
+                ),
+              ),
+        ],
       ),
     );
   }

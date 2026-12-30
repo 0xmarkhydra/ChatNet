@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../api.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../localization.dart';
-import '../../../../theme.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../widgets.dart';
 import '../../../../core/theme/sovo_hues.dart';
 
@@ -160,7 +160,9 @@ class FeedThreadBadge extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: dark ? Theme.of(context).colorScheme.secondary : socoBlue,
+            color: dark
+                ? Theme.of(context).colorScheme.secondary
+                : context.sovo.accent,
           ),
         ),
       ),

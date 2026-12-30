@@ -59,9 +59,12 @@ func (s *server) deletePushSubscription(w http.ResponseWriter, r *http.Request) 
 	}
 	id := strings.TrimSpace(body.SubscriptionID)
 	if id != "" {
-		_, _ = s.db.Exec(r.Context(),
+		if _, err := s.db.Exec(r.Context(),
 			`DELETE FROM push_subscriptions WHERE subscription_id=$1 AND user_id=$2`,
-			id, claims.UserID)
+			id, claims.UserID); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot remove push subscription")
+			return
+		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 }

@@ -5,10 +5,12 @@ extension _ChatChannels on _ChatScreenState {
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
     final navigation = railNavigationGeneration;
+    final revision = channelCacheRevision;
     final data = await _requestChannels(roomId);
     if (!mounted ||
         (pickerGroup?['id'] != roomId && active?['id'] != roomId) ||
         epoch != widget.api.generation ||
+        revision != channelCacheRevision ||
         navigation != railNavigationGeneration) {
       return;
     }

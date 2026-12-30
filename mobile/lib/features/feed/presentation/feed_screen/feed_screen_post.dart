@@ -385,7 +385,9 @@ extension _FeedPost on _FeedScreenState {
                                     : muted,
                               ),
                             ),
-                            label: Text(likes > 0 ? _compactCount(likes) : ''),
+                            label: Text(
+                              likes > 0 ? compactCount(context, likes) : '',
+                            ),
                           ),
                         ),
                       ),
@@ -397,7 +399,9 @@ extension _FeedPost on _FeedScreenState {
                           style: engagementStyle,
                           icon: const AppIcon(LucideIcons.messageCircle),
                           label: Text(
-                            commentCount > 0 ? _compactCount(commentCount) : '',
+                            commentCount > 0
+                                ? compactCount(context, commentCount)
+                                : '',
                           ),
                         ),
                       ),
@@ -411,7 +415,8 @@ extension _FeedPost on _FeedScreenState {
                         icon: const AppIcon(LucideIcons.repeat2),
                         label: Text(
                           ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
-                              ? _compactCount(
+                              ? compactCount(
+                                  context,
                                   (post['repostCount'] as num).toInt(),
                                 )
                               : '',
@@ -493,6 +498,6 @@ extension _FeedPost on _FeedScreenState {
         context,
         'feedx.daysAgo',
       ).replaceFirst('{n}', '${elapsed.inDays}');
-    return displayDateTime(value);
+    return displayDateTime(context, value);
   }
 }

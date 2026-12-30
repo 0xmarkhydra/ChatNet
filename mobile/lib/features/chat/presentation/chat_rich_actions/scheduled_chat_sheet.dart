@@ -182,7 +182,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
         ),
         if (instant != null)
           Text(
-            chatDateTime(instant),
+            chatDateTime(context, instant),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -303,7 +303,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                         }
                       },
                 icon: const AppIcon(LucideIcons.calendarClock),
-                label: Text(chatDateTime(sendAt)),
+                label: Text(chatDateTime(context, sendAt)),
               ),
               const SizedBox(height: SocoTokens.space2),
               FilledButton(

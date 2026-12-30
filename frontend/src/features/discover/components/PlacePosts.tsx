@@ -91,7 +91,7 @@ function PublicPosts({request,place,kind}:Props & {kind:string}) {
   return <>
     {!!topics.length && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border-subtle px-4 py-2 sm:px-5">
       <span className="text-ui-caption text-muted-foreground">{t('discover.placeTopics')}</span>
-      {topics.map(topic => <Link key={topic} className="inline-flex min-h-control-touch max-w-full items-center rounded-full bg-secondary px-3 text-ui-label font-medium text-primary! no-underline! hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring"
+      {topics.map(topic => <Link key={topic} className="inline-flex min-h-control-touch max-w-full items-center rounded-full bg-secondary px-3 text-ui-label font-medium text-primary no-underline hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring"
         to={'/discover?' + new URLSearchParams({tab:'topics', topic:topic.toLowerCase()})}>
         <span className="truncate">#{topic}</span>
       </Link>)}
@@ -100,7 +100,7 @@ function PublicPosts({request,place,kind}:Props & {kind:string}) {
       const name = post.authorDisplayName || post.author
       const caption = parsePostExtras(post.content).caption
       return <article key={post.id} className="relative min-w-0 border-t border-border-subtle px-4 py-4 sm:px-5">
-        <Link className="group/post grid min-w-0 gap-3 rounded-ui-md text-foreground! no-underline! focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        <Link className="group/post grid min-w-0 gap-3 rounded-ui-md text-foreground no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
           to={feedPostPath(post.id, post.author)}>
           <div className="flex min-w-0 items-center gap-3 pr-10">
             <UserAvatar name={name} username={post.author} size="md" />

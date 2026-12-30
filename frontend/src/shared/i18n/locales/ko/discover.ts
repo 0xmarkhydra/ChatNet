@@ -283,6 +283,7 @@ export default {
   "discover.checkoutPendingCount": "확인 대기 중인 주문 요청이 {v1}건 있습니다. 주문을 확인하거나 연결 후 같은 장바구니로 다시 시도하세요.",
   "discover.marketplaceCachedCatalog": "기기에 저장된 공개 상품 목록을 표시 중입니다. 가격과 재고가 변경되었을 수 있으므로 다시 연결해 새로고침하세요.",
   "discover.reviewPendingOrders": "주문 확인",
+  "discover.cartIncomplete": "장바구니가 모두 로드되지 않았습니다. 주문하기 전에 다시 불러오세요.",
   "discover.checkoutUnconfirmed": "주문 요청이 확인되지 않았습니다. 서버에서 이미 받았을 수 있습니다. 주문을 확인하고, 재시도할 때는 같은 장바구니를 사용하세요.",
   "discover.savedPlaces.title": "저장한 장소",
   "discover.savedPlaces.namePlaceholder": "장소 이름",
@@ -297,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "호텔",
   "discover.savedPlaces.cat.attraction": "명소",
   "discover.savedPlaces.cat.shop": "쇼핑",
-  "discover.savedPlaces.cat.other": "기타"
+  "discover.savedPlaces.cat.other": "기타",
+  "discover.mapTitle": "영감 지도",
+  "discover.mapHint": "지도나 목록에서 핀을 골라 장소를 확인하세요.",
 } as const

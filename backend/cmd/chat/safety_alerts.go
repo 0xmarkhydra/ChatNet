@@ -131,17 +131,18 @@ func (s *server) dispatchSafetyAlert(ctx context.Context, id int64, kind string,
 	// The row is also the durable in-app notification. Retries only reuse the
 	// original recipient set and provider idempotency key, never create another row.
 	var key string
+	var notification int64
 	var attempt time.Time
 	err := s.db.QueryRow(ctx, `UPDATE safety_alert_recipients r SET push_status='sending',attempted_at=NOW()
  FROM safety_alerts a WHERE a.id=r.alert_id AND a.id=$1 AND r.user_id=$2
  AND a.created_at>NOW()-INTERVAL '15 minutes'
  AND EXISTS(SELECT 1 FROM visible_safety_alert_recipients v WHERE v.id=r.id)
  AND (r.push_status='pending' OR (r.push_status IN ('failed','unknown','unavailable','no_subscription','skipped') AND r.attempted_at<NOW()-INTERVAL '30 seconds')
- OR (r.push_status='sending' AND r.attempted_at<NOW()-INTERVAL '60 seconds')) RETURNING r.push_key::text,r.attempted_at`, id, user).Scan(&key, &attempt)
+ OR (r.push_status='sending' AND r.attempted_at<NOW()-INTERVAL '60 seconds')) RETURNING r.id,r.push_key::text,r.attempted_at`, id, user).Scan(&notification, &key, &attempt)
 	if err != nil {
 		return
 	}
-	status := s.push.SendSafetyForUser(ctx, s.db, user, kind, id, key)
+	status := s.push.SendSafetyForUser(ctx, s.db, user, kind, id, notification, key)
 	save, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	// Only this attempt may complete; a stale attempt cannot overwrite a newer result.

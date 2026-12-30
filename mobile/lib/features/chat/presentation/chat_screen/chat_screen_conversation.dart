@@ -309,7 +309,7 @@ extension _ChatConversation on _ChatScreenState {
                     dense: true,
                     leading: AppIcon(
                       LucideIcons.pin,
-                      color: _tone(socoBlue, (c) => c.accent),
+                      color: context.sovo.accent,
                     ),
                     title: Text(
                       pinnedActivities.first['body']?.toString().isNotEmpty ==

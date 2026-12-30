@@ -61,7 +61,7 @@ extension _ProfileEditor on _ProfileScreenState {
               focusedBorder: styled ? fieldBorder(scheme.primary) : null,
               prefixText: prefix,
               counterText: counter ? null : '',
-              prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
+              prefixIcon: AppIcon(icon, size: 20, color: context.sovo.text2),
               helperText: helper,
               helperStyle: TextStyle(
                 color: _settingsMuted(context),
@@ -193,7 +193,7 @@ extension _ProfileEditor on _ProfileScreenState {
                             width: 30,
                             height: 30,
                             decoration: BoxDecoration(
-                              color: socoBlue,
+                              color: context.sovo.primary,
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 2),
                             ),

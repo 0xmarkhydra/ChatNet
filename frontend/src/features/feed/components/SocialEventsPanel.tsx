@@ -80,7 +80,7 @@ export default function SocialEventsPanel({ request }: Props) {
   return (
     <section
       aria-labelledby="social-events-heading"
-      className="space-y-ui-3 rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm"
+      className="@container space-y-ui-3 rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm"
     >
       <div className="flex items-center gap-ui-2">
         <Calendar className="size-icon-md text-primary" aria-hidden="true" />
@@ -89,20 +89,20 @@ export default function SocialEventsPanel({ request }: Props) {
         </h2>
       </div>
 
-      <form onSubmit={handleCreate} className="grid gap-ui-2 sm:grid-cols-[1fr_1fr_auto]">
+      <form onSubmit={handleCreate} className="grid gap-ui-2 @lg:grid-cols-[1fr_1fr_auto]">
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t("feed.events.titlePlaceholder")}
-          className="h-control-md rounded-ui-md border border-border bg-surface-input px-ui-3 text-ui-body text-foreground"
+          className="h-control-md min-w-0 rounded-ui-md border border-border bg-surface-input px-ui-3 text-ui-body text-foreground"
         />
         <input
           type="text"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
           placeholder={t("feed.events.locationPlaceholder")}
-          className="h-control-md rounded-ui-md border border-border bg-surface-input px-ui-3 text-ui-body text-foreground"
+          className="h-control-md min-w-0 rounded-ui-md border border-border bg-surface-input px-ui-3 text-ui-body text-foreground"
         />
         <button
           type="submit"
@@ -119,12 +119,12 @@ export default function SocialEventsPanel({ request }: Props) {
       ) : events.length === 0 ? (
         <p className="text-ui-body text-muted-foreground">{t("feed.events.empty")}</p>
       ) : (
-        <ul className="space-y-ui-2">
+        <ul role="list" className="m-0 list-none space-y-ui-2 p-0">
           {events.map((ev) => (
             <li key={ev.id} className="rounded-ui-md border border-border p-ui-3">
-              <p className="text-ui-body font-semibold text-foreground">{ev.title}</p>
+              <p className="wrap-anywhere text-ui-body font-semibold text-foreground">{ev.title}</p>
               {ev.location && (
-                <p className="mt-1 flex items-center gap-1 text-ui-caption text-muted-foreground">
+                <p className="mt-1 flex items-center gap-1 wrap-anywhere text-ui-caption text-muted-foreground">
                   <MapPin className="size-icon-sm" aria-hidden="true" />
                   {ev.location}
                 </p>

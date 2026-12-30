@@ -12,7 +12,48 @@ extension _ProfileData on _ProfileScreenState {
 
   Future<void> _refreshOverview() async {
     if (mounted) _rebuild(() => _overviewRefresh++);
-    await _load();
+    await Future.wait([_load(), _loadTravel()]);
+  }
+
+  /// Passport and trips load side by side; a failed refresh keeps what the
+  /// tab already shows.
+  Future<void> _loadTravel() async {
+    final api = widget.api;
+    final epoch = api.generation;
+    final revision = ++_travelRevision;
+    bool current() =>
+        mounted && revision == _travelRevision && api.generation == epoch;
+    if (!_passport.hasValue || !_trips.hasValue) {
+      _rebuild(() {
+        if (!_passport.hasValue) _passport = const AsyncLoading();
+        if (!_trips.hasValue) _trips = const AsyncLoading();
+      });
+    }
+    await Future.wait([
+      AsyncValue.guard(() => loadTravelPassport(api)).then((value) {
+        if (current() && (value.hasValue || !_passport.hasValue)) {
+          _rebuild(() => _passport = value);
+        }
+      }),
+      AsyncValue.guard(() => loadMyTrips(api)).then((value) {
+        if (current() && (value.hasValue || !_trips.hasValue)) {
+          _rebuild(() => _trips = value);
+        }
+      }),
+    ]);
+  }
+
+  Future<void> _openTrip(Json trip) async {
+    // Only the owner can open the full trip; a joined one is on the passport.
+    if (trip['isOwner'] == false) return _openPassport();
+    await openTravelTrip(context, widget.api, trip);
+    if (mounted) await _loadTravel();
+  }
+
+  Future<void> _newTrip() async {
+    if (await createTravelTrip(context, widget.api) && mounted) {
+      await _loadTravel();
+    }
   }
 
   Future<void> _loadPrivacy() async {
@@ -32,7 +73,7 @@ extension _ProfileData on _ProfileScreenState {
       if (!mounted) return;
       _rebuild(() {
         privacyLoading = false;
-        privacyError = '${_t('ui.couldNotLoadThePrivacySettings')}: $error';
+        privacyError = apiErrorKey(error);
       });
     }
   }
@@ -71,7 +112,11 @@ extension _ProfileData on _ProfileScreenState {
       ref.invalidate(privacyProvider);
       _rebuild(() => privacy = updated);
     } catch (error) {
-      _show('${_t('ui.couldNotSaveThePrivacySettings')}: $error');
+      if (mounted) {
+        _show(
+          '${_t('ui.couldNotSaveThePrivacySettings')}: ${tr(context, apiErrorKey(error))}',
+        );
+      }
     } finally {
       if (mounted) _rebuild(() => privacyBusy = false);
     }
@@ -100,7 +145,7 @@ extension _ProfileData on _ProfileScreenState {
       if (mounted) {
         _rebuild(() {
           loading = false;
-          error = value.toString();
+          error = apiErrorKey(value);
         });
       }
     }
@@ -233,7 +278,7 @@ extension _ProfileData on _ProfileScreenState {
         _show(_t('ui.profileUpdated'));
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) _rebuild(() => saving = false);
     }
@@ -263,7 +308,7 @@ extension _ProfileData on _ProfileScreenState {
         _rebuild(() => profile = {...profile ?? {}, ...updated});
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) _rebuild(() => saving = false);
     }
@@ -291,7 +336,7 @@ extension _ProfileData on _ProfileScreenState {
         widget.onLocaleChanged(updated['appLocale']?.toString() ?? appLocale);
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) _rebuild(() => preferencesBusy = false);
     }
@@ -306,7 +351,7 @@ extension _ProfileData on _ProfileScreenState {
       }
       return true;
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
       return false;
     }
   }
@@ -330,7 +375,7 @@ extension _ProfileData on _ProfileScreenState {
               );
               return await _publishStory({'attachment': attachment});
             } catch (error) {
-              _show(error.toString());
+              _showApiError(error);
               return false;
             }
           },
@@ -352,7 +397,7 @@ extension _ProfileData on _ProfileScreenState {
           : objects(value);
       if (mounted) _rebuild(() => blockedUsers = list);
     } catch (error) {
-      if (mounted) _rebuild(() => blockedError = error.toString());
+      if (mounted) _rebuild(() => blockedError = apiErrorKey(error));
     } finally {
       if (mounted) _rebuild(() => blockedBusy = false);
     }
@@ -386,7 +431,7 @@ extension _ProfileData on _ProfileScreenState {
         () => blockedUsers.removeWhere((user) => user['id'] == person['id']),
       );
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
     } finally {
       if (mounted) _rebuild(() => blockedBusy = false);
     }
@@ -434,10 +479,22 @@ extension _ProfileData on _ProfileScreenState {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _showApiError(Object error) {
+    if (mounted) _show(tr(context, apiErrorKey(error)));
+  }
+
   void _openPassport() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => TravelPassportSummaryScreen(api: widget.api),
+      ),
+    );
+  }
+
+  void _openBadges() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TravelBadgesScreen(api: widget.api),
       ),
     );
   }

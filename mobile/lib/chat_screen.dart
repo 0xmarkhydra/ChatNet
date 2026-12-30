@@ -11,7 +11,6 @@ import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_tokens.dart';
 
@@ -19,6 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
+import 'features/chat/data/sovi_stickers.dart';
+import 'features/chat/presentation/widgets/sticker_suggestion_bar.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
@@ -246,6 +247,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   int historyCacheRevision = 0;
 
   List<Json> pendingAttachments = [];
+  String? _dismissedStickerDraft;
+  List<StickerPack> _stickerPacks = defaultStickerPacks;
   List<Json> channels = [];
   final channelWarm = <String, ({DateTime at, List<Json> rows})>{};
   final channelRequests = <String, Future<List<Json>>>{};

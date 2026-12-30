@@ -1,0 +1,8 @@
+go test fuzz v1
+uint16(1900)
+byte('\x02')
+byte('S')
+uint16(1900)
+byte('=')
+byte('\x00')
+byte('\x03')

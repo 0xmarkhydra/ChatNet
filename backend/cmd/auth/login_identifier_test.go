@@ -47,6 +47,41 @@ func TestLoginIdentifierIntegration(t *testing.T) {
 	mux.HandleFunc("GET /api/auth/username-available", s.usernameAvailable)
 	mux.Handle("POST /api/auth/2fa/setup", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.twoFactorSetup)))
 	mux.Handle("POST /api/auth/2fa/enable", authx.Middleware(s.jwtSecret, http.HandlerFunc(s.twoFactorEnable)))
+	type rateSubject struct {
+		scope, subject string
+		window         int64
+	}
+	rateBuckets := map[rateSubject]int64{}
+	ownRate := func(scope, subject string, window time.Duration) {
+		t.Helper()
+		id := rateSubject{scope, subject, int64(window.Seconds())}
+		bucket := time.Now().Unix() / id.window
+		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("login fixture rate key occupied", err)
+		}
+		rateBuckets[id] = bucket
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		var keys []string
+		for id, start := range rateBuckets {
+			for bucket := start; bucket <= time.Now().Unix()/id.window; bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", id.scope, bucket, id.subject))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("login fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("login fixture rate keys remain", err)
+		}
+	}()
 	create := func() user {
 		t.Helper()
 		n := fmt.Sprintf("login_fixture_%d", time.Now().UnixNano())
@@ -59,9 +94,23 @@ func TestLoginIdentifierIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", u.ID) })
+		ownRate("login-email", strings.ToLower(u.Email), 10*time.Minute)
+		for _, scope := range []string{"2fa-account", "2fa-setup"} {
+			ownRate(scope, fmt.Sprint(u.ID), 10*time.Minute)
+		}
 		return u
 	}
-	ip := fmt.Sprintf("[2001:db8:2::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
+	stamp := uint64(time.Now().UnixNano())
+	ip := fmt.Sprintf("[2001:db8:2:%x:%x:%x:%x:1]:1234", stamp>>48&65535, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+	rateIP := clientIP(&http.Request{RemoteAddr: ip}, nil)
+	for _, scope := range []string{"login-ip", "2fa-manage-ip"} {
+		ownRate(scope, rateIP, 10*time.Minute)
+	}
+	ownRate("username-available-ip", rateIP, time.Minute)
+	missingName := fmt.Sprintf("missing_fixture_%d", stamp)
+	missingEmail := missingName + "@example.invalid"
+	ownRate("login-email", missingName, 10*time.Minute)
+	ownRate("login-email", missingEmail, 10*time.Minute)
 	type reply struct {
 		Token     string `json:"token"`
 		Required  bool   `json:"twoFactorRequired"`
@@ -103,8 +152,8 @@ func TestLoginIdentifierIntegration(t *testing.T) {
 			t.Fatal("alias login failed")
 		}
 	}
-	bad := login("identifier", "missing_fixture", "old-password", 401).Error
-	if bad == "" || login("identifier", "missing@example.invalid", "old-password", 401).Error != bad {
+	bad := login("identifier", missingName, "old-password", 401).Error
+	if bad == "" || login("identifier", missingEmail, "old-password", 401).Error != bad {
 		t.Fatal("inconsistent missing account error")
 	}
 	for i := 0; i < 9; i++ {
@@ -140,14 +189,14 @@ func TestLoginIdentifierIntegration(t *testing.T) {
 	if req("GET", available+strings.ToUpper(u.Username), "", "", 200).Available {
 		t.Fatal("existing username marked available")
 	}
-	if !req("GET", available+"unregistered_fixture_name", "", "", 200).Available {
+	if !req("GET", available+missingName, "", "", 200).Available {
 		t.Fatal("unused username rejected")
 	}
 	req("GET", available+"ab", "", "", 400)
 	req("GET", available+"bad%40name", "", "", 400)
 	// Independent rate budget for the public availability endpoint.
 	for i := 0; i < 28; i++ {
-		req("GET", available+"unregistered_fixture_name", "", "", 200)
+		req("GET", available+missingName, "", "", 200)
 	}
-	req("GET", available+"unregistered_fixture_name", "", "", 429)
+	req("GET", available+missingName, "", "", 429)
 }

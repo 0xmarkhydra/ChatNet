@@ -51,6 +51,7 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids[:])
 	var groupID int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by)
         VALUES('group','three people',$1) RETURNING id`, ids[0]).Scan(&groupID); err != nil {
@@ -172,4 +173,15 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 	read(2, []string{"A says hello", "C says hello", "B-secret"}, nil)
 	request(1, "DELETE", "/api/users/id/block", s.unblockUser, ids[0], "", 200)
 	read(0, []string{"A says hello", "C says hello", "B-secret"}, nil)
+}
+
+// Call revocations intentionally outlive account deletion; remove only rows
+// whose actor and target both belong to this synthetic fixture.
+func cleanupFixtureCallRevocations(t testing.TB, db *pgxpool.Pool, users []int64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := db.Exec(ctx, "DELETE FROM call_revocations WHERE actor_user_id=ANY($1::bigint[]) AND target_user_id=ANY($1::bigint[])", users); err != nil {
+		t.Error("fixture call revocation cleanup", err)
+	}
 }

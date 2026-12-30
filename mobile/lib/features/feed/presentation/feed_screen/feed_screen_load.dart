@@ -77,7 +77,9 @@ extension _FeedLoad on _FeedScreenState {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: _filter == key ? socoBlue : Colors.transparent,
+                color: _filter == key
+                    ? context.sovo.accent
+                    : Colors.transparent,
                 width: _filter == key ? 2 : 0,
               ),
             ),

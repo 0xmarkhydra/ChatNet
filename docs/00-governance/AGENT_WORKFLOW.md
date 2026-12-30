@@ -1,19 +1,19 @@
 ---
 document_id: GOV-AGENT-001
 title: Agent Workflow and File Ownership
-version: 1.0.0
+version: 1.0.2
 status: Draft
 owner: Engineering Governance
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
 # Agent Workflow and File Ownership
 
-## Tóm tắt
+## Summary
 
-Bắt đầu bằng workspace ChatNet và xác nhận đúng worktree trước khi ghi. Mỗi tệp chỉ có một người ghi tại một thời điểm. Bàn giao phải nêu SHA, tệp thuộc phạm vi và kết quả kiểm thực tế.
+Start in the ChatNet workspace and confirm the worktree before writing. Only one person may edit each file at a time. Report the SHA, files in scope and actual check results at handoff.
 
 ## 1. Purpose
 
@@ -77,6 +77,9 @@ A handoff SHOULD include:
 - [Frontend standards](../engineering/FRONTEND_STANDARDS.md)
 - [Legacy document register](LEGACY_DOCUMENT_REGISTER.md)
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.2 (2026-12-30) — Translated the document into English.
+
+- 1.0.1 (2026-12-30) — Checked against `AGENTS.md` at `5e23db61`. Content unchanged.
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.

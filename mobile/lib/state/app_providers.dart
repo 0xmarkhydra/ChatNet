@@ -49,8 +49,7 @@ final sessionSnapshotProvider = Provider<SessionSnapshot>((ref) {
   );
 });
 
-/// Reconcile-only SSE transport: server has no replay cursor. One subscription
-/// per provider container, shared across all consumers and canceled on logout.
+/// One replayable SSE subscription per provider container, shared by consumers.
 final sessionEventsProvider = Provider.autoDispose<Stream<Json>>((ref) {
   final api = ref.watch(apiProvider);
   return api
@@ -135,6 +134,11 @@ final messagesProvider = FutureProvider.autoDispose
 final storiesProvider = FutureProvider<List<Story>>((ref) {
   return ref.watch(feedRepositoryProvider).stories();
 });
+
+/// Fills the inbox story strip with people when few of them have a story.
+final frequentContactsProvider = FutureProvider<List<Json>>(
+  (ref) => ref.watch(chatRepositoryProvider).frequentContacts(),
+);
 
 enum AvatarStoryStatus { none, seen, unseen }
 

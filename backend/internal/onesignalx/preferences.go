@@ -131,8 +131,9 @@ func SavePreferences(ctx context.Context, db *pgxpool.Pool, userID int64, p Pref
 
 func privateNotification(n Notification) Notification {
 	// Keep only existing routing metadata, not sender/group names or text.
+	// stageDay stays out: a trip date is itinerary content.
 	data := map[string]any{}
-	for _, key := range []string{"type", "conversationId", "messageId", "callId", "mediaType", "userId", "activityId", "postId", "orderId"} {
+	for _, key := range []string{"type", "conversationId", "messageId", "callId", "mediaType", "userId", "activityId", "postId", "orderId", "eventId", "tripId", "tripOwnerId", "notificationSource", "notificationId"} {
 		if value, ok := n.Data[key]; ok {
 			data[key] = value
 		}

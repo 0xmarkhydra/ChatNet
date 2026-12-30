@@ -1,34 +1,41 @@
 ---
 document_id: ADR-INDEX-001
-title: Hồ sơ quyết định kiến trúc
-version: 1.1.0
+title: Architecture Decision Records
+version: 1.2.2
 status: Draft
 owner: System Architecture
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# Hồ sơ quyết định kiến trúc
+# Architecture Decision Records
 
-| ADR | Quyết định | Loại ghi nhận | Mối quan tâm |
+| ADR | Decision | Record type | Concern |
 |---|---|---|---|
-| [ADR-0001](0001-electron-desktop-shell.md) | Electron cho bản Desktop đầu tiên | Từ ADR gốc ở `docs/archive/desktop/adr` | C-10 |
-| [ADR-0002](0002-sse-realtime-delivery.md) | SSE và Redis Pub/Sub cho realtime của chat | Hồi cứu | C-04 |
-| [ADR-0003](0003-server-side-ai-provider-secrets.md) | Khóa nhà cung cấp AI chỉ nằm phía server | Theo chính sách | C-05 |
-| [ADR-0004](0004-multi-process-backend-container.md) | Nhiều dịch vụ Go trong một container, qua Gateway | Hồi cứu | C-07, C-08 |
-| [ADR-0005](0005-mls-e2ee-opt-in-pilot.md) | E2EE bằng MLS ở dạng pilot tự nguyện | Theo tài liệu hiện có | C-11 |
-| [ADR-0006](0006-per-service-authorization.md) | Phân quyền do từng dịch vụ thực thi | Theo chính sách | C-01, C-02 |
+| [ADR-0001](0001-electron-desktop-shell.md) | Electron for the First Desktop Release | Original ADR in `docs/archive/desktop/adr` | C-10 |
+| [ADR-0002](0002-sse-realtime-delivery.md) | SSE and Redis Pub/Sub for Realtime Chat Updates | Retrospective | C-04 |
+| [ADR-0003](0003-server-side-ai-provider-secrets.md) | Server-Side Storage of AI Provider Keys | Policy | C-05 |
+| [ADR-0004](0004-multi-process-backend-container.md) | Multiple Go Services in One Container Behind Gateway | Retrospective | C-07, C-08 |
+| [ADR-0005](0005-mls-e2ee-opt-in-pilot.md) | Opt-In MLS E2EE Pilot Disabled by Default | Existing documentation | C-11 |
+| [ADR-0006](0006-per-service-authorization.md) | Per-Service Authorization and Gateway Routing | Policy | C-01, C-02 |
+| [ADR-0007](0007-normalized-entity-contract.md) | Normalized Has, Object, State, Sync Contract | Decision, Accepted | C-04, C-08 |
+| [ADR-0008](0008-realtime-resume-and-outbox.md) | SSE Resume with Redis Streams and a Transactional Outbox | Decision, Accepted | C-04 |
+| [ADR-0009](0009-cursor-pagination-standard.md) | Cursor Pagination Standard | Decision, Accepted | C-04, C-08 |
 
-Mã mối quan tâm C-01…C-11 định nghĩa ở [kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md#stakeholder-và-mối-quan-tâm).
+[System architecture](../02-architecture/SYSTEM_ARCHITECTURE.md#101-stakeholder-và-mối-quan-tâm) defines concerns C-01…C-11.
 
-## Cấu trúc một ADR
+## ADR structure
 
-Bối cảnh, quyết định, phương án đã cân nhắc, hệ quả, bằng chứng, điều kiện xem xét lại. Trạng thái của quyết định tách riêng với trạng thái tài liệu và nghiệm thu.
+Include context, decision, alternatives considered, consequences, evidence and review triggers. Track decision status separately from document approval and acceptance.
 
-ADR hồi cứu ghi nhận hiện trạng của source. Chúng không thay cho quyết định đã được phê duyệt. Mục "Phương án" của ADR hồi cứu để trống cho tới khi architect xác nhận lý do gốc. Một ADR chỉ chuyển sang Approved khi có người duyệt có tên và ngày.
+Retrospective ADRs record source behavior. They do not establish approval. Leave alternatives open until the architect confirms the original rationale. Approved status requires a named reviewer and date.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.1.0 (2026-11-19) — Thêm ADR-0002 đến ADR-0006 và bảng mối quan tâm.
-- 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
+- 1.2.2 (2026-12-30) — Recorded ADR-0007 to ADR-0009 as Accepted decisions.
+- 1.2.1 (2026-12-30) — Translated the document into English.
+
+- 1.2.0 (2026-12-30) — Added ADR-0007 through ADR-0009 as proposals and updated the baseline.
+- 1.1.0 (2026-11-19) — Added ADR-0002 through ADR-0006 and the concerns table.
+- 1.0.0 (2026-11-19) — Initial baseline draft.

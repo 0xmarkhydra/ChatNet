@@ -142,12 +142,12 @@ function JourneyContent(props: Props & { preview: boolean }) {
         className={
           'grid min-w-0 items-start gap-5 ' +
           (hasSide
-            ? '@min-[800px]:grid-cols-[minmax(288px,31%)_minmax(0,1fr)] @min-[800px]:gap-8 @min-[1040px]:gap-10'
+            ? '@preview-grid:grid-cols-[minmax(288px,31%)_minmax(0,1fr)] @preview-grid:gap-8 @min-[1040px]:gap-10'
             : '')
         }
       >
         {hasSide && (
-          <div className="contents @min-[800px]:grid @min-[800px]:overflow-hidden @min-[800px]:rounded-ui-xl @min-[800px]:border @min-[800px]:border-border-subtle @min-[800px]:bg-card">
+          <div className="contents @preview-grid:grid @preview-grid:overflow-hidden @preview-grid:rounded-ui-xl @preview-grid:border @preview-grid:border-border-subtle @preview-grid:bg-card">
             <JourneyFootprint data={data} open={() => setPanel('map')} />
             <JourneyMedals data={data} />
             <JourneyRecent
@@ -165,7 +165,7 @@ function JourneyContent(props: Props & { preview: boolean }) {
             />
           </div>
         )}
-        <div className="contents min-w-0 @min-[800px]:grid @min-[800px]:gap-6">
+        <div className="contents min-w-0 @preview-grid:grid @preview-grid:gap-6">
           {passport.error && (
             <Button className="order-1" variant="outline" onClick={passport.retry}>
               {t('common.retry')}
@@ -196,7 +196,7 @@ function JourneyContent(props: Props & { preview: boolean }) {
             more={!!feed?.more || (!publicView && !!album.more)}
             open={() => setPanel('memories')}
           />
-          <div className="order-5 flex min-w-0 gap-2 @min-[800px]:gap-3">
+          <div className="order-5 flex min-w-0 gap-2 @preview-grid:gap-3">
             {tiles.map(([key, label, Icon]) => {
               if (key === 'year' && publicView && !years.length) return null
               const sub =
@@ -205,14 +205,15 @@ function JourneyContent(props: Props & { preview: boolean }) {
                     ? formatUiNumber(entries.length, locale) + ' ' + t('profile.travelCheckIn')
                     : undefined
                   : key === 'year'
-                    ? years[0]
+                    ? 'Beta'
                     : undefined
               return (
                 <button
                   key={key}
                   type="button"
+                  disabled={key === 'year'}
                   onClick={() => setPanel(key)}
-                  className="flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-ui-lg border-0 bg-muted px-1 py-3 text-center text-ui-caption text-foreground hover:bg-accent hover:text-primary @min-[940px]:flex-row @min-[940px]:justify-start @min-[940px]:gap-2.5 @min-[940px]:px-4 @min-[940px]:py-4 @min-[940px]:text-start @min-[940px]:text-ui-label"
+                  className="disabled:pointer-events-none disabled:opacity-55 flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-ui-lg border-0 bg-muted px-1 py-3 text-center text-ui-caption text-foreground hover:bg-accent hover:text-primary @min-[940px]:flex-row @min-[940px]:justify-start @min-[940px]:gap-2.5 @min-[940px]:px-4 @min-[940px]:py-4 @min-[940px]:text-start @min-[940px]:text-ui-label"
                 >
                   <Icon className="shrink-0 text-primary" size={21} />
                   <span className="grid min-w-0 gap-0.5">

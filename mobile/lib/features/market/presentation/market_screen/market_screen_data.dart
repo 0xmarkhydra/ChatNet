@@ -13,6 +13,10 @@ extension _MarketData on _MarketScreenState {
         widget.api.request('GET', '/api/marketplace/cart'),
         widget.api.request('GET', '/api/marketplace/orders'),
         widget.api.request('GET', '/api/marketplace/products/mine'),
+        widget.api.request(
+          'GET',
+          '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+        ),
       ]);
       if (!mounted) return;
       _rebuild(() {
@@ -20,6 +24,9 @@ extension _MarketData on _MarketScreenState {
         cart = objects(object(results[1])['items']);
         orders = objects(object(results[2])['orders']);
         myProducts = objects(object(results[3])['products']);
+        sellerOrders = objects(
+          object(results[4])['orders'],
+        ).where((order) => order['status'] == 'pending_confirmation').toList();
         loading = false;
       });
     } catch (_) {
@@ -177,8 +184,27 @@ extension _MarketData on _MarketScreenState {
     }
   }
 
-  Future<void> _openChatWithSeller(Json productOrOrder) async {
-    final username = productOrOrder['sellerUsername']?.toString() ?? '';
+  Future<void> _confirmSellerOrder(Json order) async {
+    final id = (order['id'] as num?)?.toInt();
+    if (id == null || busy) return;
+    _rebuild(() => busy = true);
+    try {
+      await widget.api.request('PUT', '/api/marketplace/orders/$id/status', {
+        'status': 'confirmed',
+      });
+      if (!mounted) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderConfirmed');
+    } catch (_) {
+      if (!mounted) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderConfirmFailed');
+    } finally {
+      if (mounted) _rebuild(() => busy = false);
+    }
+  }
+
+  Future<void> _openChatWith(String username) async {
     if (username.isEmpty || widget.onOpenConversation == null) {
       _toastLocalized('market.actionChatFailed');
       return;
@@ -217,24 +243,100 @@ extension _MarketData on _MarketScreenState {
     }).toList();
   }
 
-  Widget _subNav() {
-    const sections = MarketSection.values;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: SocoTokens.space2),
-      child: MobileSubtabBar(
-        key: const ValueKey('market-sub-nav'),
-        labels: [
-          tr(context, 'market.productsHeading'),
-          tr(context, 'market.cartTab').replaceFirst('{count}', '$_cartCount'),
-          tr(context, 'market.orders'),
-          tr(context, 'market.sell'),
+  SkyAppBar _header() {
+    final count = switch (section) {
+      MarketSection.cart => cart.length,
+      MarketSection.sell => myProducts.length,
+      _ => 0,
+    };
+    IconButton action(
+      String key,
+      String label,
+      IconData icon,
+      VoidCallback on,
+    ) => IconButton(
+      key: ValueKey(key),
+      tooltip: tr(context, label),
+      onPressed: on,
+      icon: AppIcon(icon),
+    );
+    return SkyAppBar(
+      scene: SkyScene.explore,
+      title: tr(context, switch (section) {
+        MarketSection.products => 'explore.marketTitle',
+        MarketSection.cart => 'market.cart',
+        MarketSection.orders => 'market.orders',
+        MarketSection.sell => 'market.sell',
+      }),
+      subtitle: count == 0
+          ? ''
+          : tr(context, 'market.productCount').replaceFirst(
+              '{count}',
+              // The server lists at most this many of the seller's products.
+              section == MarketSection.sell && count >= 30 ? '30+' : '$count',
+            ),
+      onBack: widget.onBack,
+      actions: switch (section) {
+        MarketSection.products => [
+          action(
+            'market-header-cart',
+            'market.cart',
+            LucideIcons.shoppingCart,
+            () => _rebuild(() => section = MarketSection.cart),
+          ),
+          action(
+            'market-header-sell',
+            'market.sell',
+            LucideIcons.plus,
+            () => _rebuild(() => section = MarketSection.sell),
+          ),
         ],
-        tabKeys: [for (final s in sections) ValueKey('market-tab-${s.name}')],
-        selectedIndex: section.index,
-        onSelected: (i) => _rebuild(() => section = sections[i]),
-      ),
+        MarketSection.sell => [
+          action(
+            'market-header-new',
+            'market.newListing',
+            LucideIcons.plus,
+            _showListingForm,
+          ),
+        ],
+        _ => const [],
+      },
     );
   }
+
+  void _showListingForm() {
+    final form = _listingForm.currentContext;
+    if (form == null) return;
+    Scrollable.ensureVisible(
+      form,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _subNav() => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: SocoTokens.space4,
+      vertical: SocoTokens.space2,
+    ),
+    child: SovoSegmented(
+      key: const ValueKey('market-sub-nav'),
+      items: {
+        MarketSection.products: tr(context, 'market.productsHeading'),
+        MarketSection.cart: tr(
+          context,
+          'market.cartTab',
+        ).replaceFirst('{count}', '$_cartCount'),
+        MarketSection.orders: tr(context, 'market.orders'),
+        MarketSection.sell: tr(context, 'market.sell'),
+      },
+      value: section,
+      onChanged: (value) => _rebuild(() => section = value),
+      itemKey: (value) => ValueKey('market-tab-${value.name}'),
+    ),
+  );
 
   Widget _buildProductsView() {
     final sovo = context.sovo;
@@ -320,7 +422,8 @@ extension _MarketData on _MarketScreenState {
           Navigator.of(route).pop();
           _rebuild(() => section = MarketSection.cart);
         },
-        onChatSeller: () => _openChatWithSeller(item),
+        onChatSeller: () =>
+            _openChatWith(item['sellerUsername']?.toString() ?? ''),
       ),
     ),
   );

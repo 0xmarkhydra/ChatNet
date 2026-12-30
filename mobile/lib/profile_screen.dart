@@ -13,14 +13,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_accent_palette.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
-import 'features/profile/presentation/travel_passport_summary_screen.dart';
+import 'features/profile/data/my_travel_repository.dart';
+import 'features/profile/models/travel_counts.dart';
+import 'features/profile/presentation/screens/travel_badges_screen.dart';
+import 'features/profile/presentation/widgets/profile_badges_tab.dart';
 import 'features/profile/presentation/widgets/profile_sky_hero.dart';
+import 'features/profile/presentation/widgets/profile_trips_tab.dart';
 
 import 'package:mime/mime.dart';
 
@@ -165,6 +168,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
     this.onSearchScopeChanged,
     this.onSearchRequested,
     this.headerSearch,
+    this.hideHeader = false,
     this.onFullscreenChanged,
   });
 
@@ -183,6 +187,10 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
   final Widget? headerSearch;
+
+  /// On phones the header slides away once the page is scrolled and comes
+  /// back at the top, as on the other tabs.
+  final bool hideHeader;
   final ValueChanged<bool>? onFullscreenChanged;
 
   @override
@@ -193,6 +201,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   /// Part files extend this state; they rebuild through here because
   /// setState is protected.
   void _rebuild(VoidCallback fn) => setState(fn);
+
+  /// Slides the overview header up and out while [ProfileScreen.hideHeader].
+  Widget _slidingHeader({required Duration duration, required Widget child}) {
+    final hidden = widget.hideHeader;
+    return IgnorePointer(
+      ignoring: hidden,
+      child: ExcludeSemantics(
+        excluding: hidden,
+        child: AnimatedSlide(
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          offset: hidden ? const Offset(0, -1) : Offset.zero,
+          child: AnimatedOpacity(
+            duration: duration,
+            curve: Curves.easeInOutCubic,
+            opacity: hidden ? 0 : 1,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 
   final displayNameController = TextEditingController();
   final usernameController = TextEditingController();
@@ -220,7 +250,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String error = '';
   // Match the PWA: profile, identity editor and settings are distinct views.
   String section = 'overview';
-  String _profileTab = 'posts';
+  String _profileTab = 'trips';
+  AsyncValue<TravelCounts?> _passport = const AsyncLoading();
+  AsyncValue<MyTrips> _trips = const AsyncLoading();
+  int _travelRevision = 0;
   int _overviewRefresh = 0;
   bool _coverHeaderSolid = false;
   bool _profileTabsPinned = false;
@@ -231,6 +264,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _load();
+    unawaited(_loadTravel());
     unawaited(_loadPrivacy());
   }
 
@@ -243,6 +277,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (mounted) _notifyFullscreen();
       });
     }
+    // Search looks through posts, which the two travel tabs do not list.
+    if (widget.headerSearch != null &&
+        oldWidget.headerSearch == null &&
+        const ['trips', 'badges'].contains(_profileTab)) {
+      _profileTab = 'posts';
+    }
     if (widget.refreshRequest != oldWidget.refreshRequest &&
         section == 'overview') {
       // Wait for the tab animation so the refresh does not compete with it.
@@ -251,6 +291,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           if (!mounted) return;
           ref.invalidate(profileProvider);
           unawaited(_load());
+          unawaited(_loadTravel());
         }),
       );
     }
@@ -274,7 +315,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return EmptyState(
         icon: LucideIcons.cloudOff,
         title: _t('ui.couldNotLoadTheProfile'),
-        description: error,
+        description: tr(context, error),
         action: FilledButton(
           onPressed: _retryLoad,
           child: Text(_t('ui.retry')),
@@ -342,7 +383,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
       final bio = profile?['bio']?.toString() ?? '';
       final city = profile?['city']?.toString() ?? '';
-      final friendCount = profile?['friendCount'];
+      final followers = profile?['followersCount'];
+      final people = [
+        if (friends.isNotEmpty)
+          tr(
+            context,
+            'visitor.friends',
+          ).replaceFirst('{count}', '${friends.length}'),
+        if (followers is num && followers > 0)
+          tr(
+            context,
+            'profile.followerCount',
+          ).replaceFirst('{n}', '$followers'),
+      ].join(' · ');
+      final headerDuration = MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 540);
       return ColoredBox(
         color: context.sovo.bg,
         child: Center(
@@ -372,7 +428,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ancestor: viewport,
                                     )
                                     .dy <=
-                                barHeight;
+                                (widget.hideHeader ? 0 : barHeight);
                         if (solid != _coverHeaderSolid ||
                             pinned != _profileTabsPinned) {
                           setState(() {
@@ -399,8 +455,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               username: username,
                               bio: bio,
                               details: [
-                                if (friendCount is num && friendCount > 0)
-                                  "$friendCount ${tr(context, 'feed.postCompose.friends')}",
+                                if (people.isNotEmpty) people,
                                 if (city.isNotEmpty) city,
                               ].join(' · '),
                               coverUrl: coverUrl,
@@ -415,7 +470,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       key: ValueKey(username),
                                       api: widget.api,
                                       homeCity: city,
-                                      showDetails: true,
+                                      counts: _passport,
                                       onOpen: _openPassport,
                                     ),
                             ),
@@ -431,9 +486,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               noteBubble: note,
                               bio: bio,
                               city: city,
-                              friendCount: friendCount is num && friendCount > 0
-                                  ? "$friendCount ${tr(context, 'nav.contacts')}"
-                                  : null,
+                              friendCount: people.isEmpty ? null : people,
                             ),
                           ),
                         SliverToBoxAdapter(
@@ -449,37 +502,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                         SliverToBoxAdapter(
-                          child: ProfileTimeline(
-                            key: const ValueKey('timeline-overview'),
-                            selectedTab: _profileTab,
-                            query: widget.query,
-                            onSearchScopeChanged: widget.onSearchScopeChanged,
-                            friends: friends,
-                            onCreateStory: _createStory,
-                            onEditProfile: _openEditor,
-                            highlights: ProfileExtras(
+                          child: switch (_profileTab) {
+                            'trips' => ProfileTripsTab(
+                              trips: _trips,
+                              badges: _passport.value?.earned ?? const {},
+                              onOpenTrip: _openTrip,
+                              onOpenBadges: _openBadges,
+                              onCreateTrip: _newTrip,
+                              onRetry: _loadTravel,
+                            ),
+                            'badges' => ProfileBadgesTab(
+                              counts: _passport,
+                              preview:
+                                  widget.api.isDemo &&
+                                  widget.api.user['demoPassport'] != null,
+                              onOpenAll: _openBadges,
+                              onRetry: _loadTravel,
+                            ),
+                            _ => ProfileTimeline(
+                              key: ValueKey(
+                                _profileTab == 'saved'
+                                    ? 'timeline-overview-saved'
+                                    : 'timeline-overview',
+                              ),
+                              savedOnly: _profileTab == 'saved',
+                              selectedTab: _profileTab == 'saved'
+                                  ? 'posts'
+                                  : _profileTab,
+                              query: widget.query,
+                              onSearchScopeChanged: widget.onSearchScopeChanged,
+                              friends: friends,
+                              onCreateStory: _createStory,
+                              onEditProfile: _openEditor,
+                              highlights: ProfileExtras(
+                                api: widget.api,
+                                username: username,
+                                refreshRequest:
+                                    widget.refreshRequest + _overviewRefresh,
+                                highlightsOnly: true,
+                                onCreateStory: _createStory,
+                              ),
                               api: widget.api,
-                              username: username,
                               refreshRequest:
                                   widget.refreshRequest + _overviewRefresh,
-                              highlightsOnly: true,
-                              onCreateStory: _createStory,
+                              username: username,
+                              displayName: displayName,
+                              bio: profile?['bio']?.toString() ?? '',
+                              city: profile?['city']?.toString() ?? '',
+                              workplace:
+                                  profile?['workplace']?.toString() ?? '',
+                              school: profile?['school']?.toString() ?? '',
+                              email: widget.api.user['email']?.toString() ?? '',
+                              onCreatePost: widget.onCreatePost,
+                              onOpenPost: widget.onOpenPost,
+                              onOpenContacts: widget.onOpenContacts,
+                              onViewFriend: _openVisitor,
                             ),
-                            api: widget.api,
-                            refreshRequest:
-                                widget.refreshRequest + _overviewRefresh,
-                            username: username,
-                            displayName: displayName,
-                            bio: profile?['bio']?.toString() ?? '',
-                            city: profile?['city']?.toString() ?? '',
-                            workplace: profile?['workplace']?.toString() ?? '',
-                            school: profile?['school']?.toString() ?? '',
-                            email: widget.api.user['email']?.toString() ?? '',
-                            onCreatePost: widget.onCreatePost,
-                            onOpenPost: widget.onOpenPost,
-                            onOpenContacts: widget.onOpenContacts,
-                            onViewFriend: _openVisitor,
-                          ),
+                          },
                         ),
                         SliverToBoxAdapter(
                           child: SizedBox(height: SocoNavClearance.of(context)),
@@ -489,8 +568,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 if (_profileTabsPinned)
-                  Positioned(
-                    top: barHeight,
+                  AnimatedPositioned(
+                    duration: headerDuration,
+                    curve: Curves.easeInOutCubic,
+                    top: widget.hideHeader ? 0 : barHeight,
                     left: 0,
                     right: 0,
                     child: _buildProfileTabs(context),
@@ -499,34 +580,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: AnimatedContainer(
-                    key: const ValueKey('profile-appearance-topbar'),
-                    duration: const Duration(milliseconds: 120),
-                    height: barHeight,
-                    color:
-                        !compact &&
-                            (_coverHeaderSolid || widget.headerSearch != null)
-                        ? solidBar
-                        : Colors.transparent,
-                    child: compact
-                        ? MobilePageHeader(
-                            title: '@$username',
-                            transparent: !_coverHeaderSolid,
-                            expandedSearch: widget.headerSearch,
-                            actions: actions,
-                          )
-                        : widget.headerSearch ??
-                              IconTheme(
-                                data: IconThemeData(
-                                  color: _coverHeaderSolid
-                                      ? solidIcon
-                                      : Colors.white,
+                  child: _slidingHeader(
+                    duration: headerDuration,
+                    child: AnimatedContainer(
+                      key: const ValueKey('profile-appearance-topbar'),
+                      duration: const Duration(milliseconds: 120),
+                      height: barHeight,
+                      color:
+                          !compact &&
+                              (_coverHeaderSolid || widget.headerSearch != null)
+                          ? solidBar
+                          : Colors.transparent,
+                      child: compact
+                          ? MobilePageHeader(
+                              title: '@$username',
+                              transparent: !_coverHeaderSolid,
+                              expandedSearch: widget.headerSearch,
+                              actions: actions,
+                            )
+                          : widget.headerSearch ??
+                                IconTheme(
+                                  data: IconThemeData(
+                                    color: _coverHeaderSolid
+                                        ? solidIcon
+                                        : Colors.white,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: actions,
+                                  ),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: actions,
-                                ),
-                              ),
+                    ),
                   ),
                 ),
               ],
@@ -643,7 +727,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     onPressed: blockedBusy
                                         ? null
                                         : _loadBlocked,
-                                    child: Text(blockedError),
+                                    child: Text(tr(context, blockedError)),
                                   ),
                                 if (!blockedBusy &&
                                     blockedError.isEmpty &&
@@ -712,7 +796,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: _settingsUseOled(context)
-                                    ? SocoDarkColors.reactionLike
+                                    ? SovoHues.rose400
                                     : const Color(0xFFBE123C),
                                 backgroundColor: _settingsSurface(context),
                                 minimumSize: const Size.fromHeight(52),

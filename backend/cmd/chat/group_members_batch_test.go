@@ -17,6 +17,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/onesignalx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -78,6 +79,29 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 			exec(`INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')`, ids[0], id)
 		}
 	}
+	firstBucket := time.Now().Unix() / 3600
+	keys := func(end int64) []string {
+		var owned []string
+		for bucket := firstBucket; bucket <= end; bucket++ {
+			owned = append(owned, fmt.Sprintf("chatnet:rate:community:create:%d:%d", bucket, ids[0]))
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("group batch fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 3600)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("group batch fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("group batch fixture keys remain", err)
+		}
+	}()
 	token, err := authx.Sign("fixture-only", ids[0], names[0], "owner")
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +135,51 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	if !reflect.DeepEqual(resolved, []int64{ids[0], ids[1]}) || !reflect.DeepEqual(notFound, []string{missing, missing}) {
 		t.Fatalf("lookup changed: %v %v", resolved, notFound)
 	}
+	// Observe every fixture actor, including the nonfriend outsider. Marker
+	// is sent only after synchronous publications and after command budgets.
+	channels := make([]string, len(ids))
+	for i, id := range ids {
+		channels[i] = userChannel(id)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, err := sub.Receive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkEvents := func(group int64, kind string, payload *conversation) {
+		t.Helper()
+		expected := map[string]bool{}
+		if kind != "" {
+			for _, channel := range channels[:51] {
+				expected[channel] = true
+			}
+		}
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "group-batch-fixture-" + uuid.NewString()
+		if n, err := rdb.Publish(wait, channels[0], marker).Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		for {
+			msg, err := sub.ReceiveMessage(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if !expected[msg.Channel] || json.Unmarshal([]byte(msg.Payload), &event) != nil || !reflect.DeepEqual(event, realtimeEvent{Type: kind, ConversationID: group, Conversation: payload}) {
+				t.Fatal("unexpected or duplicate group batch event")
+			}
+			delete(expected, msg.Channel)
+		}
+		if len(expected) != 0 {
+			t.Fatalf("missing %d group batch events", len(expected))
+		}
+	}
 	call(s.createGroup, 0, groupBody([]string{names[1], names[51]}), 403)
 	for _, pair := range [][2]int64{{ids[0], ids[50]}, {ids[50], ids[0]}} {
 		exec(`INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)`, pair[0], pair[1])
@@ -121,47 +190,14 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM conversations WHERE created_by=$1`, ids[0]).Scan(&groups); err != nil || groups != 0 {
 		t.Fatal("failed group creation left a partial group")
 	}
-	channels := []string{userChannel(ids[0]), userChannel(ids[1]), userChannel(ids[51])}
-	sub := rdb.Subscribe(ctx, channels...)
-	defer sub.Close()
-	for range channels {
-		if _, err := sub.Receive(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	events := sub.Channel(redis.WithChannelSize(32))
-	checkEvents := func(group int64, kind string) {
-		t.Helper()
-		seen := map[string]bool{}
-		for range 2 {
-			select {
-			case msg := <-events:
-				if msg == nil {
-					t.Fatal("event channel closed")
-				}
-				var e realtimeEvent
-				if err := json.Unmarshal([]byte(msg.Payload), &e); err != nil || e.Type != kind || e.ConversationID != group || msg.Channel == channels[2] || seen[msg.Channel] {
-					t.Fatalf("unexpected event: %+v channel=%s err=%v", e, msg.Channel, err)
-				}
-				seen[msg.Channel] = true
-			case <-ctx.Done():
-				t.Fatal("missing recipient event")
-			}
-		}
-		select {
-		case msg := <-events:
-			t.Fatalf("extra event or outsider: %v", msg)
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
+	checkEvents(0, "", nil)
+	// One Redis call counts the hourly group limit, the other publishes the events.
 	raw, q, trips := call(s.createGroup, 0, groupBody(names[1:51]), 201)
 	var created conversation
-	// Creating a group checks the community write limit first, then publishes
-	// every member's event in one pipeline: two Redis round trips in total.
 	if err := json.Unmarshal(raw, &created); err != nil || created.MemberCount != 51 || q > 6 || trips != 2 {
 		t.Fatalf("create count=%d SQL=%d Redis=%d err=%v", created.MemberCount, q, trips, err)
 	}
-	checkEvents(created.ID, "conversation.created")
+	checkEvents(created.ID, "conversation.created", &created)
 	var ownerGroup int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','invite fixture',$1) RETURNING id`, ids[0]).Scan(&ownerGroup); err != nil {
 		t.Fatal(err)
@@ -185,6 +221,28 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	expected := slices.Clone(ids[1:51])
 	slices.Reverse(expected)
 	reverseNames[0] = "@" + strings.ToUpper(reverseNames[0])
+	checkEvents(0, "", nil)
+	// Reject COMMIT after all 50 membership rows and the audit were written.
+	// No partial members, audit or notifications may survive the rollback.
+	func() {
+		name := fmt.Sprintf("group_batch_commit_%d", ownerGroup)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture batch commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON group_admin_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.conversation_id=%d AND NEW.action='member.added') EXECUTE FUNCTION %s()", name, ownerGroup, name))
+		defer exec("DROP TRIGGER " + name + " ON group_admin_audit")
+		raw, _, _ := call(s.addGroupMembers, ownerGroup, invite(reverseNames), 500)
+		if !strings.Contains(string(raw), "cannot add group members") {
+			t.Fatal("wrong batch failure phase")
+		}
+		var members, audits int
+		if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 AND role='owner'),(SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action='member.added')`, ownerGroup, ids[0]).Scan(&members, &audits); err != nil || members != 1 || audits != 0 {
+			t.Fatal("owner or audit changed after rollback", err)
+		}
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM conversation_members WHERE conversation_id=$1", ownerGroup).Scan(&members); err != nil || members != 1 {
+			t.Fatal("partial membership after COMMIT failure", err)
+		}
+		checkEvents(0, "", nil)
+	}()
 	raw, q, trips = call(s.addGroupMembers, ownerGroup, invite(reverseNames), 200)
 	var added struct {
 		IDs   []int64 `json:"addedUserIds"`
@@ -193,7 +251,7 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	if err := json.Unmarshal(raw, &added); err != nil || !reflect.DeepEqual(added.IDs, expected) || added.Count != 51 || q > 10 || trips != 1 {
 		t.Fatalf("add count=%d SQL=%d Redis=%d err=%v ids=%v", added.Count, q, trips, err, added.IDs)
 	}
-	checkEvents(ownerGroup, "conversation.updated")
+	checkEvents(ownerGroup, "conversation.updated", nil)
 	var audit []byte
 	if err := db.QueryRow(ctx, `SELECT details FROM group_admin_audit WHERE conversation_id=$1 AND action='member.added'`, ownerGroup).Scan(&audit); err != nil {
 		t.Fatal(err)
@@ -208,7 +266,7 @@ func TestGroupMemberBatchContractsIntegration(t *testing.T) {
 	if json.Unmarshal(raw, &added) != nil || len(added.IDs) != 0 || added.IDs == nil || added.Count != 51 {
 		t.Fatalf("repeat invite %s", raw)
 	}
-	checkEvents(ownerGroup, "conversation.updated")
+	checkEvents(ownerGroup, "conversation.updated", nil)
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM group_admin_audit WHERE conversation_id=$1 AND action='member.added'`, ownerGroup).Scan(&count); err != nil || count != 1 {
 		t.Fatal("duplicate invite created audit")
 	}

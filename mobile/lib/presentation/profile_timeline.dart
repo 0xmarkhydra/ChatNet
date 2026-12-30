@@ -451,7 +451,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                                       ),
                                     ),
                                     Text(
-                                      displayDateTime(post['createdAt']),
+                                      displayDateTime(
+                                        context,
+                                        post['createdAt'],
+                                      ),
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: sovo.text2,

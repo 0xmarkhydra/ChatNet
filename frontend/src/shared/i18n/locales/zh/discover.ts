@@ -283,6 +283,7 @@ export default {
   "discover.checkoutPendingCount": "有 {v1} 个结算请求尚待确认。请查看订单，或联网后使用相同购物车重试。",
   "discover.marketplaceCachedCatalog": "正在显示设备上缓存的公开商品列表。价格和库存可能已变化，请重新联网更新。",
   "discover.reviewPendingOrders": "查看订单",
+  "discover.cartIncomplete": "购物车尚未完整加载。请重新加载后再下单。",
   "discover.checkoutUnconfirmed": "结算请求尚未确认，服务器可能已收到。请检查订单；仅使用同一购物车重试以保留原请求密钥。",
   "discover.savedPlaces.title": "已保存地点",
   "discover.savedPlaces.namePlaceholder": "地点名称",
@@ -297,5 +298,7 @@ export default {
   "discover.savedPlaces.cat.hotel": "酒店",
   "discover.savedPlaces.cat.attraction": "景点",
   "discover.savedPlaces.cat.shop": "购物",
-  "discover.savedPlaces.cat.other": "其他"
+  "discover.savedPlaces.cat.other": "其他",
+  "discover.mapTitle": "灵感地图",
+  "discover.mapHint": "在地图或列表中选择一个标记来查看地点。",
 } as const

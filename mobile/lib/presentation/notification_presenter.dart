@@ -22,6 +22,10 @@ class MobileNotification {
   bool get serverRead => kind == 'mention' && data['readAt'] != null;
 }
 
+/// The server sends these as a system notice, not from a real account.
+bool isModerationNotice(Json mention) =>
+    mention['kind']?.toString().startsWith('moderation_') ?? false;
+
 List<MobileNotification> buildMobileNotifications({
   required Iterable<Json> requests,
   required Iterable<Json> conversations,
@@ -70,11 +74,12 @@ List<MobileNotification> buildMobileNotifications({
         MobileNotification(
           key: 'mention:${mention['id']}',
           kind: 'mention',
-          title:
-              mention['authorDisplayName']?.toString() ??
-              mention['author']?.toString() ??
-              '',
-          subtitle: switch (mention['kind']?.toString()) {
+          title: isModerationNotice(mention)
+              ? label('notifications.moderationTitle', 'Kiểm duyệt')
+              : mention['authorDisplayName']?.toString() ??
+                    mention['author']?.toString() ??
+                    '',
+          subtitle: switch (mention['kind']?.toString() ?? 'mention') {
             'repost' => label(
               'notifications.repostSubtitle',
               'đã đăng lại bài viết của bạn',
@@ -105,10 +110,77 @@ List<MobileNotification> buildMobileNotifications({
             ),
             'safety_help' => label('safety.notiHelp', 'cần hỗ trợ ngay'),
             'safety_safe' => label('safety.notiSafe', 'báo đã an toàn'),
-            _ => label(
+            'follow' => label(
+              'notifications.followSubtitle',
+              'đã bắt đầu theo dõi bạn',
+            ),
+            'event_reminder' => label(
+              'notifications.eventReminderSubtitle',
+              'Sự kiện sắp bắt đầu',
+            ),
+            'event_changed' => label(
+              'notifications.eventChangedSubtitle',
+              'Sự kiện đã đổi lịch hoặc địa điểm',
+            ),
+            'event_cancelled' => label(
+              'notifications.eventCancelledSubtitle',
+              'Sự kiện đã bị hủy',
+            ),
+            'travel_invite' => label(
+              'notifications.travelInviteSubtitle',
+              'đã mời bạn vào chuyến đi',
+            ),
+            'travel_accepted' => label(
+              'notifications.travelAcceptedSubtitle',
+              'đã nhận lời mời chuyến đi',
+            ),
+            'travel_stage_changed' => label(
+              'notifications.travelStageSubtitle',
+              'vừa sửa lịch trình chuyến đi',
+            ),
+            'moderation_removed' => label(
+              'notifications.moderationRemovedSubtitle',
+              'Nội dung của bạn đã bị gỡ',
+            ),
+            'moderation_restored' => label(
+              'notifications.moderationRestoredSubtitle',
+              'Nội dung của bạn đã được khôi phục',
+            ),
+            'moderation_kept' => label(
+              'notifications.moderationKeptSubtitle',
+              'Nội dung của bạn vẫn bị gỡ sau khi xem lại',
+            ),
+            'order_status' => switch (mention['orderStatus']?.toString()) {
+              'pending_confirmation' => label(
+                'notifications.orderPendingSubtitle',
+                'Bạn có đơn hàng mới',
+              ),
+              'confirmed' => label(
+                'notifications.orderConfirmedSubtitle',
+                'Đơn hàng đã được xác nhận',
+              ),
+              'shipping' => label(
+                'notifications.orderShippingSubtitle',
+                'Đơn hàng đang giao',
+              ),
+              'received' => label(
+                'notifications.orderReceivedSubtitle',
+                'Đơn hàng đã hoàn tất',
+              ),
+              'cancelled' => label(
+                'notifications.orderCancelledSubtitle',
+                'Đơn hàng đã bị hủy',
+              ),
+              _ => label(
+                'notifications.genericSubtitle',
+                'Bạn có thông báo mới',
+              ),
+            },
+            'mention' => label(
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',
             ),
+            _ => label('notifications.genericSubtitle', 'Bạn có thông báo mới'),
           },
           date: mention['createdAt']?.toString() ?? '',
           data: mention,
@@ -172,7 +244,7 @@ List<List<MobileNotification>> groupRelatedMobileNotifications(
   for (final item in items) {
     final kind = item.data['kind'];
     final key = item.kind == 'mention' && kind != null && kind != 'mention'
-        ? '$kind:${item.data['conversationId'] ?? item.data['postId']}:${item.data['activityId'] ?? 0}'
+        ? '$kind:${item.data['conversationId'] ?? item.data['eventId'] ?? item.data['tripId'] ?? item.data['orderId'] ?? item.data['moderationDecisionId'] ?? item.data['postId']}:${item.data['activityId'] ?? 0}'
         : item.key;
     result.putIfAbsent(key, () => []).add(item);
   }

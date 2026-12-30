@@ -3,9 +3,8 @@ part of '../../../../contacts_screen.dart';
 /// Header, invitations, connection QR and contact stats.
 extension _ContactsInvites on _ContactsScreenState {
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
-    final panel = dark ? SocoDarkColors.surface : Colors.white;
+    final canvas = context.sovo.bg;
+    final panel = context.sovo.surface;
     final primary = contactTab == 0 || contactTab == 2;
     final tall = MobilePageHeader.fitsTabScene(context);
 
@@ -190,10 +189,7 @@ extension _ContactsInvites on _ContactsScreenState {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: _inviteTone(
-                      context.sovo.surface2,
-                      SocoDarkColors.surfaceSoft,
-                    ),
+                    color: context.sovo.surface2,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -217,10 +213,7 @@ extension _ContactsInvites on _ContactsScreenState {
                               ),
                               decoration: BoxDecoration(
                                 color: invitationTab == entry.$1
-                                    ? _inviteTone(
-                                        Colors.white,
-                                        SocoDarkColors.surface,
-                                      )
+                                    ? context.sovo.surface
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: invitationTab == entry.$1
@@ -246,14 +239,8 @@ extension _ContactsInvites on _ContactsScreenState {
                                       ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: invitationTab == entry.$1
-                                      ? _inviteTone(
-                                          context.sovo.accent,
-                                          SocoDarkColors.accentText,
-                                        )
-                                      : _inviteTone(
-                                          context.sovo.text2,
-                                          SocoDarkColors.muted,
-                                        ),
+                                      ? context.sovo.accent
+                                      : context.sovo.text2,
                                 ),
                               ),
                             ),
@@ -325,10 +312,8 @@ extension _ContactsInvites on _ContactsScreenState {
     margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
     padding: const EdgeInsets.symmetric(vertical: 8),
     decoration: BoxDecoration(
-      color: _inviteTone(Colors.white, SocoDarkColors.surface),
-      border: Border.all(
-        color: _inviteTone(context.sovo.line, SocoDarkColors.line),
-      ),
+      color: context.sovo.surface,
+      border: Border.all(color: context.sovo.line),
       borderRadius: BorderRadius.circular(19),
     ),
     child: Column(
@@ -338,10 +323,7 @@ extension _ContactsInvites on _ContactsScreenState {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: Text(
             hint,
-            style: TextStyle(
-              color: _inviteTone(context.sovo.text2, SocoDarkColors.muted),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: context.sovo.text2, fontSize: 12),
           ),
         ),
         if (rows.isEmpty)
@@ -352,15 +334,7 @@ extension _ContactsInvites on _ContactsScreenState {
                 children: [
                   AppIcon(emptyIcon, size: 44, color: context.sovo.text3),
                   const SizedBox(height: 10),
-                  Text(
-                    emptyText,
-                    style: TextStyle(
-                      color: _inviteTone(
-                        context.sovo.text2,
-                        SocoDarkColors.muted,
-                      ),
-                    ),
-                  ),
+                  Text(emptyText, style: TextStyle(color: context.sovo.text2)),
                 ],
               ),
             ),
@@ -372,8 +346,8 @@ extension _ContactsInvites on _ContactsScreenState {
   );
 
   Widget _connectionQrPanel() {
-    final mutedInk = _inviteTone(context.sovo.text2, SocoDarkColors.muted);
-    final accent = _inviteTone(context.sovo.accent, SocoDarkColors.accentText);
+    final mutedInk = context.sovo.text2;
+    final accent = context.sovo.accent;
     final username = widget.api.user['username']?.toString() ?? '';
     final url = username.isEmpty
         ? ''
@@ -395,7 +369,7 @@ extension _ContactsInvites on _ContactsScreenState {
             decoration: BoxDecoration(
               color: _inviteTone(
                 context.sovo.surface2,
-                url.isEmpty ? SocoDarkColors.surfaceSoft : Colors.white,
+                url.isEmpty ? context.sovo.surface2 : Colors.white,
               ),
               borderRadius: BorderRadius.circular(15),
             ),

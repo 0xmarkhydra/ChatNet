@@ -114,9 +114,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         builder: (context, box) {
           final h = box.maxHeight;
           final compactTop = media.padding.top + 84;
-          final restTop = (tablet ? 260.0 : h * .3)
-              .clamp(compactTop + 96, h * .5)
-              .toDouble();
+          final restTop = h < (compactTop + 96) * 2
+              ? compactTop
+              : (tablet ? 260.0 : h * .3)
+                    .clamp(compactTop + 96, h * .5)
+                    .toDouble();
           return TweenAnimationBuilder<double>(
             tween: Tween(end: open ? compactTop : restTop),
             duration: const Duration(milliseconds: 360),
@@ -154,34 +156,38 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ],
                   ),
                 ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  top: media.padding.top + 76,
-                  bottom: h - cardTop + 44,
-                  child: Opacity(
-                    opacity:
-                        ((cardTop - compactTop) /
-                                (restTop - compactTop).clamp(1, 9999))
-                            .clamp(0.0, 1.0),
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Text(
-                        tr('brandSubtitle'),
-                        maxLines: 3,
-                        overflow: TextOverflow.clip,
-                        style: const TextStyle(
-                          fontSize: 26,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.4,
-                          color: Colors.white,
+                if (cardTop > media.padding.top + 120)
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    top: media.padding.top + 76,
+                    bottom: h - cardTop + 44,
+                    child: Opacity(
+                      opacity:
+                          ((cardTop - compactTop) /
+                                  (restTop - compactTop).clamp(1, 9999))
+                              .clamp(0.0, 1.0),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.bottomStart,
+                        child: SizedBox(
+                          width: box.maxWidth - 48,
+                          child: Text(
+                            tr('brandSubtitle'),
+                            style: const TextStyle(
+                              fontSize: 26,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.4,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 Positioned(
+                  key: const ValueKey('auth-card'),
                   top: cardTop,
                   left: 0,
                   right: 0,

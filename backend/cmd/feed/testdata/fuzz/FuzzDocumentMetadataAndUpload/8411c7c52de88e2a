@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xa9東\xe40\xc3")
+string("0")
+byte('\x00')

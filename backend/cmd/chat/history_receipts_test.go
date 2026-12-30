@@ -258,3 +258,103 @@ func BenchmarkHistoryReceipts(b *testing.B) {
 		})
 	}
 }
+
+func TestFirstUnreadHistoryBoundaryIntegration(t *testing.T) {
+	for _, private := range []bool{false, true} {
+		t.Run(fmt.Sprintf("private=%t", private), func(t *testing.T) {
+			f := newReceiptHistoryFixture(t, 8, 10, private)
+			exec := func(q string, args ...any) {
+				t.Helper()
+				if _, e := f.db.Exec(f.ctx, q, args...); e != nil {
+					t.Fatal(e)
+				}
+			}
+			ids := f.messages
+			exec(`UPDATE conversation_members SET last_read_message_id=0,cleared_through_message_id=$3 WHERE conversation_id=$1 AND user_id=$2`, f.room, f.viewer, ids[0])
+			exec(`UPDATE messages SET expires_at=now()-interval '1 day' WHERE id=$1`, ids[1])
+			exec(`UPDATE messages SET user_id=$2 WHERE id=$1`, ids[2], f.viewer)
+			exec(`UPDATE messages SET user_id=$2 WHERE id=$1`, ids[3], f.ids[2])
+			exec(`UPDATE messages SET user_id=$2 WHERE id=$1`, ids[4], f.ids[3])
+			// Recall does not erase the unread boundary in the existing contract.
+			exec(`UPDATE messages SET deleted_at=now() WHERE id=$1`, ids[5])
+			var channel any
+			if private {
+				channel = f.channel
+			}
+			var tail int64
+			if e := f.db.QueryRow(f.ctx, `INSERT INTO messages(conversation_id,channel_id,user_id,text) VALUES($1,$2,$3,'unread tail') RETURNING id`, f.room, channel, f.ids[0]).Scan(&tail); e != nil {
+				t.Fatal(e)
+			}
+			request := func(room, ch int64, query string, status int) []message {
+				t.Helper()
+				r := httptest.NewRequest("GET", fmt.Sprintf("/api/conversations/%d/messages?channelId=%d%s", room, ch, query), nil)
+				r.SetPathValue("id", fmt.Sprint(room))
+				r.Header.Set("Authorization", "Bearer "+f.token)
+				w := httptest.NewRecorder()
+				f.handler.ServeHTTP(w, r)
+				if w.Code != status {
+					t.Fatalf("status %d want %d: %s", w.Code, status, w.Body.String())
+				}
+				if status != 200 {
+					return nil
+				}
+				var items []message
+				if e := json.Unmarshal(w.Body.Bytes(), &items); e != nil {
+					t.Fatal(e)
+				}
+				return items
+			}
+			check := func(room, ch int64, query string, want int64) {
+				t.Helper()
+				got := request(room, ch, query, 200)
+				if len(got) == 0 {
+					t.Fatal("missing history")
+				}
+				for _, m := range got {
+					if m.FirstUnreadMessageID == nil || *m.FirstUnreadMessageID != want {
+						t.Fatalf("id=%d boundary=%v want=%d", m.ID, m.FirstUnreadMessageID, want)
+					}
+				}
+			}
+			check(f.room, f.channel, "", ids[5])
+			check(f.room, f.channel, "&search=receipt%20fixture&limit=1", ids[5])
+			check(f.room, f.channel, fmt.Sprintf("&before=%d", ids[8]), ids[5])
+			cursor := func(id int64) {
+				t.Helper()
+				exec(`INSERT INTO group_channel_reads(conversation_id,user_id,channel_id,last_read_message_id) VALUES($1,$2,$3,$4) ON CONFLICT(conversation_id,user_id,channel_id) DO UPDATE SET last_read_message_id=EXCLUDED.last_read_message_id`, f.room, f.viewer, f.channel, id)
+			}
+			cursor(ids[9])
+			check(f.room, f.channel, "", tail)
+			cursor(tail)
+			check(f.room, f.channel, "", 0)
+			exec(`UPDATE conversation_members SET last_read_message_id=$3 WHERE conversation_id=$1 AND user_id=$2`, f.room, f.viewer, tail)
+			cursor(0)
+			check(f.room, f.channel, "&search=receipt%20fixture", ids[5])
+			if private {
+				exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", f.channel, f.viewer)
+				request(f.room, f.channel, "", 404)
+				request(f.room, f.channel, "&search=receipt%20fixture", 404)
+			}
+			// Direct history remains readable after a block, but the blocked peer never counts as unread.
+			var direct, peerMessage int64
+			if e := f.db.QueryRow(f.ctx, `INSERT INTO conversations(type,created_by) VALUES('direct',$1) RETURNING id`, f.viewer).Scan(&direct); e != nil {
+				t.Fatal(e)
+			}
+			t.Cleanup(func() {
+				if _, e := f.db.Exec(f.ctx, "DELETE FROM conversations WHERE id=$1", direct); e != nil {
+					t.Error(e)
+				}
+			})
+			exec("INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)", direct, f.viewer, f.ids[2])
+			if e := f.db.QueryRow(f.ctx, `INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'direct boundary') RETURNING id`, direct, f.ids[2]).Scan(&peerMessage); e != nil {
+				t.Fatal(e)
+			}
+			exec("INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'own direct boundary')", direct, f.viewer)
+			check(direct, 0, "", 0)
+			check(direct, 0, "&search=direct", 0)
+			exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", f.viewer, f.ids[2])
+			check(direct, 0, "", peerMessage)
+			check(direct, 0, "&search=direct", peerMessage)
+		})
+	}
+}

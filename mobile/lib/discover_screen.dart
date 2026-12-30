@@ -1,4 +1,5 @@
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -428,19 +429,19 @@ class _CurrentLocationMarker extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: socoBlue.withValues(alpha: .2),
+        color: context.sovo.primary.withValues(alpha: .2),
         shape: BoxShape.circle,
       ),
-      child: const Center(
+      child: Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: socoBlue,
+            color: context.sovo.primary,
             shape: BoxShape.circle,
-            border: Border.fromBorderSide(
+            border: const Border.fromBorderSide(
               BorderSide(color: Colors.white, width: 3),
             ),
           ),
-          child: SizedBox.square(dimension: 18),
+          child: const SizedBox.square(dimension: 18),
         ),
       ),
     );
@@ -465,7 +466,7 @@ class _PlaceMarker extends StatelessWidget {
       onTap: onTap,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: selected ? socoOrange : socoBlue,
+          color: selected ? context.sovo.warning : context.sovo.primary,
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
@@ -546,7 +547,7 @@ class _StreetMapPainter extends CustomPainter {
 String _distanceLabel(BuildContext context, double? value) {
   if (value == null || !value.isFinite) return tr(context, 'explore.unknown');
   if (value < 1) return '${(value * 1000).round()} m';
-  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} km';
+  return '${localeDecimal(context, value, digits: value < 10 ? 1 : 0)} km';
 }
 
 String _placeDetails(Json place) {

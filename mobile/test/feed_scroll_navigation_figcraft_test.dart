@@ -5,17 +5,17 @@ import 'package:soco/demo.dart';
 import 'package:soco/feed_screen.dart';
 
 const _feed = ValueKey('nav-feed');
-const _dock = ValueKey('floating-navigation');
+const _header = ValueKey('mobile-header-slot');
 
-/// The feed's bottom navigation behaves like every other tab's: it slides
-/// away while reading down and comes back on the way up. There is no
-/// feed-only collapsed pill.
+/// While the feed is read, its header slides away and the bottom
+/// navigation stays. The header comes back only at the top of the feed,
+/// by hand or with the back-to-top arrow. There is no feed-only pill.
 void main() {
   for (final (size, reducedMotion) in [
     (const Size(390, 844), false),
     (const Size(320, 568), true),
   ]) {
-    testWidgets('Feed navigation hides and returns like the other tabs at '
+    testWidgets('Feed header hides while reading and the dock stays at '
         '${size.width}', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -53,61 +53,83 @@ void main() {
         of: find.byType(FeedScreen),
         matching: find.byType(CustomScrollView),
       );
-      final slide = find.descendant(
-        of: find.byKey(_dock),
-        matching: find.byType(AnimatedSlide),
+      // The header scrolls with the posts: measure how much of it is on
+      // screen below the top of the feed.
+      final feedTop = tester.getTopLeft(find.byType(FeedScreen)).dy;
+      double header() {
+        // Scrolled well past, the header is offstage in the timeline.
+        final slot = find.byKey(_header);
+        if (slot.evaluate().isEmpty) return 0;
+        final bottom = tester.getRect(slot.first).bottom;
+        return (bottom - feedTop).clamp(0.0, double.infinity).toDouble();
+      }
+
+      final shown = header();
+      // It is part of the timeline, so the page never resizes for it.
+      expect(
+        find.byKey(const ValueKey('feed-scrolling-header')),
+        findsOneWidget,
       );
-      Offset dockOffset() => tester.widget<AnimatedSlide>(slide).offset;
 
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
-      expect(dockOffset(), Offset.zero);
-      if (reducedMotion) {
-        expect(tester.widget<AnimatedSlide>(slide).duration, Duration.zero);
-      }
+      expect(shown, greaterThan(0));
       // The old feed-only pill is gone.
       expect(
         find.byKey(const ValueKey('feed-collapsed-navigation')),
         findsNothing,
       );
 
-      // Reading down: the same slide-away as Explore, Contacts or Profile.
-      await tester.drag(scroll, const Offset(0, -260));
+      // Reading down: the header scrolls away, the dock stays usable.
+      await tester.drag(scroll, const Offset(0, -600));
       await settleChrome();
-      expect(dockOffset().dy, greaterThan(1));
-      expect(find.byKey(_feed).hitTestable(), findsNothing);
+      expect(header(), 0);
+      expect(find.byKey(_feed).hitTestable(), findsOneWidget);
       expect(
         find.byKey(const ValueKey('feed-collapsed-navigation')),
         findsNothing,
       );
 
-      // In its place, a small arrow back to the top.
+      // A small arrow back to the top sits above the dock.
       final arrow = find.byKey(const ValueKey('feed-back-to-top'));
       expect(arrow.hitTestable(), findsOneWidget);
       expect(tester.getSize(arrow).width, greaterThanOrEqualTo(44));
       expect(find.byTooltip('Về đầu bảng tin'), findsOneWidget);
+      expect(
+        tester.getRect(arrow).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const ValueKey('floating-navigation'))).top,
+        ),
+      );
 
-      // Back up by hand: the full bar returns and the arrow steps aside.
-      await tester.drag(scroll, const Offset(0, 120));
-      await settleChrome();
-      expect(dockOffset(), Offset.zero);
-      expect(find.byKey(_feed).hitTestable(), findsOneWidget);
-      expect(arrow.hitTestable(), findsNothing);
-
-      // Read down again, then tap the arrow: back to the top, bar back.
-      await tester.drag(scroll, const Offset(0, -260));
-      await settleChrome();
       final scrollable = find
           .descendant(of: scroll, matching: find.byType(Scrollable))
           .first;
       double position() =>
           tester.state<ScrollableState>(scrollable).position.pixels;
+
+      // Back up a little by hand: still mid-feed, so the header stays away.
+      await tester.drag(scroll, const Offset(0, 60));
+      await settleChrome();
+      expect(position(), greaterThan(0));
+      expect(header(), 0);
+      expect(arrow.hitTestable(), findsOneWidget);
+
+      // All the way back up by hand: the header returns.
+      await tester.drag(scroll, const Offset(0, 2000));
+      await settleChrome();
+      expect(position(), 0);
+      expect(header(), shown);
+      expect(arrow.hitTestable(), findsNothing);
+
+      // Read down again, then tap the arrow: back to the top, header back.
+      await tester.drag(scroll, const Offset(0, -600));
+      await settleChrome();
       expect(position(), greaterThan(0));
       await tester.tap(arrow.hitTestable());
       await settleChrome();
       await settleChrome();
       expect(position(), 0);
-      expect(dockOffset(), Offset.zero);
-      expect(find.byKey(_feed).hitTestable(), findsOneWidget);
+      expect(header(), shown);
       expect(arrow.hitTestable(), findsNothing);
 
       // Switching tabs keeps the same bar element.

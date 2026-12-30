@@ -37,6 +37,40 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
+	var sessionKeys []string
+	var fixtureUsers []int64
+	firstBucket := time.Now().Unix() / 60
+	rememberSession := func(userID int64, sid string) {
+		t.Helper()
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", userID, sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", userID, sid),
+		}
+		probe := append(append([]string(nil), keys...), fmt.Sprintf("chatnet:rate:feed:travel-summary:%d:%d", time.Now().Unix()/60, userID))
+		if n, err := rdb.Exists(ctx, probe...).Result(); err != nil || n != 0 {
+			t.Fatal("travel scale fixture keys occupied", err)
+		}
+		sessionKeys = append(sessionKeys, keys...)
+		fixtureUsers = append(fixtureUsers, userID)
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		for bucket := firstBucket; bucket <= time.Now().Unix()/60; bucket++ {
+			for _, uid := range fixtureUsers {
+				sessionKeys = append(sessionKeys, fmt.Sprintf("chatnet:rate:feed:travel-summary:%d:%d", bucket, uid))
+			}
+		}
+		if len(sessionKeys) > 0 {
+			if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+				t.Error("travel scale fixture key cleanup failed", err)
+				return
+			}
+			if n, err := rdb.Exists(cleanup, sessionKeys...).Result(); err != nil || n != 0 {
+				t.Error("travel scale fixture keys remain", err)
+			}
+		}
+	}()
 	s := &server{db: db, redis: rdb, travelGeo: g, jwtSecret: "travel-scale-test"}
 	mux := http.NewServeMux()
 	s.mountTravelPassport(mux)
@@ -50,6 +84,7 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, `INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+interval '1 hour') RETURNING session_id::text`, name, id).Scan(&sid); err != nil {
 		t.Fatal(err)
 	}
+	rememberSession(id, sid)
 	token, err := authx.Sign(s.jwtSecret, id, name, name, sid)
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +162,7 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 		if err = db.QueryRow(ctx, `INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+interval '1 hour') RETURNING session_id::text`, viewer, viewerID).Scan(&viewerSID); err != nil {
 			t.Fatal(err)
 		}
+		rememberSession(viewerID, viewerSID)
 		tokens[i], err = authx.Sign(s.jwtSecret, viewerID, viewer, viewer, viewerSID)
 		if err != nil {
 			t.Fatal(err)
@@ -171,4 +207,7 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(path, token, 401)
+	if ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", id, sid)).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("passport revocation marker must outlive access token", err)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -150,6 +151,117 @@ func TestMarketFiltersIntegration(t *testing.T) {
 	for _, invalid := range []string{"?minPrice=200&maxPrice=100", "?minPrice=-1", "?maxPrice=1.5", "?sort=price_asc&before=2", "?sort=price_desc&beforePrice=100", "?beforePrice=100", "?sort=unknown", "?condition=bad", "?city=12.34", "?minPrice=9223372036854775808"} {
 		req(invalid, 400)
 	}
+
+	// Literal query characters are not wildcards, and the original concat order and
+	// accent folding still apply to the boundary between title and description.
+	needle := "Nguyễn fixture [%_]\\ 🙂"
+	literal := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	decoy := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	hidden := insert(users[2], 200, city, district, "new", "electronics", "published", false)
+	draft := insert(users[1], 200, city, district, "new", "electronics", "draft", false)
+	removed := insert(users[1], 200, city, district, "new", "electronics", "published", true)
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title='Nguyễn fixture',description=$2 WHERE id=ANY($1::bigint[])", []int64{literal, hidden, draft, removed}, "[%_]\\ 🙂"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title='Nguyễn fixture',description='Xxy 🙂' WHERE id=$1", decoy); e != nil {
+		t.Fatal(e)
+	}
+	// Ensure the public list excludes the block, draft and moderation removal.
+	check(list("?q="+url.QueryEscape(needle)), literal)
+	check(list("?q="+url.QueryEscape("NGUYEN FIXTURE [%_]\\ 🙂")), literal)
+	check(list("?q=" + url.QueryEscape(needle) + "&city=ho%20chi"))
+	check(list("?q="+url.QueryEscape(needle)+"&city=ho%20chi%20minh&minPrice=200&maxPrice=200"), literal)
+	// Reverse the block direction and verify the same public result.
+	if _, e = db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", users[2], users[1]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", users[1], users[2]); e != nil {
+		t.Fatal(e)
+	}
+	check(list("?q="+url.QueryEscape(needle)), literal)
+	// Owners retain access to drafts/moderated products, with the latter reported as archived.
+	mine := authx.Middleware(secret, http.HandlerFunc(s.marketProductsMine))
+	r := httptest.NewRequest("GET", "/api/marketplace/products/mine?q="+url.QueryEscape(needle), nil).WithContext(ctx)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	mine.ServeHTTP(w, r)
+	var own page
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if e = json.Unmarshal(w.Body.Bytes(), &own); e != nil {
+		t.Fatal(e)
+	}
+	check(own, removed, draft)
+	if own.Products[0].Status != "archived" || own.Products[1].Status != "draft" {
+		t.Fatal(own.Products)
+	}
+	long := strings.Repeat("à", 120)
+	longID := insert(users[0], 200, city, district, "new", "electronics", "published", false)
+	if _, e = db.Exec(ctx, "UPDATE market_products SET title=$2 WHERE id=$1", longID, long); e != nil {
+		t.Fatal(e)
+	}
+	check(list("?q="+url.QueryEscape(strings.Repeat("a", 120))), longID)
+	req("?q="+url.QueryEscape(strings.Repeat("a", 121)), 400)
+	req("?q="+url.QueryEscape("x\x00y"), 400)
+
+	t.Run("precise_int64_price_cursors", func(t *testing.T) {
+		prices := []int64{1, 9007199254740991, 9007199254740992, 9007199254740993, 9007199254740993, math.MaxInt64}
+		var products []int64
+		wantPrice := map[int64]int64{}
+		for _, price := range prices {
+			id := insert(users[0], price, city, district, "new", "esim_tickets", "published", false)
+			products = append(products, id)
+			wantPrice[id] = price
+			if _, err := db.Exec(ctx, "UPDATE market_products SET title='Large integer travel ticket fixture' WHERE id=$1", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snapshot := func() string {
+			t.Helper()
+			var rows string
+			if err := db.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(p) ORDER BY id)::text FROM market_products p WHERE id=ANY($1::bigint[])", products).Scan(&rows); err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		before := snapshot()
+		path := "?category=esim_tickets&q=large+integer+travel+ticket+fixture"
+		for _, tc := range []struct {
+			sort string
+			want []int64
+		}{
+			{"price_asc", []int64{products[0], products[1], products[2], products[4], products[3], products[5]}},
+			{"price_desc", []int64{products[5], products[4], products[3], products[2], products[1], products[0]}},
+		} {
+			query := path + "&sort=" + tc.sort + "&minPrice=0&maxPrice=9223372036854775807&limit=2"
+			cursor := ""
+			for offset := 0; offset < len(tc.want); offset += 2 {
+				p := list(query + cursor)
+				check(p, tc.want[offset:offset+2]...)
+				for _, item := range p.Products {
+					if item.PriceAmount != wantPrice[item.ID] || item.PriceUnit != "VND" {
+						t.Fatalf("precision lost for product %d", item.ID)
+					}
+				}
+				lastID := tc.want[offset+1]
+				if offset+2 < len(tc.want) {
+					if p.NextBefore == nil || p.NextBeforePrice == nil || *p.NextBefore != lastID || *p.NextBeforePrice != wantPrice[lastID] {
+						t.Fatal("price cursor rounded or mismatched")
+					}
+					cursor = fmt.Sprintf("&before=%d&beforePrice=%d", *p.NextBefore, *p.NextBeforePrice)
+				} else if p.NextBefore != nil || p.NextBeforePrice != nil {
+					t.Fatal("unexpected terminal price cursor")
+				}
+			}
+		}
+		check(list(path+"&minPrice=9007199254740993&maxPrice=9007199254740993"), products[4], products[3])
+		check(list(path+"&minPrice=9223372036854775807&maxPrice=9223372036854775807"), products[5])
+		check(list(path + "&maxPrice=0"))
+		if snapshot() != before {
+			t.Fatal("price filtering changed stored products")
+		}
+	})
 	// An isolated synthetic catalog exercises representative SQL and records its plan.
 	// No production catalog or customer data is read.
 	if _, e = db.Exec(ctx, `INSERT INTO market_products(seller_id,title,description,price_amount,price_unit,stock,status,city,district,item_condition,category)

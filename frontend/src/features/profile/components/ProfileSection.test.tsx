@@ -30,7 +30,7 @@ it('loads Friends on cold /profile open at 390px, after quick profile summary', 
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const apiFetch = vi.fn(async () => new Response(JSON.stringify([friend]), { status: 200 }))
+  const apiFetch = vi.fn(async () => Response.json({ has: { "friendConnections:friends": [friend.id] }, object: { friendConnections: { [friend.id]: friend } } }))
   const session = {
     sessionId: 'session-1',
     user: { username: 'me', displayName: 'Me', email: 'me@example.test' },
@@ -71,7 +71,7 @@ it('loads Friends on cold /profile open at 390px, after quick profile summary', 
 
   try {
     await act(async () => root.render(<MemoryRouter><ProfileSection {...props} /></MemoryRouter>))
-    expect(apiFetch).toHaveBeenCalledWith('/api/friends', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/entities/friends', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
     expect(host.textContent).toContain('Friend 42')
     const hero = host.querySelector('[data-testid="profile-hero"]')!
     const friends = host.querySelector('section[aria-label]')!

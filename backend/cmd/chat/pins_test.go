@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -69,8 +70,13 @@ func TestChatPinsIntegration(t *testing.T) {
 	if dbURL == "" || redisAddr == "" {
 		t.Skip("set CHATNET_TEST_DATABASE_URL and CHATNET_TEST_REDIS_ADDR for integration")
 	}
-	ctx := context.Background()
-	db, err := pgxpool.New(ctx, dbURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cfg, err := disposableChatDBConfig(dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +156,7 @@ func TestChatPinsIntegration(t *testing.T) {
 	}
 	request := func(actor int, method, path string) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(method, path, nil)
+		req := httptest.NewRequest(method, path, nil).WithContext(ctx)
 		req.Header.Set("Authorization", "Bearer "+tokens[actor])
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, req)
@@ -164,9 +170,126 @@ func TestChatPinsIntegration(t *testing.T) {
 		}
 		return response
 	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := db.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	subs := make([]*redis.PubSub, len(userIDs))
+	for i, id := range userIDs {
+		subs[i] = rdb.Subscribe(ctx, userChannel(id))
+		defer subs[i].Close()
+		if _, e := subs[i].Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	checkEvents := func(kind string, room, message int64, recipients ...int) {
+		t.Helper()
+		for i, sub := range subs {
+			marker := fmt.Sprintf("pin-fixture-%d-%d-%d", room, i, time.Now().UnixNano())
+			deadline, done := context.WithTimeout(ctx, 3*time.Second)
+			if n, e := rdb.Publish(deadline, userChannel(userIDs[i]), marker).Result(); e != nil || n != 1 {
+				done()
+				t.Fatalf("pin marker subscribers=%d: %v", n, e)
+			}
+			seen := 0
+			for {
+				msg, e := sub.ReceiveMessage(deadline)
+				if e != nil {
+					done()
+					t.Fatal(e)
+				}
+				if msg.Payload == marker {
+					break
+				}
+				var evt realtimeEvent
+				if json.Unmarshal([]byte(msg.Payload), &evt) != nil || evt.Type != kind || evt.ConversationID != room || evt.MessageID != message || evt.Message != nil {
+					done()
+					t.Fatalf("unexpected pin event to actor %d", i)
+				}
+				seen++
+			}
+			done()
+			n := 0
+			if slices.Contains(recipients, i) {
+				n = 1
+			}
+			if seen != n {
+				t.Fatalf("pin events actor %d got %d want %d", i, seen, n)
+			}
+		}
+	}
+	personalSnapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'members',(SELECT jsonb_agg(to_jsonb(cm) ORDER BY cm.user_id) FROM conversation_members cm WHERE conversation_id=$1),
+ 'archives',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.user_id) FROM conversation_archives a WHERE conversation_id=$1))::text`, directID).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	personalView := func() []string {
+		t.Helper()
+		var view []string
+		for i := 0; i < 2; i++ {
+			view = append(view, assert(i, "GET", fmt.Sprintf("/api/conversations?id=%d", directID), 200).Body.String())
+		}
+		return view
+	}
+	sharedSnapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.message_id) FROM message_pins p WHERE message_id=$1),
+ 'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM group_admin_audit a WHERE conversation_id=$2))::text`, msgID, groupID).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	sharedView := func() []string {
+		t.Helper()
+		var view []string
+		for i := 0; i < 3; i++ {
+			view = append(view, assert(i, "GET", fmt.Sprintf("/api/conversations/%d/pins", groupID), 200).Body.String())
+		}
+		return view
+	}
+	fault := func(table, event, predicate string, actor int, method, path string, snapshot func() string, view func() []string) {
+		t.Helper()
+		before, beforeView := snapshot(), view()
+		ident := fmt.Sprintf("pin_fixture_commit_%d", msgID)
+		exec("CREATE FUNCTION " + ident + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture pin commit fault'; END $$")
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP FUNCTION "+ident+"()"); e != nil {
+				t.Error(e)
+			}
+		}()
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", ident, event, table, predicate, ident))
+		defer func() {
+			if _, e := db.Exec(context.Background(), "DROP TRIGGER "+ident+" ON "+table); e != nil {
+				t.Error(e)
+			}
+		}()
+		assert(actor, method, path, 500)
+		if snapshot() != before || !slices.Equal(view(), beforeView) {
+			t.Fatal("pin commit failure changed rows or member views")
+		}
+		checkEvents("", 0, 0)
+	}
+	// Pinning is coupled to unarchiving only the acting member.
+	exec("INSERT INTO conversation_archives(conversation_id,user_id,archived_at) VALUES($1,$2,'2026-12-01T00:00:00Z'),($1,$3,'2026-12-02T00:00:00Z')", directID, userIDs[0], userIDs[1])
+	personalPredicate := fmt.Sprintf("NEW.conversation_id=%d AND NEW.user_id=%d AND NEW.pinned_at IS DISTINCT FROM OLD.pinned_at", directID, userIDs[0])
 	directPath := fmt.Sprintf("/api/conversations/%d/pin", directID)
+	fault("conversation_members", "UPDATE", personalPredicate, 0, "PUT", directPath, personalSnapshot, personalView)
 	assert(0, "PUT", directPath, 200)
 	assert(3, "PUT", directPath, 403)
+	checkEvents("conversation.updated", directID, 0, 0)
+	var archives, peerArchive int
+	if e := db.QueryRow(ctx, "SELECT count(*),count(*) FILTER(WHERE user_id=$2 AND archived_at='2026-12-02T00:00:00Z') FROM conversation_archives WHERE conversation_id=$1", directID, userIDs[1]).Scan(&archives, &peerArchive); e != nil || archives != 1 || peerArchive != 1 {
+		t.Fatalf("pin did not preserve the peer archive: %d/%d %v", archives, peerArchive, e)
+	}
 	for actor, wantPin := range []bool{true, false} {
 		response := assert(actor, "GET", fmt.Sprintf("/api/conversations?id=%d", directID), 200)
 		var cs []conversation
@@ -175,29 +298,32 @@ func TestChatPinsIntegration(t *testing.T) {
 			t.Fatalf("per-user pinned conversations actor=%d: %s / %v", actor, response.Body.String(), err)
 		}
 	}
+	fault("conversation_members", "UPDATE", personalPredicate, 0, "DELETE", directPath, personalSnapshot, personalView)
 	assert(0, "DELETE", directPath, 200)
+	checkEvents("conversation.updated", directID, 0, 0)
+	var pinned int
+	if e := db.QueryRow(ctx, "SELECT count(*) FILTER(WHERE pinned_at IS NOT NULL) FROM conversation_members WHERE conversation_id=$1", directID).Scan(&pinned); e != nil || pinned != 0 {
+		t.Fatalf("unpin did not clear personal pin: %d %v", pinned, e)
+	}
+	if e := db.QueryRow(ctx, "SELECT count(*),count(*) FILTER(WHERE user_id=$2 AND archived_at='2026-12-02T00:00:00Z') FROM conversation_archives WHERE conversation_id=$1", directID, userIDs[1]).Scan(&archives, &peerArchive); e != nil || archives != 1 || peerArchive != 1 {
+		t.Fatalf("unpin changed archive: %d/%d %v", archives, peerArchive, e)
+	}
 
 	msgPath := fmt.Sprintf("/api/messages/%d/pin", msgID)
 	pinsPath := fmt.Sprintf("/api/conversations/%d/pins", groupID)
-	// Check that the same SSE signal reaches another member's subscribed device.
-	sub := rdb.Subscribe(ctx, userChannel(userIDs[2]))
-	defer sub.Close()
-	if _, err := sub.Receive(ctx); err != nil {
-		t.Fatal(err)
+	pinPredicate := func(action string) string {
+		return fmt.Sprintf("NEW.conversation_id=%d AND NEW.action='%s' AND NEW.details->>'messageId'='%d'", groupID, action, msgID)
 	}
+	fault("group_admin_audit", "INSERT", pinPredicate("message.pinned"), 2, "PUT", msgPath, sharedSnapshot, sharedView)
 	assert(2, "PUT", msgPath, 200) // ordinary group member can pin
 	assert(3, "PUT", msgPath, 403) // non-member still forbidden
-	select {
-	case item := <-sub.Channel():
-		var event realtimeEvent
-		if err := json.Unmarshal([]byte(item.Payload), &event); err != nil ||
-			event.Type != "pins.updated" || event.ConversationID != groupID || event.Message != nil {
-			t.Fatalf("unexpected SSE pin event: %s / %v", item.Payload, err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("group member did not receive pins.updated")
-	}
+	checkEvents("pins.updated", groupID, msgID, 0, 1, 2)
+	pinnedState := sharedSnapshot()
 	assert(0, "PUT", msgPath, 200) // owner re-pinning is idempotent
+	checkEvents("", 0, 0)
+	if sharedSnapshot() != pinnedState {
+		t.Fatal("duplicate pin changed pin or audit metadata")
+	}
 	var auditCount int
 	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM group_admin_audit
 		WHERE conversation_id=$1 AND action='message.pinned'`, groupID).Scan(&auditCount); err != nil || auditCount != 1 {
@@ -211,8 +337,15 @@ func TestChatPinsIntegration(t *testing.T) {
 		t.Fatalf("group member cannot see pin: %s / %v", response.Body.String(), err)
 	}
 	assert(3, "GET", pinsPath, 403)
+	fault("group_admin_audit", "INSERT", pinPredicate("message.unpinned"), 2, "DELETE", msgPath, sharedSnapshot, sharedView)
 	assert(2, "DELETE", msgPath, 200) // ordinary group member can unpin
+	checkEvents("pins.updated", groupID, msgID, 0, 1, 2)
+	unpinnedState := sharedSnapshot()
 	assert(1, "DELETE", msgPath, 200) // admin unpinning is idempotent
+	checkEvents("", 0, 0)
+	if sharedSnapshot() != unpinnedState {
+		t.Fatal("duplicate unpin changed audit metadata")
+	}
 	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM group_admin_audit
 		WHERE conversation_id=$1 AND action='message.unpinned'`, groupID).Scan(&auditCount); err != nil || auditCount != 1 {
 		t.Fatalf("missing group unpin audit: count=%d err=%v", auditCount, err)
@@ -222,6 +355,7 @@ func TestChatPinsIntegration(t *testing.T) {
 		t.Fatalf("unpin did not remove pin: %s", response.Body.String())
 	}
 	assert(1, "PUT", msgPath, 200)
+	checkEvents("pins.updated", groupID, msgID, 0, 1, 2)
 
 	// Privacy: a message from someone who blocked the viewer must not appear in pins.
 	if _, err := db.Exec(ctx, `INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)`, userIDs[2], userIDs[0]); err != nil {

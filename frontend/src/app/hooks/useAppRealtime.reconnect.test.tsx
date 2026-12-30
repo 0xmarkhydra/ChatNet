@@ -13,7 +13,7 @@ class TestEventSource {
   onopen: (() => void) | null = null
   onerror: (() => void) | null = null
   closed = false
-  constructor(_url: string) { TestEventSource.instances.push(this) }
+  constructor(readonly url: string) { TestEventSource.instances.push(this) }
   private readonly target = new EventTarget()
   addEventListener(name: string, listener: EventListener) {
     this.target.addEventListener(name, listener)
@@ -26,7 +26,10 @@ class TestEventSource {
       const data = lines.find(line => line.startsWith('data: '))
       if (!data) continue
       const event = lines.find(line => line.startsWith('event: '))
-      this.target.dispatchEvent(new MessageEvent(event?.slice(7) ?? 'message', { data: data.slice(6) }))
+      const id = lines.find(line => line.startsWith('id: '))
+      this.target.dispatchEvent(new MessageEvent(event?.slice(7) ?? 'message', {
+        data: data.slice(6), lastEventId: id?.slice(4) ?? '',
+      }))
     }
   }
   close() { this.closed = true }
@@ -84,6 +87,20 @@ async function setup() {
 }
 
 describe('SSE reconnect backfill signal', () => {
+  it('resumes after the applied frame and reconciles when the server requests resync', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    try {
+      await act(async () => app.transport.replay('id: 123-1\nevent: update\ndata: {"type":"conversation.typing"}\n\n'))
+      await act(async () => { app.transport.onerror?.(); await vi.advanceTimersByTimeAsync(2000) })
+      const resumed = TestEventSource.instances[1]
+      expect(resumed.url).toContain('after=123-1')
+      await act(async () => resumed.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      expect(app.opts.refreshConversations).toHaveBeenCalled()
+      await act(async () => { resumed.onerror?.(); await vi.advanceTimersByTimeAsync(2000) })
+      expect(TestEventSource.instances[2].url).toContain('after=124-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
   it('does not refetch history on initial open but signals on actual reopen', async () => {
     const app = await setup()
     try {
@@ -101,6 +118,76 @@ describe('SSE reconnect backfill signal', () => {
       await act(async () => app.transport.onopen?.())
       expect(app.events).toEqual(['A'])
     } finally { await app.close() }
+  })
+
+  it('throttles session checks during repeated connection errors and resets on reopen', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    const app = await setup()
+    try {
+      await act(async () => app.transport.onopen?.())
+      for (const time of [100_001, 110_000, 129_999]) {
+        now.mockReturnValue(time)
+        await act(async () => app.transport.onerror?.())
+      }
+      expect(app.opts.checkSession).not.toHaveBeenCalled()
+      now.mockReturnValue(130_000)
+      await act(async () => app.transport.onerror?.())
+      expect(app.opts.checkSession).toHaveBeenCalledTimes(1)
+      now.mockReturnValue(159_999)
+      await act(async () => app.transport.onerror?.())
+      expect(app.opts.checkSession).toHaveBeenCalledTimes(1)
+      now.mockReturnValue(160_000)
+      await act(async () => app.transport.onerror?.())
+      expect(app.opts.checkSession).toHaveBeenCalledTimes(2)
+      expect(app.events).toEqual([])
+      now.mockReturnValue(170_000)
+      await act(async () => app.transport.onopen?.())
+      expect(app.events).toEqual(['A'])
+      now.mockReturnValue(199_999)
+      await act(async () => app.transport.onerror?.())
+      expect(app.opts.checkSession).toHaveBeenCalledTimes(2)
+      now.mockReturnValue(200_000)
+      await act(async () => app.transport.onerror?.())
+      expect(app.opts.checkSession).toHaveBeenCalledTimes(3)
+      expect(TestEventSource.instances).toHaveLength(1)
+    } finally { await app.close() }
+  })
+
+  it('removes reconnect-related listeners and refresh timers on cleanup', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const app = await setup()
+    try {
+      await act(async () => app.transport.onopen?.())
+      await act(async () => window.dispatchEvent(new Event('online')))
+      const counts = [
+        vi.mocked(app.opts.reconcileConversationMemberships).mock.calls.length,
+        vi.mocked(app.opts.refreshConversations).mock.calls.length,
+        vi.mocked(app.opts.refreshCategoryConversations).mock.calls.length,
+        vi.mocked(app.opts.checkSession).mock.calls.length,
+      ]
+      await app.close()
+      await act(async () => {
+        window.dispatchEvent(new Event('online'))
+        document.dispatchEvent(new Event('visibilitychange'))
+        app.transport.onerror?.()
+        app.transport.onopen?.()
+        await vi.advanceTimersByTimeAsync(180_000)
+      })
+      expect([
+        vi.mocked(app.opts.reconcileConversationMemberships).mock.calls.length,
+        vi.mocked(app.opts.refreshConversations).mock.calls.length,
+        vi.mocked(app.opts.refreshCategoryConversations).mock.calls.length,
+        vi.mocked(app.opts.checkSession).mock.calls.length,
+      ]).toEqual(counts)
+      expect(app.events).toEqual([])
+      expect(app.transport.closed).toBe(true)
+      expect(TestEventSource.instances).toHaveLength(1)
+    } finally {
+      if (!app.transport.closed) await app.close()
+      vi.useRealTimers()
+    }
   })
 
   it('does not signal from an old session or after cleanup', async () => {

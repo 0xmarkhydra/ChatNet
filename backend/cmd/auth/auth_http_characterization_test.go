@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/routecontract"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -86,7 +87,22 @@ func TestAuthHTTPCharacterizationIntegration(t *testing.T) {
 		RefreshToken string `json:"refreshToken"`
 		User         map[string]any
 	}
-	_ = json.Unmarshal(login.Body.Bytes(), &session)
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal("invalid fixture login response")
+	}
+	claims, err := authx.Parse("char-secret", session.Token)
+	if err != nil || claims.UserID != userID || claims.SessionID == "" {
+		t.Fatal("invalid issued fixture session")
+	}
+	active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", userID, claims.SessionID)
+	revoked := fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", userID, claims.SessionID)
+	t.Cleanup(func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if err := rdb.Del(cleanup, active, revoked).Err(); err != nil {
+			t.Error("clean characterization fixture session keys failed")
+		}
+	})
 	userKeys := make([]string, 0, len(session.User))
 	for k := range session.User {
 		userKeys = append(userKeys, k)
@@ -119,5 +135,8 @@ func TestAuthHTTPCharacterizationIntegration(t *testing.T) {
 	expect("list after logout", do("POST", "/api/auth/sessions/list", fmt.Sprintf(`{"refreshToken":%q}`, session.RefreshToken), ""), 401, "error")
 	if http.StatusNoContent != logout.Code || logout.Body.Len() != 0 {
 		t.Fatal("logout must return an empty 204")
+	}
+	if ttl, err := rdb.TTL(ctx, revoked).Result(); err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+		t.Fatal("logout marker must outlive access token", err)
 	}
 }

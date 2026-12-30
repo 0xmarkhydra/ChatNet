@@ -98,7 +98,7 @@ export default function ProfileDetailsCard({
               variant="outline"
               size="sm"
               onClick={onEdit}
-              className="min-h-9 rounded-full! border-dashed px-2! text-ui-caption! text-muted-foreground hover:text-primary"
+              className="min-h-9 rounded-full! border-dashed px-2 text-ui-caption! text-muted-foreground hover:text-primary"
             >
               <Plus size={14} />
               {label}

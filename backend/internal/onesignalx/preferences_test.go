@@ -79,6 +79,50 @@ func TestNotificationPreferencesCategoryAndQuietHours(t *testing.T) {
 	}
 }
 
+// Quiet hours use the traveler's selected wall clock, including skipped
+// and repeated hours and offsets that are not whole hours.
+func TestQuietHoursTravelTimeZoneBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, zone, start, end, now string
+		allowed                     bool
+	}{
+		{"spring_before_start", "America/New_York", "01:30", "03:00", "2025-03-09T06:29:59Z", true},
+		{"spring_exact_start", "America/New_York", "01:30", "03:00", "2025-03-09T06:30:00Z", false},
+		{"spring_before_jump", "America/New_York", "01:30", "03:00", "2025-03-09T06:59:59Z", false},
+		{"spring_after_jump", "America/New_York", "01:30", "03:00", "2025-03-09T07:00:00Z", true},
+		{"fall_before_first_start", "America/New_York", "01:30", "02:00", "2025-11-02T05:29:59Z", true},
+		{"fall_first_start", "America/New_York", "01:30", "02:00", "2025-11-02T05:30:00Z", false},
+		{"fall_before_repeated_hour", "America/New_York", "01:30", "02:00", "2025-11-02T05:59:59Z", false},
+		{"fall_repeated_hour", "America/New_York", "01:30", "02:00", "2025-11-02T06:00:00Z", true},
+		{"fall_second_start", "America/New_York", "01:30", "02:00", "2025-11-02T06:30:00Z", false},
+		{"fall_exact_end", "America/New_York", "01:30", "02:00", "2025-11-02T07:00:00Z", true},
+		{"fractional_before_start", "Asia/Kathmandu", "22:30", "07:15", "2025-07-01T16:44:59Z", true},
+		{"fractional_exact_start", "Asia/Kathmandu", "22:30", "07:15", "2025-07-01T16:45:00Z", false},
+		{"fractional_before_end", "Asia/Kathmandu", "22:30", "07:15", "2025-07-02T01:29:59Z", false},
+		{"fractional_exact_end", "Asia/Kathmandu", "22:30", "07:15", "2025-07-02T01:30:00Z", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now, err := time.Parse(time.RFC3339, tc.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := DefaultPreferences()
+			p.QuietHours = QuietHours{true, tc.start, tc.end, tc.zone}
+			if !p.Valid() {
+				t.Fatal("valid travel time zone rejected")
+			}
+			for _, category := range []Category{DirectMessages, GroupMessages, FriendRequests, PostActivity, TravelActivity, OrderActivity} {
+				if p.allows(category, now) != tc.allowed {
+					t.Fatalf("quiet hours mismatch for %s at %s", category, tc.now)
+				}
+			}
+			if !p.allows(Calls, now) {
+				t.Fatal("quiet hours unexpectedly disabled calls")
+			}
+		})
+	}
+}
+
 func TestPrivateNotificationRemovesPreview(t *testing.T) {
 	n := Notification{Title: "synthetic group", Body: "synthetic sender: private message", URL: "https://example.invalid/?conversation=1", Data: map[string]any{"type": "message", "conversationId": int64(1), "messageId": int64(2), "senderName": "synthetic sender", "text": "private message"}}
 	private := privateNotification(n)
@@ -88,6 +132,18 @@ func TestPrivateNotificationRemovesPreview(t *testing.T) {
 	}
 	if len(n.Data) != 5 || n.Title != "synthetic group" {
 		t.Fatal("original notification mutated")
+	}
+
+	for _, c := range []struct{ data, want map[string]any }{
+		{map[string]any{"type": "event_updated", "eventId": int64(3), "title": "private event"}, map[string]any{"type": "event_updated", "eventId": int64(3)}},
+		{map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4), "stageDay": "2026-12-30"},
+			map[string]any{"type": "travel_stage_changed", "tripId": "00000000-0000-4000-8000-000000000001", "tripOwnerId": int64(4)}},
+		{map[string]any{"type": "order_status", "orderId": int64(5), "orderStatus": "shipping", "notificationSource": "order", "notificationId": int64(6)},
+			map[string]any{"type": "order_status", "orderId": int64(5), "notificationSource": "order", "notificationId": int64(6)}},
+	} {
+		if got := privateNotification(Notification{Data: c.data}).Data; !reflect.DeepEqual(got, c.want) {
+			t.Fatalf("private routing data = %v, want %v", got, c.want)
+		}
 	}
 }
 
@@ -146,7 +202,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 	type payload struct {
 		IDs                []string `json:"include_subscription_ids"`
 		Headings, Contents map[string]string
-		URL                string
+		URL                string `json:"web_url"`
 		Data               map[string]any
 	}
 	got := map[string]payload{}
@@ -210,7 +266,7 @@ func TestLockedConversationPushIntegration(t *testing.T) {
 	if v, ok := got[subscriptions[1]]; !ok || v.Contents["en"] != tn.Body {
 		t.Fatal("travel preview missing")
 	}
-	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == tn.Body || len(v.Data) != 1 || v.Data["type"] != "travel_stage_changed" {
+	if v, ok := got[subscriptions[2]]; !ok || v.Contents["en"] == tn.Body || len(v.Data) != 2 || v.Data["type"] != "travel_stage_changed" || v.Data["tripId"] != "private-trip" {
 		t.Fatal("hidden travel preview leaked", v)
 	}
 	p, err = LoadPreferences(ctx, db, users[0])

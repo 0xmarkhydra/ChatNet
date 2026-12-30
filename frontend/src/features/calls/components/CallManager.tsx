@@ -97,10 +97,13 @@ export default function CallManager({
   useEffect(() => {
     if (!token) return
     refresh()
-    const source = new EventSource(`${apiBase}/api/events?token=${encodeURIComponent(token)}`)
-    const onCallEvent = (event: MessageEvent) => {
+    // useAppRealtime owns the tab's only SSE connection and re-broadcasts its frames.
+    const onCallEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId?: string; data?: string }>).detail
+      if (!detail || typeof detail.data !== 'string') return
+      if (sessionId && detail.sessionId && detail.sessionId !== sessionId) return
       try {
-        const payload = JSON.parse(event.data) as CallRealtimeEvent
+        const payload = JSON.parse(detail.data) as CallRealtimeEvent
         if (!payload.type?.startsWith('call.')) return
         if (payload.type === 'call.ended') {
           if (payload.callId === incoming?.id) setIncoming(null)
@@ -112,10 +115,8 @@ export default function CallManager({
         // Ignore unrelated SSE payloads.
       }
     }
-    // Chat sends named "update" events, not default "message" events.
-    source.addEventListener('update', onCallEvent)
-    source.onmessage = onCallEvent
-    source.onopen = () => refresh()
+    window.addEventListener('chatnet:realtime-update', onCallEvent)
+    window.addEventListener('chatnet:sse-reconnected', refresh)
     // Recover missed ringing calls after SSE disconnects or background-tab suspension.
     const poll = window.setInterval(() => {
       if (document.visibilityState === 'visible') refresh()
@@ -126,9 +127,10 @@ export default function CallManager({
       refreshGeneration.current += 1
       window.clearInterval(poll)
       window.removeEventListener('focus', onFocus)
-      source.close()
+      window.removeEventListener('chatnet:realtime-update', onCallEvent)
+      window.removeEventListener('chatnet:sse-reconnected', refresh)
     }
-  }, [active?.id, apiBase, incoming?.id, refresh, token, userId])
+  }, [active?.id, incoming?.id, refresh, sessionId, token, userId])
 
   useEffect(() => {
     const onStart = (event: Event) => {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestThreadPartsIntegration(t *testing.T) {
 
 	const secret = "thread-parts-integration-test-key"
 	var ids [2]int64
-	var tokens [2]string
+	var tokens [3]string
 	for i := range ids {
 		name := fmt.Sprintf("thread_%d_%d", time.Now().UnixNano(), i)
 		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
@@ -62,6 +63,12 @@ func TestThreadPartsIntegration(t *testing.T) {
 		tokens[i], err = authx.Sign(secret, id, name, name)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 0 {
+			tokens[2], err = authx.Sign(secret, id, name, name, "thread-fixture-second-device")
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	var rootID int64
@@ -133,6 +140,75 @@ func TestThreadPartsIntegration(t *testing.T) {
 	if !found {
 		t.Fatal("feed did not carry the thread parts")
 	}
+
+	// Fill the remaining positions using both synthetic author tokens. A
+	// full thread must survive retries and migration replay without changing
+	// earlier part IDs, timestamps, or content.
+	expected := slices.Clone(detail.ThreadParts)
+	payload := func(position int, content string) string {
+		t.Helper()
+		b, err := json.Marshal(map[string]any{"position": position, "content": content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for position := 4; position <= 10; position++ {
+		content := fmt.Sprintf("Phần %d · 日本 🌍", position)
+		if position == 10 {
+			content = strings.Repeat("🌍", 5000)
+		}
+		actor := 2 * (position % 2)
+		added := readPost(request(actor, "POST", partsPath, payload(position, " "+content+" "), 201))
+		if len(added.ThreadParts) != position-1 || !slices.Equal(added.ThreadParts[:len(expected)], expected) {
+			t.Fatalf("append %d changed prior parts", position)
+		}
+		part := added.ThreadParts[len(expected)]
+		if part.ID <= 0 || part.Position != position || part.Content != content || part.CreatedAt.IsZero() {
+			t.Fatalf("append %d did not retain exact content or identity", position)
+		}
+		expected = append(expected, part)
+	}
+	checkFull := func() {
+		t.Helper()
+		for _, actor := range []int{0, 1, 2} {
+			p := readPost(request(actor, "GET", fmt.Sprintf("/api/posts/%d", rootID), "", 200))
+			if p.Content != "phần 1" || !slices.Equal(p.ThreadParts, expected) {
+				t.Fatalf("actor %d: thread detail differs", actor)
+			}
+			var posts []post
+			if err := json.Unmarshal(request(actor, "GET", "/api/posts?scope=public&q=ph%E1%BA%A7n%201", "", 200), &posts); err != nil {
+				t.Fatal(err)
+			}
+			seen := 0
+			for _, p := range posts {
+				if p.ID == rootID {
+					seen++
+					if p.Content != "phần 1" || !slices.Equal(p.ThreadParts, expected) {
+						t.Fatalf("actor %d: thread feed differs", actor)
+					}
+				}
+			}
+			if seen != 1 {
+				t.Fatalf("actor %d: root appears %d times", actor, seen)
+			}
+		}
+	}
+	checkFull()
+	for _, part := range expected {
+		p := readPost(request(2, "POST", partsPath, payload(part.Position, part.Content), 200))
+		if !slices.Equal(p.ThreadParts, expected) {
+			t.Fatalf("full thread replay changed part %d", part.Position)
+		}
+	}
+	request(0, "POST", partsPath, payload(11, "extra"), 400)
+	request(2, "POST", partsPath, payload(10, strings.Repeat("🌍", 5001)), 400)
+	request(0, "POST", partsPath, payload(10, "different"), 409)
+	checkFull()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	checkFull()
 
 	// A repost can't be continued as a thread.
 	quote := readPost(request(1, "POST", fmt.Sprintf("/api/posts/%d/repost", rootID), `{"kind":"quick"}`, 201))

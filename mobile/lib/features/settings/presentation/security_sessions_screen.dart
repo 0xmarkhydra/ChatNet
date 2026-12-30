@@ -150,7 +150,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
               ? text('account.passwordSet')
               : text('account.passwordChangedOn').replaceAll(
                   '{date}',
-                  '${changed.day}/${changed.month}/${changed.year}',
+                  MaterialLocalizations.of(context).formatCompactDate(changed),
                 ),
           onTap: ready ? _openPassword : null,
         ),
@@ -299,8 +299,8 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                         key: const ValueKey('security-revoke-others'),
                         onPressed: busy ? null : _revokeOthers,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: socoRed,
-                          side: const BorderSide(color: socoRed),
+                          foregroundColor: context.sovo.danger,
+                          side: BorderSide(color: context.sovo.danger),
                           minimumSize: const Size.fromHeight(44),
                         ),
                         child: Text(tr(context, 'security.revokeOthers')),
@@ -396,15 +396,15 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
             ? tr(context, 'security.currentDevice')
             : (seen == null
                   ? ''
-                  : '${seen.day}/${seen.month} ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
+                  : '${MaterialLocalizations.of(context).formatShortMonthDay(seen)} · ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
       ),
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 112),
         child: current
             ? Text(
                 tr(context, 'security.inUse'),
-                style: const TextStyle(
-                  color: socoTeal,
+                style: TextStyle(
+                  color: context.sovo.accent,
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
                 ),
@@ -414,7 +414,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                 style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
                 child: Text(
                   tr(context, 'security.logout'),
-                  style: const TextStyle(color: socoRed),
+                  style: TextStyle(color: context.sovo.danger),
                 ),
               ),
       ),

@@ -15,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/objectstore"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -117,14 +118,102 @@ func TestContactCardsIntegration(t *testing.T) {
 	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2])
 	call(0, "POST", base, input, 404)
 	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[0], ids[2])
+	// A failed structured payload commit must not publish a partial card,
+	// clear the recipient's archive, or consume its idempotency key.
+	exec("INSERT INTO conversation_archives(conversation_id,user_id) VALUES($1,$2)", room, ids[1])
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if e := db.QueryRow(ctx, `SELECT jsonb_build_object(
+			'messages',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM messages m WHERE conversation_id=$1),
+			'payloads',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.message_id) FROM message_structured_data d JOIN messages m ON m.id=d.message_id WHERE m.conversation_id=$1),
+			'archives',(SELECT jsonb_agg(to_jsonb(a) ORDER BY user_id) FROM conversation_archives a WHERE conversation_id=$1),
+			'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY user_id) FROM conversation_members m WHERE conversation_id=$1))::text`, room).Scan(&state); e != nil {
+			t.Fatal(e)
+		}
+		return state
+	}
+	channels := make([]string, len(ids))
+	for i, id := range ids {
+		channels[i] = authx.UserChannel(id)
+	}
+	sub := rdb.Subscribe(ctx, channels...)
+	defer sub.Close()
+	for range channels {
+		if _, e := sub.Receive(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	checkEvents := func(messageID int64) {
+		t.Helper()
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		marker := "card-fixture-" + uuid.NewString()
+		if n, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || n != 1 {
+			t.Fatal("card fixture barrier failed", e)
+		}
+		counts := map[string]int{}
+		for {
+			m, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if m.Channel == channels[0] && m.Payload == marker {
+				break
+			}
+			var event realtimeEvent
+			if messageID == 0 || json.Unmarshal([]byte(m.Payload), &event) != nil || event.ConversationID != room || m.Channel != channels[0] && m.Channel != channels[1] {
+				t.Fatal("unexpected contact card event")
+			}
+			switch event.Type {
+			case "message":
+				if event.Message == nil || event.Message.ID != messageID || event.Message.Kind != "contact_card" {
+					t.Fatal("wrong contact card event payload")
+				}
+			case "conversation.updated":
+				if m.Channel != channels[1] {
+					t.Fatal("archive event reached wrong member")
+				}
+			default:
+				t.Fatal("unexpected contact card event type")
+			}
+			counts[m.Channel+":"+event.Type]++
+		}
+		if messageID != 0 && (len(counts) != 3 || counts[channels[0]+":message"] != 1 || counts[channels[1]+":message"] != 1 || counts[channels[1]+":conversation.updated"] != 1) {
+			t.Fatal("missing or duplicate contact card events", counts)
+		}
+	}
+	before := snapshot()
+	func() {
+		name := fmt.Sprintf("fixture_card_commit_%d", room)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture card commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON message_structured_data DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((NEW.payload->>'userId')::bigint=%d) EXECUTE FUNCTION %s()", name, ids[2], name))
+		defer exec("DROP TRIGGER " + name + " ON message_structured_data")
+		call(0, "POST", base, input, 503)
+		if snapshot() != before {
+			t.Fatal("failed card commit changed durable state")
+		}
+		checkEvents(0)
+	}()
 	var msg, repeat message
 	if err = json.Unmarshal(call(0, "POST", base, input, 201), &msg); err != nil || msg.Kind != "contact_card" || msg.ID == 0 {
 		t.Fatal(msg, err)
 	}
+	checkEvents(msg.ID)
+	var archiveCount int
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM conversation_archives WHERE conversation_id=$1 AND user_id=$2", room, ids[1]).Scan(&archiveCount); err != nil || archiveCount != 0 {
+		t.Fatal("successful card did not unarchive recipient", err)
+	}
+	committed := snapshot()
 	if err = json.Unmarshal(call(0, "POST", base, input, 200), &repeat); err != nil || repeat.ID != msg.ID {
 		t.Fatal("retry duplicated", repeat, err)
 	}
 	call(0, "POST", base, fmt.Sprintf(`{"userId":%d,"clientId":"card"}`, ids[1]), 409)
+	checkEvents(0)
+	if snapshot() != committed {
+		t.Fatal("card replay or conflict changed committed state")
+	}
 	var payload []byte
 	if err = db.QueryRow(ctx, "SELECT payload FROM message_structured_data WHERE message_id=$1", msg.ID).Scan(&payload); err != nil {
 		t.Fatal(err)
@@ -155,6 +244,39 @@ func TestContactCardsIntegration(t *testing.T) {
 	if x = read(1); x.DisplayName == nil || *x.DisplayName != "New fixture name" {
 		t.Fatal("stale card name", x)
 	}
+	t.Run("profile_rename_and_avatar_lifecycle", func(t *testing.T) {
+		username := names[2] + "_updated"
+		removedAt := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+		restoredAt := removedAt.Add(time.Second)
+		exec("UPDATE users SET username=$2,avatar_ref='',profile_updated_at=$3 WHERE id=$1", ids[2], username, removedAt)
+		for _, actor := range []int{0, 1} {
+			got := read(actor)
+			if !got.Available || got.MessageID != msg.ID || got.UserID == nil || *got.UserID != ids[2] ||
+				got.Username == nil || *got.Username != username || got.DisplayName == nil || *got.DisplayName != "New fixture name" ||
+				got.AvatarSet || got.AvatarURL != "" || got.UpdatedAt == nil || !got.UpdatedAt.Equal(removedAt) {
+				t.Fatal("contact card did not reflect renamed profile and removed avatar", got)
+			}
+		}
+		call(1, "GET", path+"/avatar", "", 404)
+		if gets.Load() != 1 {
+			t.Fatal("removed avatar reached mock storage")
+		}
+		exec("UPDATE users SET avatar_ref=$2,profile_updated_at=$3 WHERE id=$1", ids[2], ref, restoredAt)
+		for _, actor := range []int{0, 1} {
+			got := read(actor)
+			if !got.Available || got.Username == nil || *got.Username != username || !got.AvatarSet || got.AvatarURL != path+"/avatar" ||
+				got.UpdatedAt == nil || !got.UpdatedAt.Equal(restoredAt) {
+				t.Fatal("contact card did not reflect restored avatar", got)
+			}
+		}
+		if string(call(0, "GET", path+"/avatar", "", 200)) != "synthetic image" || gets.Load() != 2 {
+			t.Fatal("restored avatar not served")
+		}
+		if snapshot() != committed {
+			t.Fatal("profile reads changed stored card or conversation")
+		}
+		checkEvents(0)
+	})
 	for _, pair := range [][2]int64{{ids[2], ids[1]}, {ids[1], ids[2]}} {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
 		x = read(1)
@@ -164,7 +286,7 @@ func TestContactCardsIntegration(t *testing.T) {
 		call(1, "GET", path+"/avatar", "", 404)
 		exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
 	}
-	if gets.Load() != 1 {
+	if gets.Load() != 2 {
 		t.Fatal("denied avatar reached storage")
 	}
 	// Card remains, but target disappearance cannot expose old name/photo.

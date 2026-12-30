@@ -85,7 +85,7 @@ extension _StoryActions on _FeedStoryViewerState {
     final structured = const bool.fromEnvironment('STORY_REPLY_REFERENCE');
     final text = structured
         ? message
-        : '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message';
+        : '↪️ Trả lời Story (${displayDateTime(context, createdAt)})\n$message';
     if (expiry == null || !expiry.isAfter(widget.replyNow())) {
       _rebuild(() => replyNotice = _StoryReplyNotice.unavailable);
       return;

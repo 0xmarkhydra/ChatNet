@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -115,27 +116,37 @@ void main() {
       final input = key('explore-compact-search');
       expect(
         tester.widget<TextField>(input).decoration!.fillColor,
-        SocoDarkColors.surface,
+        SovoDark.surface,
       );
       final people = key('explore-compact-people-card');
       await showInCompactOverview(tester, people);
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
-      expect(card.color, SocoDarkColors.surface);
-      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(card.color, SovoDark.surface);
+      expect((card.border! as Border).top.color, SovoDark.line);
       expect(
         tester.widget<Text>(find.text('fixtureperson0')).style!.color,
-        SocoDarkColors.ink,
+        SovoDark.text,
       );
       expect(
         tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
-        SocoDarkColors.muted,
+        SovoDark.text2,
       );
       await tester.enterText(input, 'query-not-matching-anyone');
       await tester.pumpAndSettle();
       expect(people, findsNothing);
       await tester.enterText(input, '');
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        people,
+        200,
+        scrollable: find
+            .descendant(
+              of: key('explore-compact-all'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(people, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -307,8 +318,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
     expect(tester.getSize(filters).height, 38);
-    await tester.tap(key('chat-folder-groups'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'chat-folder-groups');
+    final strip = tester.widget<MobileSubtabBar>(
+      find.descendant(of: filters, matching: find.byType(MobileSubtabBar)),
+    );
+    expect(
+      strip.tabKeys[strip.selectedIndex],
+      const ValueKey('chat-folder-groups'),
+    );
     expect(tester.getSize(filters).height, 38);
     expect(tester.takeException(), isNull);
   });
@@ -363,9 +380,17 @@ void main() {
       expect(invites.hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(friends).dy, lessThan(friendsRect.top));
       expect(tester.getTopLeft(invites).dy, tester.getTopLeft(friends).dy);
-      expect(key('nav-contacts').hitTestable(), findsNothing);
+      // The dock stays while the list scrolls.
+      expect(key('nav-contacts').hitTestable(), findsOneWidget);
+      final collapsedTop = tester.getTopLeft(friends).dy;
 
+      // A little way back up is still mid-list: the header stays away.
       await tester.drag(scroll, const Offset(0, 90));
+      await settleNav(tester);
+      expect(tester.getTopLeft(friends).dy, collapsedTop);
+
+      // Back at the top, the header and tabs return to their place.
+      await tester.drag(scroll, const Offset(0, 1200));
       await settleNav(tester);
       expect(tester.getRect(friends), friendsRect);
       expect(tester.getRect(invites), invitesRect);
@@ -428,6 +453,9 @@ void main() {
         tester.widget<TextField>(search).controller!.text,
         'query-not-matching-anyone',
       );
+      await tester.drag(people, const Offset(0, 450));
+      await settleNav(tester);
+      expect(key('explore-clear').hitTestable(), findsOneWidget);
       await tap(tester, 'explore-clear');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsOneWidget);

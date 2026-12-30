@@ -15,7 +15,7 @@ extension _ShellActions on HomeShellState {
         label: Text(
           notificationStore.unread > 99 ? '99+' : '${notificationStore.unread}',
         ),
-        backgroundColor: socoRed,
+        backgroundColor: context.sovo.badge,
         child: const SocoIcon(SocoIconType.bell, size: SocoTokens.iconMd),
       ),
     ),
@@ -56,27 +56,11 @@ extension _ShellActions on HomeShellState {
     ),
   );
 
-  List<Widget> _marketHeaderActions() => [
-    IconButton(
-      key: const ValueKey('market-header-cart'),
-      tooltip: tr(context, 'market.cart'),
-      onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
-    ),
-    IconButton(
-      key: const ValueKey('market-header-sell'),
-      tooltip: tr(context, 'market.sell'),
-      style: MobilePageHeader.actionStyle(context, primary: true),
-      onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
-    ),
-  ];
-
   List<Widget> _headerActions() {
     final style = IconButton.styleFrom(
-      foregroundColor: socoBlue,
+      foregroundColor: context.sovo.primary,
       backgroundColor: Colors.transparent,
-      hoverColor: socoSoftBlue,
+      hoverColor: context.sovo.primarySoft,
       minimumSize: const Size.square(44),
       maximumSize: const Size.square(44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,

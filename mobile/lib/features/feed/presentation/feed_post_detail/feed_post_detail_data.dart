@@ -70,7 +70,7 @@ extension _PostDetailData on _FeedPostDetailState {
         context,
         'feedx.daysAgo',
       ).replaceFirst('{n}', '${elapsed.inDays}');
-    return displayDateTime(value);
+    return displayDateTime(context, value);
   }
 
   bool get _durableComments => _draftApi.supportsFeedDraftRecovery;

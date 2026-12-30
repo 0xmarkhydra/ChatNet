@@ -67,7 +67,7 @@ func run() error {
 	}
 	port := config.Env("PORT", "8082")
 	log.Printf("chat service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations, s.runRealtimeOutbox)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
@@ -94,6 +94,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/push/subscription", session(s.deletePushSubscription))
 	mux.Handle("POST /api/push/test", session(s.testPushNotification))
 	mux.Handle("POST /api/media/presign", session(s.presignMedia))
+	mux.Handle("POST /api/media/discard", session(s.discardMedia))
 	mux.Handle("PUT /api/media/relay", session(s.relayMediaUpload))
 	mux.HandleFunc("GET /api/media/chat/{id}", s.serveChatMedia)
 	mux.Handle("GET /api/users/{username}/profile", session(s.getUserProfile))
@@ -111,6 +112,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/users/nearby", session(s.findNearby))
 	mux.Handle("DELETE /api/users/nearby", session(s.stopNearby))
 	mux.Handle("GET /api/friends", session(s.listFriends))
+	mux.Handle("GET /api/v1/entities/friends", session(s.listFriends))
 	mux.Handle("GET /api/contacts/{id}/common-groups", session(s.listCommonGroups))
 	mux.Handle("POST /api/chat/stickers/create", session(s.createAISticker))
 	mux.Handle("GET /api/chat/quick-replies", session(s.listQuickReplies))
@@ -119,6 +121,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/contacts", session(s.listContactMetadata))
 	mux.Handle("PUT /api/contacts/{id}", session(s.updateContactMetadata))
 	mux.Handle("GET /api/friends/requests", session(s.listFriendRequests))
+	mux.Handle("GET /api/v1/entities/friends/requests", session(s.listFriendRequests))
 	mux.Handle("POST /api/friends/{id}", session(s.sendFriendRequest))
 	mux.Handle("POST /api/friends/{id}/accept", session(s.acceptFriendRequest))
 	mux.Handle("DELETE /api/friends/{id}", session(s.removeFriendConnection))
@@ -145,6 +148,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("PUT /api/conversations/{id}/category", session(s.assignCategory))
 	mux.Handle("GET /api/link-preview", session(s.getLinkPreview))
 	s.registerSavedMessages(mux)
+	s.registerStickers(mux)
 	mux.Handle("GET /api/conversations", session(s.listConversations))
 	mux.Handle("PUT /api/conversations/{id}/archive", session(s.setConversationArchive))
 	mux.Handle("DELETE /api/conversations/{id}/archive", session(s.setConversationArchive))
@@ -222,10 +226,17 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/conversations/{id}/invites/{inviteId}", session(s.revokeGroupInvite))
 	mux.Handle("GET /api/group-invites/{token}", session(s.previewGroupInvite))
 	mux.Handle("POST /api/group-invites/{token}/join", session(s.joinGroupInvite))
+	mux.Handle("POST /api/group-invites/event/{id}/join", session(s.joinEventGroup))
 	mux.Handle("GET /api/conversations/{id}/join-requests", session(s.listGroupJoinRequests))
 	mux.Handle("POST /api/conversations/{id}/join-requests/{requestId}", session(s.reviewGroupJoinRequest))
 	mux.Handle("GET /api/conversations/{id}/admin-audit", unlocked(s.listGroupAudit))
 	mux.Handle("GET /api/events", session(s.events))
+	mux.Handle("POST /api/v1/entities/users/batch", session(func(w http.ResponseWriter, r *http.Request) {
+		httpx.RequestID(http.HandlerFunc(s.batchEntityUsers)).ServeHTTP(w, r)
+	}))
+	mux.Handle("GET /api/v1/entities/contacts", session(func(w http.ResponseWriter, r *http.Request) {
+		httpx.RequestID(http.HandlerFunc(s.listEntityContacts)).ServeHTTP(w, r)
+	}))
 	return mux
 }
 

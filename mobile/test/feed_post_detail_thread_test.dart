@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
@@ -72,13 +73,10 @@ void main() {
       final overflow = tester.widget<PopupMenuButton<String>>(
         find.byKey(const ValueKey('post-comment-menu-71')),
       );
-      expect(count.style?.color, SocoDarkColors.muted);
-      expect(
-        overflow.style?.foregroundColor?.resolve({}),
-        SocoDarkColors.muted,
-      );
+      expect(count.style?.color, SovoDark.text2);
+      expect(overflow.style?.foregroundColor?.resolve({}), SovoDark.text2);
       final foreground = count.style!.color!.computeLuminance();
-      final background = SocoDarkColors.surface.computeLuminance();
+      final background = SovoDark.surface.computeLuminance();
       expect(
         (foreground + .05) / (background + .05),
         greaterThanOrEqualTo(4.5),

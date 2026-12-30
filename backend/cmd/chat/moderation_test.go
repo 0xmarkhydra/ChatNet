@@ -49,6 +49,7 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids)
 	call := func(actor int, method, path string, handler http.HandlerFunc, body string, target int64, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -70,6 +71,13 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &direct); err != nil || direct.ID == 0 {
 		t.Fatalf("direct=%s err=%v", w.Body.String(), err)
 	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", direct.ID); err != nil {
+			t.Error("fixture direct cleanup", err)
+		}
+	}()
 	call(0, "POST", "/api/friends/request", s.sendFriendRequest, "", ids[1], 200)
 	call(1, "POST", "/api/friends/accept", s.acceptFriendRequest, "", ids[0], 200)
 	// Existing direct history remains readable after a block (D-01), but the

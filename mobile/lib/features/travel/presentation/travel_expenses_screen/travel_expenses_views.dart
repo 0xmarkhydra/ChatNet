@@ -128,38 +128,48 @@ extension _ExpensesViews on _TravelExpensesScreenState {
               ),
             ),
             if (canPay || canChat) const SizedBox(height: SocoTokens.space3),
-            Row(
-              children: [
-                if (canPay)
-                  Expanded(
-                    child: FilledButton(
-                      key: ValueKey('trip-sent-$other-$currency'),
-                      onPressed: _busy
-                          ? null
-                          : () => _markSent(other, minor, currency),
-                      child: Text(tr(context, 'money.markSent')),
-                    ),
-                  ),
-                if (canPay && canChat) const SizedBox(width: SocoTokens.space2),
-                if (canChat)
-                  Expanded(
-                    child: OutlinedButton(
-                      key: ValueKey('trip-chat-$other-$currency'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.sovo.accent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: SocoTokens.space2,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (canPay)
+                    Expanded(
+                      child: FilledButton(
+                        key: ValueKey('trip-sent-$other-$currency'),
+                        onPressed: _busy
+                            ? null
+                            : () => _markSent(other, minor, currency),
+                        child: Text(
+                          tr(context, 'money.markSent'),
+                          textAlign: TextAlign.center,
                         ),
                       ),
-                      onPressed: () => _toChat(
-                        other,
-                        owing ? 'money.chatOwe' : 'money.chatDue',
-                        amount,
-                      ),
-                      child: Text(tr(context, 'money.toChat')),
                     ),
-                  ),
-              ],
+                  if (canPay && canChat)
+                    const SizedBox(width: SocoTokens.space2),
+                  if (canChat)
+                    Expanded(
+                      child: OutlinedButton(
+                        key: ValueKey('trip-chat-$other-$currency'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: context.sovo.accent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SocoTokens.space2,
+                          ),
+                        ),
+                        onPressed: () => _toChat(
+                          other,
+                          owing ? 'money.chatOwe' : 'money.chatDue',
+                          amount,
+                        ),
+                        child: Text(
+                          tr(context, 'money.toChat'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
         ),
@@ -327,7 +337,7 @@ extension _ExpensesViews on _TravelExpensesScreenState {
               ),
               const SizedBox(height: SocoTokens.space3),
               Text(
-                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${converted.toStringAsFixed(2)} $_toCurrency'}',
+                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${localeDecimal(context, converted, digits: 2)} $_toCurrency'}',
                 style: TextStyle(
                   fontSize: SocoTokens.page,
                   fontWeight: FontWeight.w700,

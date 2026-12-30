@@ -40,7 +40,7 @@ func TestTravelNotificationsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids [4]int64
-	var names, tokens [4]string
+	var names, tokens, sessions [4]string
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, q, args...); err != nil {
@@ -55,12 +55,41 @@ func TestTravelNotificationsIntegration(t *testing.T) {
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
 		sid := uuid.NewString()
+		sessions[i] = sid
 		exec("INSERT INTO auth_sessions(token_hash,user_id,expires_at,session_id) VALUES($1,$2,NOW()+INTERVAL '1 hour',$3::uuid)", names[i], ids[i], sid)
 		tokens[i], err = authx.Sign(secret, ids[i], names[i], names[i], sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	firstBucket := time.Now().Unix() / 60
+	keys := func(end int64) []string {
+		var owned []string
+		for i, uid := range ids {
+			owned = append(owned, fmt.Sprintf("chatnet:auth:session:active:%d:%s", uid, sessions[i]))
+			for bucket := firstBucket; bucket <= end; bucket++ {
+				for _, scope := range []string{"travel-invite-write", "travel-member-write", "travel-stage-editor", "travel-stage-write"} {
+					owned = append(owned, fmt.Sprintf("chatnet:rate:feed:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return owned
+	}
+	if n, err := rdb.Exists(ctx, keys(firstBucket)...).Result(); err != nil || n != 0 {
+		t.Fatal("travel notification fixture keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		owned := keys(time.Now().Unix() / 60)
+		if err := rdb.Del(cleanup, owned...).Err(); err != nil {
+			t.Error("travel notification fixture cleanup", err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, owned...).Result(); err != nil || n != 0 {
+			t.Error("travel notification fixture keys remain", err)
+		}
+	}()
 	trip := uuid.NewString()
 	exec("INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date) VALUES($1,$2::uuid,'Fixture','Fixture','2026-12-24','2026-12-27')", ids[0], trip)
 	s := &server{db: db, redis: rdb, jwtSecret: secret}
@@ -137,32 +166,74 @@ func TestTravelNotificationsIntegration(t *testing.T) {
 	check(1, "travel_stage_changed", 2)
 	check(2, "travel_stage_changed", 3)
 	n := inbox(2, "travel_stage_changed")[0]
+	accepted := inbox(1, "travel_stage_changed")
+	actorNotice := inbox(0, "travel_stage_changed")[0]
+	// The publisher rechecks durable visibility synchronously. A marker on
+	// the same subscription drains its exact recipients without a fixed wait.
+	publishAndCheck := func(notices []int64, recipients ...int) {
+		t.Helper()
+		channels := make([]string, len(ids))
+		for i, id := range ids {
+			channels[i] = authx.UserChannel(id)
+		}
+		sub := rdb.Subscribe(ctx, channels...)
+		defer sub.Close()
+		for range channels {
+			if _, e := sub.Receive(ctx); e != nil {
+				t.Fatal(e)
+			}
+		}
+		want := make(map[string]bool, len(recipients))
+		for _, actor := range recipients {
+			want[channels[actor]] = true
+		}
+		s.publishTravelNotices(ctx, notices)
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		marker := "travel-notice-fixture-" + uuid.NewString()
+		if count, e := rdb.Publish(wait, channels[0], marker).Result(); e != nil || count != 1 {
+			t.Fatalf("travel notice marker subscribers=%d: %v", count, e)
+		}
+		for {
+			msg, e := sub.ReceiveMessage(wait)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if msg.Channel == channels[0] && msg.Payload == marker {
+				break
+			}
+			if !want[msg.Channel] || msg.Payload != `{"type":"feed.notification.updated","conversationId":0}` {
+				t.Fatalf("unexpected or duplicate travel notice: %v", msg)
+			}
+			delete(want, msg.Channel)
+		}
+		if len(want) != 0 {
+			t.Fatal("missing travel notice recipients", want)
+		}
+	}
+	batch := []int64{accepted[0].ID, accepted[1].ID, n.ID, accepted[0].ID}
+	publishAndCheck(batch, 1, 2)
+	publishAndCheck([]int64{actorNotice.ID}, 0)
 	req(1, "POST", fmt.Sprintf("/api/feed/mentions/%d/read", n.ID), "", 404)
 	req(2, "POST", fmt.Sprintf("/api/feed/mentions/%d/read", n.ID), "", 204)
 	for _, pair := range [][2]int64{{ids[0], ids[2]}, {ids[2], ids[0]}} {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
 		check(2, "", 0)
+		publishAndCheck(batch, 1)
 		exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
+		publishAndCheck(batch, 1, 2)
 	}
 	req(0, "DELETE", base+"/members/"+names[2], "", 204)
 	check(2, "", 0)
 	req(2, "POST", fmt.Sprintf("/api/feed/mentions/%d/read", n.ID), "", 404)
-	// Simulate a notification committed just before membership removal.
-	sub := rdb.Subscribe(ctx, authx.UserChannel(ids[2]))
-	defer sub.Close()
-	if _, err = sub.Receive(ctx); err != nil {
-		t.Fatal(err)
-	}
-	ch := sub.Channel()
-	s.publishTravelNotices(ctx, []int64{n.ID})
-	select {
-	case m := <-ch:
-		t.Fatalf("removed member notified: %s", m.Payload)
-	case <-time.After(200 * time.Millisecond):
-	}
+	// A formerly eligible recipient cannot receive an old notice after removal,
+	// while unrelated eligible recipients still receive exactly one invalidation.
+	publishAndCheck(batch, 1)
 	req(0, "PUT", stagePath, `{"day":"2026-12-25","note":"Other day","version":5}`, 204)
 	check(2, "", 0)
 	req(1, "DELETE", "/api/feed/travel/me/invitations/"+names[0]+"/"+trip, "", 204)
 	check(1, "", 0)
 	check(0, "travel_accepted", 0)
+	// Removed recipients and notices from a former editor are both ineligible.
+	publishAndCheck(append(batch, actorNotice.ID))
 }

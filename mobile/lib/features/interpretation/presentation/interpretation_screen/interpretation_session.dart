@@ -579,7 +579,8 @@ extension _InterpretationSession on _InterpretationScreenState {
       'en' => '$month/$day/$year',
       'zh' || 'ja' => '$year/$month/$day',
       'ko' => '$year. $month. $day.',
-      _ => '$day/$month/$year',
+      'vi' => '$day/$month/$year',
+      _ => MaterialLocalizations.of(context).formatCompactDate(timestamp),
     };
     return '$date ${two(timestamp.hour)}:${two(timestamp.minute)}:${two(timestamp.second)}';
   }

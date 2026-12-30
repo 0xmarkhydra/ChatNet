@@ -1,63 +1,51 @@
 ---
 document_id: ARC-DATA-001
-title: ChatNet Data Architecture
-version: 1.0.1
+title: ChatNet data architecture
+version: 2.0.2
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
-normative_basis: ISO/IEC/IEEE 42010:2022
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
+normative_basis: "ISO/IEC/IEEE 42010:2022; ADR-0007, ADR-0008, ADR-0009"
 ---
 
-# ChatNet Data Architecture
+# ChatNet data architecture
 
-## Tóm tắt
+## Summary
 
-PostgreSQL giữ bản ghi có thẩm quyền, Redis phục vụ trạng thái ngắn hạn và realtime, object storage giữ blob media. Sơ đồ dưới đây chỉ biểu diễn quan hệ dữ liệu lõi được thấy trong schema.
+PostgreSQL holds the authoritative records. Redis serves short-lived state, realtime and rate limiting. Object storage holds media. Clients keep only a per-session projection. The target client data model is Has / Object / State / Sync ([ADR-0007](../09-decisions/0007-normalized-entity-contract.md)). The current system lacks record versions, a resumable event order and uniform pagination. Those three foundations come before a shared store is rolled out.
 
-## 1. Purpose
+## 1. Scope and audience
 
-This document describes the durable and ephemeral data stores identified in the source baseline and their principal responsibilities. Detailed table and migration information is in the backend database documents.
+Describes the data stores, relational domains, client data model, versioning and sync. Table and migration details are in the [database schema](../04-backend/DATABASE_SCHEMA.md) and [migrations](../04-backend/DATABASE_MIGRATIONS.md). Audience: backend engineers, client engineers, architecture reviewers.
 
-## 2. Data-store responsibilities
+## 2. Store responsibilities
 
-| Store | Role | Data class |
+| Store | Role | Data |
 |---|---|---|
-| PostgreSQL | Primary durable relational store | Accounts, sessions, conversations, messages, social graph, feed, calls, marketplace and related metadata |
-| Redis | Ephemeral/realtime coordination | Presence, event fanout, cache, rate limits and short-lived coordination as implemented by shared packages |
-| S3-compatible object storage | Media object storage | Uploaded image, video, audio and file objects |
-| Client storage | Local application state | Session-related state, drafts/outbox and cached UI state subject to platform-specific storage limitations |
-| LiveKit | Real-time media plane | Call room and media session state, not the ChatNet relational system of record |
+| PostgreSQL | Primary durable store | Accounts, sessions, conversations, messages, social graph, feed, calls, marketplace, travel |
+| Redis | Short-lived coordination and realtime | Presence, Pub/Sub fan-out, cache, rate limits |
+| S3-compatible object storage | Media | Images, video, audio, files |
+| Client storage | Local state | Session, drafts, message outbox, settings. Web uses `localStorage` and IndexedDB for E2EE keys. Flutter has no durable storage. |
+| LiveKit | Realtime media plane | Call rooms and media sessions; not a system of record |
 
 ## 3. Relational domains
 
-The base schema file contains 31 CREATE TABLE statements. Incremental migrations add or alter further structures.
+`backend/internal/database/schema.sql` has 31 `CREATE TABLE` statements. `backend/internal/database/migrations/` holds 109 SQL files, `001` to `107`, that add and alter structures. The full list is in the [database schema](../04-backend/DATABASE_SCHEMA.md).
 
-| Domain | Tables in base schema |
+| Domain | Main tables in the base schema |
 |---|---|
-| Identity and sessions | users, auth_sessions |
-| Conversation and membership | conversations, conversation_members |
-| Social graph and safety | friend_connections, user_blocks, user_reports, friend_request_events, friend_contact_metadata |
-| Messaging and attachments | messages, message_reactions, message_attachments |
-| Feed and moderation | posts, post_mentions, saved_posts, feed_reports, feed_moderators, post_attachments, stories, post_likes, comments, feed_create_receipts |
-| User preferences and translation | user_preferences, message_translations |
-| Push | push_subscriptions |
-| Calls | call_sessions, call_participants |
-| Marketplace | market_products, market_cart_items, market_orders, market_order_items |
+| Identity and sessions | `users`, `auth_sessions` |
+| Conversations and membership | `conversations`, `conversation_members` |
+| Social graph and safety | `friend_connections`, `user_blocks`, `user_reports`, `friend_request_events`, `friend_contact_metadata` |
+| Messaging | `messages`, `message_reactions`, `message_attachments` |
+| Feed and moderation | `posts`, `post_mentions`, `saved_posts`, `feed_reports`, `feed_moderators`, `post_attachments`, `stories`, `post_likes`, `comments`, `feed_create_receipts` |
+| Preferences and translation | `user_preferences`, `message_translations` |
+| Push | `push_subscriptions` |
+| Calls | `call_sessions`, `call_participants` |
+| Marketplace | `market_products`, `market_cart_items`, `market_orders`, `market_order_items` |
 
-## 4. Relationship patterns
-
-- Users own sessions, preferences, profile and social relationships.
-- Conversations have members; messages belong to conversations and may reference earlier messages.
-- Message reactions and attachments reference messages.
-- Posts own attachments, comments, reactions, mentions and saved-post relationships.
-- Stories and feed reports are associated with users and their respective content.
-- Calls own participants; participants reference users and call sessions.
-- Marketplace products reference sellers; cart rows reference buyers and products; orders reference buyers and sellers; order items reference orders and products.
-
-Foreign keys and ON DELETE behavior in schema.sql are the source of truth. This summary is not a substitute for reviewing the actual schema before a migration.
-
-## Quan hệ khóa ngoại của lõi chat
+Table ownership per service and cross-service access are in [SERVICE_DATA_OWNERSHIP](SERVICE_DATA_OWNERSHIP.md).
 
 ```mermaid
 erDiagram
@@ -66,55 +54,83 @@ erDiagram
     CONVERSATIONS ||--o{ MESSAGES : holds
     USERS ||--o{ MESSAGES : sends
     MESSAGES ||--o{ MESSAGE_ATTACHMENTS : includes
+    USERS ||--o{ FRIEND_CONNECTIONS : "user_low / user_high"
+    USERS ||--o{ POSTS : writes
+    POSTS ||--o{ COMMENTS : has
 ```
 
-Mô hình rút gọn, không biểu diễn mọi khóa và quy tắc xóa. Đối chiếu các bảng trong [schema nguồn](../../backend/internal/database/schema.sql).
+Simplified diagram. Foreign keys and `ON DELETE` rules in `schema.sql` and the migrations are the source of truth.
 
-## 5. Redis and ephemeral state
+<a id="4-mô-hình-dữ-liệu-client"></a>
+## 4. Client data model
 
-The shared redisx and ratelimit packages provide Redis access and rate-limiting primitives. The Chat service uses Redis for presence/realtime-related behavior. Ephemeral state MUST NOT replace durable authorization records such as user identity, group membership or block policy.
+### 4.1 Current state
 
-The exact key naming, TTLs and event payloads need a dedicated source-level inventory before they are treated as a stable external contract.
+| Aspect | Current state | Evidence |
+|---|---|---|
+| Response shape | Arrays of nested objects. User data repeats in every element. | `backend/cmd/chat/messages.go:221` returns `username`, `display_name` per message |
+| Objects mixed with relationships | Friends join `users` with `friend_connections`; `updatedAt` comes from the relationship | `backend/cmd/chat/friend_store.go:56–63` |
+| Web store | No shared store. Each feature keeps its own arrays and types. | `frontend/src/features/*/types.ts` |
+| Flutter store | Riverpod + Dio, no durable storage | `mobile/pubspec.yaml` |
+| Normalized SDK | `EntityStore`/`EntityClient` (Pilot, merged from PR #633). Snapshot route `/api/v1/entities/friends`. No screen uses a shared store yet. | `frontend/src/shared/api/entityStore.ts`, `mobile/lib/core/api/entity_store.dart`, `backend/internal/httpx/entities.go` |
 
-## 6. Media data lifecycle
+### 4.2 Target model
 
-The current media integration uses a private S3-compatible object-store adapter, presigned upload operations, relay handling and authenticated media retrieval. Access tickets have bounded lifetime; already-issued signed URLs and bytes already transferred cannot be retroactively recalled. See [Media access control](../06-security/MEDIA_ACCESS_CONTROL.md).
+| Layer | Content | Versioning |
+|---|---|---|
+| Has | Ordered ID lists per query and viewer | List `revision` |
+| Object | Data by type and ID. Global objects stay separate from viewer-specific relationship objects. | Object `version` |
+| State | Presence, typing, upload progress | TTL, no version |
+| Sync | Pagination cursors, event-stream cursors, mutation results | `syncCursor`, `nextCursor` |
 
-Distributed peer storage, erasure coding, storage-node placement and paid recovery remain proposals only. They are not represented as current tables or production flows.
+The envelope and its rules are in the [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md).
 
-## 7. Data protection requirements
+## 5. Versioning, ordering and sync
 
-1. Do not store secrets or provider credentials in relational business tables.
-2. Keep media buckets private and avoid public ACLs.
-3. Restrict access to personal data and message metadata to the minimum required role and purpose.
-4. Define retention and deletion policies for each domain before production claims are made.
-5. Treat backups, replicas and object-store versions as data copies subject to the same privacy and recovery policy.
-6. Do not claim E2EE for data stored in plaintext or merely relayed by the backend.
+| Foundation | Current state | Target |
+|---|---|---|
+| Record versions | Core tables have no `version` column. Four tables use `version BIGINT`: `travel_trip_stages` (`migrations/033_travel_journal.sql:11`), `travel_expenses` and `travel_trip_budgets` (`migrations/066_travel_expenses.sql:12`, `:34`), `trusted_contacts` (`migrations/071_trusted_contacts.sql:12`). `profile_notes.version` is a UUID for equality checks only (`migrations/003_profile_notes.sql:5`). Core tables `users`, `posts`, `comments`, `conversations`, `messages`, `friend_connections` only have `updated_at` or `edited_at`. | A `version BIGINT` column on tables with concurrent edits, incremented in the same transaction. `updated_at` stays a business field, not a sync cursor. |
+| Event order | SSE over Pub/Sub, no `id:`, no resume (`backend/cmd/chat/realtime.go:53`, `:102`). Gap between commit and publish (`message_send.go:383`, `:403`). | Redis Streams + transactional outbox per event class ([ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md)) |
+| Pagination | `offset`, `before`, `after`, `cursor` depending on the endpoint. Conversations are unbounded by default (`conversations.go:234`). | Opaque keyset cursors ([ADR-0009](../09-decisions/0009-cursor-pagination-standard.md)) |
+| HTTP caching | Only Travel offline uses `ETag`/`If-None-Match` (`backend/cmd/feed/travel_offline.go:265`) | Version-based `ETag` on entity routes, returning `304` |
+| Idempotency | Feed uses `Idempotency-Key` (`backend/cmd/feed/idempotency.go`). Messages use `client_id`. | `Idempotency-Key` on every retryable write |
 
-## 8. Open data architecture decisions
+## 6. Redis and short-lived state
 
-- Approved data retention and account deletion policy.
-- Backup frequency, RPO, RTO and restore verification.
-- Redis persistence and recovery objectives.
-- Object lifecycle, versioning and deletion evidence.
-- E2EE ciphertext and key-package lifecycle for multi-device/group use.
-- Financial ledger design before Point/Coin or real-money features.
-- Schema migration tracking/rollback policy beyond the current embedded sequence.
+The `redisx` and `ratelimit` packages provide Redis access and rate limiting. Chat uses Redis for presence and per-user event fan-out. Short-lived state MUST NOT replace durable authorization records such as identity, group membership or blocks. Key names, TTLs and payloads need their own inventory before they count as a stable contract.
 
-## 9. Related documents
+## 7. Media lifecycle
 
-- [Database schema](../04-backend/DATABASE_SCHEMA.md)
-- [Database migrations](../04-backend/DATABASE_MIGRATIONS.md)
-- [Media storage](../04-backend/MEDIA_STORAGE.md)
-- [Security overview](../06-security/SECURITY_OVERVIEW.md)
+Media uses a private object store, presigned uploads, relay and authenticated reads. Access tickets expire. Already-signed URLs and bytes already transferred cannot be recalled. See [media access control](../06-security/MEDIA_ACCESS_CONTROL.md). Distributed peer storage is a proposal only.
 
-## Baseline delta: Travel Passport and message receipts
+## 8. Data protection requirements
 
-Travel Passport is defined in [migration 028](../../backend/internal/database/migrations/028_travel_passport.sql) and registered in the embedded [migration runner](../../backend/internal/database/migrate.go). The unchanged legacy [bootstrap SQL](../../backend/migrations/001_init.sql) is not the current schema inventory. The migration adds `travel_passport_settings` and owner-keyed `travel_trips`, cascading user foreign keys, a partial unique current-trip index, and indexes for shared trips and public-post evidence. It does not introduce a second travel store. Private notes, wishlist and yearly insights from separate work are outside this baseline.
+1. Never store secrets or provider keys in business tables.
+2. Media buckets are private, with no public ACLs.
+3. Restrict access to personal data and message metadata by role and purpose.
+4. Client caches are keyed by session and viewer. Account A's cache is never used for account B. Clear on logout or loss of access.
+5. Define retention and deletion per domain before any production-readiness claim.
+6. Backups, replicas and object versions follow the same privacy policy.
+7. Never claim E2EE for data stored in plaintext or only relayed by the backend.
 
-Web [chat outbox](../../frontend/src/features/chat/lib/chatOutbox.ts) is recoverable client state; server message history remains authoritative. [Receipt reconciliation](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.ts) scopes confirmation to the user's messages with a client ID and does not make Redis authoritative.
+## 9. Open decisions
 
-## Lịch sử thay đổi
+- Data retention and account deletion policy.
+- Backup frequency, RPO, RTO, restore verification.
+- Redis durability and recovery targets, especially when Streams are used.
+- SSE replay window and the set of data routed through the outbox.
+- Data allowed offline on Web/PWA (IndexedDB) and Flutter (SQLite).
+- Lifecycle of E2EE ciphertext and key packages for multi-device and groups.
+- Ledger design before Point/Coin or real money.
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
+## 10. Verification and limits
+
+Table and migration counts were taken directly at the baseline. Current-state claims cite `file:line` at `5e23db61`; files changed by the merge to `a868c2c7` were rechecked. Section 4.2 and the "Target" column in section 5 are proposals and not implemented. No load measurements exist.
+
+## Change history
+
+- 2.0.2 (2026-12-30) — Added `profile_notes` UUID version.
+- 2.0.1 (2026-12-30) — Translated to English. Updated after the PR #633 merge and corrected the list of tables with a `version` column.
+- 2.0.0 (2026-12-30) — Rewritten for baseline `5e23db61`. Added the client data model (section 4) and versioning and sync (section 5). Linked ADR-0007 to ADR-0009.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence at `16071abb`.
+- 1.0.0 (2026-11-19) — Normalized content and reconciled with the baseline.

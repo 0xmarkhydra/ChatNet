@@ -17,6 +17,7 @@ import (
 )
 
 type socialEvent struct {
+	Visibility      string     `json:"visibility"`
 	ID              int64      `json:"id"`
 	CreatorID       int64      `json:"creatorId"`
 	Title           string     `json:"title"`
@@ -33,9 +34,13 @@ type socialEvent struct {
 	InterestedCount int        `json:"interestedCount"`
 	MyRSVP          string     `json:"myRsvp,omitempty"`
 	CreatedAt       time.Time  `json:"createdAt"`
+	// Set on the detail response only.
+	GroupMemberCount *int `json:"groupMemberCount,omitempty"`
 }
 
 type socialEventInput struct {
+	Visibility     *string         `json:"visibility"`
+	InviteeIDs     []int64         `json:"inviteeIds"`
 	Title          *string         `json:"title"`
 	Description    *string         `json:"description"`
 	Location       *string         `json:"location"`
@@ -95,22 +100,37 @@ func (s *server) registerSocialEvents(mux *http.ServeMux) {
 	mux.Handle("POST /api/feed/events/{id}/rsvp", wrap(s.rsvpSocialEvent))
 }
 
+// Whether the RSVP owner r.user_id may still see event e. Blocks are checked separately.
+const eventRSVPAudienceSQL = `(e.visibility='public' OR e.creator_id=r.user_id
+	OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id AND cm.user_id=r.user_id)
+	OR EXISTS(SELECT 1 FROM event_invitees i WHERE i.event_id=e.id AND i.user_id=r.user_id))`
+
+const eventRSVPCountSQL = `(SELECT COUNT(*) FROM social_event_rsvps r WHERE r.event_id=e.id AND ` + eventRSVPAudienceSQL + `
+	AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+	(b.blocker_id=r.user_id AND b.blocked_id=e.creator_id) OR (b.blocked_id=r.user_id AND b.blocker_id=e.creator_id))
+	AND r.status=`
+
 const eventSelect = `
-	SELECT e.id,e.creator_id,e.title,e.description,e.location,e.starts_at,e.ends_at,e.cover_url,e.city,e.status,e.cancelled_at,e.conversation_id,e.created_at,
-	(SELECT COUNT(*) FROM social_event_rsvps r WHERE r.event_id=e.id AND r.status='going'),
-	(SELECT COUNT(*) FROM social_event_rsvps r WHERE r.event_id=e.id AND r.status='interested'),
+	SELECT e.id,e.creator_id,e.title,e.description,e.location,e.starts_at,e.ends_at,e.cover_url,e.city,e.status,e.cancelled_at,
+	CASE WHEN EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id AND cm.user_id=$1) THEN e.conversation_id END,
+	e.created_at,e.visibility,
+	` + eventRSVPCountSQL + `'going'),
+	` + eventRSVPCountSQL + `'interested'),
 	COALESCE((SELECT r.status FROM social_event_rsvps r WHERE r.event_id=e.id AND r.user_id=$1),'')
-	FROM social_events e WHERE NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+	FROM social_events e WHERE (e.visibility='public' OR e.creator_id=$1
+	OR EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id AND cm.user_id=$1)
+	OR EXISTS(SELECT 1 FROM event_invitees i WHERE i.event_id=e.id AND i.user_id=$1))
+	AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 	(b.blocker_id=$1 AND b.blocked_id=e.creator_id) OR (b.blocked_id=$1 AND b.blocker_id=e.creator_id))`
 
 func scanSocialEvent(row pgx.Row) (ev socialEvent, err error) {
-	err = row.Scan(&ev.ID, &ev.CreatorID, &ev.Title, &ev.Description, &ev.Location, &ev.StartsAt, &ev.EndsAt, &ev.CoverURL, &ev.City, &ev.Status, &ev.CancelledAt, &ev.ConversationID, &ev.CreatedAt, &ev.GoingCount, &ev.InterestedCount, &ev.MyRSVP)
+	err = row.Scan(&ev.ID, &ev.CreatorID, &ev.Title, &ev.Description, &ev.Location, &ev.StartsAt, &ev.EndsAt, &ev.CoverURL, &ev.City, &ev.Status, &ev.CancelledAt, &ev.ConversationID, &ev.CreatedAt, &ev.Visibility, &ev.GoingCount, &ev.InterestedCount, &ev.MyRSVP)
 	return
 }
 
 func eventError(w http.ResponseWriter, err error) {
 	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, http.StatusNotFound, "event or group not found")
+		httpx.Error(w, http.StatusNotFound, "event not found")
 		return
 	}
 	httpx.Error(w, http.StatusServiceUnavailable, "cannot access event")
@@ -198,7 +218,7 @@ func checkEventGroup(ctx context.Context, tx pgx.Tx, userID int64, groupID *int6
 	}
 	var id int64
 	return tx.QueryRow(ctx, `SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id
-		WHERE cm.user_id=$1 AND cm.conversation_id=$2 AND c.type='group' FOR SHARE OF cm`, userID, *groupID).Scan(&id)
+		WHERE cm.user_id=$1 AND cm.conversation_id=$2 AND c.type='group' AND cm.role IN ('owner','admin') FOR SHARE OF cm`, userID, *groupID).Scan(&id)
 }
 
 func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +226,30 @@ func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
 	var in socialEventInput
 	var ev socialEvent
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in) != nil || !in.apply(&ev) {
+		httpx.Error(w, 400, "invalid event fields")
+		return
+	}
+	visibility := "public"
+	if in.Visibility != nil {
+		visibility = *in.Visibility
+	}
+	if (visibility != "public" && visibility != "private") || len(in.InviteeIDs) > 100 || (visibility == "public" && len(in.InviteeIDs) > 0) {
+		httpx.Error(w, 400, "invalid event fields")
+		return
+	}
+	invitees := make([]int64, 0, len(in.InviteeIDs))
+	seen := map[int64]bool{}
+	for _, id := range in.InviteeIDs {
+		if id <= 0 {
+			httpx.Error(w, 400, "invalid event fields")
+			return
+		}
+		if id != claims.UserID && !seen[id] {
+			invitees = append(invitees, id)
+			seen[id] = true
+		}
+	}
+	if visibility == "private" && ev.ConversationID == nil && len(invitees) == 0 {
 		httpx.Error(w, 400, "invalid event fields")
 		return
 	}
@@ -220,12 +264,29 @@ func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	if err = checkEventGroup(ctx, tx, claims.UserID, ev.ConversationID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 403, "group owner or admin required")
+		} else {
+			eventError(w, err)
+		}
+		return
+	}
+	var valid int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM users u WHERE u.id=ANY($1::bigint[]) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocked_id=$2 AND b.blocker_id=u.id))`, invitees, claims.UserID).Scan(&valid); err != nil {
 		eventError(w, err)
 		return
 	}
-	err = tx.QueryRow(ctx, `INSERT INTO social_events(creator_id,title,description,location,starts_at,ends_at,cover_url,city,conversation_id)
-	VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, claims.UserID, ev.Title, ev.Description, ev.Location, ev.StartsAt, ev.EndsAt, ev.CoverURL, ev.City, ev.ConversationID).Scan(&ev.ID)
+	if valid != len(invitees) {
+		httpx.Error(w, 400, "invalid event fields")
+		return
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO social_events(creator_id,title,description,location,starts_at,ends_at,cover_url,city,conversation_id,visibility)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, claims.UserID, ev.Title, ev.Description, ev.Location, ev.StartsAt, ev.EndsAt, ev.CoverURL, ev.City, ev.ConversationID, visibility).Scan(&ev.ID)
 	if err != nil {
+		eventError(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO event_invitees(event_id,user_id) SELECT $1,unnest($2::bigint[])`, ev.ID, invitees); err != nil {
 		eventError(w, err)
 		return
 	}
@@ -252,6 +313,15 @@ func (s *server) getSocialEvent(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	ev, err := scanSocialEvent(s.db.QueryRow(r.Context(), eventSelect+" AND e.id=$2", claims.UserID, id))
 	if err != nil {
+		eventError(w, err)
+		return
+	}
+	// Outsiders get the count only while the creator manages the group, which is
+	// also when they can join it. Clients hide the join button without a count.
+	if err = s.db.QueryRow(r.Context(), `SELECT CASE WHEN EXISTS(SELECT 1 FROM conversation_members cm
+		WHERE cm.conversation_id=e.conversation_id AND (cm.user_id=$2 OR (cm.user_id=e.creator_id AND cm.role IN ('owner','admin')))) THEN
+		(SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id=e.conversation_id) END
+		FROM social_events e WHERE id=$1`, id, claims.UserID).Scan(&ev.GroupMemberCount); err != nil {
 		eventError(w, err)
 		return
 	}
@@ -285,6 +355,14 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "event cancelled")
 		return
 	}
+	if err = tx.QueryRow(ctx, "SELECT conversation_id FROM social_events WHERE id=$1", id).Scan(&ev.ConversationID); err != nil {
+		eventError(w, err)
+		return
+	}
+	if in.Visibility != nil || in.InviteeIDs != nil {
+		httpx.Error(w, 400, "invalid event fields")
+		return
+	}
 	oldStart, oldLocation, oldCity := ev.StartsAt, ev.Location, ev.City
 	var oldEnd time.Time
 	if ev.EndsAt != nil {
@@ -295,8 +373,23 @@ func (s *server) updateSocialEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.ConversationID != nil {
+		if ev.Visibility == "private" && ev.ConversationID == nil {
+			var hasInvitees bool
+			if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM event_invitees WHERE event_id=$1)", id).Scan(&hasInvitees); err != nil {
+				eventError(w, err)
+				return
+			}
+			if !hasInvitees {
+				httpx.Error(w, 400, "invalid event fields")
+				return
+			}
+		}
 		if err = checkEventGroup(ctx, tx, claims.UserID, ev.ConversationID); err != nil {
-			eventError(w, err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				httpx.Error(w, 403, "group owner or admin required")
+			} else {
+				eventError(w, err)
+			}
 			return
 		}
 	}
@@ -392,6 +485,10 @@ func (s *server) rsvpSocialEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if ev.Status == "cancelled" {
 		httpx.Error(w, 409, "event cancelled")
+		return
+	}
+	if !ev.StartsAt.After(time.Now()) {
+		httpx.Error(w, 409, "event already started")
 		return
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO social_event_rsvps(event_id,user_id,status,updated_at) VALUES($1,$2,$3,NOW())

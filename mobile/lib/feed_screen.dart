@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,8 +39,8 @@ import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
 import 'feed_visitor_profile.dart';
-import 'theme.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
@@ -67,6 +68,7 @@ class FeedScreen extends ConsumerStatefulWidget {
     this.onOpenConversation,
     this.onOpenOwnProfile,
     this.headerBuilder,
+    this.headerScrolls = false,
   });
 
   final Api api;
@@ -85,8 +87,37 @@ class FeedScreen extends ConsumerStatefulWidget {
   /// Compact shell header. Receives the story tray while the timeline shows.
   final Widget Function(Widget? stories)? headerBuilder;
 
+  /// Puts the header at the top of the timeline, so it scrolls away with the
+  /// posts and is back as soon as the reader returns to the top. The page
+  /// never resizes or jumps while the header comes and goes.
+  final bool headerScrolls;
+
   @override
   ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+/// Lets the header's sky keep painting behind the status bar while the
+/// timeline sits at its top, and clips posts out of it once scrolled.
+class _StatusBarSkyClip extends CustomClipper<Rect> {
+  _StatusBarSkyClip(this.controller, this.inset) : super(reclip: controller);
+
+  final ScrollController controller;
+  final double inset;
+
+  @override
+  Rect getClip(Size size) {
+    // A second timeline can be attached for a frame while views swap.
+    final position = controller.positions.lastOrNull;
+    final offset = position != null && position.hasPixels
+        ? position.pixels
+        : 0.0;
+    final above = (inset - offset).clamp(0.0, inset).toDouble();
+    return Rect.fromLTRB(0, -above, size.width, size.height);
+  }
+
+  @override
+  bool shouldReclip(_StatusBarSkyClip old) =>
+      old.controller != controller || old.inset != inset;
 }
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
@@ -219,9 +250,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         !_searchActive &&
         !showingSaved &&
         (error.isEmpty || posts.isNotEmpty);
+    final top = header(timeline ? _storyTray() : null);
+    final failed = error.isNotEmpty && posts.isEmpty;
+    if (widget.headerScrolls && !loading && !failed) {
+      return _body(context, leading: top);
+    }
     return Column(
       children: [
-        header(timeline ? _storyTray() : null),
+        top,
         Expanded(child: _body(context)),
       ],
     );

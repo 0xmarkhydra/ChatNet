@@ -247,16 +247,40 @@ extension _ChatTopBar on _ChatScreenState {
     );
     if (confirmed != true || !mounted) return;
     try {
-      recentHistory.clear();
-      await widget.api.request('DELETE', '/api/conversations/$roomId/history');
+      final result = await widget.api.request(
+        'DELETE',
+        '/api/conversations/$roomId/history',
+      );
       if (!mounted) return;
+      final cutoff = result is Map ? result['clearedThroughMessageId'] : null;
+      historyCacheRevision++;
+      recentHistory.clear();
       if (active?['id'] == roomId) {
+        // Ignore history requests started before the server confirmed the cutoff.
+        messageLoadGeneration++;
         _rebuild(() {
-          messages = [];
+          messages = messages
+              .where(
+                (row) =>
+                    cutoff is num &&
+                    cutoff >= 0 &&
+                    row['id'] is num &&
+                    (row['id'] as num) > cutoff,
+              )
+              .toList();
           pinnedMessages = [];
           _resetPinPresentation();
           replyingTo = null;
+          loading = false;
+          initialTimelinePending = false;
         });
+        if (cutoff is! num || cutoff < 0) {
+          await _loadMessages(
+            active!,
+            channelId: selectedChannelId,
+            resetHistory: true,
+          );
+        }
       }
       await _refresh();
       _show(_t('ui.chatHistoryCleared'));
@@ -400,7 +424,7 @@ extension _ChatTopBar on _ChatScreenState {
                                           'poll' => LucideIcons.chartColumn,
                                           'reminder' => LucideIcons.calendar,
                                           _ => LucideIcons.fileText,
-                                        }, color: socoBlue)
+                                        }, color: context.sovo.accent)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
                                           size: 42,
@@ -634,7 +658,7 @@ extension _ChatTopBar on _ChatScreenState {
               .where((item) => (item['id'] as num?)?.toInt() == channelId)
               .firstOrNull;
     var canManageChannel = false;
-    var canCreateChannel = false;
+    var isOwner = false;
     var canEditPhoto = false;
     final accountGeneration = widget.api.generation;
     if (isGroup && roomId != null) {
@@ -646,7 +670,7 @@ extension _ChatTopBar on _ChatScreenState {
             .where((member) => member['id'] == widget.api.user['id'])
             .firstOrNull;
         canManageChannel = own?['role'] == 'owner' || own?['role'] == 'admin';
-        canCreateChannel = own?['role'] == 'owner';
+        isOwner = own?['role'] == 'owner';
       } catch (_) {
         // Non-mutating actions must remain usable offline or when
         // membership information is temporarily unavailable.
@@ -680,7 +704,8 @@ extension _ChatTopBar on _ChatScreenState {
       isDemo: widget.api.isDemo,
       canManageChannel: canManageChannel,
       canEditPhoto: canEditPhoto,
-      canCreateChannel: canCreateChannel,
+      isGroupOwner: isOwner,
+      pinnedCount: _channelPins.length,
     );
     if (!mounted ||
         active?['id'] != room['id'] ||
@@ -748,8 +773,12 @@ extension _ChatTopBar on _ChatScreenState {
         await _showConversationExtras(room, board: true);
       case ChatInfoAction.manageGroup:
         await _openGroupSettings(room);
-      case ChatInfoAction.createChannel:
-        if (canCreateChannel) await _createGroupChannel(room);
+      case ChatInfoAction.leaveGroup:
+        await _openGroupSettings(room, leave: true);
+      case ChatInfoAction.pinnedMessages:
+        await _showPinnedMessages();
+      case ChatInfoAction.topics:
+        await _showGroupTopics(room, canCreate: isOwner);
       case ChatInfoAction.clearHistory:
         if (!isGroup) await _clearConversationHistory(room);
       case ChatInfoAction.renameChannel:
@@ -770,10 +799,56 @@ extension _ChatTopBar on _ChatScreenState {
     }
   }
 
-  Future<void> _openGroupSettings(Json room) async {
+  Future<void> _showGroupTopics(Json room, {required bool canCreate}) async {
+    final roomId = (room['id'] as num).toInt();
+    try {
+      await _reloadGroupChannels(roomId);
+    } catch (error) {
+      if (mounted) _show('${_t('ui.couldNotLoadTheChannels')}: $error');
+      return;
+    }
+    if (!mounted || active?['id'] != roomId) return;
+    const create = -1;
+    final search = TextEditingController();
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .72,
+        child: MobileChannelPicker(
+          group: room,
+          currentUserId: (widget.api.user['id'] as num?)?.toInt(),
+          channels: channels,
+          generalChannel: generalChannel ?? const {'id': 0},
+          searchController: search,
+          loading: false,
+          selectedId: selectedChannelId,
+          onSearchChanged: () {},
+          onSelect: (id) => Navigator.pop(sheet, id),
+          canCreate: canCreate,
+          onCreate: () => Navigator.pop(sheet, create),
+        ),
+      ),
+    );
+    search.dispose();
+    if (picked == null || !mounted || active?['id'] != roomId) return;
+    if (picked == create) {
+      await _createGroupChannel(room);
+    } else if (picked != selectedChannelId) {
+      await _loadMessages(active!, channelId: picked);
+    }
+  }
+
+  Future<void> _openGroupSettings(Json room, {bool leave = false}) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => GroupMembersScreen(api: widget.api, conversation: room),
+        builder: (_) => GroupMembersScreen(
+          api: widget.api,
+          conversation: room,
+          leaveOnOpen: leave,
+        ),
       ),
     );
     if (!mounted) return;

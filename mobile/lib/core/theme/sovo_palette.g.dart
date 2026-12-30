@@ -9,7 +9,10 @@ abstract final class SovoLight {
   static const bg = Color(0xFFF4F6FC);
   static const surface = Color(0xFFFFFFFF);
   static const surface2 = Color(0xFFEEF3FF);
+  static const surfaceMuted = Color(0xFFF7F9FE);
+  static const surfaceTint = Color(0xFFF7F9FE);
   static const line = Color(0xFFE2E8F5);
+  static const lineSoft = Color(0xFFEDF1F8);
   static const text = Color(0xFF111B33);
   static const text2 = Color(0xFF52627E);
   static const text3 = Color(0xFF52627E);
@@ -40,7 +43,10 @@ abstract final class SovoDark {
   static const bg = Color(0xFF080D1A);
   static const surface = Color(0xFF121B30);
   static const surface2 = Color(0xFF192644);
+  static const surfaceMuted = Color(0xFF162139);
+  static const surfaceTint = Color(0xFF0E1628);
   static const line = Color(0xFF23314E);
+  static const lineSoft = Color(0xFF1B2742);
   static const text = Color(0xFFF4F7FC);
   static const text2 = Color(0xFFA1B2CA);
   static const text3 = Color(0xFFA1B2CA);

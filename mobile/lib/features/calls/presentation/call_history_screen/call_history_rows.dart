@@ -160,7 +160,7 @@ extension _CallHistoryRows on _CallHistoryScreenState {
         color: missed
             ? const Color(0xFFBE123C)
             : video
-            ? const Color(0xFF2563EB)
+            ? context.sovo.primary
             : SovoHues.teal700,
       ),
       title: Text(

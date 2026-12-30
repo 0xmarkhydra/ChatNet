@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"math/big"
 	"reflect"
 	"slices"
@@ -12,6 +14,11 @@ func FuzzExpenseSplitConservation(f *testing.F) {
 	f.Add(uint64(1), []byte{0, 1, 2}, true)
 	f.Add(uint64(maxExpenseMinor-1), []byte{255, 255, 255, 255, 255, 255, 255, 255}, true)
 	f.Add(uint64(100), []byte{0, 0, 0}, false)
+	// Keep the maximum member count and both extremes in the normal test corpus.
+	f.Add(uint64(0), make([]byte, 408), false)
+	f.Add(uint64(maxExpenseMinor-1), make([]byte, 408), false)
+	f.Add(uint64(0), bytes.Repeat([]byte{255}, 408), true)
+	f.Add(uint64(maxExpenseMinor-1), bytes.Repeat([]byte{255}, 408), true)
 	f.Fuzz(func(t *testing.T, amountRaw uint64, data []byte, weighted bool) {
 		if len(data) > 408 {
 			return
@@ -134,4 +141,45 @@ func FuzzSettlementExactConservation(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestExpenseExactAmountBoundaries(t *testing.T) {
+	for _, n := range []int{1, 2, 50, 51} {
+		t.Run(fmt.Sprint(n, "_participants"), func(t *testing.T) {
+			parts := make([]expenseShareInput, n)
+			want := make([]int64, n)
+			want[0] = maxExpenseMinor - int64(n-1)
+			for i := 1; i < n; i++ {
+				want[i] = 1
+			}
+			// An explicit zero is a valid share, unlike an omitted amount.
+			if n > 1 {
+				want[0]++
+				want[n-1] = 0
+			}
+			for i := range parts {
+				parts[n-1-i] = expenseShareInput{UserID: int64(i + 1), AmountMinor: &want[i]}
+			}
+			input := travelExpenseInput{Name: " trip ", Currency: " vnd ", Day: "2026-12-25", AmountMinor: maxExpenseMinor, PaidBy: 1, SplitMethod: "amount", Participants: parts}
+			got, ok := normalizeExpense(&input)
+			if !ok || len(got) != n || input.Currency != "VND" || input.Name != "trip" {
+				t.Fatal("valid exact split rejected")
+			}
+			var total int64
+			for i, share := range got {
+				if share.UserID != int64(i+1) || share.AmountMinor != want[i] || share.Parts != nil {
+					t.Fatalf("share %d mismatch: %+v", i, share)
+				}
+				total += share.AmountMinor
+			}
+			if total != maxExpenseMinor {
+				t.Fatal("exact split lost money")
+			}
+			slices.Reverse(input.Participants)
+			again, ok := normalizeExpense(&input)
+			if !ok || !reflect.DeepEqual(got, again) {
+				t.Fatal("exact split changed when reordered")
+			}
+		})
+	}
 }

@@ -76,6 +76,12 @@ server {
         try_files $uri =404;
     }
 
+    location ~ ^/cai-app/?$ {
+        try_files /cai-app.html =404;
+        add_header Cache-Control "no-cache, must-revalidate" always;
+        include /etc/nginx/chatnet-security-headers.conf;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }

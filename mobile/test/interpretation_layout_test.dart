@@ -1,6 +1,8 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
@@ -115,16 +117,13 @@ void main() {
           (widget) => widget is IconButton && widget.tooltip == 'Đổi ngôn ngữ',
         ),
       );
-      expect(
-        swap.style?.foregroundColor?.resolve({}),
-        SocoDarkColors.accentText,
-      );
+      expect(swap.style?.foregroundColor?.resolve({}), SovoDark.accent);
       final emptyIcon = tester.widget<AppIcon>(
         find.byKey(const ValueKey('interpretation-transcript-empty-icon')),
       );
-      expect(emptyIcon.color, SocoDarkColors.accentText);
-      final fg = SocoDarkColors.accentText.computeLuminance();
-      final bg = SocoDarkColors.surface.computeLuminance();
+      expect(emptyIcon.color, SovoDark.accent);
+      final fg = SovoDark.accent.computeLuminance();
+      final bg = SovoDark.surface.computeLuminance();
       expect(fg + .05, greaterThanOrEqualTo(4.5 * (bg + .05)));
       expect(api.requests, isEmpty);
       expect(tester.takeException(), isNull);
@@ -576,7 +575,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('AI-09 history timestamps follow five UI languages', (
+  testWidgets('AI-09 history timestamps follow the UI language', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -589,6 +588,7 @@ void main() {
       'zh': '2026/03/14 16:07:09',
       'ja': '2026/03/14 16:07:09',
       'ko': '2026. 03. 14. 16:07:09',
+      'de': '14.3.2026 16:07:09',
     };
     for (final entry in expected.entries) {
       final api = _NoInterpretationNetwork();
@@ -603,6 +603,9 @@ void main() {
           messages: const {'calls.historyShort': 'Fixture history'},
           child: MaterialApp(
             key: ValueKey(entry.key),
+            locale: Locale(entry.key),
+            supportedLocales: [Locale(entry.key)],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
           ),
         ),

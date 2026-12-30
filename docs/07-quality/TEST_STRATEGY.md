@@ -1,95 +1,71 @@
 ---
 document_id: QA-STRAT-001
-title: ChatNet Test Strategy
-version: 1.0.1
+title: Risk-Based Test Strategy
+version: 1.1.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: ISO/IEC/IEEE 29119-1:2022; 29119-2:2021; 29119-3:2021; 29119-4:2021
 ---
 
-# ChatNet Test Strategy
+# Risk-Based Test Strategy
 
-## Tóm tắt
+## Summary
 
-Kiểm theo rủi ro từ unit đến E2E, thiết bị thật và release. Với tính năng có trạng thái, thêm ca biên, ngắt mạng và đổi phiên. Không lấy ảnh chụp thay cho bằng chứng hành vi.
+Select tests by the severity of failure and the evidence needed for acceptance.
 
-## 1. Test levels
+## 1. Scope and audience
 
-| Level | Purpose | Typical evidence |
+Test engineers, reviewers and release owners. Source reference: [scripts/check-openapi-routes.mjs:26](../../scripts/check-openapi-routes.mjs#L26).
+
+<a name="1-test-levels"></a>
+## 1.1. Test levels
+
+| Level | Test focus | Evidence |
 |---|---|---|
-| Static analysis | Type safety, lint, architecture boundaries and unsafe patterns | Tool output and baseline comparison |
-| Unit | Pure functions and isolated domain behavior | Deterministic test report |
-| Component | React/Dart component behavior and state transitions | Component/widget test |
-| Service integration | HTTP handler, database, Redis and provider adapters | Disposable database/Redis run |
-| Contract | Gateway/service routes, request/response and event compatibility | Contract fixtures and schema validation |
-| Browser E2E | Full user journeys, responsive layout and browser APIs | Playwright trace, screenshots and logs |
-| Native Desktop | Electron IPC, secure storage, notifications, permissions and packaging | Windows/macOS runtime evidence |
-| Mobile | Flutter widget, API and device permission flows | Flutter test and physical-device evidence |
-| Security | Authorization, abuse, secret handling, media, IPC and consent | Negative tests and review report |
-| Performance/reliability | Latency, resource use, reconnect, backpressure and recovery | Measured run with environment metadata |
-| Visual/accessibility | Responsive appearance, keyboard, accessibility tree and screen reader | Screenshots, accessibility output and manual review |
+| Static | Types, lint, boundaries, registration and references | Logs with revision and baseline |
+| Unit and component | Functions, hooks, widgets, reducers, loading, empty and failure states | Deterministic fixture results |
+| Contract | Decode the same valid and invalid inputs in Go, TypeScript and Dart | Response, error and resulting state |
+| Integration | Handlers, database, Redis and provider adapters | Before and after state, including rollback |
+| End to end | Two authenticated clients, separate accounts and controlled connectivity | Redacted trace and authoritative server state |
 
 ## 2. Risk-based priorities
 
-P0:
-- authentication/session revocation;
-- direct/group message authorization and idempotency;
-- block/privacy/membership boundaries;
-- media upload limits and access revocation;
-- call authorization and translation consent;
-- Electron IPC and credential vault;
-- database migration safety.
-
-P1:
-- push delivery and unread totals;
-- feed visibility/moderation;
-- search, categories, pins and group channels;
-- PWA update/offline behavior;
-- Marketplace order idempotency and pending-payment state;
-- responsive and accessibility regressions.
-
-P2:
-- visual polish, non-critical animation and performance tuning after correctness.
+- P0 covers session revocation, permissions, blocking, media, messages, translation consent, IPC, secrets, migration safety and mandatory event delivery.
+- P1 covers push, unread totals, visibility, moderation, search, groups, pins, offline recovery, order requests, accessibility and page limits.
+- P2 covers presentation refinements and tuning after correctness. Follow the priority assigned by the SRS where more specific.
 
 ## 3. Boundary and negative testing
 
-Every stateful feature SHOULD include:
-- zero, one, maximum and maximum-plus-one values;
-- empty, null, malformed, Unicode and oversized inputs;
-- expired, revoked, duplicated and replayed tokens;
-- unauthorized user, wrong owner, removed member and blocked pair;
-- concurrent requests and stale response ordering;
-- network loss before request, after request and before acknowledgement;
-- process restart and account switch;
-- unavailable provider and partial failure;
-- pagination boundary and cursor invalidation.
+Exercise zero, one, maximum and maximum plus one. Distinguish omitted fields, null, Unicode, malformed and oversized inputs. Include expired sessions, wrong owners, removed members, stale cursors, reversed replies, partial outages and network loss before and after acknowledgement.
 
 ## 4. Data and concurrency
 
-Use disposable PostgreSQL/Redis for integration. Test transaction rollback, unique constraints, idempotency, race conditions, membership change, unread aggregation, cleanup jobs and duplicate delivery. Do not reset a persistent user database.
+Use disposable PostgreSQL and Redis instances. Verify rollback, uniqueness, duplicate delivery, idempotency, membership transitions, unread aggregation and cleanup. Never reset a shared user database.
 
 ## 5. Platform coverage
 
-- Web/PWA: mobile viewport, desktop viewport, keyboard, service worker, offline fallback and browser permissions.
-- Desktop: Windows x64, macOS arm64 and Intel x64; verify packaged runtime rather than only source tests.
-- Mobile: Flutter widget tests plus physical Android/iOS permission, navigation, media and lifecycle checks.
-- Backend: Go unit and integration packages against the expected PostgreSQL and Redis versions.
+Exercise Web/PWA on mobile and desktop viewports with permissions, offline fallback and service worker updates. Check packaged Electron on Windows x64 and macOS arm64/x64. Run Flutter widget tests and verify permissions, media and lifecycle on Android and iOS.
 
 ## 6. Visual and accessibility acceptance
 
-A screenshot proves only the captured visual state. It does not prove keyboard accessibility, screen-reader announcement, semantic tree or behavior under dynamic content. Keep visual and accessibility evidence separate.
+Check all five locales, focus order, semantic output, keyboard operation and screen-reader announcements. Screenshots establish captured appearance only.
 
 ## 7. Reporting
 
-Use PASS, FAIL, NOT RUN, BLOCKED or PARTIAL. Attach the tested SHA, environment, command and evidence. A previous run does not automatically apply to a later commit.
+Record PASS, FAIL, NOT RUN or BLOCKED by checkpoint. Include SHA, environment, input, expected and actual results, redacted evidence and retest status. Record exclusions and risk ownership. Keep unresolved P0 cases open.
 
-## 8. Baseline risk-driven regression slice
+## 8. Cross-domain regression
 
-Cover persisted state and visibility on [Travel Passport](../../backend/cmd/feed/travel_privacy_integration_test.go), Story references across [chat](../../backend/cmd/chat/story_reply_test.go) and [feed](../../backend/cmd/feed/story_references_test.go), recovery after interrupted [Web mutations](../../frontend/src/features/profile/lib/travelRecovery.test.ts), and individual failure after optimistic [Flutter invitation actions](../../mobile/test/contacts_screen_parity_test.dart). Run these independently from store, hardware and external-provider acceptance.
+Cover [travel visibility](../../backend/cmd/feed/travel_privacy_integration_test.go), Story references in [Chat](../../backend/cmd/chat/story_reply_test.go) and [Feed](../../backend/cmd/feed/story_references_test.go), [interrupted Web writes](../../frontend/src/features/profile/lib/travelRecovery.test.ts) and [Flutter invitation rollback](../../mobile/test/contacts_screen_parity_test.dart).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Review [cases](ACCEPTANCE_CASES.md) against the [matrix](TRACEABILITY_MATRIX.md). Test stale versions, missing objects, repeated IDs, empty lists, tombstones and late responses. Runtime acceptance: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

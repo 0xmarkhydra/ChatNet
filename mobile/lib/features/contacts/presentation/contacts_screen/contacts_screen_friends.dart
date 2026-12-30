@@ -187,9 +187,8 @@ extension _ContactsFriends on _ContactsScreenState {
         child: _buildCompactFriends(filtered),
       );
     }
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
-      color: dark ? SocoDarkColors.canvas : socoCanvas,
+      color: context.sovo.bg,
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

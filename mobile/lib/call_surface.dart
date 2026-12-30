@@ -448,9 +448,9 @@ class _CallButton extends StatelessWidget {
           icon: AppIcon(icon),
           style: IconButton.styleFrom(
             fixedSize: const Size.square(56),
-            foregroundColor: active ? socoNavy : Colors.white,
+            foregroundColor: active ? SovoHues.navy : Colors.white,
             backgroundColor: danger
-                ? socoRed
+                ? context.sovo.badge
                 : active
                 ? Colors.white
                 : SovoHues.whiteA40,

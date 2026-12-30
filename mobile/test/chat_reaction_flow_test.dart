@@ -11,7 +11,16 @@ import 'support/chat_gesture_harness.dart';
 class _SlowReactionApi extends DemoApi {
   final reactionPosts = <Json>[];
   final gates = <Completer<void>>[];
+  final _updates = StreamController<void>.broadcast();
   bool fail = false;
+
+  @override
+  Stream<void> events() => _updates.stream;
+
+  void emit(Json event) {
+    lastRealtimeEvent = event;
+    _updates.add(null);
+  }
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
@@ -118,6 +127,61 @@ void main() {
     expect(api.reactionPosts, [
       {'emoji': '❤️'},
     ]);
+    expect(_badge('❤️'), findsOneWidget);
+    await closeChat(tester);
+  });
+
+  testWidgets('a late answer keeps a reaction someone else just added', (
+    tester,
+  ) async {
+    final api = _SlowReactionApi();
+    api.messages[2] = [row(api, 201, 2, DateTime(2026, 1, 12, 9))];
+    await openChat(tester, api);
+    final before = {...api.messages[2]!.first};
+
+    await _pick(tester, '❤️');
+    // The server saved the heart, then someone else's laugh, and both
+    // arrive over realtime before the answer to the heart.
+    api.emit({
+      'type': 'message.updated',
+      'conversationId': 2,
+      'message': {
+        ...before,
+        'reactions': [
+          {'emoji': '❤️', 'count': 1, 'mine': true},
+          {'emoji': '😂', 'count': 1, 'mine': false},
+        ],
+      },
+    });
+    await tester.pump();
+    await _release(tester, api, 0);
+    expect(_badge('❤️'), findsOneWidget);
+    expect(_badge('😂'), findsOneWidget);
+    expect(api.reactionPosts, hasLength(1));
+    await closeChat(tester);
+  });
+
+  testWidgets('an update from before the reaction does not hide it', (
+    tester,
+  ) async {
+    final api = _SlowReactionApi();
+    api.messages[2] = [row(api, 201, 2, DateTime(2026, 1, 12, 9))];
+    await openChat(tester, api);
+    final before = {...api.messages[2]!.first};
+
+    await _pick(tester, '❤️');
+    api.emit({
+      'type': 'message.updated',
+      'conversationId': 2,
+      'message': {
+        ...before,
+        'reactions': [
+          {'emoji': '😂', 'count': 1, 'mine': false},
+        ],
+      },
+    });
+    await tester.pump();
+    await _release(tester, api, 0);
     expect(_badge('❤️'), findsOneWidget);
     await closeChat(tester);
   });

@@ -1,21 +1,35 @@
 ---
 document_id: BE-MEDIA-001
-title: ChatNet Media Storage and Access
-version: 1.1.0
+title: Media Storage and Delivery
+version: 1.2.0
 status: Draft
 owner: Backend and Security Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# ChatNet Media Storage and Access
+# Media Storage and Delivery
 
-## Tóm tắt
+## Summary
 
-Server cấp quyền tải/gửi và metadata được gắn với đối tượng. Phân biệt yêu cầu mới, capability còn hiệu lực, dữ liệu đã tải và nhu cầu kiểm nhà cung cấp thật. Distributed Media là RFC riêng.
+Media metadata belongs to the parent resource. Access depends on the current viewer.
 
-## 1. Current storage path
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/chat/media_access.go:123](../../backend/cmd/chat/media_access.go#L123).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| File | Upstream ETag if present | Parent references | Local upload progress | Byte ranges |
+
+### Proposed changes
+
+Separate durable metadata from temporary URLs. Invalidate cached projections on revocation. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Current storage path
 
 The current source includes an S3-compatible object-store adapter, media presign and relay handlers, media metadata on messages/posts and an authenticated media-serving path.
 
@@ -76,7 +90,12 @@ The proposal explicitly prohibits production S3/R2 deletion based solely on elap
 
 [Chat route registration](../../backend/cmd/chat/main.go) applies cached session authentication to presign and relay. The [download handler](../../backend/cmd/chat/media_access.go) is mounted directly and verifies the signed viewer ticket itself, then queries current access; clients should not assume a Bearer header substitutes for the ticket. It sends private no-store, no-referrer and nosniff headers and validates the requested Range before opening storage. [Relay](../../backend/cmd/chat/media_upload_relay.go), [cleanup](../../backend/cmd/chat/media_cleanup.go), [media policy helpers](../../backend/internal/mediax/media.go), and [object store](../../backend/internal/objectstore/s3.go) define the rest of the path. The Flutter Web fallback to relay does not convert provider-issued links into revocable Chat download tickets.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+Check [upload tickets](../../backend/cmd/chat/media_presign.go#L42), [ranges](../../backend/cmd/chat/media_access.go#L173), no-store and access after group removal. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

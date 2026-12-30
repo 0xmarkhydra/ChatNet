@@ -65,6 +65,7 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	}
 	var mu sync.Mutex
 	calls := map[string][]string{}
+	notices := map[string]int64{}
 	fail := true
 	old := http.DefaultTransport
 	http.DefaultTransport = safetyMockTransport(func(r *http.Request) (*http.Response, error) {
@@ -81,13 +82,18 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 			t.Error("coordinates in push")
 		}
 		var payload struct {
-			Key string   `json:"idempotency_key"`
-			IDs []string `json:"include_subscription_ids"`
+			Key  string   `json:"idempotency_key"`
+			IDs  []string `json:"include_subscription_ids"`
+			Data struct {
+				NotificationSource string
+				NotificationID     int64
+			}
 		}
-		if json.Unmarshal(raw, &payload) != nil || payload.Key == "" || len(payload.IDs) != 1 {
+		if json.Unmarshal(raw, &payload) != nil || payload.Key == "" || len(payload.IDs) != 1 || payload.Data.NotificationSource != "safety" {
 			return nil, fmt.Errorf("invalid push payload")
 		}
 		sub := payload.IDs[0]
+		notices[sub] = payload.Data.NotificationID
 		calls[sub] = append(calls[sub], payload.Key)
 		status, body := 200, `{"id":"fixture-accepted"}`
 		if fail && strings.HasSuffix(sub, "0001") {
@@ -142,6 +148,11 @@ func TestSafetyAlertsIntegration(t *testing.T) {
 	x := post(body, 207)
 	if len(x.Recipients) != 2 || x.Recipients[0].PushStatus != "unknown" || x.Recipients[1].PushStatus != "accepted" || x.Recipients[0].LocationShared || !x.Recipients[1].LocationShared {
 		t.Fatal(x)
+	}
+	for i, sub := range []string{"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"} {
+		if notices[sub] != x.Recipients[i].NotificationID {
+			t.Fatal("push names another notification", notices, x)
+		}
 	}
 	path := fmt.Sprintf("/api/chat/safety-alerts/%d", x.ID)
 	if strings.Contains(string(call(1, "GET", path, "", 200)), "coordinates") {

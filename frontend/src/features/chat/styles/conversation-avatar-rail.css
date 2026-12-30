@@ -20,7 +20,7 @@
     height: 100%;
     min-height: 0;
     padding: 10px 4px max(8px, env(safe-area-inset-bottom));
-    border-right: 1px solid #e4eaf5;
+    border-right: 1px solid var(--sovo-line);
     background: var(--chat-rail-canvas);
     box-shadow: 1px 0 8px rgba(37, 74, 140, .025);
   }
@@ -50,15 +50,15 @@
     height: 42px;
     margin: 0;
     padding: 0;
-    border: 1px solid #dfe8fa;
+    border: 1px solid var(--sovo-line);
     border-radius: 15px;
     background: var(--soco-surface);
-    color: #3f70d8;
+    color: var(--sovo-accent);
     cursor: pointer;
   }
   .conversation-avatar-rail-create {
-    background: #eef3ff;
-    border-color: #dce7ff;
+    background: var(--sovo-primary-soft);
+    border-color: var(--sovo-line);
   }
   .conversation-avatar-rail-more {
     width: 37px;
@@ -68,7 +68,7 @@
   .conversation-avatar-rail-divider {
     flex: 0 0 1px;
     width: 28px;
-    background: #e2e9f6;
+    background: var(--sovo-surface2);
   }
   .conversation-avatar-rail-scroll {
     display: flex;
@@ -106,7 +106,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   .conversation-avatar-rail-item.selected {
-    background: #eaf0ff;
+    background: var(--sovo-primary-soft);
   }
   .conversation-avatar-rail-indicator {
     position: absolute;
@@ -118,7 +118,7 @@
     background: transparent;
   }
   .conversation-avatar-rail-item.selected .conversation-avatar-rail-indicator {
-    background: #4276e6;
+    background: var(--sovo-primary);
   }
   .modern-shell.app-layout .conversation-avatar-rail-photo {
     position: relative;
@@ -133,11 +133,11 @@
     overflow: visible;
     border: 2px solid var(--soco-surface);
     border-radius: 50%;
-    background: #e7eeff;
+    background: var(--sovo-surface2);
     box-shadow: 0 1px 5px rgba(31, 66, 127, .09);
   }
   .modern-shell.app-layout .conversation-avatar-rail-item.selected .conversation-avatar-rail-photo {
-    border-color: #4278f0;
+    border-color: var(--sovo-primary);
   }
   .modern-shell.app-layout .conversation-avatar-rail-photo > .avatar-photo {
     border-radius: inherit;
@@ -163,20 +163,20 @@
     padding: 0 3px;
     border: 1.5px solid var(--chat-rail-canvas);
     border-radius: 10px;
-    background: var(--chat-unread-fill, #3479eb);
-    color: var(--soco-surface);
+    background: var(--chat-unread-fill, var(--sovo-primary));
+    color: var(--sovo-on-primary);
     font-size: 9px;
     font-weight: 750;
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
   .conversation-avatar-rail :is(button:focus-visible) {
-    outline: 2px solid #4278e9;
+    outline: 2px solid var(--sovo-primary);
     outline-offset: 1px;
   }
   /* Feedback may change color, never scale or reposition an avatar. */
   .conversation-avatar-rail-item:active {
-    background: #e9f0ff;
+    background: var(--sovo-surface2);
   }
   .conversation-avatar-rail-more:disabled { opacity: .55; }
   .conversation-avatar-rail .rail-spinning { animation: conversation-rail-spin 1s linear infinite; }
@@ -275,10 +275,10 @@
     width: 35px;
     height: 35px;
     padding: 0;
-    border: 1px solid #e4ebfa;
+    border: 1px solid var(--sovo-line);
     border-radius: 11px;
-    color: #3268db;
-    background: #f0f5ff;
+    color: var(--sovo-accent);
+    background: var(--sovo-bg);
   }
   .modern-shell.app-layout .conversation-avatar-rail.is-expanded .conversation-avatar-rail-heading-title {
     opacity: 1;
@@ -297,7 +297,7 @@
     padding: 0;
     border: 0;
     border-radius: 10px;
-    color: #6d84a6;
+    color: var(--sovo-text2);
     background: transparent;
     cursor: pointer;
   }
@@ -311,7 +311,7 @@
     border-radius: 10px;
     outline: none;
     background: var(--chat-rail-search-fill);
-    color: #233d5e;
+    color: var(--sovo-text);
     font: inherit;
     font-size: 13px;
     opacity: 0;
@@ -379,11 +379,11 @@
   .modern-shell.app-layout .conversation-avatar-rail-meta-top time {
     flex: 0 0 auto;
     font-size: 10px;
-    color: #8b9bb0;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .conversation-avatar-rail-meta small {
     font-size: var(--chat-rail-preview-size, 11px);
-    color: #8292a8;
+    color: var(--sovo-text2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -395,7 +395,7 @@
   .modern-shell.app-layout .conversation-avatar-rail-empty {
     padding: 8px;
     font-size: 12px;
-    color: #8596ad;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .conversation-avatar-rail.is-expanded .conversation-avatar-rail-create {
     visibility: hidden;
@@ -446,7 +446,7 @@
     border-radius: 10px;
     padding: 0 9px;
     background: var(--chat-rail-search-fill);
-    color: #7287a8;
+    color: var(--sovo-text2);
   }
   .modern-shell.app-layout .conversation-avatar-rail-search-field > svg {
     flex: 0 0 18px;
@@ -470,7 +470,7 @@
     min-width: 0;
     gap: 6px;
     box-sizing: border-box;
-    border-top: 1px solid #e5ebf6;
+    border-top: 1px solid var(--sovo-line);
     padding-top: 8px;
   }
   .modern-shell.app-layout .conversation-avatar-rail-footer-category {
@@ -508,8 +508,8 @@
     gap: 0;
     justify-content: center;
     border-radius: 13px;
-    color: #2c6bd0;
-    background: #eaf2ff;
+    color: var(--sovo-accent);
+    background: var(--sovo-primary-soft);
   }
   .modern-shell.app-layout .conversation-avatar-rail-footer-category .category-filter-trigger > span,
   .modern-shell.app-layout .conversation-avatar-rail-footer-category .category-filter-trigger > svg:last-child,
@@ -600,7 +600,7 @@
   user-select: none;
   -webkit-user-select: none;
   scrollbar-width: none;
-  border: 1px solid #f0f1f3;
+  border: 1px solid var(--sovo-line-soft);
   border-radius: 22px;
   background: var(--soco-surface);
   box-shadow: 0 1px 3px #00000014;
@@ -634,11 +634,11 @@
   cursor: pointer;
 }
 :is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button:hover {
-  background: #f2f5f8;
+  background: var(--sovo-bg);
   color: var(--chat-inbox-accent);
 }
 :is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button[aria-pressed="true"] {
-  background: #e8f0f7;
+  background: var(--sovo-surface2);
   color: var(--chat-inbox-accent);
   font-weight: 700;
 }

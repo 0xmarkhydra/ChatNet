@@ -46,8 +46,8 @@ extension _ChatInboxRail on _ChatScreenState {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final secondaryLabel = theme.colorScheme.onSurfaceVariant;
-    final titleColor = dark ? theme.colorScheme.onSurface : socoText;
-    final mutedColor = dark ? secondaryLabel : socoMuted;
+    final titleColor = context.sovo.text;
+    final mutedColor = context.sovo.text2;
     final compactRail = pickerGroup != null && !railExpandedTarget;
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
@@ -82,11 +82,7 @@ extension _ChatInboxRail on _ChatScreenState {
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: dark
-              ? theme.scaffoldBackgroundColor
-              : compactRail
-              ? SovoHues.badgeRing
-              : socoCanvas,
+          color: compactRail && !dark ? SovoHues.badgeRing : context.sovo.bg,
           child: Column(
             children: [
               // Under the channel picker the filters fade but keep their
@@ -335,11 +331,9 @@ extension _ChatInboxRail on _ChatScreenState {
                                                 ? theme
                                                       .colorScheme
                                                       .surfaceContainer
-                                                : socoSoftBlue)
+                                                : context.sovo.primarySoft)
                                           : pinned && !compactRail
-                                          ? (dark
-                                                ? SocoDarkColors.surfaceMuted
-                                                : socoSurfaceMuted)
+                                          ? context.sovo.surfaceMuted
                                           : Colors.transparent,
                                     ),
                                     padding: EdgeInsets.symmetric(

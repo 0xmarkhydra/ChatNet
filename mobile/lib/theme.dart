@@ -10,18 +10,6 @@ import 'core/theme/sovo_hues.dart';
 export 'core/theme/sovo_colors.dart';
 
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
-const socoBlue = SovoHues.blue600;
-const socoViolet = Color(0xFF7C3AED);
-const socoOrange = Color(0xFFD97706);
-const socoTeal = SovoHues.teal600;
-const socoRed = SovoHues.rose600;
-const socoNavy = SovoHues.navy;
-const socoText = SovoHues.navy;
-const socoMuted = SovoHues.inkMuted;
-const socoLine = SovoHues.line;
-const socoCanvas = SovoHues.canvas;
-const socoSurfaceMuted = SovoHues.surfaceMuted;
-const socoSoftBlue = SovoHues.softBlue;
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
@@ -55,40 +43,44 @@ ThemeData buildSocoTheme({
     useMaterial3: true,
     colorScheme: scheme.copyWith(
       primary: accent.primary,
-      secondary: socoViolet,
-      tertiary: socoOrange,
+      secondary: SovoColors.light.secondary,
+      tertiary: SovoColors.light.warning,
       surface: Colors.white,
-      outline: socoLine,
-      outlineVariant: socoLine,
+      outline: SovoHues.line,
+      outlineVariant: SovoHues.line,
     ),
-    scaffoldBackgroundColor: socoCanvas,
+    scaffoldBackgroundColor: SovoHues.canvas,
     fontFamily: kSovoFontFamily,
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
-        color: socoNavy,
+        color: SovoHues.navy,
         fontSize: 30,
         height: 1.15,
         fontWeight: FontWeight.w700,
       ),
       headlineSmall: TextStyle(
-        color: socoNavy,
+        color: SovoHues.navy,
         fontSize: 22,
         height: 1.2,
         fontWeight: FontWeight.w700,
       ),
       titleLarge: TextStyle(
-        color: socoNavy,
+        color: SovoHues.navy,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
       titleMedium: TextStyle(
-        color: socoNavy,
+        color: SovoHues.navy,
         fontSize: 16,
         fontWeight: FontWeight.w700,
       ),
-      bodyLarge: TextStyle(color: socoText, fontSize: 16, height: 1.45),
-      bodyMedium: TextStyle(color: socoText, fontSize: 14, height: 1.4),
-      bodySmall: TextStyle(color: socoMuted, fontSize: 12, height: 1.35),
+      bodyLarge: TextStyle(color: SovoHues.navy, fontSize: 16, height: 1.45),
+      bodyMedium: TextStyle(color: SovoHues.navy, fontSize: 14, height: 1.4),
+      bodySmall: TextStyle(
+        color: SovoHues.inkMuted,
+        fontSize: 12,
+        height: 1.35,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -97,11 +89,11 @@ ThemeData buildSocoTheme({
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: socoLine),
+        borderSide: const BorderSide(color: SovoHues.line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: socoLine),
+        borderSide: const BorderSide(color: SovoHues.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -146,7 +138,7 @@ ThemeData buildSocoTheme({
         TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
       },
     ),
-    dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
+    dividerTheme: const DividerThemeData(color: SovoHues.line, thickness: 1),
     chipTheme: sovoChipTheme(SovoColors.light),
     // The outline token is a hairline, too faint for the "off" switch.
     switchTheme: SwitchThemeData(
@@ -163,9 +155,10 @@ ThemeData buildSocoTheme({
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: socoNavy,
+      backgroundColor: SovoHues.navy,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
+    dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
       showDragHandle: true,

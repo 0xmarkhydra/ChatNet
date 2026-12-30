@@ -1,21 +1,25 @@
 ---
 document_id: SEC-E2EE-001
-title: ChatNet E2EE and MLS Status
-version: 1.0.1
+title: E2EE and MLS Status
+version: 1.1.0
 status: Draft
 owner: Cryptography and Security Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: IETF RFC 9420
 ---
 
-# ChatNet E2EE and MLS Status
+# E2EE and MLS Status
 
-## Tóm tắt
+## Summary
 
-Baseline ghi nhận pilot chat trực tiếp có giới hạn, không bật mặc định. Scope một browser device mỗi tài khoản lấy từ kế hoạch pilot, không áp cho nhóm, mọi tệp, mọi client hoặc gọi điện.
+The MLS relay has a separate enablement check. Evaluate encryption per supported conversation and device.
 
-## 1. Current classification
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [backend/cmd/chat/e2ee_mls.go:52](../../backend/cmd/chat/e2ee_mls.go#L52).
+
+## 1.1.Current classification
 
 The current source includes an opt-in, feature-gated MLS/E2EE pilot path. It is experimental and MUST NOT be described as production-wide end-to-end encryption.
 
@@ -81,7 +85,12 @@ The detailed implementation history and pilot plan remain in docs/E2EE_IMPLEMENT
 
 The [Auth entrypoint](../../backend/cmd/auth/main.go) mounts device and KeyPackage operations; [Chat MLS relay source](../../backend/cmd/chat/e2ee_mls.go) implements the feature-specific message path. Neither the ordinary chat [outbox](../../frontend/src/features/chat/lib/chatOutbox.ts) nor SSE reconnect behavior is proof of MLS coverage. Review opt-in policy and client key lifecycle separately from transport reliability.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Verify deployment flags, device membership and visible state. Limit claims to the tested pilot configuration. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

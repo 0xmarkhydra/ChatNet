@@ -1,51 +1,54 @@
 ---
 document_id: ADR-0005
-title: E2EE bằng MLS ở dạng pilot tự nguyện, không bật mặc định
-version: 1.0.0
+title: Opt-In MLS E2EE Pilot Disabled by Default
+version: 1.0.2
 status: Draft
 owner: Cryptography and Security Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022; IETF RFC 9420"
 ---
 
-# E2EE bằng MLS ở dạng pilot tự nguyện, không bật mặc định
+# Opt-In MLS E2EE Pilot Disabled by Default
 
-**Loại ghi nhận:** ghi nhận quyết định hiện có ở [trạng thái E2EE/MLS](../06-security/E2EE_MLS_STATUS.md) và [kế hoạch E2EE](../archive/features/E2EE_IMPLEMENTATION_MASTER_PLAN.md). Lý do chọn MLS so với giao thức khác chưa được tài liệu hóa trong baseline.
+**Record type:** Existing decision recorded in [E2EE/MLS status](../06-security/E2EE_MLS_STATUS.md) and the [E2EE plan](../archive/features/E2EE_IMPLEMENTATION_MASTER_PLAN.md). The baseline gives no rationale for choosing MLS over other protocols.
 
-## Bối cảnh
+## Context
 
-Sản phẩm muốn cung cấp mã hóa đầu cuối cho chat. Các thuộc tính cần có trước khi dùng cho production gồm vòng đời KeyPackage, chuyển epoch nhóm, thu hồi thiết bị, khôi phục tài khoản và mã hóa tệp đính kèm. Phần lớn chưa hoàn thành hoặc chưa được nghiệm thu ([mục 4–5 trạng thái E2EE](../06-security/E2EE_MLS_STATUS.md#4-known-gaps)).
+The product aims to offer end-to-end encrypted chat. Production requires KeyPackage lifecycle management, group epoch transitions, device revocation, account recovery and attachment encryption. Most remain incomplete or await acceptance ([E2EE status sections 4–5](../06-security/E2EE_MLS_STATUS.md#4-known-gaps)).
 
-## Quyết định ghi nhận
+## Recorded decision
 
-- Dùng MLS theo IETF RFC 9420, thư viện phía client là `ts-mls`.
-- Phạm vi hiện tại là pilot tự nguyện, bật bằng feature gate và có consent rõ ràng của người dùng. Kế hoạch pilot nêu chat trực tiếp, một thiết bị trình duyệt cho mỗi tài khoản.
-- Server chuyển tiếp bản ghi giao thức và giữ metadata tài khoản/thiết bị.
-- Mã hóa cuộc gọi là bề mặt giao thức riêng, không thuộc pilot chat.
-- Không được mô tả pilot là E2EE toàn hệ thống.
+- Use MLS under IETF RFC 9420 with the `ts-mls` client library.
+- The current pilot requires a feature gate and explicit user consent. The pilot plan covers direct chat with one browser device per account.
+- The server relays protocol records and retains account and device metadata.
+- Call encryption uses a separate protocol outside the chat pilot.
+- Never describe the pilot as system-wide E2EE.
 
-## Phương án
+## Alternatives
 
-Chưa có tài liệu về phương án đã cân nhắc. Mục này phải được điền khi architect xác nhận ADR.
+Alternatives remain undocumented. The architect must complete this section when confirming the ADR.
 
-## Hệ quả
+## Consequences
 
-- Trạng thái mã hóa phải hiển thị rõ cho người dùng theo từng hội thoại. Không suy ra E2EE từ việc có mã MLS hay route thiết bị.
-- Phạm vi E2EE production là quyết định mở ([TBD-03](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd)).
-- Cần đánh giá mật mã độc lập trước khi nâng phạm vi, theo [kế hoạch V&V](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md#6-độc-lập).
-- Dịch âm thanh gửi âm thanh tới nhà cung cấp sau consent, nên nằm ngoài ranh giới E2EE ([quyền riêng tư dịch](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md)).
+- Show encryption status for each conversation. MLS code or device routes alone cannot establish E2EE.
+- Production E2EE scope remains open ([TBD-03](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd)).
+- The [V&V plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md#6-độc-lập) requires an independent cryptographic review before expansion.
+- Audio translation sends audio to a provider after consent and falls outside the E2EE boundary ([translation privacy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md)).
 
-## Bằng chứng
+## Evidence
 
-- [Trạng thái E2EE/MLS](../06-security/E2EE_MLS_STATUS.md)
-- [Kế hoạch triển khai E2EE (lịch sử)](../archive/features/E2EE_IMPLEMENTATION_MASTER_PLAN.md)
-- Route thiết bị và KeyPackage ở [Auth](../../backend/cmd/auth/main.go)
+- [E2EE/MLS status](../06-security/E2EE_MLS_STATUS.md)
+- [Historical E2EE implementation plan](../archive/features/E2EE_IMPLEMENTATION_MASTER_PLAN.md)
+- Device and KeyPackage routes in [Auth](../../backend/cmd/auth/main.go)
 
-## Điều kiện xem xét lại
+## Review triggers
 
-Xem lại khi mở rộng sang nhóm, nhiều thiết bị, tệp đính kèm hoặc cuộc gọi, hoặc khi có kết quả đánh giá mật mã độc lập.
+Revisit when expanding to groups, multiple devices, attachments or calls, or when independent cryptographic review results become available.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Bản nháp theo baseline.
+- 1.0.2 (2026-12-30) — Translated the document into English.
+
+- 1.0.1 (2026-12-30) — Checked evidence links at `5e23db61`. Decision unchanged.
+- 1.0.0 (2026-11-19) — Baseline draft.

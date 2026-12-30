@@ -157,7 +157,7 @@ void main() {
     await tester.drag(key('feed-row-1'), const Offset(0, 300));
     await tester.pumpAndSettle();
     await tapAndLoad(key('nav-profile').hitTestable());
-    expect(find.text('18/34 · 53%'), findsOneWidget);
+    expect(find.text('18/34'), findsOneWidget);
     await tap(key('profile-passport-open'));
     expect(key('travel-summary-provinces'), findsOneWidget);
     await tap(key('passport-badges'));
@@ -241,6 +241,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-search')), findsNothing);
     expect(find.byKey(const ValueKey('explore-map')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('SOCCO-186 compact suggestions failure offers Retry', (

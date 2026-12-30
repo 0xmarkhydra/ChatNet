@@ -1,96 +1,77 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.1.1
+version: 1.2.0
 status: Draft
 owner: Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "RFC 9110"
 ---
 
 # ChatNet Realtime Event Catalog
 
-## Tóm tắt
+## Summary
 
-SSE giúp client nhận cập nhật nhanh nhưng Redis Pub/Sub không thay thế nguồn dữ liệu đọc lại. Sau reconnect, đồng bộ lại hội thoại và số chưa đọc. Đừng coi lỗi kết nối là bằng chứng phiên đã bị thu hồi.
+The Chat SSE endpoint sends update, resync and session-revoked frames. The update frame carries an event type. The session-revoked frame ends the session.
 
-## 1. Purpose
+## 1. Scope and audience
 
-This document records realtime transport mechanisms identified in the current source baseline. It is a source-derived inventory, not yet a versioned event contract.
+Backend publishers and clients consuming GET /api/events. Audio WebSockets have a separate contract.
 
-## 2. Chat Server-Sent Events
+<a name="5-security-and-delivery-notes"></a>
+## 2. Implemented transport
 
-The Chat service exposes GET /api/events. The handler sets Content-Type to text/event-stream and writes an SSE event named update containing a JSON realtime payload. It also emits session-revoked with an empty JSON payload when the session is revoked or invalidated.
+[Chat reads the user Redis Stream](../../backend/cmd/chat/realtime_stream.go) and subscribes to Pub/Sub for transient signals. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
 
-The table indexes source-emitted `type` values carried in the SSE `update` event. The `type` value is not the SSE event name. Push-only payloads such as `friend.request` and `group.member.added` are not included here.
-
-| Giá trị type trong SSE update | Nguồn phát |
-|---|---|
-| call.created | [call/main.go](../../backend/cmd/call/main.go) |
-| call.e2ee.key-request | [call/main.go](../../backend/cmd/call/main.go) |
-| call.e2ee.updated | [call/main.go](../../backend/cmd/call/main.go) |
-| call.ended | [call/main.go](../../backend/cmd/call/main.go) |
-| call.updated | [call/main.go](../../backend/cmd/call/main.go), [call/revocations.go](../../backend/cmd/call/revocations.go) |
-| category.updated | [chat/categories.go](../../backend/cmd/chat/categories.go) |
-| conversation.created | [chat/main.go](../../backend/cmd/chat/main.go) |
-| conversation.read | [chat/main.go](../../backend/cmd/chat/main.go), [chat/read_state.go](../../backend/cmd/chat/read_state.go) |
-| conversation.removed | [chat/groups.go](../../backend/cmd/chat/groups.go) |
-| conversation.updated | [chat/chat_wallpaper.go](../../backend/cmd/chat/chat_wallpaper.go), [chat/communities.go](../../backend/cmd/chat/communities.go), [chat/group_avatars.go](../../backend/cmd/chat/group_avatars.go), [chat/group_channel_settings.go](../../backend/cmd/chat/group_channel_settings.go), [chat/group_channels.go](../../backend/cmd/chat/group_channels.go), [chat/group_governance.go](../../backend/cmd/chat/group_governance.go), [chat/groups.go](../../backend/cmd/chat/groups.go), [chat/main.go](../../backend/cmd/chat/main.go), [chat/pins.go](../../backend/cmd/chat/pins.go), [chat/read_state.go](../../backend/cmd/chat/read_state.go) |
-| feed.notification.updated | [chat/group_activities.go](../../backend/cmd/chat/group_activities.go), [feed/mentions.go](../../backend/cmd/feed/mentions.go) |
-| friend.updated | [chat/friends.go](../../backend/cmd/chat/friends.go), [chat/moderation.go](../../backend/cmd/chat/moderation.go) |
-| group.activity | [chat/group_activities.go](../../backend/cmd/chat/group_activities.go) |
-| message | [chat/main.go](../../backend/cmd/chat/main.go), [chat/scheduled_messages_worker.go](../../backend/cmd/chat/scheduled_messages_worker.go) |
-| message.updated | [chat/main.go](../../backend/cmd/chat/main.go) |
-| pins.updated | [chat/main.go](../../backend/cmd/chat/main.go), [chat/pins.go](../../backend/cmd/chat/pins.go) |
-| presence.changed | [chat/presence.go](../../backend/cmd/chat/presence.go) |
-| privacy.updated | [chat/moderation.go](../../backend/cmd/chat/moderation.go) |
-
-Presence thay đổi theo lease per-stream; chỉ bạn bè đã chấp nhận, không bị block mới nhận invalidation nếu người phát bật hiển thị online. payload presence.changed chỉ có type, không mang user ID hoặc conversationId. feed.notification.updated dùng conversationId = 0; client đọc lại nguồn thông báo.
-
-The server may personalize message payloads for the receiving user before writing the generic SSE update event. Do not assume that every client receives identical message content or attachment visibility.
-
-Trong [AsyncAPI](realtime.asyncapi.json), frame `update` có `presence.changed` chỉ chấp nhận trường `type`. Các giá trị đã quan sát khác bắt buộc có `conversationId`. Với giá trị `type` mới chưa nằm trong danh mục, schema không yêu cầu mã hội thoại; việc schema chấp nhận không chứng minh client đã xử lý tính năng đó.
-
-## 3. Session lifecycle event
-
-| SSE event name | Payload | Meaning |
+| Frame | Source | Consumer action |
 |---|---|---|
-| session-revoked | Empty JSON object | Client must treat the current session as invalid and re-authenticate or clear local state |
+| update | [realtime.go:161](../../backend/cmd/chat/realtime.go#L161) | Dispatch by JSON type. Ignore unsupported types safely. |
+| resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
+| session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
-## 4. Other realtime channels
+### 25 update types
 
-| Channel | Source evidence | Protocol |
+| Type | Publisher | Minimum handling |
 |---|---|---|
-| Call translation | GET /api/calls/{id}/translation-stream upgrades to WebSocket | WebSocket; one-time call-scoped ticket and consent checks |
-| Redis Pub/Sub | Chat service publishes per-user channel data through Redis | Internal backend event transport |
-| Push notifications | Chat/Call service calls OneSignal adapter | External push provider; not a realtime socket contract |
+| call.created | [calls.go:156](../../backend/cmd/call/calls.go#L156) | Use callId to reconcile the call session. |
+| call.e2ee.key-request | [call_e2ee.go:67](../../backend/cmd/call/call_e2ee.go#L67) | Use callId to reconcile the call session. |
+| call.e2ee.updated | [call_e2ee.go:158](../../backend/cmd/call/call_e2ee.go#L158) | Use callId to reconcile the call session. |
+| call.ended | [call_expiry.go:123](../../backend/cmd/call/call_expiry.go#L123) | Use callId to reconcile the call session. |
+| call.reminder | [callback_reminders.go:186](../../backend/cmd/call/callback_reminders.go#L186) | Use callId to reconcile the call session. |
+| call.updated | [calls.go:240](../../backend/cmd/call/calls.go#L240) | Use callId to reconcile the call session. |
+| category.updated | [categories.go:40](../../backend/cmd/chat/categories.go#L40) | Check viewer scope before applying conversationId. Zero is allowed. |
+| conversation.created | [conversations.go:473](../../backend/cmd/chat/conversations.go#L473) | Check viewer scope before applying conversationId. Zero is allowed. |
+| conversation.read | [read_state.go:64](../../backend/cmd/chat/read_state.go#L64) | Check viewer scope before applying conversationId. Zero is allowed. |
+| conversation.removed | [groups.go:558](../../backend/cmd/chat/groups.go#L558) | Check viewer scope before applying conversationId. Zero is allowed. |
+| conversation.typing | [typing.go:102](../../backend/cmd/chat/typing.go#L102) | Check viewer scope before applying conversationId. Zero is allowed. |
+| conversation.updated | [chat_lock.go:464](../../backend/cmd/chat/chat_lock.go#L464) | Check viewer scope before applying conversationId. Zero is allowed. |
+| feed.notification.updated | [group_activities.go:525](../../backend/cmd/chat/group_activities.go#L525) | Check viewer scope before applying conversationId. Zero is allowed. |
+| friend.updated | [friends.go:204](../../backend/cmd/chat/friends.go#L204) | Check viewer scope before applying conversationId. Zero is allowed. |
+| group.activity | [group_activities.go:327](../../backend/cmd/chat/group_activities.go#L327) | Check viewer scope before applying conversationId. Zero is allowed. |
+| location.updated | [structured_locations.go:347](../../backend/cmd/chat/structured_locations.go#L347) | Check viewer scope before applying conversationId. Zero is allowed. |
+| message | [contact_cards.go:157](../../backend/cmd/chat/contact_cards.go#L157) | Check viewer scope before applying conversationId. Zero is allowed. |
+| message.expired | [message_expiry.go:280](../../backend/cmd/chat/message_expiry.go#L280) | Check viewer scope before applying conversationId. Zero is allowed. |
+| message.updated | [message_mutations.go:109](../../backend/cmd/chat/message_mutations.go#L109) | Check viewer scope before applying conversationId. Zero is allowed. |
+| pins.updated | [message_mutations.go:172](../../backend/cmd/chat/message_mutations.go#L172) | Check viewer scope before applying conversationId. Zero is allowed. |
+| presence.changed | [presence.go:66](../../backend/cmd/chat/presence.go#L66) | Type only. Refresh presence. |
+| privacy.updated | [moderation.go:151](../../backend/cmd/chat/moderation.go#L151) | Check viewer scope before applying conversationId. Zero is allowed. |
+| security.login | [security_history.go:110](../../backend/cmd/auth/security_history.go#L110) | newDevice=true. No conversationId required. |
+| travel.updated | [travel_realtime.go:31](../../backend/cmd/feed/travel_realtime.go#L31) | Reload the affected travelScope. |
+| trusted-contact.updated | [trusted_contacts.go:182](../../backend/cmd/chat/trusted_contacts.go#L182) | Check viewer scope before applying conversationId. Zero is allowed. |
 
-## 5. Security and delivery notes
+<a name="3-đề-xuất-proposed"></a>
+## 3. Proposed recovery
 
-- SSE authentication uses cached session middleware. The Web client uses native `EventSource` with a query bearer because it cannot attach an Authorization header. This is an active baseline path, not just legacy compatibility. Keep the token and URL out of access/debug logs.
-- Chat message payloads are rechecked and personalized before forwarding. Other event types also rely on recipient selection by the publishing handler. Do not infer a uniform membership recheck for every event type.
-- Redis Pub/Sub is an internal transport and does not by itself prove durable event delivery.
-- The [Web realtime hook](../../frontend/src/app/hooks/useAppRealtime.ts) signals re-open and reconciles membership from the server. [Message history](../../frontend/src/features/chat/hooks/useMessageData.ts) listens for the signal to reload the active conversation. Clients must not depend on full replay of missed SSE data.
-- Call translation WebSocket requires a short-lived one-time ticket, call-scoped identity, participant verification and active consent.
-- No exactly-once delivery guarantee is established by this catalog.
+Resume with `after` set to the last applied stream ID. The server prefers it to Last-Event-ID. The stream retains at most 1,000 events or 24 hours. Invalid or missing retained IDs produce scope `all`. The server rechecks current permissions during replay. Typing, presence and call signals are live only. Share one connection per tab. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
 
-## 6. Contract gaps
+## Verification and limitations
 
-The following require further source extraction and tests:
-- complete event payload schemas;
-- ordering and replay/cursor guarantees;
-- heartbeat and reconnect behavior;
-- maximum event size and backpressure policy;
-- event versioning and backward compatibility;
-- duplicate delivery and missed-event recovery;
-- behavior for multiple active devices and revoked sessions.
+Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Reconnect, cross-device ordering and revocation tests: NOT RUN.
 
-[AsyncAPI 3.1.0](realtime.asyncapi.json) mô tả envelope tối thiểu của `update` gồm trường Call được xác nhận ở baseline và payload rỗng của `session-revoked`, không thay thế kiểm thử tương thích. Handler `events` trong [Chat service](../../backend/cmd/chat/main.go) gửi SSE comment lúc kết nối và ping sau khoảng 20 giây trên tick 5 giây. Presence TTL là 45 giây. Các kết nối của cùng người dùng giữ lease riêng; việc đóng một stream không đồng nghĩa offline. Stream đóng khi không thể kiểm tra phiên, nhưng trường hợp lỗi hệ thống không phát `session-revoked`.
+## Change history
 
-## Lịch sử thay đổi
-
-- 1.1.1 (2026-12-15) — Làm rõ quy tắc payload cho presence, loại đã quan sát và loại chưa biết.
-
-- 1.1.0 (2026-12-15) — Bổ sung sự kiện presence và Feed, quy tắc SSE và nguồn phát.
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.1.1 (2026-12-15) — Clarified presence, known-type and future-type payload rules.
+- 1.1.0 (2026-12-15) — Added presence and Feed publishers and documented SSE handling.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

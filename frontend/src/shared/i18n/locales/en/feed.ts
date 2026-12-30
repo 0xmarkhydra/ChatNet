@@ -356,5 +356,9 @@ export default {
   "feed.events.counts": "{going} going · {interested} interested",
   "feed.events.rsvp.going": "Going",
   "feed.events.rsvp.interested": "Interested",
-  "feed.events.rsvp.declined": "Not going"
+  "feed.events.rsvp.declined": "Not going",
+  "feed.spotlight": "In focus",
+  "feed.spotlightLabel": "Today's focus",
+  "feed.spotlightRead": "Read",
+  "feed.spotlightMore": "Worth reading",
 } as const

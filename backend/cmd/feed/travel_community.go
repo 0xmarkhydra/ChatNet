@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"chatnet/internal/authx"
+	"chatnet/internal/config"
 	"chatnet/internal/httpx"
 	"chatnet/internal/searchx"
 	"github.com/google/uuid"
@@ -119,24 +121,26 @@ func (v *hubInput) valid() bool {
 }
 
 type hubEntry struct {
-	ID        int64  `json:"id"`
-	Kind      string `json:"kind"`
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	PlaceID   string `json:"placeId"`
-	PlaceName string `json:"placeName"`
-	TopicKey  string `json:"topicKey"`
-	Topic     string `json:"topic"`
-	Start     string `json:"startDate"`
-	End       string `json:"endDate"`
-	Capacity  int    `json:"capacity"`
-	Owner     bool   `json:"owner"`
-	UserID    int64  `json:"userId"`
-	Username  string `json:"username"`
-	Published bool   `json:"published"`
-	Cancelled bool   `json:"cancelled"`
-	Joined    string `json:"joined"`
-	Count     int    `json:"count"`
+	ID          int64  `json:"id"`
+	Kind        string `json:"kind"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	PlaceID     string `json:"placeId"`
+	PlaceName   string `json:"placeName"`
+	TopicKey    string `json:"topicKey"`
+	Topic       string `json:"topic"`
+	Start       string `json:"startDate"`
+	End         string `json:"endDate"`
+	Capacity    int    `json:"capacity"`
+	Owner       bool   `json:"owner"`
+	UserID      int64  `json:"userId"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+	Published   bool   `json:"published"`
+	Cancelled   bool   `json:"cancelled"`
+	Joined      string `json:"joined"`
+	Count       int    `json:"count"`
 }
 
 func (s *server) hubList(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +181,7 @@ func (s *server) hubList(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.db.Query(r.Context(), `
  SELECT e.id,e.kind,e.title,e.body,e.place_id,p.name,e.topic_key,t.name,COALESCE(e.start_date::text,''),COALESCE(e.end_date::text,''),e.capacity,
- e.owner_id=$2,e.owner_id,u.username,e.published,e.cancelled,
+ e.owner_id=$2,e.owner_id,u.username,u.display_name,COALESCE(u.avatar_ref,'')<>'',e.published,e.cancelled,
  COALESCE((SELECT CASE WHEN m.accepted THEN 'accepted' ELSE 'pending' END FROM travel_hub_members m WHERE m.entry_id=e.id AND m.user_id=$2),''),
  CASE WHEN e.kind='question' THEN (SELECT count(*) FROM travel_hub_answers a WHERE a.entry_id=e.id AND `+hubReplyUnblocked+`)
  ELSE (SELECT count(*) FROM travel_hub_members m WHERE m.entry_id=e.id AND m.accepted AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))) END
@@ -200,9 +204,13 @@ func (s *server) hubList(w http.ResponseWriter, r *http.Request) {
 	items := []hubEntry{}
 	for rows.Next() {
 		var e hubEntry
-		if err = rows.Scan(&e.ID, &e.Kind, &e.Title, &e.Body, &e.PlaceID, &e.PlaceName, &e.TopicKey, &e.Topic, &e.Start, &e.End, &e.Capacity, &e.Owner, &e.UserID, &e.Username, &e.Published, &e.Cancelled, &e.Joined, &e.Count); err != nil {
+		var avatar bool
+		if err = rows.Scan(&e.ID, &e.Kind, &e.Title, &e.Body, &e.PlaceID, &e.PlaceName, &e.TopicKey, &e.Topic, &e.Start, &e.End, &e.Capacity, &e.Owner, &e.UserID, &e.Username, &e.DisplayName, &avatar, &e.Published, &e.Cancelled, &e.Joined, &e.Count); err != nil {
 			hubError(w, err)
 			return
+		}
+		if avatar {
+			e.AvatarURL = strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/") + "/api/users/" + url.PathEscape(e.Username) + "/avatar"
 		}
 		items = append(items, e)
 	}

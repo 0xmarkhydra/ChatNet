@@ -415,7 +415,7 @@ extension _ChatLoading on _ChatScreenState {
               ),
               Text(
                 '@${member.username}',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
               const SizedBox(height: 14),
               ListTile(

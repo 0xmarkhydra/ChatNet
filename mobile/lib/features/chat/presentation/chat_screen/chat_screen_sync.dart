@@ -286,6 +286,8 @@ extension _ChatSync on _ChatScreenState {
     if (open != null && _chatLockStore.state.value.isRoomHidden(open)) {
       _leaveOpenRoom();
     }
+    // A chat that was just locked must leave the story strip too.
+    ref.invalidate(frequentContactsProvider);
     _rebuild(() {});
   }
 

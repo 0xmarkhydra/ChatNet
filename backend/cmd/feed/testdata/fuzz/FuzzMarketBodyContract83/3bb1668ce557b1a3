@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"qu000000\":1.5}")

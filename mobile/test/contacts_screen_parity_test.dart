@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/state/app_providers.dart';
@@ -8,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
@@ -113,8 +113,11 @@ void main() {
     expect(search.hitTestable(), findsNothing);
     expect(friends.hitTestable(), findsOneWidget);
     expect(invites.hitTestable(), findsOneWidget);
-    expect(dock, findsNothing);
-    await tester.drag(list, const Offset(0, 80));
+    // Only the header hides; the dock stays put.
+    expect(dock, findsOneWidget);
+    // The header returns at the top of the list.
+    await tester.drag(list, const Offset(0, 4000));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(tester.getTopLeft(search).dy, closeTo(start, 0.1));
@@ -195,8 +198,8 @@ void main() {
         find.byKey(const ValueKey('contacts-invitation-panel')),
       );
       final decoration = panel.decoration! as BoxDecoration;
-      expect(decoration.color, SocoDarkColors.surface);
-      expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+      expect(decoration.color, SovoDark.surface);
+      expect((decoration.border! as Border).top.color, SovoDark.line);
       final selected = find.descendant(
         of: find.byKey(const ValueKey('invitation-incoming')),
         matching: find.byType(AnimatedContainer),
@@ -205,7 +208,7 @@ void main() {
         (tester.widget<AnimatedContainer>(selected).decoration!
                 as BoxDecoration)
             .color,
-        SocoDarkColors.surface,
+        SovoDark.surface,
       );
       await tester.tap(find.byKey(const ValueKey('invitation-sent')));
       await tester.pumpAndSettle();
@@ -222,10 +225,7 @@ void main() {
       final shell = tester.widget<Container>(
         find.byKey(const ValueKey('contacts-own-qr-section')),
       );
-      expect(
-        (shell.decoration! as BoxDecoration).color,
-        SocoDarkColors.surface,
-      );
+      expect((shell.decoration! as BoxDecoration).color, SovoDark.surface);
       final mat = tester.widget<Container>(
         find.byKey(const ValueKey('contacts-own-qr-mat')),
       );
@@ -388,17 +388,17 @@ void main() {
     final groups = find.byKey(const ValueKey('contacts-group-directory-panel'));
     final surface =
         tester.widget<Container>(groups).decoration! as BoxDecoration;
-    expect(surface.color, SocoDarkColors.surface);
-    expect((surface.border! as Border).top.color, SocoDarkColors.line);
+    expect(surface.color, SovoDark.surface);
+    expect((surface.border! as Border).top.color, SovoDark.line);
     final row = tester.widget<ListTile>(
       find.byKey(const ValueKey('contacts-group-directory-row-1')),
     );
-    expect((row.subtitle! as Text).style!.color, SocoDarkColors.muted);
+    expect((row.subtitle! as Text).style!.color, SovoDark.text2);
     final audio = find.byKey(const ValueKey('contact-group-call-1-audio'));
     final button = tester.widget<IconButton>(audio);
     expect(
       button.style!.foregroundColor!.resolve(<WidgetState>{}),
-      SocoDarkColors.accentText,
+      SovoDark.accent,
     );
     expect(button.onPressed, isNotNull);
     expect(tester.takeException(), isNull);

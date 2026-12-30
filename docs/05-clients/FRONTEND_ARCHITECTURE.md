@@ -1,21 +1,33 @@
 ---
 document_id: WEB-ARC-001
-title: ChatNet Frontend Architecture
-version: 1.0.1
+title: Web Client Architecture
+version: 1.1.0
 status: Draft
 owner: Web Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# ChatNet Frontend Architecture
+# Web Client Architecture
 
-## Tóm tắt
+## Summary
 
-App sở hữu điều hướng, feature sở hữu logic, shared dành cho phần không gắn domain, platform che khác biệt môi trường. Chặn phản hồi cũ cập nhật nhầm phiên khi switch tài khoản.
+The session response cache handles eligible GET requests. [Feed state](../../frontend/src/features/feed/hooks/useFeedData.ts#L22) separates active and saved posts. [Chat history](../../frontend/src/features/chat/hooks/useMessageData.ts#L118) partitions messages by room.
 
-## 1. Technology baseline
+## 1. Scope and audience
+
+Client developers, designers and QA engineers. Source reference: [frontend/src/app/hooks/useApiRequest.ts:45](../../frontend/src/app/hooks/useApiRequest.ts#L45).
+
+### Experimental Contacts pilot
+
+The [Web and PWA adapter](../../frontend/src/features/contacts/api/contacts.ts#L9) requests the entity routes first. Only a 404 on a request that has not been aborted triggers legacy fallback. [readSnapshot](../../frontend/src/shared/api/entityStore.ts#L27) restores array order. The SDK provides [EntityStore](../../frontend/src/shared/api/entityStore.ts#L41) and [EntityClient](../../frontend/src/shared/api/entityStore.ts#L119). The current adapter does not write unversioned rows to the live store.
+
+### Proposed session ownership
+
+Keep ordered IDs separate from versioned objects. Scope cached projections by viewer and query. Reject responses from previous generations. Keep transient state outside durable data and advance syncCursor only after successful batch application.
+
+## 1.1.Technology baseline
 
 The Web and shared Desktop renderer use React 19, TypeScript 5.9, Vite 7.3.7, React Router 7, Tailwind CSS 4 and Lucide React. Vitest, Testing Library/browser fixtures and Playwright are used by the existing frontend test toolchain.
 
@@ -105,7 +117,12 @@ See [Test strategy](../07-quality/TEST_STRATEGY.md) and [CI gates](../07-quality
 
 The [authenticated shell](../../frontend/src/app/AuthedApp.tsx) delegates session/runtime and feature presentation. Chat's [outbox reconciliation](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.ts) consumes server receipts; the [realtime hook](../../frontend/src/app/hooks/useAppRealtime.ts) supplies connection and resynchronization behavior. Profile owns the [Travel Passport client](../../frontend/src/features/profile/api/travelPassport.ts), while the backend contract remains authoritative.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Edit a post present in two lists. Check both views after a delayed read. Verify session teardown across outstanding requests. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

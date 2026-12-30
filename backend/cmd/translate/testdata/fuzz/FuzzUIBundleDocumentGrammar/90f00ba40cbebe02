@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"\x86oCAle\":\"\",\"000000\xb3\xdb0\xc600\xca0\":\"00\",\"messAges\":{\"000\x8900\":\"0000000\"}}")

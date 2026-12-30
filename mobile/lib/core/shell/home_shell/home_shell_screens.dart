@@ -62,6 +62,8 @@ extension _ShellScreens on HomeShellState {
                 ref
                     .read(mobileShellProvider.notifier)
                     .setConversationOpen(value);
+                // Leaving a chat can change who the user writes to most.
+                if (!value) ref.invalidate(frequentContactsProvider);
                 if (tab == SocoTab.chat && value && _mobileSearchOpen) {
                   _closeMobileSearch();
                 }
@@ -127,6 +129,8 @@ extension _ShellScreens on HomeShellState {
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
             headerBuilder: compact ? _feedHeader : null,
+            // While searching, the search box stays put above the results.
+            headerScrolls: compact && !_mobileSearchOpen,
           ),
         ),
         _cachedScreen(
@@ -137,8 +141,8 @@ extension _ShellScreens on HomeShellState {
             api: widget.api,
             query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
-            sectionRequest: _marketSection,
-            sectionRequestId: _marketRequest,
+            headerBuilder: compact ? _marketHeader : null,
+            onBack: () => _handleShellBack(compact),
           ),
         ),
         _cachedScreen(
@@ -155,6 +159,7 @@ extension _ShellScreens on HomeShellState {
             headerSearch: compact && tab == SocoTab.profile && _mobileSearchOpen
                 ? _expandedHeaderSearch()
                 : null,
+            hideHeader: compact && _chromeHidden && !_mobileSearchOpen,
             onFullscreenChanged: (open) {
               if (mounted && _profileFullscreen != open) {
                 _rebuild(() {
@@ -217,37 +222,17 @@ extension _ShellScreens on HomeShellState {
     );
   }
 
-  void _openMarketSection(MarketSection value) => _rebuild(() {
-    _marketSection = value;
-    _marketRequest++;
-  });
+  Widget _marketHeader(SkyAppBar header) =>
+      _headerSlot(height: header.preferredSize.height, child: header);
 
-  // PWA: one shared toolbar on all five primary tabs.
-  bool get _showsHeader => true;
-
-  // Keep existing values for both the light UI and legacy filtered routes.
-  Color _shellColor(Color light, Color dark) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
-
-  Widget _header(bool compact) {
-    if (compact) {
-      return MobilePageHeader(
-        title: tr(context, 'explore.marketTitle'),
-        expandedSearch: _mobileSearchOpen ? _expandedHeaderSearch() : null,
-        actions: _marketHeaderActions(),
-      );
-    }
+  Widget _wideHeader() {
     return Container(
       key: const ValueKey('web-appbar'),
       height: 76,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: _shellColor(Colors.white, SocoDarkColors.surface),
-        border: Border(
-          bottom: BorderSide(
-            color: _shellColor(const Color(0xFFE9EDF5), SocoDarkColors.line),
-          ),
-        ),
+        color: context.sovo.surface,
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Row(
         children: [
@@ -269,7 +254,10 @@ extension _ShellScreens on HomeShellState {
   }
 
   /// The feed scene. The feed owns the stories, so it passes them in.
+  /// The feed's header scrolls away with the posts and comes back at the
+  /// top (see [FeedScreen.headerScrolls]), so it never slides on its own.
   Widget _feedHeader(Widget? stories) => _headerSlot(
+    hideable: false,
     height: _mobileSearchOpen
         ? MobilePageHeader.height
         : (stories == null
@@ -319,11 +307,9 @@ extension _ShellScreens on HomeShellState {
 
   /// Very short screens keep the room for the conversation list.
   bool get _showsInboxStories => MobilePageHeader.fitsTabScene(context);
-
   double get _inboxSceneHeight => _showsInboxStories
       ? MobilePageHeader.tabScene
       : MobilePageHeader.shortScene;
-
   double get _inboxHeaderHeight => tab == SocoTab.chat && _mobileSearchOpen
       ? MobilePageHeader.height
       : _inboxSceneHeight + MobilePageHeader.searchRow;
@@ -333,8 +319,9 @@ extension _ShellScreens on HomeShellState {
     required double height,
     required Widget child,
     bool compact = true,
+    bool hideable = true,
   }) {
-    final hidden = compact && _chromeHidden && !_mobileSearchOpen;
+    final hidden = hideable && compact && _chromeHidden && !_mobileSearchOpen;
     final duration = compact && !MediaQuery.disableAnimationsOf(context)
         ? const Duration(milliseconds: 540)
         : Duration.zero;
@@ -426,7 +413,10 @@ extension _ShellScreens on HomeShellState {
     body: !_showsInboxStories
         ? null
         : Center(
-            child: InboxStoriesStrip(onOpen: () => _select(SocoTab.feed.index)),
+            child: InboxStoriesStrip(
+              onOpen: () => _select(SocoTab.feed.index),
+              onOpenChat: _openChat,
+            ),
           ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),

@@ -121,7 +121,7 @@ extension _ExploreCompact on _ExploreScreenState {
 
   String _personSubtitle(String name, Json user) {
     final sharedGroups = user['mutualGroups'];
-    final mutualFriends = user['mutualFriends'];
+    final mutualFriends = user['mutualFriendsCount'];
     if (sharedGroups is int && sharedGroups > 0) {
       final count = tr(
         context,
@@ -274,7 +274,7 @@ extension _ExploreCompact on _ExploreScreenState {
                     tr(
                       context,
                       'explore.postCount',
-                    ).replaceAll('{n}', _count(posts)),
+                    ).replaceAll('{n}', _count(context, posts)),
                     style: TextStyle(fontSize: 13, color: context.sovo.text2),
                   ),
                 ],
@@ -334,14 +334,14 @@ extension _ExploreCompact on _ExploreScreenState {
         'explore-map-shortcut',
         'map.openMap',
         LucideIcons.mapPin,
-        socoBlue,
+        context.sovo.primary,
         _openMap,
       ),
       (
         'explore-communities',
         'feed.communities',
         LucideIcons.users,
-        socoViolet,
+        context.sovo.secondary,
         () => _select(ExploreCategory.communities),
       ),
       if (widget.onOpenMarket case final open?)
@@ -349,14 +349,14 @@ extension _ExploreCompact on _ExploreScreenState {
           'explore-market',
           'explore.marketTitle',
           LucideIcons.shoppingBag,
-          socoTeal,
+          context.sovo.info,
           open,
         ),
       (
         'explore-saved',
         'common.saved',
         LucideIcons.bookmark,
-        socoOrange,
+        context.sovo.warning,
         _openSavedPosts,
       ),
     ];

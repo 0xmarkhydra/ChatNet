@@ -10,6 +10,7 @@ import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
@@ -521,7 +522,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             ],
           ),
           Text(
-            '${((selectedSize ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB',
+            '${localeDecimal(context, (selectedSize ?? 0) / (1024 * 1024))} MB',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

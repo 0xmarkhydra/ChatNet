@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"locale\":\"00\",\"version\":\"00\",\"aaaaaaaa\":{\"0\":\"0000000\"}}0")

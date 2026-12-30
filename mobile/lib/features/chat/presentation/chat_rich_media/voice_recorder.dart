@@ -197,7 +197,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       statusIcon: AppIcon(
         recording ? LucideIcons.mic : LucideIcons.audioLines,
         size: 48,
-        color: recording ? Colors.red : socoBlue,
+        color: recording ? Colors.red : context.sovo.accent,
       ),
       startIcon: const AppIcon(LucideIcons.mic),
       stopIcon: const AppIcon(LucideIcons.circleStop),

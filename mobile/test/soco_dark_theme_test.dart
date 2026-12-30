@@ -1,6 +1,8 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
+import 'package:soco/core/theme/soco_accent_palette.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 import 'package:soco/presentation/soco_bottom_navigation.dart';
@@ -36,10 +38,10 @@ void main() {
         scheme.onSurface,
         scheme.onSurfaceVariant,
         scheme.secondary,
-        SocoDarkColors.reactionLike,
-        SocoDarkColors.greenText,
-        SocoDarkColors.emeraldText,
-        SocoDarkColors.orangeText,
+        SovoDark.like,
+        SovoDark.info,
+        SovoDark.success,
+        SovoDark.warning,
       ]) {
         expect(contrast(ink, surface), greaterThanOrEqualTo(4.5));
       }
@@ -52,6 +54,61 @@ void main() {
       ),
       greaterThanOrEqualTo(4.5),
     );
+  });
+
+  test('dark outlined buttons are readable and match the light shape', () {
+    for (final accent in SocoAccentPalette.values) {
+      final theme = buildSocoDarkTheme(accent: accent);
+      final style = theme.outlinedButtonTheme.style!;
+      for (final surface in [
+        theme.scaffoldBackgroundColor,
+        theme.colorScheme.surface,
+      ]) {
+        expect(
+          contrast(style.foregroundColor!.resolve({})!, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '$accent',
+        );
+      }
+      expect(style.side!.resolve({})!.color, SovoDark.line);
+      final light = buildSocoTheme().outlinedButtonTheme.style!;
+      expect(style.shape!.resolve({}), light.shape!.resolve({}));
+      expect(style.minimumSize!.resolve({}), light.minimumSize!.resolve({}));
+    }
+  });
+
+  test('filled and icon buttons match light geometry in dark mode', () {
+    for (final accent in SocoAccentPalette.values) {
+      final light = buildSocoTheme(accent: accent);
+      final dark = buildSocoDarkTheme(accent: accent);
+      for (final (lightStyle, darkStyle) in [
+        (light.filledButtonTheme.style!, dark.filledButtonTheme.style!),
+        (light.iconButtonTheme.style!, dark.iconButtonTheme.style!),
+      ]) {
+        expect(darkStyle.shape!.resolve({}), lightStyle.shape!.resolve({}));
+      }
+    }
+  });
+
+  test('dialogs sit on the card colour with readable text buttons', () {
+    for (final accent in SocoAccentPalette.values) {
+      for (final (theme, colors) in [
+        (buildSocoTheme(accent: accent), SovoColors.light),
+        (buildSocoDarkTheme(accent: accent), SovoColors.dark),
+      ]) {
+        final ground = theme.dialogTheme.backgroundColor!;
+        expect(ground, colors.surface);
+        expect(ground, theme.bottomSheetTheme.backgroundColor);
+        final ink =
+            theme.textButtonTheme.style?.foregroundColor?.resolve({}) ??
+            theme.colorScheme.primary;
+        expect(
+          contrast(ink, ground),
+          greaterThanOrEqualTo(4.5),
+          reason: '$accent',
+        );
+      }
+    }
   });
 
   testWidgets('DS-007 Material accepts the dark ThemeData without a filter', (
@@ -79,7 +136,7 @@ void main() {
     expect(Theme.of(context).brightness, Brightness.dark);
     expect(find.byType(ColorFiltered), findsNothing);
     final field = tester.widget<InputDecorator>(find.byType(InputDecorator));
-    expect(field.decoration.fillColor, SocoDarkColors.surfaceSoft);
+    expect(field.decoration.fillColor, SovoDark.surface2);
     final button = tester.getSize(find.byType(FilledButton));
     expect(button.width, greaterThanOrEqualTo(44));
     expect(button.height, greaterThanOrEqualTo(44));
@@ -107,12 +164,11 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('nav-capsule')),
-      paints..path(color: SocoDarkColors.surface),
+      paints..path(color: SovoDark.surface),
     );
     expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is SocoNavIcon && widget.color == SocoDarkColors.muted,
+        (widget) => widget is SocoNavIcon && widget.color == SovoDark.text2,
       ),
       // Contacts, Explore and Feed; Profile shows the account avatar.
       findsNWidgets(3),

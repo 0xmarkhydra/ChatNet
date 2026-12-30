@@ -58,9 +58,9 @@ function Board({ left, className }: { left: boolean; className?: string }) {
   const edge = 'absolute bg-(--cover-edge)'
   return <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 transform-3d', className)}>
     {[1, 2, 3, 4].map(depth => <div key={depth} style={{ '--z': `${depth}px` } as CSSProperties} className={cn(edge, 'inset-0 [transform:translateZ(var(--z))]', left ? 'rounded-l-ui-lg' : 'rounded-r-ui-lg')} />)}
-    <div className={cn(edge, 'w-[5px]', left ? 'inset-y-2.5 left-0 origin-left [transform:rotateY(-90deg)]' : 'inset-y-2.5 right-0 origin-right [transform:rotateY(90deg)]', left ? SIDE_LIGHT.left : SIDE_LIGHT.right)} />
-    <div className={cn(edge, SIDE_LIGHT.top, 'top-0 h-[5px] origin-top [transform:rotateX(90deg)]', left ? 'left-2.5 right-0' : 'left-0 right-2.5')} />
-    <div className={cn(edge, SIDE_LIGHT.bottom, 'bottom-0 h-[5px] origin-bottom [transform:rotateX(-90deg)]', left ? 'left-2.5 right-0' : 'left-0 right-2.5')} />
+    <div className={cn(edge, 'w-1.25', left ? 'inset-y-2.5 left-0 origin-left [transform:rotateY(-90deg)]' : 'inset-y-2.5 right-0 origin-right [transform:rotateY(90deg)]', left ? SIDE_LIGHT.left : SIDE_LIGHT.right)} />
+    <div className={cn(edge, SIDE_LIGHT.top, 'top-0 h-1.25 origin-top [transform:rotateX(90deg)]', left ? 'left-2.5 right-0' : 'left-0 right-2.5')} />
+    <div className={cn(edge, SIDE_LIGHT.bottom, 'bottom-0 h-1.25 origin-bottom [transform:rotateX(-90deg)]', left ? 'left-2.5 right-0' : 'left-0 right-2.5')} />
   </div>
 }
 
