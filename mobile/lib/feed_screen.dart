@@ -98,8 +98,11 @@ class _StatusBarSkyClip extends CustomClipper<Rect> {
 
   @override
   Rect getClip(Size size) {
-    final offset = controller.hasClients && controller.position.hasPixels
-        ? controller.position.pixels
+    // When the page layout changes, the outgoing timeline stays attached until
+    // the frame ends; the last position is the one on screen.
+    final position = controller.positions.lastOrNull;
+    final offset = position != null && position.hasPixels
+        ? position.pixels
         : 0.0;
     final above = (inset - offset).clamp(0.0, inset).toDouble();
     return Rect.fromLTRB(0, -above, size.width, size.height);
