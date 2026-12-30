@@ -49,3 +49,32 @@ Các quyết định mới về SDK, E2EE, quyền riêng tư và rollout cần 
 [privacy]: ../../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md
 [threat]: ../../06-security/THREAT_MODEL.md
 [media]: ../../06-security/MEDIA_ACCESS_CONTROL.md
+
+## Mã nguồn và bằng chứng kiểm thử
+
+Các liên kết chỉ xác định bằng chứng theo phạm vi ghi ở từng dòng. Hồi quy local và giới hạn nằm trong [baseline QA](../../07-quality/INTEGRATED_QA_BASELINE_20261230.md). Bảng chưa xác nhận toàn bộ ARC hoặc phê duyệt S09.
+
+| Mã | Nguồn | Kiểm thử | Giới hạn |
+| --- | --- | --- | --- |
+| ARC-001 | [chat_screen.dart](../../../mobile/lib/chat_screen.dart) | [chat_inbox_realtime_characterization_test.dart](../../../mobile/test/chat_inbox_realtime_characterization_test.dart) | Kiểm hồi quy chat; chưa chứng minh mọi module. |
+| ARC-002 | [mobile-policy-check.mjs](../../../scripts/mobile-policy-check.mjs) | [mobile-policy-check.test.mjs](../../../scripts/mobile-policy-check.test.mjs) | Kiểm quy tắc import cho thay đổi mới. |
+| ARC-003 | [app_providers.dart](../../../mobile/lib/state/app_providers.dart) | [session_entity_store_test.dart](../../../mobile/test/session_entity_store_test.dart) | Kiểm dữ liệu theo phiên; chưa xác nhận mọi ranh giới Riverpod. |
+| ARC-004 | [soco_tokens.dart](../../../mobile/lib/core/theme/soco_tokens.dart) | [soco_dark_shell_test.dart](../../../mobile/test/soco_dark_shell_test.dart) | Kiểm shell tối; chưa đối chiếu toàn bộ màn. |
+| ARC-005 | [home_shell_navigation.dart](../../../mobile/lib/core/shell/home_shell/home_shell_navigation.dart) | [global_search_navigation_test.dart](../../../mobile/test/global_search_navigation_test.dart) | Kiểm điều hướng hiện có; typed routes và deep link chưa xác nhận. |
+| ARC-006 | [chat_local_state.dart](../../../mobile/lib/data/chat_local_state.dart) | [chat_local_state_test.dart](../../../mobile/test/chat_local_state_test.dart) | Kiểm lưu và khôi phục chat; chưa bao phủ mọi repository. |
+| ARC-007 | [chat_local_state.dart](../../../mobile/lib/data/chat_local_state.dart) | [chat_local_state_test.dart](../../../mobile/test/chat_local_state_test.dart) | Kiểm gửi lại, lỗi và thay đổi phiên. |
+| ARC-008 | [api.dart](../../../mobile/lib/api.dart) | [realtime_resume_api_test.dart](../../../mobile/test/realtime_resume_api_test.dart) | Kiểm resume; cần xác nhận thứ tự trên môi trường phát hành. |
+| ARC-009 | [call_history_details.dart](../../../mobile/lib/features/calls/presentation/call_history_screen/call_history_details.dart) | [call_detail_localization_integration_test.dart](../../../mobile/test/call_detail_localization_integration_test.dart) | Kiểm chi tiết cuộc gọi; SDK LiveKit chưa duyệt. |
+| ARC-010 | [interpretation_speech.dart](../../../mobile/lib/features/interpretation/data/interpretation_speech.dart) | [chat_translation_settings_figcraft_test.dart](../../../mobile/test/chat_translation_settings_figcraft_test.dart) | Kiểm cài đặt dịch; chưa xác nhận AI Gateway và quota mới. |
+| ARC-011 | [session_credentials.dart](../../../mobile/lib/core/storage/session_credentials.dart) | [session_revocation_api_test.dart](../../../mobile/test/session_revocation_api_test.dart) | Kiểm thu hồi phiên; quyền từng dịch vụ cần kiểm riêng. |
+| ARC-012 | [E2EE-MOBILE-DECISION.md](../../../docs/proposals/SOVO-MOBILE-v1/E2EE-MOBILE-DECISION.md) | NOT RUN | E2EE chưa mở. Kiểm mật mã và thu hồi thiết bị chưa chạy. |
+| ARC-013 | [shared_media_preview.dart](../../../mobile/lib/features/chat/presentation/chat_information/shared_media_preview.dart) | [chat_upload_discard_test.dart](../../../mobile/test/chat_upload_discard_test.dart) | Kiểm xem trước và hủy tải; chưa xác nhận tải tiếp mọi loại tệp. |
+| ARC-014 | [MOBILE_TEST_PLAN.md](../../../docs/proposals/SOVO-MOBILE-v1/MOBILE_TEST_PLAN.md) | NOT RUN | Chưa đo p50/p95 trên máy đại diện. |
+| ARC-015 | [home_shell_navigation.dart](../../../mobile/lib/core/shell/home_shell/home_shell_navigation.dart) | [provider_offline_screen_test.dart](../../../mobile/test/provider_offline_screen_test.dart) | Kiểm trạng thái mất mạng; chưa đo pin hoặc lưu lượng. |
+| ARC-016 | [locale_number.dart](../../../mobile/lib/core/utils/locale_number.dart) | [locale_number_test.dart](../../../mobile/test/locale_number_test.dart) | Kiểm định dạng số; danh sách locale RTL chưa chốt. |
+| ARC-017 | [error_reporting.dart](../../../mobile/lib/core/diagnostics/error_reporting.dart) | [error_reporting_test.dart](../../../mobile/test/error_reporting_test.dart) | Kiểm loại dữ liệu nhạy cảm khỏi dòng lỗi; chưa xác nhận telemetry ngoài. |
+| ARC-018 | [mobile-policy-ci.yml](../../../.github/workflows/mobile-policy-ci.yml) | [mobile-policy-check.test.mjs](../../../scripts/mobile-policy-check.test.mjs) | Kiểm policy local; CI và thiết bị cần bằng chứng riêng. |
+| ARC-019 | [api.dart](../../../mobile/lib/api.dart) | [feed_create_idempotency_test.dart](../../../mobile/test/feed_create_idempotency_test.dart) | Kiểm cờ tạo bài; chưa xác nhận quy trình rollout. |
+| ARC-020 | [DATA_CONTRACT_STANDARD.md](../../../docs/03-interfaces/DATA_CONTRACT_STANDARD.md) | [entity_store_test.dart](../../../mobile/test/entity_store_test.dart) | Kiểm SDK entity; migration và client cũ cần kiểm riêng. |
+| ARC-021 | [entities.go](../../../backend/internal/httpx/entities.go) | [entities_test.go](../../../backend/internal/httpx/entities_test.go) | Kiểm envelope; thay đổi backend khác cần review riêng. |
+| ARC-022 | [mobile-policy-check.mjs](../../../scripts/mobile-policy-check.mjs) | [mobile-policy-check.test.mjs](../../../scripts/mobile-policy-check.test.mjs) | Kiểm import, đường dẫn và lỗi mới. Workflow Mobile chạy policy. |
