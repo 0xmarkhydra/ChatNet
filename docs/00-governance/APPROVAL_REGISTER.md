@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.2
+version: 1.1.3
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -54,7 +54,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.2 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -140,6 +140,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.3 (2026-12-30) — Bumped GOV-LEG-001 to 1.1.3 after AGENTS.md was pointed to DATA_CONTRACT_STANDARD.
 - 1.1.2 (2026-12-30) — Consolidated duplicate Sovo Mobile review evidence, added four missing records and synchronized current versions with document metadata. Approval decisions remain unchanged.
 
 - 1.1.1 (2026-12-30) — Translated the document into English.
