@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { EntityStore } from '../../shared/api/entityStore'
 import { EntityStoreContext } from '../../shared/context/EntityStoreContext'
 import { useApiRequest } from '../hooks/useApiRequest'
