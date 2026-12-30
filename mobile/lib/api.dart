@@ -946,11 +946,9 @@ class Api {
           failures = 0;
           immediateRetry = true;
           final revocationFrame = SessionRevocationFrame();
-          if (!opened) {
-            opened = true;
-            lastRealtimeEvent = const {'type': 'reconnect'};
-            yield null;
-          }
+          opened = true;
+          lastRealtimeEvent = const {'type': 'reconnect'};
+          yield null;
           String? frameId;
           String? frameType;
           String? frameData;
