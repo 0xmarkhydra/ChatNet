@@ -21,4 +21,27 @@ AGENT-195 covers the integration authorized on `nguyentoanC`. The comparison poi
 
 ## Limits
 
-Physical devices, hosted CI and deployment remain unverified. The Contacts pilot has no live delta measurement or client memory/request-count measurements. See [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md).
+Physical devices, hosted CI and deployment remained unverified at this baseline. Later Contacts measurements are recorded in [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md).
+
+## Integration recheck on nguyentoanC
+
+The results above describe the earlier baseline. Later work added live Contacts measurements, notification destinations, seller shipping and moderation appeals.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go tests and vet | PASS | `go test ./...` and `go vet ./...`. Focused PostgreSQL and Redis tests covered contact sync, realtime outbox, private events, export privacy and deletion drafts. |
+| API inventory | PASS | 500 public operations and 27 SSE types matched the inventories. |
+| Web lint and localization | PASS | All five catalogs matched. No new hardcoded JSX copy. |
+| Web tests | PASS | The earlier integrated run passed 2,003 tests. The final media preview recheck passed 8 tests. |
+| Web build | PASS with local workaround | Windows esbuild temporary-file removal failed without the process-local memory preload. The final build passed with it. Existing large-chunk warnings remain. |
+| Flutter market and notifications | PASS | 115 tests passed after isolating seller shipping load failures. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,472 tests. |
+| Flutter analyze | PASS with existing info | `flutter analyze --no-pub --no-fatal-infos` reported 506 info findings and no errors or warnings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` produced the debug APK. |
+| Mobile policy and Sovo tokens | PASS | Six policy tests passed. The policy check found zero new findings. Token generation and four token tests passed. |
+| Web interpretation fixture | PASS | Fresh headless Chrome passed at 320, 375, 390, 430 and 1280 px. |
+| Logged-in Chrome | BLOCKED | `browserType.connectOverCDP: Timeout 30000ms exceeded.` The local debugging endpoint returned HTTP 404. |
+| Android emulator smoke | PARTIAL | Installed and opened the debug APK on ChatNet_API36. Viewed login, Chat, Contacts and Explore with demo data. System UI stalled and the emulator exited with -1073741819. Feed and Profile comparison remains unverified. |
+| Devices and release | NOT RUN | No physical iOS or Android device. Hosted Flutter/Android CI remains blocked by GitHub billing. No release signing, production deployment or merge to main. |
+
+The Contacts pilot results and measurement limits are recorded in [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md).

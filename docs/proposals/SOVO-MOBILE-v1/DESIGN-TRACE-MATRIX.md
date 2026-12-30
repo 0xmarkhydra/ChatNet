@@ -146,3 +146,14 @@ Cột AS-IS giữ tham chiếu từ nguồn để tra cứu. Cột kiểm thử 
 | REL-019 | Release và nghiệm thu | DoD spec/design/code/tests/security/performance/docs/acceptance. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
 | REL-020 | Release và nghiệm thu | Tự chủ trong phạm vi duyệt; xin xác nhận khi đổi nghiệp vụ, kiến trúc quan trọng hoặc rủi ro dữ liệu. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/00-governance/AGENT_WORKFLOW.md` | NOT RUN |
 | REL-021 | Release và nghiệm thu | figCraft thay Penpot xuyên suốt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | test FigCraft | NOT RUN |
+
+## Bằng chứng bổ sung trên nhánh tích hợp
+
+Các ca dưới đây chỉ kiểm một phần yêu cầu. Giữ trạng thái toàn bộ mã ở bảng trên cho đến khi nghiệm thu đủ phạm vi.
+
+| Mã | Phạm vi đã kiểm | Nguồn |
+| --- | --- | --- |
+| SOC-015 | Mở màn yêu cầu xem lại, gửi, xử lý timeout và hết hạn. Test widget PASS. | [Thiết kế](figcraft://node/68994), [màn Flutter](../../../mobile/lib/features/feed/presentation/screens/moderation_appeal_screen.dart), [API](../../../backend/cmd/feed/moderation_appeals.go), [test](../../../mobile/test/notification_kinds_test.dart) |
+| ARC-008 | Đồng bộ danh bạ theo phiên và khôi phục khi thiếu sự kiện. Test repository PASS. | [Repository](../../../mobile/lib/features/contacts/data/live_contacts_repository.dart), [test](../../../mobile/test/live_contacts_repository_test.dart), [hợp đồng](../../../docs/03-interfaces/DATA_CONTRACT_STANDARD.md) |
+| MSG-013 | Ma trận giới hạn AI, tìm kiếm và sync khi bật E2EE ở trạng thái đề xuất. Runtime chưa nghiệm thu. | [Ma trận E2EE](E2EE-MOBILE-DECISION.md), [threat model](E2EE-MOBILE-THREAT-MODEL.md) |
+| REL-014 | Test chuyển hướng RTL tại shell và định dạng ngày PASS. Kiểm từng màn và thiết bị chưa chạy đủ. | [Phạm vi locale](LOCALE-RTL-SCOPE.md), [test](../../../mobile/test/date_localization_test.dart) |

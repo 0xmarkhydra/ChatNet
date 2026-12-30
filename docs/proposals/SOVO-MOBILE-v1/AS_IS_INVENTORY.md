@@ -17,8 +17,8 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 | Gần đây `mobile/lib/discover_screen.dart:16` | `explore_screen.dart:964` | `/api/users/nearby`, `/api/friends` | Vị trí cần quyền hệ điều hành; lỗi tạm thời và từ chối cần test trên thiết bị |
 | Bảng tin `mobile/lib/feed_screen.dart:44` | `home_shell.dart:582` | `/api/posts`, `/api/stories`, `/api/feed/reports`; SSE | Tải, rỗng, lỗi, đăng bài; phiên. Vị trí bài đăng hỏi quyền khi dùng |
 | Chợ `mobile/lib/features/market/presentation/market_screen.dart:46` | `home_shell.dart:598` | `/api/marketplace/products`, `/cart`, `/orders` dưới cùng tiền tố marketplace | Danh sách, giỏ hàng, lỗi đặt hàng; phiên và quyền đơn hàng |
-| Chi tiết sản phẩm `mobile/lib/features/market/presentation/market_product_detail_screen.dart:12` | `market_screen.dart:574` | Nhận sản phẩm từ Chợ; mở cửa hàng | Ảnh thiếu/lỗi; quyền thao tác cần rà |
-| Cửa hàng `mobile/lib/features/market/presentation/market_shop_screen.dart:13` | `market_product_detail_screen.dart:222` | Nhận dữ liệu cửa hàng từ chi tiết | Danh sách sản phẩm; quyền cần rà |
+| Chi tiết sản phẩm `mobile/lib/features/market/presentation/market_product_pages.dart:14` | `market_screen/market_screen_data.dart:516` | Nhận sản phẩm từ Chợ; mở cửa hàng | Ảnh thiếu/lỗi; quyền thao tác cần rà |
+| Cửa hàng `mobile/lib/features/market/presentation/market_product_pages.dart:340` | `market_product_pages.dart:209` | Nhận dữ liệu cửa hàng từ chi tiết | Danh sách sản phẩm; quyền cần rà |
 | Theo dõi đơn `mobile/lib/features/market/presentation/market_order_tracking_screen.dart:12` | `market_screen.dart:1078,1148` | Nhận đơn từ Chợ | Trạng thái theo đơn; dữ liệu người giao cần xác minh |
 | Cá nhân `mobile/lib/profile_screen.dart:29` | `home_shell.dart:610` | `/api/profile`, `/api/profile/media`, `/api/privacy`, `/api/preferences` | Chỉnh hồ sơ, quyền riêng tư, tùy chọn; phiên |
 | Phiên và bảo mật `mobile/lib/features/settings/presentation/security_sessions_screen.dart:9` | `profile_screen.dart:1180` | `/api/auth/sessions/list`, `/api/auth/sessions/revoke`, `/api/privacy` | Tải, lỗi, thu hồi phiên; phiên đã xác thực |
@@ -39,7 +39,7 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 | Ghim tin `features/chat/presentation/screens/chat_screen_pins.dart:46,115` | Chat, danh sách ghim | `/api/conversations/{id}/pins`, `/api/messages/{id}/pin` | Tải và cập nhật ghim; quyền theo hội thoại |
 | Thông báo `features/chat/presentation/screens/chat_screen_conversation_settings.dart:44,55` | Chat, cài đặt hội thoại | `GET/PUT /api/conversations/{id}/notification-settings` | Tải và đổi tùy chọn; phiên người dùng |
 | Thành viên và ảnh `features/chat/presentation/screens/chat_screen_conversation_settings.dart:307,324` | Chat, thông tin hội thoại | `/api/conversations/{id}/members`, `/avatar` | Đọc `canUpdateAvatar`; quyền server chưa xác minh |
-| Nội dung chung `features/chat/presentation/widgets/shared_content_sheet.dart:74` | Thông tin hội thoại | `/api/conversations/{id}/shared` | Tải theo loại và kênh; quyền thành viên cần xác minh |
+| Nội dung chung `features/chat/presentation/chat_information/shared_media_preview.dart:3` | Thông tin hội thoại | `/api/conversations/{id}/shared` | Tải theo loại và kênh; quyền thành viên cần xác minh |
 | Chia sẻ bài `feed_post_share_sheet.dart:81,90,145,167` | Bảng tin, chia sẻ bài | `/api/posts/{id}/repost`, `/api/conversations`, `/api/conversations/{id}/messages` | Chia sẻ lại hoặc gửi vào chat; quyền đích cần xác minh |
 | Đăng bài và Story `features/feed/presentation/screens/feed_screen_publishing.dart:90,133,149` | Bảng tin, tạo nội dung | `POST /api/posts`, `POST /api/stories` | Đăng, lỗi; bài công khai có thể hỏi vị trí qua `public_post_location.dart:19` |
 | Xem Story `feed_story_viewer.dart:321,403,672,821` | Bảng tin, mở Story | `/api/stories/{id}/like`, `/view`, `/api/feed/reports` | Xem, cảm xúc, báo cáo; quyền xem theo Story cần xác minh |
@@ -61,8 +61,8 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 | Soạn Story `feed_story_create_sheet.dart:32` | Bảng tin hoặc hồ sơ | Callback tạo media và chữ | Soạn, chọn ảnh, đăng; quyền media chưa kiểm tra |
 | Khám phá chủ đề `features/feed/presentation/widgets/topic_links.dart:34` | Liên kết chủ đề hoặc route trong `app.dart:292` | Dữ liệu chủ đề từ Bảng tin | Danh sách theo chủ đề; phiên |
 | Tạo và sửa nhóm `group_tools.dart:16,203,243,267` | Chat, tạo nhóm hoặc cài đặt nhóm | `/api/conversations/groups`, `/api/conversations/{id}/members` | Chọn thành viên, sửa nhóm; quyền quản trị cần xác minh |
-| Chọn và đổi nền chat `features/chat/presentation/widgets/chat_choice_sheet.dart:60`, `chat_wallpaper_sheet.dart:9` cùng thư mục | Cài đặt chat | Callback lựa chọn; `/api/conversations/{id}/wallpaper` | Chọn, hủy; phiên |
-| Thao tác tin `features/chat/presentation/widgets/message_actions_sheet.dart:11` | Chat, chọn tin | Trả hành động cho Chat | Sửa, ghim và xóa theo khả năng của tin; quyền server cần xác minh |
+| Chọn và đổi nền chat `features/chat/presentation/chat_information/chat_choice_sheet.dart`, `features/chat/presentation/widgets/chat_wallpaper_sheet.dart` | Cài đặt chat | Callback lựa chọn; `/api/conversations/{id}/wallpaper` | Chọn, hủy; phiên |
+| Thao tác tin `features/chat/presentation/widgets/chat_message_interactions.dart` | Chat, chọn tin | Trả hành động cho Chat | Sửa, ghim và xóa theo khả năng của tin; quyền server cần xác minh |
 | Hồ sơ liên hệ `presentation/contact_friend_profile_sheet.dart:10,207` | Danh bạ, mở hồ sơ | `/api/conversations/direct` | Xem hồ sơ, mở chat hoặc gọi; quyền liên hệ cần xác minh |
 | Cuộc gọi `call_surface.dart:9,29` | Chat hoặc lịch sử gọi | Thông tin hội thoại, tham số video | Giao diện thoại và video; thiết bị và quyền micro/camera chưa kiểm tra |
 | Hành trình `features/profile/presentation/journey_page.dart:23,68,114` | Du lịch, `travel_screen.dart:43` | Dữ liệu chuyến và callback từ màn Du lịch | Tải, đổi hiển thị; quyền chuyến cần xác minh |
@@ -72,7 +72,7 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 
 `node scripts/api-contract-check.mjs` PASS tại SHA trên. Script nhận diện 271 route backend và 111 đường dẫn Flutter, không có đường dẫn Flutter chưa khớp. Kiểm tra này chỉ đối chiếu đường dẫn, chưa chứng minh quyền hoặc payload.
 
-`backend/cmd/chat/user_search.go` trả `mutualGroups`. `mobile/lib/features/discover/presentation/widgets/explore_person_row.dart:58` hiển thị nhãn nhóm chung và bạn chung riêng. Test fixture `mobile/test/explore_suggestions_retry_integration_test.dart` kiểm hai nhãn và thử lại trên màn hẹp/rộng.
+`backend/cmd/chat/user_search.go` trả `mutualGroups`. `mobile/lib/features/discover/presentation/explore_screen/explore_screen_compact.dart:123` hiển thị nhãn nhóm chung và bạn chung riêng. Test fixture `mobile/test/explore_suggestions_retry_integration_test.dart` kiểm hai nhãn và thử lại trên màn hẹp/rộng.
 
 Ảnh chụp thiết bị, kiểm tra quyền hệ điều hành và các sheet còn lại: `NOT RUN`. Bảng luồng con chưa xác nhận mọi sheet hoặc quyền trên thiết bị. Cần kiểm tra các mục này trước khi đóng S02.
 
@@ -133,4 +133,6 @@ Kết quả đọc code tại `80af1844`: server có 482 API, app gọi 301, 176
 
 - Đã sửa và đã vào `sub-main`: câu thông báo sự kiện, chuyến đi, đơn hàng, theo dõi (`fee61eef`); số bạn chung và lỗi phản hồi sự kiện (`70ed1b8f`).
 - Còn mở: câu báo lỗi mạng cố định tiếng Việt, câu lỗi của server là tiếng Anh.
-- Còn mở: người bán bấm thông báo đơn mới không được mở trang đơn (`notification_sheet.dart:123`), dù Chợ đã có mục "Đơn cần xử lý" (`market_screen.dart:922`).
+- Đã sửa trên nhánh tích hợp: thông báo đơn mới mở đúng đơn của người bán. Danh sách kiểm quyền qua API và hỗ trợ xác nhận, giao hàng. Xem `notification_sheet.dart` và `market_screen/market_screen_data.dart`.
+- Màn yêu cầu xem lại: `features/feed/presentation/screens/moderation_appeal_screen.dart` mở từ thông báo. API quyết định và gửi yêu cầu kiểm quyền chủ sở hữu. Test widget đạt.
+- [Kiểm kê API](../../03-interfaces/verify-inventory.cjs) hiện đối chiếu 500 thao tác và 27 loại SSE. Số này dùng phạm vi OpenAPI và AsyncAPI, khác số đếm lịch sử trên.
