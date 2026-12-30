@@ -70,10 +70,11 @@ List<MobileNotification> buildMobileNotifications({
         MobileNotification(
           key: 'mention:${mention['id']}',
           kind: 'mention',
-          title:
-              mention['authorDisplayName']?.toString() ??
-              mention['author']?.toString() ??
-              '',
+          title: '${mention['kind']}'.startsWith('moderation_')
+              ? label('notifications.moderationTitle', 'Kiểm duyệt nội dung')
+              : mention['authorDisplayName']?.toString() ??
+                    mention['author']?.toString() ??
+                    '',
           subtitle: switch (mention['kind']?.toString()) {
             'repost' => label(
               'notifications.repostSubtitle',
@@ -105,10 +106,47 @@ List<MobileNotification> buildMobileNotifications({
             ),
             'safety_help' => label('safety.notiHelp', 'cần hỗ trợ ngay'),
             'safety_safe' => label('safety.notiSafe', 'báo đã an toàn'),
-            _ => label(
+            'follow' => label(
+              'notifications.followSubtitle',
+              'đã bắt đầu theo dõi bạn',
+            ),
+            'travel_invite' => label(
+              'notifications.tripInviteSubtitle',
+              'đã mời bạn vào một chuyến đi',
+            ),
+            'travel_accepted' => label(
+              'notifications.tripAcceptedSubtitle',
+              'đã tham gia chuyến đi của bạn',
+            ),
+            'travel_stage_changed' => label(
+              'notifications.tripChangedSubtitle',
+              'đã cập nhật lịch trình chuyến đi',
+            ),
+            'order_status' => label(
+              'notifications.orderSubtitle',
+              'có cập nhật mới về đơn hàng',
+            ),
+            'moderation_removed' => label(
+              'notifications.moderationRemovedSubtitle',
+              'Nội dung của bạn đã bị gỡ',
+            ),
+            'moderation_restored' => label(
+              'notifications.moderationRestoredSubtitle',
+              'Nội dung của bạn đã được khôi phục',
+            ),
+            'moderation_kept' => label(
+              'notifications.moderationKeptSubtitle',
+              'Khiếu nại không được chấp nhận, nội dung vẫn bị gỡ',
+            ),
+            null || 'mention' => label(
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',
             ),
+            final kind when kind.startsWith('event_') => label(
+              'notifications.eventSubtitle',
+              'có cập nhật mới về sự kiện',
+            ),
+            _ => label('notifications.updateSubtitle', 'có cập nhật mới'),
           },
           date: mention['createdAt']?.toString() ?? '',
           data: mention,
@@ -171,8 +209,15 @@ List<List<MobileNotification>> groupRelatedMobileNotifications(
   final result = <String, List<MobileNotification>>{};
   for (final item in items) {
     final kind = item.data['kind'];
+    final target =
+        item.data['conversationId'] ??
+        item.data['tripId'] ??
+        item.data['orderId'] ??
+        item.data['eventId'] ??
+        item.data['moderationDecisionId'] ??
+        item.data['postId'];
     final key = item.kind == 'mention' && kind != null && kind != 'mention'
-        ? '$kind:${item.data['conversationId'] ?? item.data['postId']}:${item.data['activityId'] ?? 0}'
+        ? '$kind:$target:${item.data['activityId'] ?? 0}'
         : item.key;
     result.putIfAbsent(key, () => []).add(item);
   }

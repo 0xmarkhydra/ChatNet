@@ -25,8 +25,12 @@ class _OlderNotificationApi extends DemoApi {
   }
 }
 
-Future<DemoApi> openUnreadNotifications(WidgetTester tester) async {
+Future<DemoApi> openUnreadNotifications(
+  WidgetTester tester, [
+  void Function(DemoApi api)? prepare,
+]) async {
   final api = DemoApi();
+  prepare?.call(api);
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -92,6 +96,70 @@ void main() {
       'mention:1',
       'mention:2',
     });
+  });
+
+  test('every server kind has its own copy and groups by its own target', () {
+    Json row(int id, String kind, [Json extra = const {}]) => {
+      'id': id,
+      'kind': kind,
+      'postId': 0,
+      'author': 'An',
+      'createdAt': '2026-12-04T10:00:00Z',
+      ...extra,
+    };
+    final items = buildMobileNotifications(
+      requests: [],
+      conversations: [],
+      mentions: [
+        row(1, 'follow'),
+        row(2, 'travel_invite', {'tripId': 'trip-a'}),
+        row(3, 'travel_invite', {'tripId': 'trip-b'}),
+        row(4, 'travel_accepted', {'tripId': 'trip-a'}),
+        row(5, 'travel_stage_changed', {'tripId': 'trip-a'}),
+        row(6, 'order_status', {'orderId': 9}),
+        row(7, 'event_reminder', {'eventId': 3}),
+        row(8, 'moderation_removed', {'author': 'moderation'}),
+        row(9, 'something_new'),
+      ],
+    );
+    String subtitle(int id) =>
+        items.firstWhere((item) => item.key == 'mention:$id').subtitle;
+    expect(subtitle(1), 'đã bắt đầu theo dõi bạn');
+    expect(subtitle(2), 'đã mời bạn vào một chuyến đi');
+    expect(subtitle(6), 'có cập nhật mới về đơn hàng');
+    expect(subtitle(7), 'có cập nhật mới về sự kiện');
+    expect(subtitle(8), 'Nội dung của bạn đã bị gỡ');
+    expect(subtitle(9), 'có cập nhật mới');
+    expect(items.where((item) => item.subtitle.contains('gắn thẻ')), isEmpty);
+    expect(
+      groupRelatedMobileNotifications(items).every((g) => g.length == 1),
+      isTrue,
+    );
+  });
+
+  testWidgets('a notification without a post never opens post 0', (
+    tester,
+  ) async {
+    final api = await openUnreadNotifications(tester, (api) {
+      api.postMentions.single.addAll({
+        'kind': 'travel_invite',
+        'postId': 0,
+        'tripId': 'trip-a',
+      });
+    });
+    final row = find.byKey(const ValueKey('notification-mention:60'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(api.postMentions.single['readAt'], isNotNull);
+    expect(row, findsOneWidget);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsNothing,
+    );
   });
 
   test(

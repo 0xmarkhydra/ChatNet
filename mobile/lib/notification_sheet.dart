@@ -183,9 +183,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
         if (!mounted) return;
         if (room != null) {
           _navigate(() => widget.onOpenConversation?.call(room));
-        } else {
+        } else if (postId > 0) {
           _navigate(() => widget.onOpenPost?.call(postId));
         }
+        // Follows, trips, orders and events have no post to open.
       } catch (_) {
         if (mounted) {
           setState(() => error = tr(context, 'noti.readFailed'));
