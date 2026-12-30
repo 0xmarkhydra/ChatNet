@@ -90,7 +90,7 @@ mixin _FriendList<T extends StatefulWidget> on State<T> {
       final data = objects(await api.request('GET', '/api/friends'));
       if (mounted) setState(() => friends = data);
     } catch (value) {
-      if (mounted) setState(() => error = value.toString());
+      if (mounted) setState(() => error = apiErrorKey(value));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -107,7 +107,7 @@ mixin _FriendList<T extends StatefulWidget> on State<T> {
       final room = object(await api.request('POST', path, body));
       if (mounted) Navigator.pop(context, room);
     } catch (value) {
-      if (mounted) setState(() => error = value.toString());
+      if (mounted) setState(() => error = apiErrorKey(value));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -198,7 +198,8 @@ class _NewChatScreenState extends State<NewChatScreen> with _FriendList {
               onTap: _group,
             ),
           ),
-          if (error.isNotEmpty) _notice(context, error, error: true),
+          if (error.isNotEmpty)
+            _notice(context, tr(context, error), error: true),
           if (username.isNotEmpty && !exact) ...[
             const SizedBox(height: SocoTokens.space3),
             SovoCard(
@@ -378,7 +379,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen>
             onChanged: (value) =>
                 setState(() => query = value.trim().toLowerCase()),
           ),
-          if (error.isNotEmpty) _notice(context, error, error: true),
+          if (error.isNotEmpty)
+            _notice(context, tr(context, error), error: true),
           const SizedBox(height: SocoTokens.space3),
           if (loading)
             const Center(child: CircularProgressIndicator())
