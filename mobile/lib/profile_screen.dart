@@ -1727,7 +1727,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           // Stories are public; there is no audience choice to open yet.
           trailing: Text(
             tr(context, 'account.who.everyone'),
-            style: TextStyle(fontSize: 13, color: _settingsMuted(context)),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: _settingsMuted(context)),
           ),
         ),
     ];
