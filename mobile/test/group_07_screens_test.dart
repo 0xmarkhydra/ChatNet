@@ -165,7 +165,14 @@ void main() {
   testWidgets('TravelPassportSummary opens TravelHubScreen', (tester) async {
     final api = _StubTravelApi();
     addTearDown(api.dispose);
-    await tester.pumpWidget(_wrap(TravelPassportSummaryScreen(api: api)));
+    await tester.pumpWidget(
+      _wrap(
+        TravelPassportSummaryScreen(
+          api: api,
+          travelHubBuilder: (_) => TravelHubScreen(api: api),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     final hubRow = find.byKey(const ValueKey('passport-open-travel-hub'));
     await tester.scrollUntilVisible(
@@ -181,6 +188,63 @@ void main() {
     await tester.tap(hubRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('travel-hub-screen')), findsOneWidget);
+  });
+
+  testWidgets('TravelHub composes the passport round trip with its API', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _StubTravelApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(_wrap(TravelHubScreen(api: api)));
+    await tester.pumpAndSettle();
+    final passportRow = find.byKey(const ValueKey('travel-hub-passport'));
+    await tester.scrollUntilVisible(
+      passportRow,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(passportRow);
+    await tester.pumpAndSettle();
+    expect(passportRow.hitTestable(), findsOneWidget);
+    await tester.tap(passportRow);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TravelPassportSummaryScreen>(
+            find.byType(TravelPassportSummaryScreen),
+          )
+          .api,
+      same(api),
+    );
+    final hubRow = find.byKey(const ValueKey('passport-open-travel-hub'));
+    await tester.scrollUntilVisible(
+      hubRow,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(hubRow);
+    await tester.pumpAndSettle();
+    expect(hubRow.hitTestable(), findsOneWidget);
+    await tester.tap(hubRow);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TravelHubScreen>(find.byType(TravelHubScreen)).api,
+      same(api),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('new travelHub and settings07 keys exist in all 5 locales', (

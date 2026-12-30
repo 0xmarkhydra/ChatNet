@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/features/travel/travel.dart' show TravelHubScreen;
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/profile/presentation/passport_stamps.dart';
@@ -74,7 +75,10 @@ Future<void> _openPassport(WidgetTester tester, List<Json> stages) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildSocoTheme(),
-      home: TravelPassportSummaryScreen(api: api),
+      home: TravelPassportSummaryScreen(
+        api: api,
+        travelHubBuilder: (_) => TravelHubScreen(api: api),
+      ),
     ),
   );
   await tester.pump();
