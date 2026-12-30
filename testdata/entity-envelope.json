@@ -24,6 +24,15 @@
       "action": "apply",
       "payload": {
         "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1, 2] },
+        "meta": { "revisions": { "users:friends": 1 } }
+      },
+      "list": [1, 2, 3]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
         "removed": { "users": [{ "id": 2, "version": 2, "reason": "revoked" }] }
       },
       "list": [1, 3]

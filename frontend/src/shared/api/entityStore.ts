@@ -42,6 +42,8 @@ export class EntityStore {
   private rows = new Map<string, Row>()
   private deleted = new Map<string, number>()
   private lists = new Map<string, readonly number[]>()
+  private revisions = new Map<string, number>()
+  private generations = new Map<string, number>()
   private listeners = new Set<() => void>()
   private closed = false
 
@@ -49,6 +51,17 @@ export class EntityStore {
   get(kind: string, id: number) { return this.rows.get(kind + ':' + id) }
   getMany(kind: string, keys: readonly number[]) { return keys.map(id => this.get(kind, id)) }
   getList(key: string) { return this.lists.get(key) }
+  beginList(key: string) {
+    check(!this.closed)
+    const generation = (this.generations.get(key) ?? 0) + 1
+    this.generations.set(key, generation)
+    return generation
+  }
+  applyListResponse(key: string, generation: number, value: unknown) {
+    if (this.closed || this.generations.get(key) !== generation) return false
+    this.applyResponse(value)
+    return true
+  }
   watch = (notify: () => void) => {
     check(!this.closed)
     this.listeners.add(notify)
@@ -59,14 +72,24 @@ export class EntityStore {
     this.rows.clear()
     this.deleted.clear()
     this.lists.clear()
+    this.revisions.clear()
+    this.generations.clear()
     this.listeners.clear()
   }
 
   applyResponse(value: unknown) {
     check(!this.closed)
     const data = record(value)
+    check(data.schema === undefined || data.schema === 'chatnet.entities.v1')
     check(!('error' in data) && ['has', 'object', 'changes', 'removed'].some(k => k in data))
     const rows = new Map(this.rows), deleted = new Map(this.deleted), lists = new Map(this.lists)
+    const revisions = new Map(this.revisions), stale = new Set<string>()
+    const incomingRevisions = record(record(data.meta ?? {}).revisions ?? {})
+    for (const [key, revision] of Object.entries(incomingRevisions)) {
+      check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0)
+      if (revision < (revisions.get(key) ?? 0)) stale.add(key)
+      else if (key in record(data.has ?? {}) || key in record(data.changes ?? {})) revisions.set(key, revision)
+    }
     const section = (key: string) => Object.entries(record(key in data ? data[key] : {}))
     for (const [kind, group] of section('object')) {
       for (const [key, item] of Object.entries(record(group))) {
@@ -78,14 +101,17 @@ export class EntityStore {
         rows.set(ref, Object.freeze({ ...row, id, version }))
       }
     }
-    for (const [key, list] of section('has')) lists.set(key, Object.freeze(ids(list)))
+    for (const [key, list] of section('has')) {
+      const next = ids(list)
+      if (!stale.has(key)) lists.set(key, Object.freeze(next))
+    }
     for (const [key, change] of section('changes')) {
       const delta = record(change)
       check(Object.keys(delta).length === 1 && !(key in record(data.has ?? {})))
       const [op, values] = Object.entries(delta)[0]
       check(['append', 'prepend', 'remove'].includes(op))
       const incoming = ids(values), current = lists.get(key)
-      if (!current) continue
+      if (!current || stale.has(key)) continue
       const set = new Set(incoming)
       lists.set(key, Object.freeze(op === 'remove' ? current.filter(id => !set.has(id))
         : [...new Set(op === 'append' ? [...current, ...incoming] : [...incoming, ...current])]))
@@ -110,6 +136,7 @@ export class EntityStore {
     this.rows = rows
     this.deleted = deleted
     this.lists = lists
+    this.revisions = revisions
     for (const notify of this.listeners) notify()
   }
 }

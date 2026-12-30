@@ -18,6 +18,22 @@ it('reads the shared entity contract fixture', () => {
   expect(store.get('users', 2)).toBeUndefined()
 })
 
+it('drops stale list generations and revisions atomically', () => {
+  const store = new EntityStore(), key = 'users:friends'
+  const old = store.beginList(key), current = store.beginList(key)
+  const snapshot = {
+    object: { users: { 1: { id: 1, version: 1 } } },
+    has: { [key]: [1] }, meta: { revisions: { [key]: 2 } },
+  }
+  expect(store.applyListResponse(key, old, snapshot)).toBe(false)
+  expect(store.applyListResponse(key, current, snapshot)).toBe(true)
+  store.applyResponse({ changes: { [key]: { remove: [1] } }, meta: { revisions: { [key]: 1 } } })
+  expect(store.getList(key)).toEqual([1])
+  expect(() => store.applyResponse({ ...snapshot, meta: { revisions: { [key]: -1 } } })).toThrow()
+  expect(() => store.applyResponse({ ...snapshot, schema: 'chatnet.entities.v2' })).toThrow()
+  expect(store.getList(key)).toEqual([1])
+})
+
 it('supports legacy arrays and validates server order and completeness', () => {
   const rows = [{ id: 2 }, { id: 1 }]
   expect(readSnapshot(rows, 'users', 'friends')).toEqual(rows)

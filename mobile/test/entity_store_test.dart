@@ -22,6 +22,52 @@ void main() {
     }
     expect(store.get('users', 2), isNull);
   });
+
+  test('drops stale list generations and revisions atomically', () {
+    final store = EntityStore();
+    const key = 'users:friends';
+    final old = store.beginList(key), current = store.beginList(key);
+    final snapshot = {
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 1},
+        },
+      },
+      'has': {
+        key: [1],
+      },
+      'meta': {
+        'revisions': {key: 2},
+      },
+    };
+    expect(store.applyListResponse(key, old, snapshot), isFalse);
+    expect(store.applyListResponse(key, current, snapshot), isTrue);
+    store.applyResponse({
+      'changes': {
+        key: {
+          'remove': [1],
+        },
+      },
+      'meta': {
+        'revisions': {key: 1},
+      },
+    });
+    expect(store.getList(key), [1]);
+    expect(
+      () => store.applyResponse({
+        ...snapshot,
+        'meta': {
+          'revisions': {key: -1},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.getList(key), [1]);
+    expect(
+      () => store.applyResponse({...snapshot, 'schema': 'chatnet.entities.v2'}),
+      throwsFormatException,
+    );
+  });
   test('snapshot preserves order and rejects missing objects', () {
     final rows = [
       {'id': 2},
