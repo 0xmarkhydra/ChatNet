@@ -1,21 +1,25 @@
 ---
 document_id: SEC-ID-001
-title: Identity, Privacy and Blocking Security Policy
-version: 1.0.3
+title: Identity, Privacy and Blocking
+version: 1.1.0
 status: Draft
 owner: Security and Identity Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-26
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# Identity, Privacy and Blocking Security Policy
+# Identity, Privacy and Blocking
 
-## Tóm tắt
+## Summary
 
-Một chiều lưu bản ghi, hai chiều cưỡng chế theo chính sách được ghi. Phân biệt quyền gửi/đọc mới, nội dung đã nhận và token cuộc gọi đã cấp. Không biến hạn chế triển khai thành cam kết thu hồi tức thì.
+The message delivery path checks blocks and reloads content in the recipient's scope.
 
-## 1. Scope
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [backend/cmd/chat/realtime.go:135](../../backend/cmd/chat/realtime.go#L135).
+
+## 1.1.Scope
 
 This document summarizes the identity, privacy and blocking policy across Auth, Chat, Feed and Call. The original cross-service policy and acceptance matrix remain at docs/BLOCK_USER_CROSS_SERVICE_POLICY.md.
 
@@ -79,9 +83,14 @@ Run tests against isolated PostgreSQL and Redis. Use a real LiveKit environment 
 
 [Passport summary](../../backend/cmd/feed/travel_passport.go) applies both directions of blocking and the owner's visibility. The default `counts` setting is not public trip-detail access. The [trips endpoint](../../backend/cmd/feed/travel_routes.go) returns only shared records to eligible non-owners and denies that listing unless visibility is `details`. Private notes and wishlist are not part of this baseline. [Chat presence](../../backend/cmd/chat/presence.go) publishes an invalidation, not a full presence record; clients must refetch permitted contact state.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Remove revoked projections from lists, memory, storage and pending renders. Deliver an old response and check that access stays revoked. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
-- 1.0.2 (2026-12-25) — D-01: chủ dự án chọn giữ đọc được chữ cũ của chat riêng sau khi chặn; ghi rõ các thao tác vẫn bị chặn.
-- 1.0.3 (2026-12-26) — Chủ dự án chọn: chặn thì hủy kết bạn, bỏ chặn không tự kết bạn lại.
+- 1.0.2 (2026-12-25) — D-01: Recorded the owner decision to retain earlier direct chat text and listed the operations that remain blocked.
+- 1.0.3 (2026-12-26) — Recorded the owner decision to end friendships on block and keep them ended after unblock.

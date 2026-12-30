@@ -1,57 +1,60 @@
 ---
 document_id: ADR-0002
-title: SSE và Redis Pub/Sub cho cập nhật realtime của chat
-version: 1.0.1
+title: SSE and Redis Pub/Sub for Realtime Chat Updates
+version: 1.0.3
 status: Draft
 owner: System Architecture
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# SSE và Redis Pub/Sub cho cập nhật realtime của chat
+# SSE and Redis Pub/Sub for Realtime Chat Updates
 
-**Loại ghi nhận:** hồi cứu. Quyết định suy ra từ source tại baseline. Lý do gốc và các phương án đã cân nhắc chưa được tài liệu hóa. Architect cần xác nhận trước khi chuyển trạng thái sang Approved.
+**Record type:** Retrospective. The decision follows from baseline source. The original rationale and alternatives remain undocumented. The architect must confirm the decision before approval.
 
-## Bối cảnh
+## Context
 
-Client cần nhận cập nhật tin nhắn, đọc, hội thoại, quan hệ bạn bè, riêng tư và tín hiệu cuộc gọi mà không phải thăm dò liên tục. Chat service chạy trong cùng container backend với các service khác và dùng Redis cho điều phối tạm thời ([kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md#5-data-and-infrastructure-dependencies)).
+Clients need message, read receipt, conversation, friendship, privacy and call signaling updates without continuous polling. Chat shares a backend container with other services and uses Redis for transient coordination ([system architecture](../02-architecture/SYSTEM_ARCHITECTURE.md#6-phụ-thuộc-dữ-liệu-và-hạ-tầng)).
 
-## Quyết định ghi nhận
+## Recorded decision
 
-- Chat service phát một luồng Server-Sent Events tại `GET /api/events`. Sự kiện `update` mang JSON với trường `type`. Sự kiện `session-revoked` báo phiên không còn hiệu lực.
-- Redis Pub/Sub là kênh nội bộ của backend để chuyển dữ liệu theo từng người dùng. Pub/Sub không phải nguồn dữ liệu đọc lại.
-- Client Web dùng `EventSource` gốc. Vì `EventSource` không đặt được header Authorization, token bearer đi qua query string.
-- Cuộc gọi dịch trực tiếp dùng kênh WebSocket riêng với ticket một lần, không đi qua SSE.
+- Chat serves Server-Sent Events at `GET /api/events`. An `update` event carries JSON with a `type` field. A `session-revoked` event signals an invalid session.
+- Redis Pub/Sub delivers per-user data within the backend. It provides no replay source.
+- Web uses native `EventSource`. Because `EventSource` cannot set the Authorization header, the bearer token travels in the query string.
+- Live call translation uses a separate WebSocket channel with a single-use ticket outside SSE.
 
-## Phương án
+## Alternatives
 
-Chưa có tài liệu về phương án đã cân nhắc. Đã tra lịch sử Git và các handoff trong repo ngày 2026-11-19:
+The alternatives considered remain undocumented. A review of Git history and repository handoffs on 2026-11-19 found the following evidence.
 
-- Handler `text/event-stream` của backend xuất hiện lần đầu ở commit `bb015c4` (2026-10-01, "feat: add ChatNet media uploads and polish mobile UI"). Thông điệp commit không nêu lý do chọn SSE.
-- [Handoff Agent 4](../archive/agent-handoffs/agent-4/2026-10-19-phase3.md) ghi hành vi hiện tại: client đồng bộ lại khi SSE nối lại, khi trình duyệt online lại, khi tab hiện lại và mỗi 90 giây. Đây là hệ quả, không phải lý do chọn.
+- The backend `text/event-stream` handler first appeared in commit `bb015c4` (2026-10-01, "feat: add ChatNet media uploads and polish mobile UI"). The commit message gives no reason for selecting SSE.
+- The [Agent 4 handoff](../archive/agent-handoffs/agent-4/2026-10-19-phase3.md) records client resynchronization on SSE reconnection, browser network recovery, tab visibility restoration and every 90 seconds. This describes a consequence. The original rationale remains unknown.
 
-Lý do gốc và các phương án như WebSocket hay long polling vẫn do architect xác nhận. Không điền thay.
+Leave the original rationale and alternatives such as WebSocket or long polling for the architect to confirm.
 
-## Hệ quả đã quan sát
+## Observed consequences
 
-- Không có bảo đảm replay hay giao đúng một lần. Client phải đồng bộ lại hội thoại và số chưa đọc từ server sau gián đoạn. Yêu cầu tương ứng là [REQ-CHAT-014](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-014).
-- Token trong query string có thể lọt vào log truy cập hoặc log debug. Cần giữ URL luồng ngoài log.
-- Lược đồ payload chưa đầy đủ và chưa có phiên bản. Xem phần khoảng hở ở [danh mục sự kiện](../03-interfaces/REALTIME_EVENT_CATALOG.md#6-contract-gaps).
-- Việc lọc người nhận do từng handler phát hành thực hiện. Không suy ra kiểm tra thành viên đồng nhất cho mọi loại sự kiện ([REQ-CHAT-006](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-006)).
+- Delivery provides no replay or exactly-once guarantee. Clients must resynchronize conversations and unread counts from the server after interruptions. See [REQ-CHAT-014](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-014).
+- Query tokens can appear in access or debug logs. Exclude stream URLs from logs.
+- Payload schemas remain partial and unversioned. See gaps in the [event catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md#3-đề-xuất-proposed).
+- Each publishing handler filters recipients. Do not assume uniform membership checks across event types ([REQ-CHAT-006](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-006)).
 
-## Bằng chứng
+## Evidence
 
-- [Handler `events` của Chat](../../backend/cmd/chat/main.go)
-- [Middleware xác thực chấp nhận bearer qua query cho `EventSource`](../../backend/internal/authx/jwt.go)
-- [Hook realtime phía Web](../../frontend/src/app/hooks/useAppRealtime.ts)
-- [Danh mục sự kiện realtime](../03-interfaces/REALTIME_EVENT_CATALOG.md) và [AsyncAPI giới hạn](../03-interfaces/realtime.asyncapi.json)
+- [Route registration for `GET /api/events`](../../backend/cmd/chat/main.go) (line 233) and [SSE handler](../../backend/cmd/chat/realtime.go) (line 53)
+- [Authentication middleware accepting query bearer tokens for `EventSource`](../../backend/internal/authx/jwt.go)
+- [Web realtime hook](../../frontend/src/app/hooks/useAppRealtime.ts)
+- [Realtime event catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) and [limited AsyncAPI contract](../03-interfaces/realtime.asyncapi.json)
 
-## Điều kiện xem xét lại
+## Review triggers
 
-Xem lại khi cần replay hoặc thứ tự bảo đảm, khi chuyển token ra khỏi query string, hoặc khi cần hợp đồng sự kiện có phiên bản.
+Revisit when replay or ordering guarantees are required (proposed in [ADR-0008](0008-realtime-resume-and-outbox.md)), when removing query tokens or when introducing versioned event contracts.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.1 (2026-11-19) — Bổ sung nguồn gốc commit ở mục Phương án.
-- 1.0.0 (2026-11-19) — Bản nháp hồi cứu theo baseline.
+- 1.0.3 (2026-12-30) — Translated the document into English.
+
+- 1.0.2 (2026-12-30) — Checked at `5e23db61`. Located the SSE handler in `backend/cmd/chat/realtime.go` and linked ADR-0008 on resume and outbox.
+- 1.0.1 (2026-11-19) — Added commit provenance under Alternatives.
+- 1.0.0 (2026-11-19) — Retrospective baseline draft.

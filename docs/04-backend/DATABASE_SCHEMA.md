@@ -1,21 +1,35 @@
 ---
 document_id: DB-SCHEMA-001
-title: ChatNet Database Schema
-version: 1.1.0
+title: PostgreSQL Schema
+version: 1.2.0
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# ChatNet Database Schema
+# PostgreSQL Schema
 
-## Tóm tắt
+## Summary
 
-Tra bảng chính và khóa qua schema và migration. Không coi thống kê CREATE TABLE là số bảng đầy đủ sau migration. Baseline không có ledger Point/Coin tương ứng.
+The inventory distinguishes base definitions from additional table names found in embedded migrations.
 
-## 1. Schema authority
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/internal/database/migrate.go:388](../../backend/internal/database/migrate.go#L388).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Tables | DDL at the source revision | Base and incremental names | None | None |
+
+### Proposed changes
+
+Add row versions only where concurrency requires them. Assess proposed indexes against actual query plans. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Schema authority
 
 The base schema is embedded from backend/internal/database/schema.sql. Most incremental SQL is applied by database.Migrate. Chat applies scheduled-message DDL separately with [MigrateScheduledMessages](../../backend/internal/database/scheduled_messages.go). The legacy migration directory is not used by these Go runners.
 
@@ -77,17 +91,34 @@ A complete production data governance baseline still needs:
 - data residency and provider processing assessment;
 - schema-level ownership and migration review responsibilities.
 
+## Existing version columns
+
+| Table | Type | DDL |
+|---|---|---|
+| profile_notes | UUID | [003_profile_notes.sql:5](../../backend/internal/database/migrations/003_profile_notes.sql#L5) |
+| travel_trip_stages | BIGINT | [033_travel_journal.sql:11](../../backend/internal/database/migrations/033_travel_journal.sql#L11) |
+| travel_expenses | BIGINT | [066_travel_expenses.sql:12](../../backend/internal/database/migrations/066_travel_expenses.sql#L12) |
+| travel_trip_budgets | BIGINT | [066_travel_expenses.sql:34](../../backend/internal/database/migrations/066_travel_expenses.sql#L34) |
+| trusted_contacts | Sequence-backed BIGINT | [071_trusted_contacts.sql:12](../../backend/internal/database/migrations/071_trusted_contacts.sql#L12) |
+
+UUID versions support equality checks only. Row versions do not identify an SSE replay position.
+
 ## DDL inventory
 
 Base table names (31): `auth_sessions`, `call_participants`, `call_sessions`, `comments`, `conversation_members`, `conversations`, `feed_create_receipts`, `feed_moderators`, `feed_reports`, `friend_connections`, `friend_contact_metadata`, `friend_request_events`, `market_cart_items`, `market_order_items`, `market_orders`, `market_products`, `message_attachments`, `message_reactions`, `message_translations`, `messages`, `post_attachments`, `post_likes`, `post_mentions`, `posts`, `push_subscriptions`, `saved_posts`, `stories`, `user_blocks`, `user_preferences`, `user_reports`, `users`.
 
-Additional table names introduced by the shared and Chat-only migrations (30): `activity_notifications`, `call_revocations`, `chat_quick_replies`, `comment_likes`, `conversation_categories`, `conversation_category_assignments`, `conversation_category_defaults`, `e2ee_devices`, `e2ee_key_packages`, `e2ee_mls_events`, `e2ee_mls_groups`, `e2ee_pilot_consents`, `group_activities`, `group_activity_events`, `group_activity_votes`, `group_admin_audit`, `group_channel_notification_preferences`, `group_channel_reads`, `group_channels`, `group_invite_links`, `group_join_requests`, `group_notification_preferences`, `group_settings`, `message_pins`, `profile_notes`, `scheduled_messages`, `story_likes`, `story_views`, `travel_passport_settings`, `travel_trips`.
+Additional table names (109): `account_data_export_chunks`, `account_data_exports`, `account_deletion_requests`, `account_security_events`, `activity_notifications`, `call_callback_reminders`, `call_revocations`, `call_translation_settings`, `chat_quick_replies`, `comment_likes`, `conversation_archives`, `conversation_categories`, `conversation_category_assignments`, `conversation_category_defaults`, `conversation_translation_preferences`, `e2ee_devices`, `e2ee_key_packages`, `e2ee_mls_events`, `e2ee_mls_groups`, `e2ee_pilot_consents`, `event_invitees`, `expired_message_media`, `group_activities`, `group_activity_events`, `group_activity_votes`, `group_admin_audit`, `group_channel_members`, `group_channel_notification_preferences`, `group_channel_reads`, `group_channels`, `group_invite_links`, `group_join_requests`, `group_notification_preferences`, `group_settings`, `market_order_history`, `market_order_notifications`, `market_order_reviews`, `market_product_reports`, `message_pins`, `message_reports`, `message_structured_data`, `moderation_decisions`, `notification_preferences`, `place_feedback`, `place_reviews`, `places`, `post_thread_parts`, `post_topics`, `post_views`, `profile_notes`, `safety_alert_recipients`, `safety_alerts`, `saved_collection_items`, `saved_collections`, `saved_custom_places`, `saved_places`, `scheduled_messages`, `social_event_notifications`, `social_event_rsvps`, `social_events`, `sticker_packs`, `stickers`, `story_hidden_viewers`, `story_likes`, `story_views`, `topic_aliases`, `topic_categories`, `topic_merge_audit`, `topic_onboarding`, `topic_preferences`, `topics`, `translation_history`, `translation_history_settings`, `travel_collection_items`, `travel_collections`, `travel_document_file_cleanup`, `travel_documents`, `travel_expense_settlements`, `travel_expense_shares`, `travel_expenses`, `travel_hub_answers`, `travel_hub_entries`, `travel_hub_members`, `travel_import_receipts`, `travel_journal_notes`, `travel_local_preferences`, `travel_memories`, `travel_next_poll_options`, `travel_next_poll_votes`, `travel_next_polls`, `travel_notifications`, `travel_packing_items`, `travel_passport_settings`, `travel_trip_budgets`, `travel_trip_join_requests`, `travel_trip_members`, `travel_trip_places`, `travel_trip_recaps`, `travel_trip_stages`, `travel_trips`, `travel_wishes`, `trusted_contacts`, `trusted_live_locations`, `two_factor_login_tickets`, `user_chat_locks`, `user_follow_notifications`, `user_follows`, `user_sticker_favorites`, `user_two_factor`.
 
 ## Migration-created tables
 
 See the [execution order](DATABASE_MIGRATIONS.md) and [embedded SQL](../../backend/internal/database/migrations). Story likes/views, scheduled messages, quick replies, activity notifications and Travel Passport have explicit persistence. Feed create receipts occur both in the base schema and the additive migration, so count distinct names rather than CREATE statements when inventorying the complete schema. Feed topic keys/names are arrays on `posts`, not separate Topic/Community membership tables. Passport settings and trips come from [028](../../backend/internal/database/migrations/028_travel_passport.sql); see [Travel Passport](TRAVEL_PASSPORT.md). Source: [base DDL](../../backend/internal/database/schema.sql) and [Go migration runner](../../backend/internal/database/migrate.go).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+Compare the static inventory with the database catalog after migration. Renames, dropped tables and dynamic DDL require separate inspection. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

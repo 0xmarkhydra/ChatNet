@@ -1,21 +1,35 @@
 ---
 document_id: BE-OVW-001
-title: ChatNet Backend Overview
-version: 1.1.0
+title: Backend Services and Ownership
+version: 1.2.0
 status: Draft
 owner: Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# ChatNet Backend Overview
+# Backend Services and Ownership
 
-## Tóm tắt
+## Summary
 
-Bảng dịch vụ cho biết handler nằm ở đâu và mặc định chạy cổng nào. Gateway chỉ định tuyến, không thay thế kiểm quyền. Dữ liệu và provider dùng theo nhu cầu từng dịch vụ.
+Gateway routes traffic. Each service enforces the permissions and data rules for its resources.
 
-## 1. Technology baseline
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/gateway/main.go:41](../../backend/cmd/gateway/main.go#L41).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Health | Read time | Upstream components | None | Single response |
+
+### Proposed changes
+
+Use a transactional outbox for changes that require reliable delivery. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Technology baseline
 
 - Language: Go 1.23.
 - HTTP stack: standard library net/http ServeMux with method/path patterns.
@@ -46,6 +60,8 @@ In the Docker deployment source, these binaries are built separately but launche
 
 | Package | Purpose |
 |---|---|
+| devseed | Local development seed data |
+| routecontract | Go route extraction and contract comparison |
 | authx | JWT claims, session middleware and cached session checks |
 | config | Environment variable helpers |
 | database | PostgreSQL pool, base schema and embedded migrations |
@@ -91,7 +107,12 @@ The package table above covers every direct package under `backend/internal` at 
 
 Sources: [Go modules](../../backend/go.mod), [container launcher](../../backend-run.sh), [shared packages](../../backend/internal), [Feed entry point](../../backend/cmd/feed/main.go).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+Compare routing with the API catalog. Disable one upstream in a test environment and verify health recovery. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

@@ -1,21 +1,36 @@
 ---
 document_id: BE-CHAT-001
 title: Messaging, Conversations and Groups
-version: 1.1.0
+version: 1.2.0
 status: Draft
 owner: Messaging Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
 # Messaging, Conversations and Groups
 
-## Tóm tắt
+## Summary
 
-Chat quản lý thành viên, tin nhắn, read/unread và các thao tác nhóm. Khi sửa luồng offline hoặc reconnect, giữ idempotency và quyền xem trước khi phát hoặc nhận SSE.
+Chat controls membership, delivery, read position and access to history.
 
-## 1. Scope
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/chat/messages.go:263](../../backend/cmd/chat/messages.go#L263).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Message | editedAt, expiresAt | Conversation and channel | message, message.updated, message.expired | before, after, limit |
+| Member | Current authorization | Group roster | conversation.updated, conversation.removed | Roster array, distinct from ID pages |
+
+### Proposed changes
+
+Persist durable delivery work in the write transaction. Reuse clientId. Keep history pagination separate from syncCursor. Typing expires locally. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Scope
 
 The Chat service owns direct and group conversations, membership, messages, read state, reactions, pins, shared content, search, channels, invites, join requests, group activities, category labels, push subscriptions and realtime delivery.
 
@@ -83,7 +98,12 @@ Test file presence does not imply execution for the current baseline. See [Test 
 
 Sources: [Chat routes and message handlers](../../backend/cmd/chat/main.go), [message pinning](../../backend/cmd/chat/pins.go), [shared schema](../../backend/internal/database/schema.sql).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+Repeat the same [clientId](../../backend/cmd/chat/message_send.go#L355) after losing an acknowledgement. Verify a single stored message. Test [membership](../../backend/cmd/chat/groups.go#L94) after removal. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

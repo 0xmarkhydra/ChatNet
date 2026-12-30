@@ -76,6 +76,19 @@ void main() {
     }
   });
 
+  test('filled and icon buttons match light geometry in dark mode', () {
+    for (final accent in SocoAccentPalette.values) {
+      final light = buildSocoTheme(accent: accent);
+      final dark = buildSocoDarkTheme(accent: accent);
+      for (final (lightStyle, darkStyle) in [
+        (light.filledButtonTheme.style!, dark.filledButtonTheme.style!),
+        (light.iconButtonTheme.style!, dark.iconButtonTheme.style!),
+      ]) {
+        expect(darkStyle.shape!.resolve({}), lightStyle.shape!.resolve({}));
+      }
+    }
+  });
+
   test('dialogs sit on the card colour with readable text buttons', () {
     for (final accent in SocoAccentPalette.values) {
       for (final (theme, colors) in [

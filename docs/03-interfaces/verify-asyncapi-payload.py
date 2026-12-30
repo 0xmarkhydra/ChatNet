@@ -4,9 +4,8 @@
 # ///
 """Fixtures for the SSE payload contract, based on the production Go writers.
 
-Version 1.0.0 (2026-12-15). Baseline: 16071abb866ca2483818fd154038063e6f3d56fd.
-Sources: backend/cmd/chat/main.go, backend/cmd/chat/presence.go,
-backend/cmd/call/main.go and backend/cmd/feed/mentions.go.
+Version 1.1.0 (2026-12-30). Baseline: a868c2c7182a1fbb1321e57047820b256cd67005.
+Sources: chat/realtime.go, auth/security_history.go, feed/travel_realtime.go.
 """
 
 import json
@@ -35,7 +34,12 @@ def main() -> int:
         ("nonempty revoke frame", "SessionRevoked", {"unexpected": True}, False),
     ]
     for kind in update["x-observed-types"]:
-        if kind != "presence.changed":
+        if kind == "security.login":
+            cases.extend([
+                ("login signal", "ChatUpdate", {"type": kind, "newDevice": True}, True),
+                ("missing newDevice", "ChatUpdate", {"type": kind}, False),
+            ])
+        elif kind != "presence.changed":
             cases.extend([
                 (f"{kind} accepts an integer conversation ID", "ChatUpdate", {"type": kind, "conversationId": 7}, True),
                 (f"{kind} requires a conversation ID", "ChatUpdate", {"type": kind}, False),

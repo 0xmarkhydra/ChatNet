@@ -83,6 +83,15 @@ class _LiveApi extends DemoApi {
 class _OrdersApi extends DemoApi {
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (path.startsWith('/api/marketplace/orders/seller?before=')) {
+      return {
+        'orders': [
+          if (path ==
+              '/api/marketplace/orders/seller?before=10&limit=1&status=pending_confirmation')
+            {'id': 9},
+        ],
+      };
+    }
     if (path.startsWith('/api/marketplace/orders?')) {
       return {
         'orders': [
@@ -212,12 +221,27 @@ void main() {
     });
   }
 
-  for (final fields in <Json>[
-    // An order that the viewer sold, so it is not in the bought list.
-    {
+  testWidgets('a pending sale opens the seller section', (tester) async {
+    final result = await _tapNotice(tester, {
       'kind': 'order_status',
       'orderStatus': 'pending_confirmation',
       'orderId': 9,
+    });
+    expect(result.posts, isEmpty);
+    expect(
+      tester.widget<MarketScreen>(find.byType(MarketScreen)).initialSection,
+      MarketSection.sell,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  for (final fields in <Json>[
+    // The viewer neither bought nor sold this order.
+    {
+      'kind': 'order_status',
+      'orderStatus': 'pending_confirmation',
+      'orderId': 10,
     },
     {'kind': 'something_new'},
     {'kind': 'mention'},

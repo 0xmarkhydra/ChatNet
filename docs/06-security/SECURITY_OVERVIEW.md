@@ -1,21 +1,25 @@
 ---
 document_id: SEC-OVW-001
-title: ChatNet Security Architecture Overview
-version: 1.0.1
+title: Security Boundaries and Controls
+version: 1.1.0
 status: Draft
 owner: Security Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: OWASP ASVS 5.0.0; ISO/IEC/IEEE 12207:2026
 ---
 
-# ChatNet Security Architecture Overview
+# Security Boundaries and Controls
 
-## Tóm tắt
+## Summary
 
-Tách ranh giới Web, Electron native, backend và nhà cung cấp. Đọc threat model để xác định rủi ro còn mở, không biến việc có middleware hay audit dependency thành kết luận hệ thống an toàn.
+Evaluate session validity and authorization for the requested resource independently.
 
-## 1. Security objectives
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [backend/internal/authx/session.go:47](../../backend/internal/authx/session.go#L47).
+
+## 1.1.Security objectives
 
 ChatNet security documentation covers:
 - account identity, authentication and session revocation;
@@ -89,7 +93,12 @@ Security claims MUST identify:
 
 [Feed travel reads and writes](../../backend/cmd/feed/travel_passport.go) use authenticated identity, enforce bilateral blocking on reads, and mark passport responses `no-store`. [Trips listing](../../backend/cmd/feed/travel_routes.go) additionally requires detail visibility for non-owner access and selects only explicitly shared rows for non-owners. Its authorization is in Feed, not a consequence of SPA routing. [Migration 028](../../backend/internal/database/migrations/028_travel_passport.sql) keys data by owner; these controls are source observations, not production privacy certification.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Compare backend decisions with list, detail, media and event delivery. Escalate any cross-viewer disclosure before release. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

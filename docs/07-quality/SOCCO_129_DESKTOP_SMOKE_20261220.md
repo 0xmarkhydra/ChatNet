@@ -1,14 +1,10 @@
-# SOCCO-129 — Kiểm tra gói Desktop
+# SOCCO-129 — Desktop package checks
 
-Ngày 2026-12-20. SHA source ứng dụng `fc932eb07eed61bf6dadd8e157d0faf0eccbbea9`.
-Các commit sau chỉ thay đổi test và tài liệu.
+2026-12-20. Application source `fc932eb07eed61bf6dadd8e157d0faf0eccbbea9`. Subsequent changes in this record affected tests and documentation only.
 
-- **PASS** `npm test` tại Desktop, 85 test đạt và 1 skip sau khi bổ sung test IPC.
-- **PASS** `npm ci --no-audit --no-fund` và `npm run build` trên Windows.
-  Bản `win-unpacked` có `Sovo.exe`, `app.asar` và helper chụp màn hình.
-  Build không ký và không xuất bản.
-- **BLOCKED** chạy smoke ứng dụng đóng gói. Bộ kiểm tra phê duyệt tự động từ chối lệnh mở ứng dụng với thông báo `blocked by policy`.
-  Lệnh dùng hồ sơ mới và proxy cục bộ để tránh kết nối backend thật.
-- **NOT RUN** macOS. Cần máy macOS để xác minh gói và smoke.
+- PASS: Desktop `npm test` reported 85 passes and one skip after IPC tests were added.
+- PASS: `npm ci --no-audit --no-fund` and `npm run build` on Windows. The win-unpacked output included Sovo.exe, app.asar and the screenshot helper. The package was unsigned and unpublished.
+- BLOCKED: automatic approval review denied the packaged smoke launch with `blocked by policy`. The command used a fresh profile and a local proxy to avoid the live backend.
+- NOT RUN: macOS packaging and smoke required a Mac.
 
-Giữ In Progress cho đến khi smoke Windows chạy được trong môi trường cho phép.
+The issue remained In Progress pending a permitted Windows smoke run.

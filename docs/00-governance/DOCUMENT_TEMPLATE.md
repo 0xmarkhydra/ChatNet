@@ -1,55 +1,60 @@
 ---
 document_id: GOV-TPL-001
-title: Mẫu tài liệu và biên bản kiểm tra
-version: 1.0.0
+title: Document and Verification Record Templates
+version: 1.0.2
 status: Draft
 owner: Engineering Governance
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019, ISO/IEC/IEEE 29119-3:2021"
 ---
 
-# Mẫu tài liệu và biên bản kiểm tra
+# Document and Verification Record Templates
 
-## Mẫu một tài liệu
+## Document template
 
 ```markdown
 ---
 document_id: AREA-PURPOSE-001
-title: Tiêu đề
+title: Title
 version: 1.0.0
 status: Draft
-owner: Vai trò chịu trách nhiệm
-baseline_commit: SHA commit nguồn
+owner: Accountable role
+baseline_commit: Source commit SHA
 last_updated: YYYY-MM-DD
-normative_basis: "Tham chiếu tiêu chuẩn"
+normative_basis: "Standards references"
 ---
 
-# Tiêu đề
+# Title
 
-## Phạm vi và độc giả
+## Scope and audience
 
-## Nội dung và nguồn đối chiếu
+## Content and supporting sources
 
-## Cách kiểm chứng và giới hạn
+## Verification and limitations
 
-## Lịch sử thay đổi
+## Change history
 ```
 
-Yêu cầu mới ghi thêm ID, tiêu chí quan sát được, ưu tiên và mã ca. ADR ghi thêm context, phương án, quyết định, hệ quả và review. Tài liệu vận hành ghi trigger, bước xác nhận phục hồi và người chịu trách nhiệm. Chi tiết trạng thái tại [Document control](DOCUMENT_CONTROL.md).
+For new requirements, include the ID, observable criteria, priority and case ID. For ADRs, include context, alternatives, decision, consequences and review. For operations, specify the trigger, recovery checks and responsible party. See [Document control](DOCUMENT_CONTROL.md) for status definitions.
 
-## Mẫu biên bản
+<a id="mẫu-biên-bản"></a>
 
-| Trường | Điền khi kiểm |
+## Verification record template
+
+| Field | Record during verification |
 |---|---|
-| Phạm vi | Docs, code, tích hợp, thiết bị hoặc release |
-| Mã ca và requirement | TC-ID, REQ-ID hoặc NFR-ID |
-| Bản kiểm | SHA, build ID, loại artifact |
-| Môi trường | Ngày giờ, OS/browser, dữ liệu thử, provider/fixture |
-| Thao tác và kết quả | Lệnh hoặc trình tự, mong đợi, kết quả thực tế |
-| Bằng chứng | Link log/trace đã lọc hoặc ảnh phù hợp, người kiểm |
-| Trạng thái | PASS / FAIL / NOT RUN / BLOCKED và rủi ro còn mở |
+| Scope | Documentation, code, integration, device or release |
+| Case and requirement IDs | TC-ID, REQ-ID or NFR-ID |
+| Version under review | SHA, build ID, artifact type |
+| Environment | Date and time, OS/browser, test data, provider/fixture |
+| Procedure and results | Command or steps, expected result, actual result |
+| Evidence | Link to sanitized logs/traces or suitable screenshots, reviewer |
+| Status | PASS / FAIL / NOT RUN / BLOCKED and open risks |
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Mẫu chuẩn cho hồ sơ và bằng chứng.
+- 1.0.2 (2026-12-30) — Translated the document into English.
+
+- 1.0.1 (2026-12-30) — Updated the baseline. Aligned the section structure with DOCUMENT_CONTROL 2.0.0.
+- 1.0.0 (2026-11-19) — Standard template for records and evidence.

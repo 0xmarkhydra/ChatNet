@@ -1,24 +1,24 @@
-# SOCCO-243 — Hồi quy tại 8fd4c409
+# SOCCO-243 — Regression at 8fd4c409
 
-SHA nguồn sạch: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Các phần chạy độc lập trên cùng checkout. Báo cáo này không xác nhận SHA main hoặc bản triển khai.
+Clean source revision `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Independent runs shared the checkout. This record establishes no deployment or main-branch result.
 
-| Phần | Kết quả | Bằng chứng |
-| --- | --- | --- |
-| Web | FAIL | `npm --prefix frontend run -s test:unit`: 1.743 đạt, 7 lỗi trên 1.750 test. Sáu timeout, một assertion tại ProfilePage. i18n, lint, architecture, Tailwind policy và build đều PASS khi chạy trực tiếp. Runner Windows BLOCKED ở lệnh npm do spawn trả ENOENT. |
-| Go | PASS đơn vị, BLOCKED tích hợp | `go test -json -count=1 -p 1 ./...`: 542 test/subtest đạt, 0 lỗi, 84 skip. Không có PostgreSQL/Redis thử nghiệm riêng. Không cung cấp địa chỉ dịch vụ thật. |
-| Flutter | PASS test, BLOCKED cài plugin | `flutter test --no-pub --concurrency=2 --timeout=30s --reporter=expanded`: 789/789 đạt. `flutter pub get --offline --enforce-lockfile` thoát 1 do Windows thiếu quyền symlink. |
-| Desktop | PASS | `npm --prefix desktop test`: 86 đạt, 1 skip, 0 lỗi. |
+| Area | Result | Evidence |
+|---|---|---|
+| Web | FAIL | `npm --prefix frontend run -s test:unit` passed 1,743 of 1,750 with six timeouts and one ProfilePage assertion failure. Direct i18n, lint, architecture, Tailwind policy and build checks passed. The Windows runner was BLOCKED by npm spawn ENOENT. |
+| Go | Unit PASS, integration BLOCKED | `go test -json -count=1 -p 1 ./...` passed 542 tests/subtests, failed zero and skipped 84. No isolated PostgreSQL or Redis was available. No live service addresses were supplied. |
+| Flutter | Tests PASS, plugin setup BLOCKED | `flutter test --no-pub --concurrency=2 --timeout=30s --reporter=expanded` passed 789/789. `flutter pub get --offline --enforce-lockfile` exited 1 for missing Windows symlink permission. |
+| Desktop | PASS | `npm --prefix desktop test` passed 86, skipped one and failed zero. |
 
-## Lượt xác minh bổ sung cùng SHA
+## Follow-up at the same revision
 
-SOCCO-144 đã chạy lại Stage 1 lane Web ở đúng `8fd4c40916d707ccbd097bf1e4e0ba552aada2df` trên checkout sạch. Kết quả và cách chạy được ghi tại [b24a31d3](https://github.com/0xmarkhydra/ChatNet/commit/b24a31d3).
+SOCCO-144 reran the Web lane on the same clean revision. See [b24a31d3](https://github.com/0xmarkhydra/ChatNet/commit/b24a31d3).
 
-| Kiểm tra | Kết quả cập nhật |
-| --- | --- |
-| Web unit | PASS, 429 suite, 1750/1750 test với 2 worker. Kết quả FAIL lần trước vẫn giữ trong bảng lịch sử phía trên. |
-| Stage 1 Web | PASS, 6/6 lệnh gồm i18n, lint, architecture, test Tailwind policy, unit và build. Adapter Windows gọi npm CLI qua Node; aggregate BLOCKED do chỉ chọn lane Web. |
-| Gate Tailwind diff | FAIL, 40 dòng CSS mới so với `origin/main` tại `fc932eb0`. |
-| Gate design-debt | FAIL, 37 cặp file/metric tăng so với baseline. |
-| Go integration | BLOCKED. `docker info` trả HTTP 500 ở Linux engine API và WSL không khởi động (`Wsl/Service/0x8007274c`). Chưa có PostgreSQL/Redis thử nghiệm riêng. |
+| Check | Updated result |
+|---|---|
+| Web unit | PASS, 429 suites and 1750/1750 tests using two workers. The original failure remains above. |
+| Stage 1 Web | PASS, 6/6 commands for i18n, lint, architecture, Tailwind policy, unit tests and build. A Windows adapter ran npm CLI through Node. Aggregate BLOCKED because only Web was selected. |
+| Tailwind diff | FAIL, 40 new CSS lines against origin/main at fc932eb0. |
+| Design debt | FAIL, 37 file/metric increases. |
+| Go integration | BLOCKED. docker info returned HTTP 500 from the Linux engine. WSL failed with Wsl/Service/0x8007274c. No isolated PostgreSQL or Redis was available. |
 
-Không kết luận toàn bộ hồi quy PASS. Cần xử lý gate Web còn FAIL, chạy Go với PostgreSQL/Redis riêng và xác minh cài plugin Flutter trên Windows. Kết quả của các SHA khác không được dùng thay cho SHA này.
+Full regression remained open pending Web fixes, database integration and Flutter plugin installation on Windows. Results at other SHAs do not supersede this record.

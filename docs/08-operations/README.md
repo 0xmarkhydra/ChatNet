@@ -1,25 +1,38 @@
 ---
 document_id: OPS-INDEX-001
-title: Vận hành và phát hành ChatNet
-version: 1.1.0
+title: Operations and Release Guide
+version: 1.2.0
 status: Draft
 owner: Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
-# Vận hành và phát hành ChatNet
+# Operations and Release Guide
 
-- [Chạy local](LOCAL_DEVELOPMENT.md)
-- [Cấu hình môi trường](ENVIRONMENT_CONFIGURATION.md)
-- [Triển khai và xử lý sự cố](DEPLOYMENT_AND_OPERATIONS.md)
-- [Phát hành và rollback](RELEASE_MANAGEMENT.md)
-- [Bảo trì, khôi phục và ngừng sử dụng](MAINTENANCE_AND_RETIREMENT.md)
+## Summary
 
-Cấu hình trong Git mô tả cấu trúc dự kiến. Trạng thái triển khai, bản build và lần chạy phải có bằng chứng riêng.
+Select the procedure for the deployment target and change type.
 
-## Lịch sử thay đổi
+## 1. Scope and audience
 
-- 1.1.0 (2026-11-19) — Thêm tài liệu bảo trì, khôi phục và ngừng sử dụng.
-- 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
+Operators, service owners and release engineers. Source reference: [docker-compose.yml:1](../../docker-compose.yml#L1).
+
+## 2. Procedures
+
+1. [Prepare local development](LOCAL_DEVELOPMENT.md).
+2. [Identify configuration sources](ENVIRONMENT_CONFIGURATION.md).
+3. [Deploy and diagnose failures](DEPLOYMENT_AND_OPERATIONS.md).
+4. [Review release and rollback decisions](RELEASE_MANAGEMENT.md).
+5. [Plan recovery, maintenance and retirement](MAINTENANCE_AND_RETIREMENT.md).
+
+## Verification and limitations
+
+Confirm the environment, operator, release revision and recovery evidence. Repository configuration alone cannot establish live state.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.1.0 (2026-11-19) — Linked maintenance, recovery and retirement procedures.
+- 1.0.0 (2026-11-19) — Initial baseline draft.

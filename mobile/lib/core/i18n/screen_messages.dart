@@ -5,6 +5,14 @@ import 'travel_community_messages.dart';
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'api.offline': 'Không kết nối được mạng. Kiểm tra kết nối rồi thử lại.',
+    'api.timeout':
+        'Kết nối quá thời gian chờ. Kiểm tra kết quả trước khi thử lại.',
+    'api.server': 'Máy chủ tạm thời không xử lý được. Hãy thử lại sau.',
+    'api.failed': 'Không thể hoàn tất yêu cầu. Kiểm tra thông tin rồi thử lại.',
+    'api.signIn': 'Phiên đã hết hạn. Hãy đăng nhập lại.',
+    'api.denied': 'Bạn không có quyền thực hiện thao tác này.',
+    'api.rateLimited': 'Bạn thao tác quá nhanh. Hãy thử lại sau.',
     'common.all': 'Tất cả',
     'calls.speaking': 'Đang nói',
     'market.sellerOrders': 'Đơn cần xử lý',
@@ -1787,6 +1795,16 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': 'Rời khỏi nhóm',
   },
   'en': {
+    'api.offline':
+        'Cannot connect to the network. Check your connection and try again.',
+    'api.timeout':
+        'The connection timed out. Check the result before trying again.',
+    'api.server': 'The server is temporarily unavailable. Try again later.',
+    'api.failed':
+        'Could not complete the request. Check the details and try again.',
+    'api.signIn': 'Your session has expired. Sign in again.',
+    'api.denied': 'You do not have permission to do this.',
+    'api.rateLimited': 'You are doing this too often. Try again later.',
     'common.all': 'All',
     'calls.speaking': 'Speaking',
     'market.sellerOrders': 'Orders to handle',
@@ -3571,6 +3589,13 @@ const screenMessages = <String, Map<String, String>>{
     'groupSettings.leaveGroup': 'Leave group',
   },
   'zh': {
+    'api.offline': '无法连接网络。请检查网络连接后重试。',
+    'api.timeout': '连接超时。请先检查结果，再重试。',
+    'api.server': '服务器暂时无法处理请求。请稍后重试。',
+    'api.failed': '无法完成请求。请检查信息后重试。',
+    'api.signIn': '会话已过期。请重新登录。',
+    'api.denied': '你没有执行此操作的权限。',
+    'api.rateLimited': '操作过于频繁。请稍后重试。',
     'common.all': '全部',
     'calls.speaking': '正在说话',
     'market.sellerOrders': '待处理订单',
@@ -5488,6 +5513,13 @@ const screenMessages = <String, Map<String, String>>{
     'translation.originalText': '原文',
   },
   'ja': {
+    'api.offline': 'ネットワークに接続できません。接続を確認して再試行してください。',
+    'api.timeout': '接続がタイムアウトしました。結果を確認してから再試行してください。',
+    'api.server': 'サーバーが一時的に処理できません。後でもう一度お試しください。',
+    'api.failed': 'リクエストを完了できませんでした。内容を確認して再試行してください。',
+    'api.signIn': 'セッションの有効期限が切れました。再度ログインしてください。',
+    'api.denied': 'この操作を行う権限がありません。',
+    'api.rateLimited': '操作の頻度が高すぎます。後でもう一度お試しください。',
     'common.all': 'すべて',
     'calls.speaking': '発話中',
     'market.sellerOrders': '対応待ちの注文',
@@ -7424,6 +7456,13 @@ const screenMessages = <String, Map<String, String>>{
     'translation.originalText': '原文',
   },
   'ko': {
+    'api.offline': '네트워크에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.',
+    'api.timeout': '연결 시간이 초과되었습니다. 결과를 확인한 후 다시 시도하세요.',
+    'api.server': '서버가 일시적으로 요청을 처리할 수 없습니다. 나중에 다시 시도하세요.',
+    'api.failed': '요청을 완료할 수 없습니다. 내용을 확인하고 다시 시도하세요.',
+    'api.signIn': '세션이 만료되었습니다. 다시 로그인하세요.',
+    'api.denied': '이 작업을 수행할 권한이 없습니다.',
+    'api.rateLimited': '너무 자주 요청했습니다. 나중에 다시 시도하세요.',
     'common.all': '전체',
     'calls.speaking': '말하는 중',
     'market.sellerOrders': '처리할 주문',

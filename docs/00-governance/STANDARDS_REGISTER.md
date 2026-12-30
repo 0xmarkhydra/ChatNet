@@ -1,19 +1,19 @@
 ---
 document_id: GOV-STD-001
 title: Standards Register and Tailoring Profile
-version: 1.1.1
+version: 1.1.3
 status: Draft
 owner: Engineering Governance
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
 # Standards Register and Tailoring Profile
 
-## Tóm tắt
+## Summary
 
-Dùng 29148 cho yêu cầu, 42010 cho mô tả kiến trúc, 12207 và 15289 cho hồ sơ vòng đời, 730 và 1012 cho chất lượng/V&V, 29119 cho kiểm thử. Các mục dưới đây là hồ sơ áp dụng có chọn lọc, không tuyên bố chứng nhận.
+Use 29148 for requirements, 42010 for architecture descriptions, 12207 and 15289 for lifecycle records, 730 and 1012 for quality and V&V, and 29119 for testing. These entries record selective adoption without claiming certification.
 
 ## 1. Purpose
 
@@ -55,8 +55,8 @@ This register identifies the external standards and specifications used to shape
 
 | Reference | Status / edition | ChatNet application |
 |---|---|---|
-| OpenAPI Specification 3.2.1 | Published specification | Mô tả HTTP. [Đặc tả](../03-interfaces/openapi.json) gồm ba thao tác đối chiếu và 177 thao tác kiểm kê route chưa có schema. Không thay thế danh mục route đầy đủ. |
-| AsyncAPI Specification 3.1.0 | Published specification | [Hợp đồng phạm vi giới hạn](../03-interfaces/realtime.asyncapi.json) chỉ mô tả hai payload sự kiện SSE. |
+| OpenAPI Specification 3.2.1 | Published specification | HTTP description. See the [specification](../03-interfaces/openapi.json) and [API catalog](../03-interfaces/API_CATALOG.md) for coverage. New routes MUST have complete OpenAPI definitions under [CONTRACT_GOVERNANCE](../03-interfaces/CONTRACT_GOVERNANCE.md). |
+| AsyncAPI Specification 3.1.0 | Published specification | The [limited contract](../03-interfaces/realtime.asyncapi.json) describes only two SSE event payloads. |
 | IETF RFC 9110 | Internet Standard | HTTP semantics, methods, status codes and idempotency considerations |
 | IETF RFC 9420 | Proposed Standard | Messaging Layer Security (MLS) protocol reference for the E2EE pilot |
 | IETF RFC 9846 | Proposed Standard, July 2026 | Current TLS 1.3 specification; supersedes RFC 8446 |
@@ -92,40 +92,44 @@ These references supplement, but do not replace, the primary lifecycle, requirem
 11. [OWASP ASVS 5.0.0](https://asvs.owasp.org/)
 12. [WCAG 2.2](https://www.w3.org/TR/wcag/)
 
-13. [AsyncAPI 3.1.0](https://www.asyncapi.com/blog/release-notes-3.1.0) — tham chiếu cho [hợp đồng sự kiện SSE giới hạn](../03-interfaces/realtime.asyncapi.json).
+13. [AsyncAPI 3.1.0](https://www.asyncapi.com/blog/release-notes-3.1.0) — reference for the [limited SSE event contract](../03-interfaces/realtime.asyncapi.json).
 
 ## 6. Review cadence
 
 The owner SHOULD review this register at least once per major documentation revision and whenever a referenced standard is superseded, withdrawn or materially revised. Standards status is checked against the issuing organization, not inferred from third-party summaries.
 
-## 7. Bản ghi đối chiếu với bên phát hành
+## 7. Publisher verification record
 
-Đối chiếu ngày 2026-11-19 bằng cách mở trang của bên phát hành. Kết quả ghi theo trang, không theo bản tóm tắt của bên thứ ba, trừ khi nêu rõ.
+Checked publisher pages on 2026-11-19. Results reflect those pages unless a third-party summary is explicitly identified.
 
-| Tham chiếu | Điều trang phát hành ghi | Kết quả so với mục 2 và 3 |
+| Reference | Publisher statement | Comparison with sections 2 and 3 |
 |---|---|---|
-| IEEE/ISO/IEC 12207-2026 | Active, công bố 2026-04-15, thay thế IEEE 12207-2017 | Khớp |
-| IEEE 730-2026 | Active, công bố 2026-08-21, thay thế IEEE 730-2014 | Khớp |
-| IEEE 1012-2024 | Active, công bố 2025-08-22, thay thế 1012-2016 | Khớp |
-| IEEE/ISO/IEC 42010-2022 | Active, công bố 2022-11-07, thay thế 42010-2011 | Khớp |
-| IEEE/ISO/IEC 29148-2018 | Active, công bố 2018-11-30. Trang liệt kê dự án sửa đổi P29148 ở dạng Draft International Standard, chưa phải ấn bản đã công bố | Khớp |
-| IEEE/ISO/IEC 15289-2019 | Active, công bố 2019-07-19. Dự án P15289 còn ở dạng draft | Khớp |
-| RFC 9846 | Proposed Standard, tháng 7 năm 2026, obsolete RFC 8446 | Khớp |
-| RFC 9420 | Proposed Standard, tháng 7 năm 2023 | Khớp |
-| OpenAPI Specification 3.2.1 | Có trên trang spec.openapis.org, ngày 10 tháng 9 năm 2026 | Khớp |
-| AsyncAPI 3.1.0 | Ghi chú phát hành ngày 2026-01-31 | Khớp |
-| OWASP ASVS 5.0.0 | Stable release, 2025-05-30 | Khớp |
-| W3C WCAG 2.2 | Recommendation, 2024-12-12. Trang có ghi chú errata | Khớp |
-| ISO/IEC 25010:2023 | Trang `committee.iso.org`: Edition 2, Published (stage 60.60), công bố 2023-11-15, thay 25010:2011 đã rút. Trang IEC webstore cũng ghi 2023-11-15 | Khớp |
-| ISO/IEC/IEEE 29119-1:2022 | Trang `committee.iso.org`: Edition 2, Published, stage 60.60 ngày 2022-02-04, thay bản 2013 đã rút | Khớp |
-| ISO/IEC/IEEE 29119-2:2021 | Trang `committee.iso.org`: Edition 2, Published, 2021-10-28 | Khớp |
-| ISO/IEC/IEEE 29119-3:2021 | Trang `committee.iso.org`: Edition 2, Published, 2021-10-28, thay bản 2013 đã rút | Khớp |
-| ISO/IEC/IEEE 29119-4:2021 | Trang `committee.iso.org`: Edition 2, Published, 2021-10-28, thay bản 2015 đã rút | Khớp |
+| IEEE/ISO/IEC 12207-2026 | Active, published 2026-04-15, replaces IEEE 12207-2017 | Matches |
+| IEEE 730-2026 | Active, published 2026-08-21, replaces IEEE 730-2014 | Matches |
+| IEEE 1012-2024 | Active, published 2025-08-22, replaces 1012-2016 | Matches |
+| IEEE/ISO/IEC 42010-2022 | Active, published 2022-11-07, replaces 42010-2011 | Matches |
+| IEEE/ISO/IEC 29148-2018 | Active, published 2018-11-30. The page lists revision project P29148 as a Draft International Standard pending publication | Matches |
+| IEEE/ISO/IEC 15289-2019 | Active, published 2019-07-19. Project P15289 remains in draft | Matches |
+| RFC 9846 | Proposed Standard, July 2026, obsoletes RFC 8446 | Matches |
+| RFC 9420 | Proposed Standard, July 2023 | Matches |
+| OpenAPI Specification 3.2.1 | Listed at spec.openapis.org on 10 September 2026 | Matches |
+| AsyncAPI 3.1.0 | Release notes dated 2026-01-31 | Matches |
+| OWASP ASVS 5.0.0 | Stable release, 2025-05-30 | Matches |
+| W3C WCAG 2.2 | Recommendation, 2024-12-12. The page includes errata | Matches |
+| ISO/IEC 25010:2023 | Page `committee.iso.org`: Edition 2, Published (stage 60.60), published 2023-11-15, replaces withdrawn 25010:2011. The IEC webstore also lists 2023-11-15 | Matches |
+| ISO/IEC/IEEE 29119-1:2022 | Page `committee.iso.org`: Edition 2, Published, stage 60.60 on 2022-02-04, replaces the withdrawn 2013 edition | Matches |
+| ISO/IEC/IEEE 29119-2:2021 | Page `committee.iso.org`: Edition 2, Published, 2021-10-28 | Matches |
+| ISO/IEC/IEEE 29119-3:2021 | Page `committee.iso.org`: Edition 2, Published, 2021-10-28, replaces the withdrawn 2013 edition | Matches |
+| ISO/IEC/IEEE 29119-4:2021 | Page `committee.iso.org`: Edition 2, Published, 2021-10-28, replaces the withdrawn 2015 edition | Matches |
 
-Trang `www.iso.org` trả HTTP 403 khi mở tự động. Các mục ISO được đọc qua `committee.iso.org`, là trang của chính ISO với cùng số tiêu chuẩn. Ngoài ra có 29119-5:2024 và TR 29119-6, không dùng ở đây.
+Automated access to `www.iso.org` returned HTTP 403. Reviewers consulted ISO’s own `committee.iso.org` pages for the same standard numbers. The project excludes 29119-5:2024 and TR 29119-6.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.1.1 (2026-11-19) — Cập nhật mục 7: các mục ISO được đọc qua trang của ISO.
-- 1.1.0 (2026-11-19) — Thêm mục 7: bản ghi đối chiếu số hiệu và ngày với bên phát hành.
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.3 (2026-12-30) — Translated the document into English.
+
+- 1.1.2 (2026-12-30) — Removed the copied API operation count to prevent drift. Referenced CONTRACT_GOVERNANCE.
+
+- 1.1.1 (2026-11-19) — Updated section 7 to identify ISO pages as sources for ISO entries.
+- 1.1.0 (2026-11-19) — Added section 7 to record checks of identifiers and dates against publisher pages.
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.
