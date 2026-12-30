@@ -1,7 +1,7 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.1
+version: 1.1.2
 status: Draft
 owner: Quality Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -128,8 +128,21 @@ Source baseline D `1b9f4a41` (documentation-only merges and subsequent documenta
 
 Keep NFR-SYNC-001–005, NFR-SCALE-001 and NFR-NET-001 acceptance results unchanged until the corresponding full cases run. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
 
+#### Supplemental D encoding measurement (2026-12-30)
+
+Measured actual `httpx.JSON` versus `httpx.EntityList` using the actual Chat `friendConnection` type, deterministic synthetic rows, identical ordered projections, 200 alternating paired samples per size, same Go process (`GOMAXPROCS=2`), `httptest.ResponseRecorder`; gzip measured separately. Test-only overlay outside the checkout; one focused test PASS, no runtime change. This is encoder-only wall time (without HTTP network, database, Redis, client parsing or gzip timing), not AGENT-189's end-to-end API p95.
+
+| Rows | Legacy / entity raw bytes | Legacy / entity gzip bytes | Legacy / entity p50 µs | Legacy / entity p95 µs | Legacy / entity p99 µs | Legacy / entity allocations/op |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 3 / 75 | 28 / 100 | 0.81 / 3.46 | 5.50 / 12.58 | 9.56 / 228.83 | 11 / 31 |
+| 100 | 18,484 / 19,339 | 1,170 / 1,707 | 51.89 / 103.98 | 380.22 / 573.10 | 624.20 / 873.28 | 11 / 133 |
+| 1,000 | 185,805 / 195,662 | 10,369 / 15,654 | 824.21 / 1,871.26 | 3,136.73 / 6,697.84 | 5,497.23 / 18,882.76 | 11 / 1,036 |
+
+Conclusion limited to this fixture: the full unversioned snapshot increases encoding time, allocations and compressed response size; at 100 and 1,000 rows gzip is about 46% and 51% larger. No overall speedup claim. Leave rollout gated; AGENT-189 still needs end-to-end initial/unchanged/delta, request count, resync and client/Redis measurements. No budget or acceptance state changed.
+
 ## Change history
 
+- 1.1.2 (2026-12-30) — Added paired synthetic encoder measurements; AGENT-189 and cross-platform acceptance remain pending.
 - 1.1.1 (2026-12-30) — Added measured focused Contacts pilot tests and explicitly pending AGENT-188/189 evidence; full acceptance unchanged.
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Assigned one trace row and one checkpoint per identifier.
