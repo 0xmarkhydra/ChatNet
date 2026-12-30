@@ -1,7 +1,7 @@
 ---
 document_id: REQ-SRS-001
 title: ChatNet software requirements specification
-version: 1.2.2
+version: 1.2.3
 status: Draft
 owner: Product and Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -280,6 +280,8 @@ The [standards register](../00-governance/STANDARDS_REGISTER.md) lists the refer
 
 Shared design sources: [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md), [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). Applies to Web, PWA and Flutter.
 
+ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The requirements below remain unaccepted at runtime. The Contacts pilot on D uses full unversioned snapshots and a scoped Web adapter, not a versioned shared store: see [Identity and Contacts](../04-backend/IDENTITY_AND_CONTACTS.md) and [Web Client Architecture](../05-clients/FRONTEND_ARCHITECTURE.md). Conditional reads, delta sync, cursor pagination and stream replay are not implemented by these pilot routes. AGENT-188 (shared Go/TS/Dart fixtures) and AGENT-189 (measurements) are still open; no quantitative budgets or full acceptance results are inferred.
+
 | ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
 | <a name="nfr-sync-001"></a>[NFR-SYNC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-001) | P0 | After logout or account switch, the client shows no data from the previous session, even when that session's responses arrive late. | Proposed, ADR-0007 item 6 | No shared store yet. Web has a central logout (`frontend/src/app/lifecycle/createAppLogout.ts`). Not accepted. |
@@ -323,6 +325,7 @@ Owners in column 3 are proposals and not yet confirmed. No quantitative, compati
 
 ## Change history
 
+- 1.2.3 (2026-12-30) — Reconciled the approved ADR authority and Contacts pilot limitations; AGENT-188/189 evidence remains pending.
 - 1.2.2 (2026-12-30) — Resolved TBD-07 and TBD-08 by delegation of the project owner.
 - 1.2.1 (2026-12-30) — Translated to English. HTTP API row now points to the catalog and OpenAPI for coverage instead of a fixed count. Added the data contract row to section 3.
 - 1.2.0 (2026-12-30) — Updated baseline to `5e23db61`. Brought Flutter RC into scope. Added NFR-SYNC-001…005, NFR-SCALE-001, NFR-NET-001 and TBD-06…08 per ADR-0007 to ADR-0009.
