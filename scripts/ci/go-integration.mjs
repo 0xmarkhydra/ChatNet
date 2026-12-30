@@ -31,6 +31,7 @@ export const KNOWN_SKIPS = new Map([
   ['TestP008LocalIntegration', 'needs the local S3 simulator'],
   ['TestSampleDataIntegration', 'requires a database name starting with test_'],
   ['TestTravelRealDataScaleIntegration', 'timing budget does not hold under -race'],
+  ['TestDeclineReplyIntegration', 'needs a running chat service'],
 ]);
 
 export function parseArgs(argv) {

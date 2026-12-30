@@ -167,7 +167,7 @@ Use the [traceability matrix](TRACEABILITY_MATRIX.md) to select the method and s
 
 | Checkpoint | Requirement | Procedure and expected result | Status |
 |---|---|---|---|
-| <a name="ac-priv-001"></a>AC-PRIV-001 | [NFR-PRIV-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-priv-001) | After blocking, verify that friendship ends, unblocking does not restore it, and earlier direct chat text stays readable. After blocking or membership removal, check profile visibility and new requests for messages and files against policy. Distinguish already downloaded content from newly authorized access. | NOT RUN |
+| <a name="ac-priv-001"></a>AC-PRIV-001 | [NFR-PRIV-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-priv-001) | After blocking, verify that friendship ends and pending friend requests are cancelled, unblocking does not restore friendship, and earlier direct chat text stays readable while media and files remain subject to the block policy. After blocking or membership removal, check profile visibility and new requests for messages and files against policy. Distinguish already downloaded content from newly authorized access. | NOT RUN |
 
 ### TC-REL-001
 

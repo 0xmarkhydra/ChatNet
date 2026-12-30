@@ -49,6 +49,9 @@ Chat owns profile reads, discovery, relationships, viewer preferences and blocki
 
 The [cross-service policy](../archive/features/BLOCK_USER_CROSS_SERVICE_POLICY.md) records directional blocks with bilateral communication restrictions. A block ends friendship and cancels requests. Unblocking does not restore friendship. Existing direct chat text remains readable. Check group permissions separately.
 
+The policy aims to apply to existing content, not only future writes, except the old text of an existing direct chat, which both people keep reading while new messages, edits and files stay blocked. Group membership and administrative rights remain separate from blocking. Group history and media visibility, replies, unread state, search, preview, SSE and push must be tested for both sides. An unrelated third participant should continue to see content they are authorized to access.
+
+
 ## 4. Known residual risks
 
 Previously downloaded files and delivered notifications cannot be recalled. Verify outstanding LiveKit credentials and open rooms independently from new join requests.
