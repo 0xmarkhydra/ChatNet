@@ -2,7 +2,7 @@
 
 Trạng thái DRAFT. Product đã duyệt thứ tự Sovo và Slice D ngày 2026-12-28, xem mục cuối. SOCCO-249, ARC-001/022. Source `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`.
 
-Nguồn: Master Spec (`MASTER.md`, chưa có trong kho mã), [SRS hiện hành](../../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md), [ADR index](../../09-decisions/README.md), [quy tắc ownership](../../engineering/AGENT_FILE_OWNERSHIP.md). Các ADR hồi cứu vẫn có trạng thái Draft theo index. Bảng này xác định nội dung cần đối chiếu theo gate, chưa xác nhận nghiệm thu.
+Nguồn: [Master Spec bản Draft lịch sử](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) (được khôi phục từ commit lịch sử, không phải phê duyệt hiện hành), [SRS hiện hành](../../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md), [ADR index](../../09-decisions/README.md), [quy tắc ownership](../../engineering/AGENT_FILE_OWNERSHIP.md). Các ADR hồi cứu vẫn có trạng thái Draft theo index. Bảng này xác định nội dung cần đối chiếu theo gate, chưa xác nhận nghiệm thu.
 
 ## Crosswalk gate
 

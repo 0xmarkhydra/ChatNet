@@ -254,7 +254,7 @@ AS-IS inventory; đối chiếu ADR/refactor; FigCraft capability; font/màu/tok
 
 ## Quyết định cần chốt khi duyệt
 
-Các mục dưới đây không được duyệt ngầm theo tài liệu. Người duyệt ghi quyết định cho từng mục ở cột ghi chú của sổ duyệt, hoặc ghi "giữ mở" kèm người chịu trách nhiệm. Nguồn: [rà soát SOCCO-253…288](../../../proposals/sovo-mobile-audit-20261220/README.md) và [Claude review](CLAUDE-REVIEW-SUMMARY.md).
+Các mục dưới đây không được duyệt ngầm theo tài liệu. Người duyệt ghi quyết định cho từng mục ở cột ghi chú của sổ duyệt, hoặc ghi "giữ mở" kèm người chịu trách nhiệm. Nguồn: [rà soát SOCCO-253…288](../sovo-mobile-audit-20261220/README.md) và [Claude review](CLAUDE-REVIEW-SUMMARY.md).
 
 | ID | Quyết định | Liên quan | Ai quyết |
 | --- | --- | --- | --- |
