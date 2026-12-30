@@ -25,7 +25,7 @@ it('owns contact refresh and suggestion cancellation across route transitions', 
       suggestionSignal = init?.signal
       return new Promise(resolve => { finishSuggestion = resolve })
     }
-    return Promise.resolve(Response.json(path === '/api/friends' ? [{ id: 1, username: 'friend' }] : []))
+    return Promise.resolve(Response.json(path === '/api/v1/entities/friends' ? [{ id: 1, username: 'friend' }] : []))
   }
   function Probe({ tab, mode }: { tab: Tab; mode: string }) {
     const data = useContactData({ session, sessionRef, apiFetch, setStatus: () => {}, setNotice: () => {} })
@@ -41,11 +41,11 @@ it('owns contact refresh and suggestion cancellation across route transitions', 
     await act(async () => root.render(<Probe tab="feed" mode="none" />))
     expect(calls).toEqual([])
     await act(async () => root.render(<Probe tab="contacts" mode="none" />))
-    expect([...calls].sort()).toEqual(['/api/contacts', '/api/friends', '/api/friends/requests', '/api/users/suggestions'])
+    expect([...calls].sort()).toEqual(['/api/contacts', '/api/users/suggestions', '/api/v1/entities/friends', '/api/v1/entities/friends/requests'])
     expect(host.textContent).toBe('1|0|busy')
     await act(async () => root.render(<Probe tab="chat" mode="group" />))
     expect(suggestionSignal?.aborted).toBe(true)
-    expect(calls.filter(path => path === '/api/friends')).toHaveLength(2)
+    expect(calls.filter(path => path === '/api/v1/entities/friends')).toHaveLength(2)
     expect(calls.filter(path => path === '/api/users/suggestions')).toHaveLength(1)
     await act(async () => finishSuggestion(Response.json([{ id: 2, username: 'stale' }])))
     expect(host.textContent).toBe('1|0|idle')

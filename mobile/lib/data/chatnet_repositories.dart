@@ -1,4 +1,5 @@
 import '../api.dart';
+import '../core/api/entity_store.dart';
 import '../models/models.dart';
 
 /// Transport adapters use the existing authenticated API instance. Keeping the
@@ -139,7 +140,16 @@ class ContactsRepository {
   final Api api;
 
   Future<List<FriendConnection>> friends() async {
-    final data = objects(await api.request('GET', '/api/friends'));
+    final generation = api.generation;
+    Object? result;
+    try {
+      result = await api.request('GET', api.isDemo ? '/api/friends' : '/api/v1/entities/friends');
+    } on ApiError catch (error) {
+      if (api.isDemo || error.status != 404 || generation != api.generation) rethrow;
+      result = await api.request('GET', '/api/friends');
+    }
+    if (generation != api.generation) throw const ApiError('Session changed.');
+    final data = objects(readSnapshot(result, 'friendConnections', 'friends'));
     return List.unmodifiable(data.map(FriendConnection.fromJson));
   }
 

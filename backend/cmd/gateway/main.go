@@ -77,6 +77,8 @@ func run() error {
 	mux.Handle("/api/users/suggestions", chatProxy)
 	mux.Handle("/api/users/nearby", chatProxy)
 	mux.Handle("/api/friends", chatProxy)
+	mux.Handle("/api/v1/entities/friends", chatProxy)
+	mux.Handle("/api/v1/entities/friends/requests", chatProxy)
 	mux.Handle("/api/friends/", chatProxy)
 	mux.Handle("/api/contacts", chatProxy)
 	mux.Handle("/api/contacts/", chatProxy)
