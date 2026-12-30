@@ -33,10 +33,10 @@ it('loads friends on cold mobile profile open without opening Contacts', async (
   try {
     await act(async () => root.render(<ColdOpenProfile />))
     expect(apiFetch).toHaveBeenCalledOnce()
-    expect(apiFetch).toHaveBeenCalledWith('/api/friends', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/entities/friends', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
     expect(host.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull()
 
-    await act(async () => resolveFriends(new Response(JSON.stringify([friend]), { status: 200 })))
+    await act(async () => resolveFriends(Response.json({ has: { "friendConnections:friends": [friend.id] }, object: { friendConnections: { [friend.id]: friend } } })))
     expect(host.textContent).toContain('Friend 42')
     expect(host.querySelector('[role="status"][aria-busy="true"]')).toBeNull()
     expect(host.querySelectorAll('li')).toHaveLength(1)
