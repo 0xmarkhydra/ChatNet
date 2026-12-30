@@ -1,13 +1,19 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/redisx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -96,11 +102,68 @@ func TestRealtimeOutboxIntegration(t *testing.T) {
 		}
 		defer rdb.Del(context.Background(), fmt.Sprintf("%s:outbox:%s", realtimeStreamKey(id), event.Key))
 	}
+	stream, err := rdb.XRange(ctx, realtimeStreamKey(ids[1]), "-", "+").Result()
+	if err != nil || len(stream) != 1 {
+		t.Fatalf("missing stream event: %v %v", stream, err)
+	}
+	payload, ok := stream[0].Values["data"].(string)
+	if !ok {
+		t.Fatal("invalid stream payload")
+	}
+	recipient := &authx.Claims{UserID: ids[1]}
+	if _, visible := s.renderRealtime(ctx, payload, recipient); !visible {
+		t.Fatal("member cannot replay message")
+	}
+	token, err := authx.Sign("stream-test", ids[1], "viewer", "Viewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(authx.Middleware("stream-test", http.HandlerFunc(s.events)))
+	defer httpServer.Close()
+	firstID := stream[0].ID
+	if err := redisx.PublishRealtime(ctx, rdb, ids[1], `{"type":"friend.updated","conversationId":0}`); err != nil {
+		t.Fatal(err)
+	}
+	readFrame := func(after, header, want string) {
+		t.Helper()
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+"/api/events?after="+after, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("Last-Event-ID", header)
+		response, err := httpServer.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		reader := bufio.NewReader(response.Body)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(line, "event: ") {
+				if strings.TrimSpace(line) != "event: "+want {
+					t.Fatalf("got %q, want %q", line, want)
+				}
+				return
+			}
+		}
+	}
+	readFrame(firstID, "invalid", "update")
+	readFrame("invalid", firstID, "resync")
 	if _, err = db.Exec(ctx, `UPDATE messages SET text='edited',edited_at=NOW() WHERE id=$1`, message); err != nil {
 		t.Fatal(err)
 	}
 	exec(`INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)`, ids[0], ids[1])
+	if _, visible := s.renderRealtime(ctx, payload, recipient); visible {
+		t.Fatal("blocked message was replayed")
+	}
 	exec(`DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, room, ids[1])
+	if _, visible := s.renderRealtime(ctx, payload, recipient); visible {
+		t.Fatal("removed member received message")
+	}
 	for kind, want := range map[string]int{"message.updated": 1, "privacy.updated": 1, "conversation.updated": 3} {
 		var count int
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM realtime_outbox WHERE event_type=$1 AND recipients && $2::bigint[]`, kind, ids[:]).Scan(&count); err != nil || count != want {

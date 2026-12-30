@@ -12,6 +12,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/onesignalx"
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -232,7 +233,7 @@ func (s *server) publishFeedNotificationUpdate(ctx context.Context, recipients [
 		return
 	}
 	for _, id := range recipients {
-		if err := s.redis.Publish(ctx, authx.UserChannel(id), `{"type":"feed.notification.updated","conversationId":0}`).Err(); err != nil {
+		if err := redisx.PublishRealtime(ctx, s.redis, id, `{"type":"feed.notification.updated","conversationId":0}`); err != nil {
 			log.Printf("feed notification invalidation failed: %v", err)
 		}
 	}

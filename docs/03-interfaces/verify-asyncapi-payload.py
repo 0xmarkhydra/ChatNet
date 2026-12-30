@@ -32,6 +32,8 @@ def main() -> int:
         ("Call update", "ChatUpdate", {"type": "call.created", "conversationId": 7, "callId": "c7"}, True),
         ("empty revoke frame", "SessionRevoked", {}, True),
         ("nonempty revoke frame", "SessionRevoked", {"unexpected": True}, False),
+        ("full resync", "Resync", {"scope": "all"}, True),
+        ("invalid resync scope", "Resync", {"scope": "unknown"}, False),
     ]
     for kind in update["x-observed-types"]:
         if kind == "security.login":

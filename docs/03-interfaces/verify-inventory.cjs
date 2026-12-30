@@ -17,6 +17,7 @@ for(const [f,s] of Object.entries(src)){
  for(const q of s.matchAll(/fmt\.Sprintf\(\x60\{"type":"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/(?:realtimeEvent|callEvent)\s*\{\s*Type:\s*"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/publishCallEvent\([^\n]*?,\s*"(call\.[^"]+)"/g))evt(q[1],f);
+ for(const q of s.matchAll(/redisx\.PublishRealtime\([^\n]*?\x60\{"type":"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/\.Publish\([^\n]*?,\s*\x60\{"type":"([^"]+)"/g))evt(q[1],f);
 }
 const err={}; const status={}; const goRoot=cp.execFileSync('go',['env','GOROOT'],{encoding:'utf8'}).trim();
@@ -65,7 +66,7 @@ failures.push(...diff(new Set(rawTypes),new Set([...re.slice(re.indexOf('### '))
 for(const [svc,name] of Object.entries({auth:'Auth',chat:'Chat',feed:'Feed',call:'Call',translate:'Translation',gateway:'Gateway'})){const line=er.match(new RegExp('^\\| '+name+' \\| ([0-9, ]+) \\|$','m'));failures.push(...diff(err[svc],new Set((line?.[1]??'').split(/,\s*/).filter(Boolean).map(Number))).map(n=>name+' '+n));}
 
 const chatStream=src['backend/cmd/chat/realtime.go'];
-const observedFrames=new Set([...chatStream.matchAll(/"event: ([a-z-]+)\\ndata:/g)].map(m=>m[1]));
+const observedFrames=new Set([...chatStream.matchAll(/event: ([a-z-]+)\\ndata:/g)].map(m=>m[1]));
 const documentedFrames=new Set(Object.values(ai.components.messages).map(m=>m.name));
 failures.push(...diff(observedFrames,documentedFrames).map(f=>'SSE frame: '+f));
 if(!/^\| session-revoked \|/m.test(re))failures.push('missing revocation frame in realtime catalog');

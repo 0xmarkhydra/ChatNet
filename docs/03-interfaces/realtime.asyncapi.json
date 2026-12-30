@@ -10,7 +10,7 @@
   "channels": {
     "chatEvents": {
       "address": "/api/events",
-      "description": "One HTTP SSE stream per connection carries Chat updates and Call signals. The server checks bearer credentials and session status. Web EventSource uses a query token. Redact URLs. Delivery and replay are outside this contract.",
+      "description": "Authenticated SSE stream. Resume with after (last applied stream ID), then Last-Event-ID. Expired or invalid cursors produce a resync frame. Redact URL tokens.",
       "x-transport": "sse",
       "messages": {
         "update": {
@@ -18,6 +18,9 @@
         },
         "sessionRevoked": {
           "$ref": "#/components/messages/SessionRevoked"
+        },
+        "resync": {
+          "$ref": "#/components/messages/Resync"
         }
       }
     }
@@ -34,6 +37,9 @@
         },
         {
           "$ref": "#/channels/chatEvents/messages/sessionRevoked"
+        },
+        {
+          "$ref": "#/channels/chatEvents/messages/resync"
         }
       ]
     }
@@ -42,7 +48,7 @@
     "messages": {
       "ChatUpdate": {
         "name": "update",
-        "description": "presence.changed contains only type. security.login signals newDevice. Other observed types carry conversationId, which can be zero. Future types may add fields.",
+        "description": "Replayable updates carry a Redis stream ID in the SSE id field. Typing, presence and call signals are live only. The server checks current access before replay.",
         "payload": {
           "type": "object",
           "properties": {
@@ -195,6 +201,25 @@
           "type": "object",
           "additionalProperties": false
         }
+      },
+      "Resync": {
+        "name": "resync",
+        "description": "The replay window no longer covers the cursor. Reload the specified scope.",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "enum": [
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "scope"
+          ],
+          "additionalProperties": false
+        }
       }
     }
   },
@@ -262,6 +287,8 @@
     "backend/cmd/chat/typing.go",
     "backend/cmd/chat/user_follows.go",
     "backend/cmd/feed/mentions.go",
-    "backend/cmd/feed/travel_realtime.go"
+    "backend/cmd/feed/travel_realtime.go",
+    "backend/cmd/chat/realtime_outbox.go",
+    "backend/cmd/chat/realtime_stream.go"
   ]
 }

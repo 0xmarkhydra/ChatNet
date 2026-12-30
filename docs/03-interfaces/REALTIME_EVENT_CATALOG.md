@@ -13,7 +13,7 @@ normative_basis: "RFC 9110"
 
 ## Summary
 
-The Chat SSE endpoint sends two named frames. The update frame carries an event type. The session-revoked frame ends the session.
+The Chat SSE endpoint sends update, resync and session-revoked frames. The update frame carries an event type. The session-revoked frame ends the session.
 
 ## 1. Scope and audience
 
@@ -22,11 +22,12 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 <a name="5-security-and-delivery-notes"></a>
 ## 2. Implemented transport
 
-[Chat subscribes to Redis Pub/Sub](../../backend/cmd/chat/realtime.go#L53) for the authenticated user. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
+[Chat reads the user Redis Stream](../../backend/cmd/chat/realtime_stream.go) and subscribes to Pub/Sub for transient signals. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
 
 | Frame | Source | Consumer action |
 |---|---|---|
 | update | [realtime.go:161](../../backend/cmd/chat/realtime.go#L161) | Dispatch by JSON type. Ignore unsupported types safely. |
+| resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
 | session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
 ### 25 update types
@@ -62,7 +63,7 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 <a name="3-đề-xuất-proposed"></a>
 ## 3. Proposed recovery
 
-Share one connection per tab. Recheck current permissions during replay. If a cursor expires, reload the affected scope. Expire typing and presence locally. Do not replay them. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
+Resume with `after` set to the last applied stream ID. The server prefers it to Last-Event-ID. The stream retains at most 1,000 events or 24 hours. Invalid or missing retained IDs produce scope `all`. The server rechecks current permissions during replay. Typing, presence and call signals are live only. Share one connection per tab. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
 
 ## Verification and limitations
 

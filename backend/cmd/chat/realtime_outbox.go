@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"time"
 
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 )
@@ -36,7 +36,7 @@ return id
 `)
 
 func realtimeStreamKey(userID int64) string {
-	return fmt.Sprintf("chatnet:events:{%d}", userID)
+	return redisx.RealtimeStreamKey(userID)
 }
 
 func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEvent) error {
