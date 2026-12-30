@@ -22,6 +22,29 @@ Nguồn: [Master Spec](MASTER.md), [SRS hiện hành](../../01-product/SOFTWARE_
 
 Các mã REQ/NFR trên là tham chiếu SRS gốc. Các yêu cầu mới dành riêng cho native mobile cần được chốt trong Master Spec/ADR trước triển khai.
 
+## Đối chiếu trực tiếp ADR và SRS (AGENT-66, 2026-12-30)
+
+Baseline đọc: `1b9f4a41` trên D. Đây là đối chiếu tài liệu, không phải nghiệm thu runtime. ADR-0001–0006 vẫn là Draft.
+
+| ADR | SRS | Kết quả | Giới hạn và xử lý |
+| --- | --- | --- | --- |
+| [0001](../../09-decisions/0001-electron-desktop-shell.md) | NFR-PLAT-001; TBD-02 | Khớp | Electron là spike Desktop, không thay Flutter native hay duyệt phát hành. |
+| [0002](../../09-decisions/0002-sse-realtime-delivery.md) | REQ-CHAT-006/014; NFR-SYNC-004/005 | Khớp hiện trạng; thiếu lý do gốc | Resume/outbox theo ADR-0008 là đích đã duyệt, chưa xác nhận triển khai. |
+| [0003](../../09-decisions/0003-server-side-ai-provider-secrets.md) | REQ-AI-001/002; REQ-CALL-003/004; TBD-04 | Khớp | Khóa ở server, consent riêng cho âm thanh; provider và chi phí còn AGENT-65. |
+| [0004](../../09-decisions/0004-multi-process-backend-container.md) | §2.4; NFR-OBS-001/002 | Khớp hiện trạng; thiếu lý do gốc | Giữ mô hình deploy hiện tại. |
+| [0005](../../09-decisions/0005-mls-e2ee-opt-in-pilot.md) | TBD-03 | Chưa đủ đặc tả nghiệm thu | E2EE tắt; [ma trận đề xuất](E2EE-MOBILE-DECISION.md), AGENT-47 còn mở. |
+| [0006](../../09-decisions/0006-per-service-authorization.md) | REQ-AUTH-003/008; NFR-SEC-001 | Khớp | Quyền do dịch vụ thực thi; gateway và UI không thay thế. |
+
+Các quyết định thiết kế đã ghi ở [FLUTTER_UI_STANDARDS](../../engineering/FLUTTER_UI_STANDARDS.md#3-token-và-typography): FigCraft là nguồn màu mobile duy nhất, gradient tin gửi là ngoại lệ đã duyệt, font tối thiểu 12 (trừ trang trí), weight tối đa 700. Không thay code hoặc bản thiết kế.
+
+| P0 | Cách xử lý | Trạng thái |
+| --- | --- | --- |
+| P0-1: ưu tiên | AGENT-72, các đợt 0–3 và gate ở trên. | Đã ghi cách xử lý, không xác nhận các đợt đã xong. |
+| P0-2: SOLID | Quyết định Product 2026-12-28 ở cuối tài liệu: Sovo trước, refactor riêng sau SHA được duyệt. | Đã ghi quyết định. |
+| P0-3: E2EE | AGENT-47, [ma trận theo tính năng](E2EE-MOBILE-DECISION.md). | Có bản đề xuất, chờ Product/Security duyệt phạm vi pilot và nghiệm thu; giữ E2EE tắt. |
+
+Bằng chứng review: [approval register](../../00-governance/APPROVAL_REGISTER.md#sovo-mobile-review-evidence) ghi review 2026-12-20 với giới hạn transcript chưa xác minh. Không suy diễn phê duyệt mới hoặc ghi runtime PASS. AGENT-66 chưa đủ điều kiện Done cho đến khi P0-3 có quyết định theo AGENT-47.
+
 ## Xung đột và thứ tự đề xuất
 
 1. S01–S05 thực hiện tài liệu và kiểm kê có điều kiện đồng thời với Slice D. S06 trở đi chờ xử lý P0 và phê duyệt scope theo Master.
