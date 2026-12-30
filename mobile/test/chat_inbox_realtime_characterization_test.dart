@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/models/navigation_models.dart';
+import 'package:soco/presentation/conversation_list_presenter.dart';
 import 'package:soco/presentation/mobile_channel_picker.dart';
 
 import 'message_screen_parity_test.dart' show openChatParityDemo;
@@ -84,6 +86,40 @@ class _ChatChangesApi extends DemoApi {
   }
 }
 
+class _InboxPaginationApi extends DemoApi {
+  final pageRequests = <String>[];
+  final nextPage = Completer<List<Json>>();
+
+  Json room(int index) => {
+    'id': 100 + index,
+    'type': 'group',
+    'name': 'Room $index',
+    'memberCount': 3,
+    'unreadCount': 0,
+    'lastMessage': 'Message $index',
+    'lastMessageAt': DateTime.utc(
+      2026,
+      11,
+      25,
+      10,
+      59 - index,
+    ).toIso8601String(),
+  };
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/conversations?limit=25') {
+      return List.generate(25, room);
+    }
+    if (method == 'GET' &&
+        path.startsWith('/api/conversations?limit=25&offset=')) {
+      pageRequests.add(path);
+      return nextPage.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> _refresh(WidgetTester tester, _InboxApi api) async {
   api.update();
   await tester.pump();
@@ -92,6 +128,90 @@ Future<void> _refresh(WidgetTester tester, _InboxApi api) async {
 }
 
 void main() {
+  test('inbox sorts pins first and filters unread and group rooms by name', () {
+    final rooms = <Json>[
+      {
+        'id': 1,
+        'name': 'Direct',
+        'type': 'direct',
+        'lastMessageAt': '2026-01-03',
+      },
+      {
+        'id': 2,
+        'name': 'Group',
+        'type': 'group',
+        'manualUnread': true,
+        'lastMessageAt': '2026-01-02',
+      },
+      {
+        'id': 3,
+        'name': 'Pinned group',
+        'type': 'group',
+        'pinnedAt': '2026-01-01',
+        'unreadCount': 2,
+        'lastMessageAt': '2026-01-01',
+      },
+    ]..sort(compareConversationRows);
+    expect(rooms.map((room) => room['id']), [3, 1, 2]);
+    expect(
+      filterConversations(
+        rooms,
+        filter: ChatListFilter.unread,
+      ).map((room) => room['id']),
+      [3, 2],
+    );
+    expect(
+      filterConversations(
+        rooms,
+        query: ' GROUP ',
+        filter: ChatListFilter.groups,
+      ).map((room) => room['id']),
+      [3, 2],
+    );
+    expect(filterConversations(rooms, query: 'message'), isEmpty);
+  });
+
+  testWidgets('inbox pagination skips overlap and stops after a short page', (
+    tester,
+  ) async {
+    final api = _InboxPaginationApi();
+    await openChatParityDemo(tester, api);
+    final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
+    expect(rail, findsOneWidget);
+    for (var i = 0; i < 12 && api.pageRequests.isEmpty; i++) {
+      await tester.drag(rail, const Offset(0, -900));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(api.pageRequests, ['/api/conversations?limit=25&offset=25']);
+    await tester.drag(rail, const Offset(0, 300));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.drag(rail, const Offset(0, -900));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(api.pageRequests, hasLength(1));
+
+    api.nextPage.complete([api.room(24), api.room(25), api.room(26)]);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('rail-room-124')),
+      400,
+      scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
+    );
+    expect(find.byKey(const ValueKey('rail-room-124')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('rail-room-126')),
+      400,
+      scrollable: find.descendant(of: rail, matching: find.byType(Scrollable)),
+    );
+    expect(find.byKey(const ValueKey('rail-room-125')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rail-room-126')), findsOneWidget);
+    await tester.drag(rail, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(api.pageRequests, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    api.dispose();
+  });
+
   testWidgets('channel list refreshes on conversation update', (tester) async {
     final api = _ChatChangesApi();
     await openChatParityDemo(tester, api);

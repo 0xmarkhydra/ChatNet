@@ -1,27 +1,29 @@
 # SOVO Mobile: đặc tả thiết kế Travel
 
-Phạm vi TRV-001–018 theo MASTER, mục 8 Travel Ecosystem (`MASTER.md` chưa có trong kho mã). Hiện trạng và phần thiếu có trong [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các màn dưới đây là đề xuất thiết kế. Giữ năm tab theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md).
+Phạm vi TRV-001–018 theo [MASTER lịch sử](https://github.com/0xmarkhydra/ChatNet/blob/b3f36621d3e61509926ffc5fd4eb6ad85cfad46d/docs/proposals/SOVO-MOBILE-v1/MASTER.md), mục 8 Travel Ecosystem. Hiện trạng và phần thiếu có trong [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các màn dưới đây là đề xuất thiết kế. Giữ năm tab theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md).
 
-| Mã | Thiết kế màn hình | Kiểm tra thiết kế |
-| --- | --- | --- |
-| TRV-001 | Travel Mode có công tắc, thao tác nhanh và gợi ý theo ngữ cảnh. | Kiểm bật, tắt và bỏ qua gợi ý. |
-| TRV-002 | Passport có bản đồ, quốc gia, thành phố, dấu mốc, nhật ký, thống kê và cài đặt riêng tư. | Kiểm hồ sơ rỗng và phạm vi hiển thị. |
-| TRV-003 | Màn check-in cho chọn địa điểm hoặc xem gợi ý vị trí. Xác nhận trước khi ghi nhận. | Kiểm từ chối quyền và hủy xác nhận. |
-| TRV-004 | Khám phá có bản đồ, danh sách, bộ lọc và lựa chọn gợi ý cá nhân. | Kiểm chuyển bản đồ/danh sách và bộ lọc rỗng. |
-| TRV-005 | Bộ lọc địa điểm gồm du lịch, ăn uống, lưu trú, giao thông và dịch vụ thiết yếu. | Kiểm danh mục thiếu dữ liệu và mở chi tiết. |
-| TRV-006 | Chi tiết địa điểm có ảnh, đánh giá, kinh nghiệm và nút dịch. | Kiểm ảnh lỗi, đánh giá rỗng và xem nguyên văn. |
-| TRV-007 | Màn tìm bạn đồng hành có điểm đến, thời gian, ngôn ngữ, sở thích và phong cách. | Kiểm chưa đồng ý tham gia và không có kết quả. Chờ quyết định an toàn và tuổi. |
-| TRV-008 | Màn tham gia hiển thị thông tin sẽ chia sẻ và nút dừng. Yêu cầu kết nối có chấp nhận hoặc từ chối. | Kiểm thu hồi đồng ý và quyền xem thông tin. |
-| TRV-009 | Danh sách chuyến mở chi tiết cá nhân hoặc nhóm, địa điểm, ghi chú và tài liệu. | Kiểm tạo, mở chuyến rỗng và quyền thành viên. |
-| TRV-010 | Lịch trình theo ngày có chỉnh sửa thủ công và xem trước gợi ý AI. | Kiểm sửa đồng thời và hủy gợi ý. |
-| TRV-011 | Saved Places có danh sách cá nhân, nhóm và bản đồ. Cho thêm vào lịch trình. | Kiểm bỏ lưu và địa điểm không còn truy cập được. |
-| TRV-012 | Nhật ký có dòng thời gian, ảnh, địa điểm và lựa chọn chia sẻ lên bảng tin. | Kiểm lưu riêng và hủy chia sẻ. |
-| TRV-013 | Màn chi phí ghi số tiền, tiền tệ, ngân sách và chia nhóm. | Kiểm số tiền sai và tổng theo tiền tệ. Không có thanh toán. |
-| TRV-014 | Tiện ích có tiền tệ, múi giờ, thời tiết, đơn vị và thông tin địa phương khi có dữ liệu. | Kiểm dữ liệu hết hạn hoặc chưa có. Provider chờ quyết định. |
-| TRV-015 | Màn liên hệ tin cậy có thời hạn chia sẻ, nút dừng và thông tin khẩn cấp theo quốc gia. | Kiểm từ chối vị trí, hết hạn và thu hồi. Không hiển thị tọa độ chính xác công khai. |
-| TRV-016 | Khám phá dịch vụ mở chi tiết marketplace và giữ lối vào giao dịch hiện có. | Kiểm quay lại và dịch vụ không còn khả dụng. |
-| TRV-017 | Màn tải xuống liệt kê lịch trình, địa điểm, ghi chú, phrasebook và thông tin thiết yếu. | Kiểm tải lỗi, mở ngoại tuyến và xóa bản tải. |
-| TRV-018 | Passport hiển thị huy hiệu, dấu mốc và thành tựu cá nhân. | Kiểm chưa có huy hiệu và phạm vi riêng tư. |
+Liên kết FigCraft chỉ trỏ đến khung liên quan, chưa xác nhận đủ trạng thái. NOT RUN nghĩa là chưa xác minh khung trực tiếp.
+
+| Mã | Thiết kế màn hình | Kiểm tra thiết kế | FigCraft |
+| --- | --- | --- | --- |
+| TRV-001 | Travel Mode có công tắc, thao tác nhanh và gợi ý theo ngữ cảnh. | Kiểm bật, tắt và bỏ qua gợi ý. | [69092](figcraft://node/69092) |
+| TRV-002 | Passport có bản đồ, quốc gia, thành phố, dấu mốc, nhật ký, thống kê và cài đặt riêng tư. | Kiểm hồ sơ rỗng và phạm vi hiển thị. | [69300](figcraft://node/69300), [69550](figcraft://node/69550) |
+| TRV-003 | Màn check-in cho chọn địa điểm hoặc xem gợi ý vị trí. Xác nhận trước khi ghi nhận. | Kiểm từ chối quyền và hủy xác nhận. | [66382](figcraft://node/66382) |
+| TRV-004 | Khám phá có bản đồ, danh sách, bộ lọc và lựa chọn gợi ý cá nhân. | Kiểm chuyển bản đồ/danh sách và bộ lọc rỗng. | [66206](figcraft://node/66206) |
+| TRV-005 | Bộ lọc địa điểm gồm du lịch, ăn uống, lưu trú, giao thông và dịch vụ thiết yếu. | Kiểm danh mục thiếu dữ liệu và mở chi tiết. | [66382](figcraft://node/66382) |
+| TRV-006 | [place_posts.dart](../../../mobile/lib/features/discover/presentation/place_posts.dart) | NOT RUN |
+| TRV-007 | Màn tìm bạn đồng hành có điểm đến, thời gian, ngôn ngữ, sở thích và phong cách. | Kiểm chưa đồng ý tham gia và không có kết quả. Chờ quyết định an toàn và tuổi. | [65796](figcraft://node/65796) |
+| TRV-008 | Màn tham gia hiển thị thông tin sẽ chia sẻ và nút dừng. Yêu cầu kết nối có chấp nhận hoặc từ chối. | Kiểm thu hồi đồng ý và quyền xem thông tin. | [65796](figcraft://node/65796) |
+| TRV-009 | Danh sách chuyến mở chi tiết cá nhân hoặc nhóm, địa điểm, ghi chú và tài liệu. | Kiểm tạo, mở chuyến rỗng và quyền thành viên. | [74356](figcraft://node/74356), [74720](figcraft://node/74720) |
+| TRV-010 | Lịch trình theo ngày có chỉnh sửa thủ công và xem trước gợi ý AI. | Kiểm sửa đồng thời và hủy gợi ý. | [96978](figcraft://node/96978) |
+| TRV-011 | Saved Places có danh sách cá nhân, nhóm và bản đồ. Cho thêm vào lịch trình. | Kiểm bỏ lưu và địa điểm không còn truy cập được. | [66530](figcraft://node/66530), [66206](figcraft://node/66206) |
+| TRV-012 | Nhật ký có dòng thời gian, ảnh, địa điểm và lựa chọn chia sẻ lên bảng tin. | Kiểm lưu riêng và hủy chia sẻ. | [74914](figcraft://node/74914) |
+| TRV-013 | Màn chi phí ghi số tiền, tiền tệ, ngân sách và chia nhóm. | Kiểm số tiền sai và tổng theo tiền tệ. Không có thanh toán. | [75036](figcraft://node/75036) |
+| TRV-014 | Tiện ích có tiền tệ, múi giờ, thời tiết, đơn vị và thông tin địa phương khi có dữ liệu. | Kiểm dữ liệu hết hạn hoặc chưa có. Provider chờ quyết định. | [75164](figcraft://node/75164) |
+| TRV-015 | Màn liên hệ tin cậy có thời hạn chia sẻ, nút dừng và thông tin khẩn cấp theo quốc gia. | Kiểm từ chối vị trí, hết hạn và thu hồi. Không hiển thị tọa độ chính xác công khai. | [75336](figcraft://node/75336), [65972](figcraft://node/65972) |
+| TRV-016 | Khám phá dịch vụ mở chi tiết marketplace và giữ lối vào giao dịch hiện có. | Kiểm quay lại và dịch vụ không còn khả dụng. | [66910](figcraft://node/66910), [91306](figcraft://node/91306) |
+| TRV-017 | Màn tải xuống liệt kê lịch trình, địa điểm, ghi chú, phrasebook và thông tin thiết yếu. | Kiểm tải lỗi, mở ngoại tuyến và xóa bản tải. | NOT RUN |
+| TRV-018 | Passport hiển thị huy hiệu, dấu mốc và thành tựu cá nhân. | Kiểm chưa có huy hiệu và phạm vi riêng tư. | [69692](figcraft://node/69692), [96863](figcraft://node/96863) |
 
 Hợp đồng API, quyền vị trí, thời hạn lưu giữ và quy tắc an toàn cần quyết định riêng. Chưa xác minh quyền ở backend hoặc chạy kiểm thử ứng dụng.
 
@@ -59,7 +61,7 @@ Nguồn chính thức đã tra cứu 2026-12-30: [Apple App Review Guidelines](h
 Bản thiết kế cho AGENT-64 dùng để rà soát. Các mốc chưa có quyết định pháp chế vẫn để chờ. Không chạy worker xóa cuối hoặc bật tìm người lạ từ bảng này.
 
 | Loại dữ liệu | Khi thu hồi hoặc yêu cầu xóa | Thời hạn và người xác nhận |
-| --- | --- | --- |
+| --- | --- | --- | --- |
 | Vị trí tin cậy trực tiếp | Dừng cấp quyền đọc ngay, xóa snapshot bằng cleanup và theo dõi lỗi | Phiên tối đa 120 phút. Không lưu lịch sử. Security kiểm thử thời gian cleanup. |
 | Check-in và bài chia sẻ | Ngừng hiển thị theo quyền hiện tại. Tách nội dung cá nhân khỏi bản sao người nhận đã lưu | Product và pháp chế chốt phạm vi xóa, quyền người nhận và thời gian lưu. |
 | Kết nối và sở thích đồng hành | Tắt gợi ý ngay khi rút đồng ý. Không dùng vị trí chính xác hoặc thuộc tính nhạy cảm để xếp hạng | Pilot 18+ cần xác minh và duyệt riêng. Security xác nhận thu hồi hai chiều. |
@@ -69,3 +71,28 @@ Bản thiết kế cho AGENT-64 dùng để rà soát. Các mốc chưa có quy�
 | Nhật ký và backup | Giới hạn quyền truy cập, ghi nhận yêu cầu xóa để áp dụng lại sau khôi phục | Pháp chế và vận hành chốt thời hạn, chu kỳ backup và ngoại lệ. Không hứa xóa bản sao ngoài quyền kiểm soát. |
 
 Trước khi kích hoạt, kiểm thử rút đồng ý, người chưa xác minh tuổi, chặn hai chiều, hủy yêu cầu, người bán có đơn, chủ nhóm và khôi phục backup trên dữ liệu giả. Security, pháp chế và chủ phát hành xác nhận bằng văn bản cho từng phạm vi.
+
+## Mã nguồn và kiểm thử tham chiếu
+
+Liên kết trỏ đến một phần hiện hữu. Chưa xác nhận toàn bộ tiêu chí qua các test này. Xem [hợp đồng kỹ thuật](MOBILE-TECHNICAL-CONTRACTS.md).
+
+| Mã | Mã nguồn | Kiểm thử |
+| --- | --- | --- |
+| TRV-001 | [travel_hub_screen.dart](../../../mobile/lib/features/travel/presentation/travel_hub_screen.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-002 | [travel_passport_book_screen.dart](../../../mobile/lib/features/profile/presentation/screens/travel_passport_book_screen.dart) | [travel_passport_book_test.dart](../../../mobile/test/travel_passport_book_test.dart) |
+| TRV-003 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | NOT RUN |
+| TRV-004 | [nearby_places.dart](../../../mobile/lib/nearby_places.dart) | NOT RUN |
+| TRV-005 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | NOT RUN |
+| TRV-006 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | [explore_friend_feedback_integration_test.dart](../../../mobile/test/explore_friend_feedback_integration_test.dart) |
+| TRV-007 | [travel_community_screen.dart](../../../mobile/lib/features/discover/presentation/travel_community_screen.dart) | [travel_community_test.dart](../../../mobile/test/travel_community_test.dart) |
+| TRV-008 | [travel_community_detail.dart](../../../mobile/lib/features/discover/presentation/travel_community_detail.dart) | [travel_community_test.dart](../../../mobile/test/travel_community_test.dart) |
+| TRV-009 | [travel_trip_detail.dart](../../../mobile/lib/features/profile/presentation/travel_trip_detail.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-010 | [travel_itinerary_screen.dart](../../../mobile/lib/features/travel/presentation/travel_itinerary_screen.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-011 | [saved_places_screen.dart](../../../mobile/lib/features/places/presentation/saved_places_screen.dart) | NOT RUN |
+| TRV-012 | [trip_story_recap.dart](../../../mobile/lib/features/profile/presentation/trip_story_recap.dart) | [trip_story_recap_test.dart](../../../mobile/test/trip_story_recap_test.dart) |
+| TRV-013 | [travel_expenses_screen.dart](../../../mobile/lib/features/travel/presentation/travel_expenses_screen.dart) | [travel_records_test.dart](../../../mobile/test/travel_records_test.dart) |
+| TRV-014 | [travel_hub_screen.dart](../../../mobile/lib/features/travel/presentation/travel_hub_screen.dart) | NOT RUN |
+| TRV-015 | [travel_safety_screen.dart](../../../mobile/lib/features/travel/presentation/travel_safety_screen.dart) | [travel_records_test.dart](../../../mobile/test/travel_records_test.dart) |
+| TRV-016 | [market_screen.dart](../../../mobile/lib/features/market/presentation/market_screen.dart) | [market_catalog_contract_integration_test.dart](../../../mobile/test/market_catalog_contract_integration_test.dart) |
+| TRV-017 | NOT RUN | NOT RUN |
+| TRV-018 | [travel_badges_screen.dart](../../../mobile/lib/features/profile/presentation/screens/travel_badges_screen.dart) | [travel_badges_test.dart](../../../mobile/test/travel_badges_test.dart) |

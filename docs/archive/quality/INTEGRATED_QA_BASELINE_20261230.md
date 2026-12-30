@@ -45,3 +45,15 @@ The results above describe the earlier baseline. Later work added live Contacts 
 | Devices and release | NOT RUN | No physical iOS or Android device. Hosted Flutter/Android CI remains blocked by GitHub billing. No release signing, production deployment or merge to main. |
 
 The Contacts pilot results and measurement limits are recorded in [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md).
+
+## Chat recovery regression recheck
+
+The full Flutter suite ran after the chat recovery tests in `57759311`. Later commits before this recheck changed documentation only.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,497 tests. |
+| Flutter analyze | PASS with existing info | `flutter analyze --no-pub --no-fatal-infos` reported 506 info findings and no errors or warnings. |
+| Mobile policy | PASS | Six policy tests passed. `node scripts/mobile-policy-check.mjs origin/main` found zero new findings. |
+
+These checks do not verify hosted CI, physical devices, release signing or deployment.
