@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.17
+version: 1.1.18
 status: Draft
 owner: Engineering Governance
 baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
@@ -80,6 +80,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.14 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.16 | Engineering Governance | | | Prior draft version retained |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.17 | Engineering Governance | | | New draft rows only; review pending |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.18 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -113,6 +114,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | BE-MEDIA-001 | [ChatNet Media Storage and Access](../04-backend/MEDIA_STORAGE.md) | 1.2.0 | Backend and Security Engineering | | | |
 | PRD-ECON-001 | [Point and Coin Product Specification](../04-backend/POINT_COIN_PRODUCT_SPEC.md) | 1.1.0 | Product and Finance | | | |
 | BE-FEED-001 | [Social Feed, Stories and Moderation](../04-backend/SOCIAL_FEED.md) | 1.2.0 | Social Platform Engineering | | | |
+| BE-FEED-001 | [Social Feed, Stories and Moderation](../04-backend/SOCIAL_FEED.md) | 1.2.1 | Social Platform Engineering | | | |
 | BE-TRAVEL-001 | [Travel Passport](../04-backend/TRAVEL_PASSPORT.md) | 1.1.0 | Social Platform Engineering | | | |
 | BE-TRAVEL-PRIVATE-001 | [Private Journey API](../04-backend/TRAVEL_PRIVATE_API.md) | 1.0.0 | Backend Engineering | | | |
 | UX-STD-001 | [Sovo Design System and Accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md) | 1.1.0 | Product Design and Frontend Engineering | | | |
@@ -135,9 +137,11 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
+| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.5 | Quality Engineering | | | |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
 | OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.2 | Platform Engineering | | | |
 | OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.0 | Platform Engineering | | | |
+| OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.1 | Platform Engineering | | | |
 | OPS-DEV-001 | [Local Development for ChatNet](../08-operations/LOCAL_DEVELOPMENT.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-MAINT-001 | [ChatNet Maintenance, Recovery and Retirement](../08-operations/MAINTENANCE_AND_RETIREMENT.md) | 1.1.0 | Platform Engineering | | | |
 | OPS-INDEX-001 | [ChatNet Operations and Releases](../08-operations/README.md) | 1.2.0 | Platform Engineering | | | |
@@ -168,6 +172,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.0.0 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.18 (2026-12-31) — Recorded draft revisions for Feed receipt safeguards, environment rollout gating and historical measurement relocation. No decision or approval changed.
 
 - 1.1.17 (2026-12-31) — Added draft version records for the archive index, legacy register, this register, and four existing checked-in drafts missing their current-version rows. Existing approval decisions remain unchanged.
 
