@@ -17,7 +17,7 @@ normative_basis: "ISO/IEC/IEEE 42010:2022"
 
 The same user, message or post appears on many screens. Today each API returns its own nested data and each client feature keeps its own copy. Example: every message carries the sender's `username` and `display_name` (`backend/cmd/chat/messages.go:221`, `:310`). The friend list joins `users` profiles with `friend_connections` relationships, but `updatedAt` comes from the relationship (`backend/cmd/chat/friend_store.go:56–63`). A user renaming themselves does not change the version of the friend row.
 
-The project owner proposed the Has + Object model for Backend, Web, PWA and Flutter. PR #633 (merged into the documentation branch at `a868c2c7`) added two draft documents, the TypeScript and Dart `EntityStore`/`EntityClient` SDK, and two snapshot routes, `/api/v1/entities/friends` and `/api/v1/entities/friends/requests`. The two drafts describe two different envelopes. See the [review report](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md) and the [upgrade proposal](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md).
+The project owner proposed the Has + Object model for Backend, Web, PWA and Flutter. PR #633 (merged into the documentation branch at `a868c2c7`) added two draft documents, the TypeScript and Dart `EntityStore`/`EntityClient` SDK, and two snapshot routes, `/api/v1/entities/friends` and `/api/v1/entities/friends/requests`. The two drafts describe two different envelopes. See the [review report](../archive/engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md) and the [upgrade proposal](../archive/engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md).
 
 ## Decision
 

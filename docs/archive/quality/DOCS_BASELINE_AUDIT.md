@@ -75,7 +75,7 @@ The original scan recorded 219 public operations, 218 Gateway mappings, 18 event
 
 ## Verification and limitations
 
-Use the [current catalog](../03-interfaces/API_CATALOG.md) for new work. This archived audit cannot establish runtime behavior.
+Use the [current catalog](../../03-interfaces/API_CATALOG.md) for new work. This archived audit cannot establish runtime behavior.
 
 ## Change history
 

@@ -1,6 +1,6 @@
 # SOVO Mobile — bằng chứng nghiệm thu REL
 
-Đối chiếu REL-001–021 theo [MASTER](MASTER.md#10-release--acceptance) và [ma trận thiết kế](DESIGN-TRACE-MATRIX.md). Trạng thái đánh giá toàn bộ yêu cầu, dựa trên tài liệu và bằng chứng được dẫn theo commit. Các bản thiết kế và kết quả trên nhánh riêng cần được kiểm tra lại tại SHA tích hợp trước khi nghiệm thu.
+Đối chiếu REL-001–021 theo [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#10-release--acceptance) và [ma trận thiết kế](DESIGN-TRACE-MATRIX.md). Trạng thái đánh giá toàn bộ yêu cầu, dựa trên tài liệu và bằng chứng được dẫn theo commit. Các bản thiết kế và kết quả trên nhánh riêng cần được kiểm tra lại tại SHA tích hợp trước khi nghiệm thu.
 
 | Mã | Trạng thái | Bằng chứng hiện có và phần còn thiếu |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 | REL-017 | BLOCKED | [37d27bbf](https://github.com/0xmarkhydra/ChatNet/commit/37d27bbf): đã lập bảng môi trường; QA, alpha, beta, RC và ký release chưa đủ bằng chứng. |
 | REL-018 | NOT RUN | [cff9dba2](https://github.com/0xmarkhydra/ChatNet/commit/cff9dba2): 140 mã có dòng; API/ADR, node FigCraft và test riêng từng mã chưa xác minh. |
 | REL-019 | BLOCKED | Bảng DoD dưới đây còn mục cần nghiệm thu. |
-| REL-020 | BLOCKED | Quy tắc trong [MASTER](MASTER.md#traceability-và-definition-of-done); các quyết định nghiệp vụ, kiến trúc và dữ liệu còn mở. |
+| REL-020 | BLOCKED | Quy tắc trong [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#traceability-và-definition-of-done); các quyết định nghiệp vụ, kiến trúc và dữ liệu còn mở. |
 | REL-021 | BLOCKED | [e3ef5aba](https://github.com/0xmarkhydra/ChatNet/commit/e3ef5aba): đã khảo sát FigCraft; nguồn thiết kế và tài liệu cũ cần thống nhất. |
 
 ## Definition of Done

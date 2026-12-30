@@ -1,15 +1,15 @@
 # SOVO Mobile: ma trận truy vết thiết kế
 
-Phạm vi 140 mã của [MASTER](MASTER.md). Hiện trạng tham chiếu từ [ma trận AS-IS](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các đặc tả được liên kết theo commit và vẫn là đề xuất khi chưa có phê duyệt.
+Phạm vi 140 mã của [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md). Hiện trạng tham chiếu từ [ma trận AS-IS](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các đặc tả được liên kết theo commit và vẫn là đề xuất khi chưa có phê duyệt.
 
 Cột AS-IS giữ tham chiếu từ nguồn để tra cứu. Cột kiểm thử phản ánh lượt đối chiếu này. Chưa chạy kiểm thử hoặc xác minh hợp đồng API/ADR và liên kết từng node FigCraft. Bảng không xác nhận nghiệm thu.
 
 | Mã | Feature | Yêu cầu | Màn hình hoặc thiết kế | FigCraft | API/ADR | Tham chiếu AS-IS | Kiểm thử |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| PD-001 | Product Vision | Giao tiếp là trung tâm; kết hợp messaging, social, AI và travel. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1 | NOT RUN |
-| PD-002 | Product Vision | Mọi người, ưu tiên người thường xuyên du lịch; phục vụ đời sống hàng ngày. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1 | NOT RUN |
-| PD-003 | Product Vision | Nâng cấp toàn diện UI/UX, tính năng và kiến trúc; bảo toàn chức năng, dữ liệu và điều hướng hiện tại. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md "Kế hoạch vận hành" (chưa duyệt) | NOT RUN |
-| PD-004 | Product Vision | Chỉ thiết kế mobile iOS/Android; không thiết kế web/desktop; figCraft thay Penpot. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1; `mobile/test/*_figcraft_test.dart` | NOT RUN |
+| PD-001 | Product Vision | Giao tiếp là trung tâm; kết hợp messaging, social, AI và travel. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1 | NOT RUN |
+| PD-002 | Product Vision | Mọi người, ưu tiên người thường xuyên du lịch; phục vụ đời sống hàng ngày. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1 | NOT RUN |
+| PD-003 | Product Vision | Nâng cấp toàn diện UI/UX, tính năng và kiến trúc; bảo toàn chức năng, dữ liệu và điều hướng hiện tại. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md "Kế hoạch vận hành" (chưa duyệt) | NOT RUN |
+| PD-004 | Product Vision | Chỉ thiết kế mobile iOS/Android; không thiết kế web/desktop; figCraft thay Penpot. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md §1; `mobile/test/*_figcraft_test.dart` | NOT RUN |
 | UX-001 | User Experience | Travel Mode thủ công và đề xuất thông minh; không tự kích hoạt khi chưa đồng ý. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/b6da69b130724f78b844732cf282c06e508554e4/docs/proposals/SOVO-MOBILE-v1/UX-SCREEN-SPEC.md) | NOT RUN | NOT RUN | không có code Travel Mode | NOT RUN |
 | UX-002 | User Experience | Đăng ký thông tin cơ bản và ngôn ngữ; bắt buộc đăng nhập. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/b6da69b130724f78b844732cf282c06e508554e4/docs/proposals/SOVO-MOBILE-v1/UX-SCREEN-SPEC.md) | NOT RUN | NOT RUN | `auth_screen.dart` (tên, username, email, mật khẩu, chọn ngôn ngữ); `app.dart` cổng đăng nhập | NOT RUN |
 | UX-003 | User Experience | Theo dõi, kết bạn và yêu cầu nhắn tin độc lập; block/report. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/b6da69b130724f78b844732cf282c06e508554e4/docs/proposals/SOVO-MOBILE-v1/UX-SCREEN-SPEC.md) | NOT RUN | NOT RUN | `contacts_screen.dart` kết bạn, chặn, báo cáo | NOT RUN |
@@ -103,46 +103,46 @@ Cột AS-IS giữ tham chiếu từ nguồn để tra cứu. Cột kiểm thử 
 | TRV-016 | Travel Ecosystem | Marketplace tối ưu UI, khám phá dịch vụ, giữ nghiệp vụ giao dịch. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/fd0e78722f51396f6ce6eb72ccd531ea637210f6/docs/proposals/SOVO-MOBILE-v1/TRV-SCREEN-SPEC.md) | NOT RUN | NOT RUN | `market_screen.dart` | NOT RUN |
 | TRV-017 | Travel Ecosystem | Tải itinerary, places, notes, phrasebook, thông tin thiết yếu offline. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/fd0e78722f51396f6ce6eb72ccd531ea637210f6/docs/proposals/SOVO-MOBILE-v1/TRV-SCREEN-SPEC.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
 | TRV-018 | Travel Ecosystem | Huy hiệu, dấu mốc, thành tựu cá nhân, không leaderboard. | [Đặc tả](https://github.com/0xmarkhydra/ChatNet/blob/fd0e78722f51396f6ce6eb72ccd531ea637210f6/docs/proposals/SOVO-MOBILE-v1/TRV-SCREEN-SPEC.md) | NOT RUN | NOT RUN | backend `travelBadges` | NOT RUN |
-| ARC-001 | Mobile Architecture | Refactor từng module, bảo toàn chức năng/dữ liệu. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/proposals/CHATNET_SOLID_REFACTOR_SPEC.md` | NOT RUN |
-| ARC-002 | Mobile Architecture | Feature-first, Clean Architecture, SOLID, ranh giới rõ. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/engineering/FLUTTER_STRUCTURE.md`; `features/*` | NOT RUN |
-| ARC-003 | Mobile Architecture | Riverpod, UI/domain/server state tách biệt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `app.dart` ProviderScope; `mobile_shell_state.dart` | NOT RUN |
-| ARC-004 | Mobile Architecture | Tokens tập trung, figCraft/Flutter đồng bộ. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `core/theme/soco_tokens.dart` | NOT RUN |
-| ARC-005 | Mobile Architecture | Typed routes, nested navigation, deep links, restore tab. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Navigator.push; AndroidManifest chỉ MAIN + share | NOT RUN |
-| ARC-006 | Mobile Architecture | Local persistence thống nhất, repository cache/sync/lifecycle. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `data/chat_local_state.dart` | NOT RUN |
-| ARC-007 | Mobile Architecture | Reconnect, retry, dedup, queue thao tác phù hợp. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | outbox chat (dedup clientId), hàng đợi tạo bài | NOT RUN |
-| ARC-008 | Mobile Architecture | Realtime connection, ordering, dedup, sync. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `api.dart` vòng SSE | NOT RUN |
-| ARC-009 | Mobile Architecture | LiveKit, Call Service, lifecycle, AI interpretation. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | backend call/LiveKit | NOT RUN |
-| ARC-010 | Mobile Architecture | AI Gateway, adapters, context, quota, fallback. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | backend translate fallback | NOT RUN |
-| ARC-011 | Mobile Architecture | Defense-in-depth, secure storage, session, backend authorization, audit. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | FlutterSecureStorage; màn phiên đăng nhập | NOT RUN |
-| ARC-012 | Mobile Architecture | E2EE riêng, giới hạn AI/search/sync rõ. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/06-security/E2EE_MLS_STATUS.md` | NOT RUN |
-| ARC-013 | Mobile Architecture | Media pipeline, thumbnail, cache, resumable upload, storage. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | presign upload; cacheWidth | NOT RUN |
-| ARC-014 | Mobile Architecture | Performance budgets, 60 FPS khi phù hợp, thiết bị yếu/RAM/pin/mạng. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| ARC-015 | Mobile Architecture | Data/battery saver, adaptive media/background sync. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| ARC-016 | Mobile Architecture | Localization, pluralization, RTL, Unicode, locale formatting. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `localization.dart` vi/en/zh/ja/ko | NOT RUN |
-| ARC-017 | Mobile Architecture | Crash, metrics, tracing, structured logs, bảo vệ dữ liệu nhạy cảm. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| ARC-018 | Mobile Architecture | Unit/widget/golden/integration/E2E/accessibility/performance. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | 100+ tệp test widget/unit | NOT RUN |
-| ARC-019 | Mobile Architecture | Flags, cohort rollout, kill switch, rollback. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | cờ `bool.fromEnvironment` | NOT RUN |
-| ARC-020 | Mobile Architecture | Versioned contracts, tested migrations, backward compatibility. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/03-interfaces/CONTRACT_GOVERNANCE.md` | NOT RUN |
-| ARC-021 | Mobile Architecture | Backend refactor khi cần mobile, giữ nghiệp vụ/hợp đồng. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | backend tách service | NOT RUN |
-| ARC-022 | Mobile Architecture | ADR, dependency rules, architecture tests, CI gates, docs. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `scripts/mobile-policy-check.mjs`; ADR 0001–0006 | NOT RUN |
-| REL-001 | Release và nghiệm thu | Kiểm kê mọi màn hình, feature, state, flow, API, dependency. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md "Screen inventory khởi tạo"; bảng này | NOT RUN |
-| REL-002 | Release và nghiệm thu | figCraft toàn bộ mobile, màn hình phụ, dialog, sheet, ngoại lệ. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | test `*_figcraft_test.dart` | NOT RUN |
-| REL-003 | Release và nghiệm thu | Wireframe, high fidelity, design system, interactive prototype. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-004 | Release và nghiệm thu | Light/dark đầy đủ. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `core/theme/dark_mode.dart` | NOT RUN |
-| REL-005 | Release và nghiệm thu | Responsive phone nhỏ/vừa/lớn, safe area, landscape khi cần. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | SafeArea, LayoutBuilder; test 320/390 | NOT RUN |
-| REL-006 | Release và nghiệm thu | Prototype luồng chính/phụ, gesture, lỗi/ngoại lệ quan trọng. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-007 | Release và nghiệm thu | Loading/empty/error/offline/permission/disabled/partial/recovery. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `features/feed/data/feed_recovery_policy.dart`; tin chờ gửi | NOT RUN |
-| REL-008 | Release và nghiệm thu | Duyệt foundations, shell, module, tích hợp. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/00-governance/APPROVAL_REGISTER.md` | NOT RUN |
-| REL-009 | Release và nghiệm thu | Flutter sau khi design, nghiệp vụ, contract module được duyệt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | MASTER.md gate | NOT RUN |
-| REL-010 | Release và nghiệm thu | Roadmap dependency, flags, rollout từng đợt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-011 | Release và nghiệm thu | Feature parity đầy đủ, không loại bỏ khi chưa duyệt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/flutter-overall-pwa-parity-audit.md` (19/11) | NOT RUN |
-| REL-012 | Release và nghiệm thu | Đối chiếu figCraft, tokens, golden, responsive, accessibility. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | test FigCraft | NOT RUN |
-| REL-013 | Release và nghiệm thu | Baseline, budgets, thiết bị đại diện, mạng, regression. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-014 | Release và nghiệm thu | Mọi locale hỗ trợ, RTL, scaling, nội dung dài, dịch ngữ cảnh. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | 5 locale; policy literal-ui-copy | NOT RUN |
-| REL-015 | Release và nghiệm thu | Usability, beta, feedback, cải tiến theo dữ liệu. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-016 | Release và nghiệm thu | Test migration, backup, compatibility, rollback/forward recovery. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `backend/internal/database/migrate_test.go` | NOT RUN |
-| REL-017 | Release và nghiệm thu | Dev, QA, staging, alpha, beta, RC, controlled production. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/08-operations/RELEASE_MANAGEMENT.md`; `mobile/android/app/build.gradle.kts` release ký khoá debug | NOT RUN |
-| REL-018 | Release và nghiệm thu | Docs phân cấp, version control, ADR, traceability. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/07-quality/TRACEABILITY_MATRIX.md` | NOT RUN |
-| REL-019 | Release và nghiệm thu | DoD spec/design/code/tests/security/performance/docs/acceptance. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
-| REL-020 | Release và nghiệm thu | Tự chủ trong phạm vi duyệt; xin xác nhận khi đổi nghiệp vụ, kiến trúc quan trọng hoặc rủi ro dữ liệu. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | `docs/00-governance/AGENT_WORKFLOW.md` | NOT RUN |
-| REL-021 | Release và nghiệm thu | figCraft thay Penpot xuyên suốt. | [MASTER](MASTER.md) | NOT RUN | NOT RUN | test FigCraft | NOT RUN |
+| ARC-001 | Mobile Architecture | Refactor từng module, bảo toàn chức năng/dữ liệu. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/proposals/CHATNET_SOLID_REFACTOR_SPEC.md` | NOT RUN |
+| ARC-002 | Mobile Architecture | Feature-first, Clean Architecture, SOLID, ranh giới rõ. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/engineering/FLUTTER_STRUCTURE.md`; `features/*` | NOT RUN |
+| ARC-003 | Mobile Architecture | Riverpod, UI/domain/server state tách biệt. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `app.dart` ProviderScope; `mobile_shell_state.dart` | NOT RUN |
+| ARC-004 | Mobile Architecture | Tokens tập trung, figCraft/Flutter đồng bộ. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `core/theme/soco_tokens.dart` | NOT RUN |
+| ARC-005 | Mobile Architecture | Typed routes, nested navigation, deep links, restore tab. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Navigator.push; AndroidManifest chỉ MAIN + share | NOT RUN |
+| ARC-006 | Mobile Architecture | Local persistence thống nhất, repository cache/sync/lifecycle. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `data/chat_local_state.dart` | NOT RUN |
+| ARC-007 | Mobile Architecture | Reconnect, retry, dedup, queue thao tác phù hợp. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | outbox chat (dedup clientId), hàng đợi tạo bài | NOT RUN |
+| ARC-008 | Mobile Architecture | Realtime connection, ordering, dedup, sync. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `api.dart` vòng SSE | NOT RUN |
+| ARC-009 | Mobile Architecture | LiveKit, Call Service, lifecycle, AI interpretation. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | backend call/LiveKit | NOT RUN |
+| ARC-010 | Mobile Architecture | AI Gateway, adapters, context, quota, fallback. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | backend translate fallback | NOT RUN |
+| ARC-011 | Mobile Architecture | Defense-in-depth, secure storage, session, backend authorization, audit. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | FlutterSecureStorage; màn phiên đăng nhập | NOT RUN |
+| ARC-012 | Mobile Architecture | E2EE riêng, giới hạn AI/search/sync rõ. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/06-security/E2EE_MLS_STATUS.md` | NOT RUN |
+| ARC-013 | Mobile Architecture | Media pipeline, thumbnail, cache, resumable upload, storage. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | presign upload; cacheWidth | NOT RUN |
+| ARC-014 | Mobile Architecture | Performance budgets, 60 FPS khi phù hợp, thiết bị yếu/RAM/pin/mạng. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| ARC-015 | Mobile Architecture | Data/battery saver, adaptive media/background sync. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| ARC-016 | Mobile Architecture | Localization, pluralization, RTL, Unicode, locale formatting. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `localization.dart` vi/en/zh/ja/ko | NOT RUN |
+| ARC-017 | Mobile Architecture | Crash, metrics, tracing, structured logs, bảo vệ dữ liệu nhạy cảm. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| ARC-018 | Mobile Architecture | Unit/widget/golden/integration/E2E/accessibility/performance. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | 100+ tệp test widget/unit | NOT RUN |
+| ARC-019 | Mobile Architecture | Flags, cohort rollout, kill switch, rollback. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | cờ `bool.fromEnvironment` | NOT RUN |
+| ARC-020 | Mobile Architecture | Versioned contracts, tested migrations, backward compatibility. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/03-interfaces/CONTRACT_GOVERNANCE.md` | NOT RUN |
+| ARC-021 | Mobile Architecture | Backend refactor khi cần mobile, giữ nghiệp vụ/hợp đồng. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | backend tách service | NOT RUN |
+| ARC-022 | Mobile Architecture | ADR, dependency rules, architecture tests, CI gates, docs. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `scripts/mobile-policy-check.mjs`; ADR 0001–0006 | NOT RUN |
+| REL-001 | Release và nghiệm thu | Kiểm kê mọi màn hình, feature, state, flow, API, dependency. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md "Screen inventory khởi tạo"; bảng này | NOT RUN |
+| REL-002 | Release và nghiệm thu | figCraft toàn bộ mobile, màn hình phụ, dialog, sheet, ngoại lệ. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | test `*_figcraft_test.dart` | NOT RUN |
+| REL-003 | Release và nghiệm thu | Wireframe, high fidelity, design system, interactive prototype. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-004 | Release và nghiệm thu | Light/dark đầy đủ. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `core/theme/dark_mode.dart` | NOT RUN |
+| REL-005 | Release và nghiệm thu | Responsive phone nhỏ/vừa/lớn, safe area, landscape khi cần. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | SafeArea, LayoutBuilder; test 320/390 | NOT RUN |
+| REL-006 | Release và nghiệm thu | Prototype luồng chính/phụ, gesture, lỗi/ngoại lệ quan trọng. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-007 | Release và nghiệm thu | Loading/empty/error/offline/permission/disabled/partial/recovery. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `features/feed/data/feed_recovery_policy.dart`; tin chờ gửi | NOT RUN |
+| REL-008 | Release và nghiệm thu | Duyệt foundations, shell, module, tích hợp. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/00-governance/APPROVAL_REGISTER.md` | NOT RUN |
+| REL-009 | Release và nghiệm thu | Flutter sau khi design, nghiệp vụ, contract module được duyệt. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | MASTER.md gate | NOT RUN |
+| REL-010 | Release và nghiệm thu | Roadmap dependency, flags, rollout từng đợt. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-011 | Release và nghiệm thu | Feature parity đầy đủ, không loại bỏ khi chưa duyệt. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/archive/flutter/flutter-overall-pwa-parity-audit.md` (19/11; lịch sử) | NOT RUN |
+| REL-012 | Release và nghiệm thu | Đối chiếu figCraft, tokens, golden, responsive, accessibility. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | test FigCraft | NOT RUN |
+| REL-013 | Release và nghiệm thu | Baseline, budgets, thiết bị đại diện, mạng, regression. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-014 | Release và nghiệm thu | Mọi locale hỗ trợ, RTL, scaling, nội dung dài, dịch ngữ cảnh. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | 5 locale; policy literal-ui-copy | NOT RUN |
+| REL-015 | Release và nghiệm thu | Usability, beta, feedback, cải tiến theo dữ liệu. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-016 | Release và nghiệm thu | Test migration, backup, compatibility, rollback/forward recovery. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `backend/internal/database/migrate_test.go` | NOT RUN |
+| REL-017 | Release và nghiệm thu | Dev, QA, staging, alpha, beta, RC, controlled production. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/08-operations/RELEASE_MANAGEMENT.md`; `mobile/android/app/build.gradle.kts` release ký khoá debug | NOT RUN |
+| REL-018 | Release và nghiệm thu | Docs phân cấp, version control, ADR, traceability. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/07-quality/TRACEABILITY_MATRIX.md` | NOT RUN |
+| REL-019 | Release và nghiệm thu | DoD spec/design/code/tests/security/performance/docs/acceptance. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | Chưa có tham chiếu | NOT RUN |
+| REL-020 | Release và nghiệm thu | Tự chủ trong phạm vi duyệt; xin xác nhận khi đổi nghiệp vụ, kiến trúc quan trọng hoặc rủi ro dữ liệu. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | `docs/00-governance/AGENT_WORKFLOW.md` | NOT RUN |
+| REL-021 | Release và nghiệm thu | figCraft thay Penpot xuyên suốt. | [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md) | NOT RUN | NOT RUN | test FigCraft | NOT RUN |

@@ -280,7 +280,7 @@ The [standards register](../00-governance/STANDARDS_REGISTER.md) lists the refer
 
 Shared design sources: [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md), [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). Applies to Web, PWA and Flutter.
 
-ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The Contacts pilot provides versioned, paginated snapshots and conditional reads. Client live Contacts integration and delta sync remain incomplete. [Local measurements](../07-quality/CONTACTS_PILOT_MEASUREMENTS.md) cover initial and unchanged reads and a changed full page. No quantitative budgets or full acceptance results are inferred.
+ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The Contacts pilot provides versioned, paginated snapshots and conditional reads. Client live Contacts integration and delta sync remain incomplete. [Local measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) cover initial and unchanged reads and a changed full page. No quantitative budgets or full acceptance results are inferred.
 
 | ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|

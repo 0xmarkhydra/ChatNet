@@ -121,7 +121,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-ACC-001 | [Acceptance Cases by Requirement](../07-quality/ACCEPTANCE_CASES.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.2.0 | Build and Quality Engineering | | | |
 | QA-DESK-SMOKE-001 | [Windows Desktop Smoke Test](../07-quality/DESKTOP-WINDOWS-SMOKE.md) | 1.0.0 | Quality Engineering | | | |
-| QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../07-quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
+| QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../archive/quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
 | QA-PLAN-001 | [ChatNet Quality Assurance Plan](../07-quality/QUALITY_ASSURANCE_PLAN.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |

@@ -1,6 +1,6 @@
 # SOVO Mobile: đối chiếu design system
 
-Đối chiếu DS-001–012 trong [MASTER](MASTER.md#4-design-system) với [chuẩn SocCO](../../engineering/DESIGN_SYSTEM.md) và Flutter tại `8fd4c409`. Các liên kết FigCraft trỏ tới bản đang mở ngày 2026-12-20. Bản này có thay đổi chưa lưu. Các giá trị dưới đây cần đối chiếu lại sau khi lưu và duyệt thiết kế.
+Đối chiếu DS-001–012 trong [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#4-design-system) với [chuẩn SocCO](../../engineering/DESIGN_SYSTEM.md) và Flutter tại `8fd4c409`. Các liên kết FigCraft trỏ tới bản đang mở ngày 2026-12-20. Bản này có thay đổi chưa lưu. Các giá trị dưới đây cần đối chiếu lại sau khi lưu và duyệt thiết kế.
 
 | Mã | FigCraft và SocCO | Flutter và việc cần kiểm |
 | --- | --- | --- |

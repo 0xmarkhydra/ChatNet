@@ -1,6 +1,6 @@
 # SOVO Mobile: đặc tả màn hình UX
 
-Phạm vi thiết kế UX-001–007 theo [MASTER](MASTER.md#2-user-experience). Đối chiếu hiện trạng tại [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Lối vào và Back theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md). Các màn dưới đây là đề xuất. Chưa chạy kiểm thử hoặc duyệt triển khai.
+Phạm vi thiết kế UX-001–007 theo [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#2-user-experience). Đối chiếu hiện trạng tại [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Lối vào và Back theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md). Các màn dưới đây là đề xuất. Chưa chạy kiểm thử hoặc duyệt triển khai.
 
 | Mã | Hiện trạng và phần thiếu | Màn hình đề xuất | Kiểm tra thiết kế |
 | --- | --- | --- | --- |

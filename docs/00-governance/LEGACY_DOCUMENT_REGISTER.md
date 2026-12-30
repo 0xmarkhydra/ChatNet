@@ -40,8 +40,8 @@ Use **Classification** to distinguish historical records, proposals and active g
 
 | Original file | Classification | Read next |
 |---|---|---|
-| [ENTITY_DATA_BA.md](../engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` now points to the successor (2026-12-30). | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
-| [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
+| [ENTITY_DATA_BA.md](../archive/engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../archive/engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` now points to the successor (2026-12-30). | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
+| [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../archive/engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../archive/engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
 | [FRONTEND_STRUCTURE.md](../engineering/FRONTEND_STRUCTURE.md) | Detailed navigation map referenced by AGENTS.md. Verify specific paths against the source tree. | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
 | [AI_SKILLS_SETUP.md](../engineering/AI_SKILLS_SETUP.md) | Retain as tool-specific setup guidance | [Agent workflow](AGENT_WORKFLOW.md) |
 | [engineering/FRONTEND_STANDARDS.md](../engineering/FRONTEND_STANDARDS.md) | Active project guidance; remains applicable | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
@@ -91,15 +91,15 @@ Each entry below is a **retained evidence record, original content and baseline 
 
 | Record | Reason for retention |
 |---|---|
-| [SOCCO_247_BASELINE_20261220](../06-security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
-| [SOCCO_129_DESKTOP_SMOKE_20261220](../07-quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
-| [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../07-quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
-| [SOCCO_144_WEB_CI_8FD4C409](../07-quality/SOCCO_144_WEB_CI_8FD4C409.md) | Web and Tailwind CI evidence tied to commit `8fd4c409`. |
-| [SOCCO_229_GO_CHARACTERIZATION_20261220](../07-quality/SOCCO_229_GO_CHARACTERIZATION_20261220.md) | Go characterization results tied to the compared revisions. |
-| [SOCCO_243_REGRESSION_20261220](../07-quality/SOCCO_243_REGRESSION_20261220.md) | Integration regression results for the recorded run on 2026-12-20. |
-| [SOCCO_243_REGRESSION_8FD4C409](../07-quality/SOCCO_243_REGRESSION_8FD4C409.md) | Separate regression results tied to commit `8fd4c409`. |
+| [SOCCO_247_BASELINE_20261220](../archive/security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
+| [SOCCO_129_DESKTOP_SMOKE_20261220](../archive/quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
+| [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../archive/quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
+| [SOCCO_144_WEB_CI_8FD4C409](../archive/quality/SOCCO_144_WEB_CI_8FD4C409.md) | Web and Tailwind CI evidence tied to commit `8fd4c409`. |
+| [SOCCO_229_GO_CHARACTERIZATION_20261220](../archive/quality/SOCCO_229_GO_CHARACTERIZATION_20261220.md) | Go characterization results tied to the compared revisions. |
+| [SOCCO_243_REGRESSION_20261220](../archive/quality/SOCCO_243_REGRESSION_20261220.md) | Integration regression results for the recorded run on 2026-12-20. |
+| [SOCCO_243_REGRESSION_8FD4C409](../archive/quality/SOCCO_243_REGRESSION_8FD4C409.md) | Separate regression results tied to commit `8fd4c409`. |
 
-The [historical documentation audit](../07-quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
+The [historical documentation audit](../archive/quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
 
 ## Change history
 
