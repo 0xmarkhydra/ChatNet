@@ -1,21 +1,35 @@
 ---
 document_id: PRD-ECON-001
 title: Point and Coin Product Specification
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Product and Finance
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
 # Point and Coin Product Specification
 
-## Tóm tắt
+## Summary
 
-Point là điểm đóng góp, Coin là đơn vị tương tác có phí theo đặc tả. Không tự chốt giá, quy đổi hoặc gắn Coin vào Marketplace. Phần tài chính cần ledger và quyết định nghiệp vụ trước khi triển khai.
+Points represent contributions. Coins represent paid interactions in the proposed product. Neither definition establishes a live wallet.
 
-## 1. Status and authority
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/internal/database/schema.sql:1](../../backend/internal/database/schema.sql#L1).
+
+### Proposed scope
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Point and Coin | Undecided | Undecided | Undecided | Undecided |
+
+### Proposed changes
+
+Require product decisions on conversion, refunds and settlement before implementation. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Status and authority
 
 This document summarizes the product specification dated 2026-10-27. It is a product proposal and decision record, not evidence that Point/Coin wallets, ledgers, payments or payouts have been implemented.
 
@@ -87,6 +101,11 @@ No real-money operation, Coin deduction, Point credit, transfer, withdrawal or m
 
 The original product specification remains at docs/CHATNET_POINT_COIN_PRODUCT_SPEC.md.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Review the [DDL inventory](DATABASE_SCHEMA.md). Require ledger, reconciliation and independent transaction evidence before enabling real payments. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

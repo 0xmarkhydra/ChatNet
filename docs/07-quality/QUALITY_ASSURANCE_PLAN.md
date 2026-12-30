@@ -1,21 +1,25 @@
 ---
 document_id: QA-PLAN-001
-title: ChatNet Quality Assurance Plan
-version: 1.0.2
+title: Quality Assurance Plan
+version: 1.1.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: IEEE 730-2026; ISO/IEC/IEEE 12207:2026
 ---
 
-# ChatNet Quality Assurance Plan
+# Quality Assurance Plan
 
-## Tóm tắt
+## Summary
 
-QA quản lý phạm vi, môi trường, bằng chứng và trạng thái lỗi. Chỉ dùng PASS khi có lần chạy gắn build. Việc hoàn thiện tài liệu không tự đổi trạng thái QA sản phẩm.
+Separate automated build evidence from business acceptance and operational readiness.
 
-## 1. Purpose
+## 1. Scope and audience
+
+Test engineers, reviewers and release owners. Source reference: [.github/workflows/web-pwa-ci.yml:23](../../.github/workflows/web-pwa-ci.yml#L23).
+
+## 1.1.Purpose
 
 This plan defines how quality activities are selected, executed, evidenced and reported for ChatNet. It is tailored to the Web/PWA, Electron Desktop, Flutter client and Go backend.
 
@@ -67,7 +71,7 @@ Do not use production user data as routine test fixtures.
 
 ## 6. Evidence rules
 
-Mẫu bản ghi, báo cáo sự cố, trạng thái và hoàn tất nằm ở [hồ sơ kiểm thử](TEST_DOCUMENTATION.md).
+See [test records](TEST_DOCUMENTATION.md) for execution, incident, status and completion templates.
 
 Each execution record must include:
 - test ID and requirement ID;
@@ -100,8 +104,13 @@ This documentation workstream did not execute product tests, browser tests, nati
 
 Use commit-pinned QA inputs: [travel privacy](../../backend/cmd/feed/travel_privacy_integration_test.go), [realtime reconnect](../../frontend/src/app/hooks/useAppRealtime.reconnect.test.tsx), [Flutter invitation/presence interactions](../../mobile/test/contacts_screen_parity_test.dart), and [Flutter Web CI](../../.github/workflows/flutter-web-ci.yml). Identify whether each run is a fixture, integration test or device acceptance; do not merge these evidence classes. The scope excludes features introduced only on unmerged branches.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.1 (2026-11-19) — Dẫn tới hồ sơ kiểm thử ở mục 6.
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.2 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+QA confirms scope, domain owners resolve defects and reviewers verify evidence. Carry unresolved risks into the release decision. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.1 (2026-11-19) — Linked test documentation from section 6.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.2 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

@@ -1,21 +1,38 @@
 ---
 document_id: BE-FEED-001
-title: Social Feed, Stories and Moderation
-version: 1.1.0
+title: Feed, Comments, Stories and Notifications
+version: 1.2.0
 status: Draft
 owner: Social Platform Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# Social Feed, Stories and Moderation
+# Feed, Comments, Stories and Notifications
 
-## Tóm tắt
+## Summary
 
-Feed quản lý bài, bình luận, tương tác, Story và moderation. Quyền đọc cần nhất quán giữa danh sách, chi tiết và thao tác. Không gán tính năng chỉ thấy trong checkout đang sửa cho baseline.
+Visibility and ordering must remain consistent across lists, detail views and reconnects.
 
-## 1. Service ownership
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/feed/posts.go:312](../../backend/cmd/feed/posts.go#L312).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Post | updatedAt | Ranked page | No global event assumed | nextCursor or before |
+| Comment | updatedAt | Post and reply thread | Reconcile on read | nextCursor |
+| Story | expiresAt | Up to 100 entries | Local expiry | No list cursor |
+| Notification | readAt | items and unreadCounts | feed.notification.updated | nextCursor |
+
+### Proposed changes
+
+Replace the first page. Append only for the expected cursor and generation. Deduplicate by ID. Invalidate the generation on visibility or friendship changes. A fixed timestamp does not freeze ranking. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Service ownership
 
 Feed is implemented as backend/cmd/feed and is routed through the public Gateway. It owns posts, visibility, attachments, mentions, saved posts, reactions, comments, stories, reports, moderation and the marketplace foundation.
 
@@ -67,7 +84,12 @@ See [Test catalog](../07-quality/TEST_CATALOG.md) for verification grouping.
 - [Create receipt code](../../backend/cmd/feed/idempotency.go) and [receipt DDL](../../backend/internal/database/migrations/027_feed_create_receipts.sql) record idempotency for eligible write paths; consult the specific handler before retrying an ambiguous mutation.
 - Travel Passport is a separate [Feed surface](TRAVEL_PASSPORT.md).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+Change friendship between [ranked pages](../../backend/cmd/feed/ranking.go#L31). Compare a fresh read. Check [comments](../../backend/cmd/feed/comment_pages.go#L193), [stories](../../backend/cmd/feed/stories.go#L45) and [notifications](../../backend/cmd/feed/notification_center.go#L231). Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

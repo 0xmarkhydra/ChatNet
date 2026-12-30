@@ -1,19 +1,20 @@
-// ChatNet source inventory verifier, version 1.0.0, 2026-12-15.
-// Baseline: 16071abb866ca2483818fd154038063e6f3d56fd. Initial Level A drift check.
-// Sources: backend/cmd/* production handlers and Go net/http status constants.
+// ChatNet source inventory verifier 1.1.0 (2026-12-30).
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const dir='docs/03-interfaces/';
 const src={};for(const f of cp.execFileSync('git',['ls-files','backend/cmd'],{encoding:'utf8'}).trim().split('\n'))if(f.endsWith('.go')&&!f.endsWith('_test.go'))src[f]=fs.readFileSync(f,'utf8');
-const routes=new Map, proxy=[], health=[];function add(f,m,p){const svc=f.split('/')[2];if(p.startsWith('/api/')){const id=m+' '+p;if(routes.has(id))throw Error('duplicate '+id);routes.set(id,{f,m,p,svc});}else health.push([svc,m,p,f]);}
+const {collectRoutes}=require('../../scripts/check-openapi-routes.mjs');
+const routes=new Map(), proxy=[];
+for(const [id,source] of collectRoutes()){
+ const [m,p]=id.split(' ');
+ const f=id==='GET /api/link-preview'?'backend/cmd/chat/main.go':source;
+ routes.set(id,{f,m,p,svc:f.split('/')[2]});
+}
 for(const [f,s] of Object.entries(src)){
-  for(const q of s.matchAll(/\b(?:mux\.Handle(?:Func)?|mount)\("(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD) (\/[^"]+)"/g)){if((f.includes('/gateway/')&&q[2]==='/api/link-preview')||q[2]==='/api/feed/mentions/{id}/')continue;add(f,q[1],q[2]);}
-  for(const q of s.matchAll(/\badd\("(GET|POST|PUT|PATCH|DELETE)", "(\/[^"]+)"/g))add(f,q[1],q[2]);
-  if(f.endsWith('/scheduled_messages_http.go')){const q=s.match(/const queue = "([^"]+)"/)[1];for(const m of s.matchAll(/"(GET|POST|PATCH|DELETE) " \+ queue(?: \+ "([^"]+)")?\s*:/g))add(f,m[1],q+(m[2]||''));}
-  if(f==='backend/cmd/feed/main.go'){const q=s.match(/for _, action := range \[\]string\{([^}]+)\}\s*\{\s*mux\.Handle\("POST (\/[^"]+)"/);if(!q)throw Error('notification action registrations moved');for(const a of q[1].matchAll(/"([^"]+)"/g))add(f,'POST',q[2]+a[1]);}
   if(f.includes('/gateway/'))for(const q of s.matchAll(/\bmux\.Handle\("(?:(GET|POST|PUT|PATCH|DELETE) )?(\/[^"]+)", (\w+)Proxy\)/g))proxy.push([q[1],q[2],q[3]]);
 }
 const events=new Map;function evt(type,f){if(!events.has(type))events.set(type,new Set);events.get(type).add(f);}
 for(const [f,s] of Object.entries(src)){
+ for(const q of s.matchAll(/fmt\.Sprintf\(\x60\{"type":"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/(?:realtimeEvent|callEvent)\s*\{\s*Type:\s*"([^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/publishCallEvent\([^\n]*?,\s*"(call\.[^"]+)"/g))evt(q[1],f);
  for(const q of s.matchAll(/\.Publish\([^\n]*?,\s*\x60\{"type":"([^"]+)"/g))evt(q[1],f);
@@ -33,7 +34,7 @@ if(bad.length)throw Error('No matching gateway proxy: '+bad);
 const counts={};for(const [,q] of sorted)counts[q.svc]=(counts[q.svc]||0)+1;
 
 
-const tally=n=>Object.fromEntries(Object.entries(n).sort()); const N=routes.size; const rawTypes=[...events.keys()].sort();
+const N=routes.size; const rawTypes=[...events.keys()].sort();
 
 // Gateway aggregate health chooses the status in a local variable and passes
 // it to writeJSON; the generic literal-call scanner cannot see that status.
@@ -41,18 +42,29 @@ const gatewaySource=src['backend/cmd/gateway/main.go'];
 if (/code\s*=\s*http\.StatusServiceUnavailable\b/.test(gatewaySource)&&/writeJSON\(w,\s*code,/.test(gatewaySource))err.gateway.add(status.StatusServiceUnavailable);
 const oa=j('openapi.json'), ai=j('realtime.asyncapi.json'), api=read('API_CATALOG.md'), re=read('REALTIME_EVENT_CATALOG.md'), er=read('ERROR_CATALOG.md');
 const spec=new Map(Object.entries(oa.paths).flatMap(([p,ops])=>Object.entries(ops).map(([m,q])=>[m.toUpperCase()+' '+p,q])));
-const catalog=new Map([...api.matchAll(/^\| (GET|POST|PATCH|PUT|DELETE) \| (\/api\/[^ ]+) \| \[[^\]]+\]\(\.\.\/\.\.\/([^)]+)\) \|$/gm)].map(q=>[q[1]+' '+q[2],q[3]]));const ids=[...spec.values()].map(q=>q.operationId);
+const catalog=new Map([...api.matchAll(/^\| (GET|POST|PATCH|PUT|DELETE) \| (\/api\/[^ ]+) \| \[[^\]]+\]\(\.\.\/\.\.\/([^#)]+)#L\d+\) \|$/gm)].map(q=>[q[1]+' '+q[2],q[3]]));const ids=[...spec.values()].map(q=>q.operationId);
 const diff=(a,b)=>[...[...a].filter(k=>!b.has(k)),...[...b].filter(k=>!a.has(k))];
 const failures=[...diff(new Set(routes.keys()),new Set(spec.keys())),...diff(new Set(routes.keys()),new Set(catalog.keys()))];
 for(const [id,q] of routes) if(spec.get(id)?.['x-source']!==q.f||catalog.get(id)!==q.f)failures.push('source mismatch '+id);
 for(const [id,q] of spec){const p=id.split(' ')[1], names=[...p.matchAll(/\{([^}]+)\}/g)].map(q=>q[1]);for(const n of names)if(!q.parameters?.some(v=>v.name===n&&v.in==='path'&&v.required===true))failures.push('path parameter '+id+' '+n);}
+for(const [id,op] of spec){
+  const line=op['x-source-line'], source=src[op['x-source']];
+  if(!Number.isInteger(line)||line<1||!source?.split('\n')[line-1]?.trim())failures.push('source line '+id);
+  const [method,route]=id.split(' ');
+  if(!api.includes('| '+method+' | '+route+' | [')||!api.includes('../../'+op['x-source']+'#L'+line+')'))failures.push('catalog location '+id);
+}
+for(const [svc,count] of Object.entries(counts)){
+  if(!api.includes('### '+svc+' ('+count+')'))failures.push('service count '+svc);
+}
+if(!api.includes(N+' operations across '+Object.keys(oa.paths).length+' path templates'))failures.push('catalog totals');
+if(!re.includes('### '+rawTypes.length+' update types'))failures.push('event count');
 if(new Set(ids).size!==ids.length)failures.push('duplicate operationId');
 const norm=x=>x.replace(/\{[^}]+\}/g,'{}');if(new Set(Object.keys(oa.paths).map(norm)).size!==Object.keys(oa.paths).length)failures.push('equivalent path templates');
 failures.push(...diff(new Set(rawTypes),new Set(ai.components.messages.ChatUpdate['x-observed-types'])));
-failures.push(...diff(new Set(rawTypes),new Set([...re.matchAll(/^\| ([a-z]+(?:\.[a-z0-9-]+)*) \| \[/gm)].map(q=>q[1]))));
+failures.push(...diff(new Set(rawTypes),new Set([...re.slice(re.indexOf('### ')).matchAll(/^\| ([a-z-]+(?:\.[a-z0-9-]+)*) \| \[/gm)].map(q=>q[1]))));
 for(const [svc,name] of Object.entries({auth:'Auth',chat:'Chat',feed:'Feed',call:'Call',translate:'Translation',gateway:'Gateway'})){const line=er.match(new RegExp('^\\| '+name+' \\| ([0-9, ]+) \\|$','m'));failures.push(...diff(err[svc],new Set((line?.[1]??'').split(/,\s*/).filter(Boolean).map(Number))).map(n=>name+' '+n));}
 
-const chatStream=src['backend/cmd/chat/main.go'];
+const chatStream=src['backend/cmd/chat/realtime.go'];
 const observedFrames=new Set([...chatStream.matchAll(/"event: ([a-z-]+)\\ndata:/g)].map(m=>m[1]));
 const documentedFrames=new Set(Object.values(ai.components.messages).map(m=>m.name));
 failures.push(...diff(observedFrames,documentedFrames).map(f=>'SSE frame: '+f));
@@ -80,7 +92,7 @@ const schemaDocs=fs.readFileSync('docs/04-backend/DATABASE_SCHEMA.md','utf8');
 const valuesOn=(doc, prefix)=>new Set([...(doc.split(/\r?\n/).find(line=>line.startsWith(prefix))||'').matchAll(/`([a-z_][a-z_0-9]*)`/g)].map(q=>q[1]));
 for(const [name,got,want] of [
   ['base tables',valuesOn(schemaDocs,'Base table names ('),baseTables],
-  ['migration-added tables',valuesOn(schemaDocs,'Additional table names introduced'),addedTables],
+  ['migration-added tables',valuesOn(schemaDocs,'Additional table names ('),addedTables],
 ]){
   failures.push(...diff(got,want).map(k=>name+': '+k));
 }

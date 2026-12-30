@@ -1,21 +1,35 @@
 ---
 document_id: BE-MKT-001
-title: Marketplace Backend Foundation
-version: 1.0.0
+title: Marketplace Orders and Cart
+version: 1.1.0
 status: Draft
 owner: Commerce Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# Marketplace Backend Foundation
+# Marketplace Orders and Cart
 
-## Tóm tắt
+## Summary
 
-Phần nền hiện tạo nháp, công bố, xử lý giỏ và lưu yêu cầu đơn. Trạng thái chờ cấu hình thanh toán không tạo giao dịch thật. Chưa suy diễn AI đăng bán, vận chuyển hay hoàn tiền.
+The server creates order requests. A stored request does not establish payment or stock reservation.
 
-## 1. Status
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/feed/marketplace.go:67](../../backend/cmd/feed/marketplace.go#L67).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Product and order | Separate IDs | Buyer or seller view | Reconcile from server | before and limit in marketPage |
+
+### Proposed changes
+
+Reconcile an ambiguous checkout before retrying. Keep the original key for the same operation. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Status
 
 Marketplace is a subdomain implemented inside the Feed service. The committed source contains a backend foundation for product drafts, publishing, listing, cart management and pending-payment order requests.
 
@@ -90,6 +104,11 @@ Before commercial launch, the product owner must approve:
 
 See [Point/Coin product specification](POINT_COIN_PRODUCT_SPEC.md) for a separate economic feature proposal. Marketplace payment must not assume Coin is the chosen payment rail.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Change the price after opening the cart. Verify the [checkout result](../../backend/cmd/feed/marketplace.go#L91) against the server quote. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

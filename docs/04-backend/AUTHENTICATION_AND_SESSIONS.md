@@ -1,21 +1,35 @@
 ---
 document_id: BE-AUTH-001
-title: Authentication and Session Management
-version: 1.2.0
+title: Authentication and Sessions
+version: 1.3.0
 status: Draft
 owner: Identity and Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# Authentication and Session Management
+# Authentication and Sessions
 
-## Tóm tắt
+## Summary
 
-Auth quản lý đăng nhập, OTP và phiên. Đối chiếu middleware theo route: xác thực chữ ký JWT và kiểm trạng thái phiên trên server là hai mức khác nhau.
+Auth issues credentials. Session-aware routes also check server-side state.
 
-## 1. Service ownership
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/auth/session.go:41](../../backend/cmd/auth/session.go#L41).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Session | ID and expiry | Account sessions | session-revoked | Single issuance |
+
+### Proposed changes
+
+Keep refresh credentials outside the entity store. Invalidate requests and listeners when a session ends. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Service ownership
 
 Authentication is implemented in backend/cmd/auth and shared backend/internal/authx. Auth service initializes PostgreSQL, Redis, JWT configuration, OTP pepper and the configured email provider.
 
@@ -35,7 +49,7 @@ The exact numeric limits are implementation details and must be rechecked agains
 
 The service exposes login, refresh, logout, current-user, session-status and managed-session operations. Session records are stored in PostgreSQL in auth_sessions. Shared middleware validates authenticated context for protected operations and includes cached session checks backed by Redis.
 
-Clients must treat the server response as authoritative. Ở route dùng middleware kiểm phiên, local state và JWT còn hạn không thay thế kiểm trạng thái phiên. Những route chỉ dùng middleware xác thực JWT, ví dụ [Marketplace](../../backend/cmd/feed/marketplace.go), không được mô tả là kiểm thu hồi phiên giống các route dùng `CachedSessionMiddleware`.
+The server is authoritative. Local session state and a valid JWT cannot replace a session check. Review JWT-only routes separately.
 
 ## 4. E2EE device endpoints
 
@@ -53,7 +67,7 @@ These routes support the experimental E2EE/MLS workstream. Their presence does n
 1. JWT signing secrets and OTP pepper MUST be provided through secure environment configuration.
 2. Email-provider credentials MUST remain server-side.
 3. Verification tokens and login inputs MUST be rate-limited.
-4. Quyền dựa trên phiên đã thu hồi phải bị từ chối ở route dùng middleware kiểm phiên. Điểm chưa bao phủ của JWT-only phải được ghi và xác minh riêng.
+4. Session-aware routes must reject revoked sessions. Document and verify JWT-only exceptions separately.
 5. Session identifiers and tokens MUST NOT be written to application logs.
 6. Desktop credentials MUST use the native vault flow and must not be copied into renderer-managed persistent storage without a reviewed design.
 7. A client must not treat local session restoration as proof that a session remains active.
@@ -94,8 +108,13 @@ See [Test catalog](../07-quality/TEST_CATALOG.md) and [Environment configuration
 
 The [Auth entry point](../../backend/cmd/auth/main.go) registers `GET /api/auth/session/status` under `CachedSessionMiddleware`; it is intended to check validity without refreshing tokens or loading the current-user profile. Revocation behavior depends on the middleware at the route, not on the presence of an Authorization header. Inspect [shared session handling](../../backend/internal/authx/session.go) and [JWT handling](../../backend/internal/authx/jwt.go). Auth has a development JWT fallback and uses its configured JWT secret as the fallback for `OTP_PEPPER`; neither development fallback is an acceptable production configuration. [Environment helper](../../backend/internal/config/config.go).
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
-- 1.2.0 (2026-12-19) — Thêm xoay vòng JWT_SECRET và OTP_PEPPER có hạn chuyển giao.
+Revoke one of two active sessions. Check that the other session continues to work. Test JWT-only routes separately. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.3.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.
+- 1.2.0 (2026-12-19) — Added time-limited rotation for JWT_SECRET and OTP_PEPPER.

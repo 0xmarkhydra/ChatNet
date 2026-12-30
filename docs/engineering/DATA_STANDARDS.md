@@ -1,5 +1,8 @@
 # ChatNet API and data standard
 
+> **Superseded (2026-12-30).** Thay bằng [DATA_CONTRACT_STANDARD](../03-interfaces/DATA_CONTRACT_STANDARD.md) và [ADR-0007](../09-decisions/0007-normalized-entity-contract.md). Giữ lại làm bằng chứng của PR #633. Khi khác nhau, tài liệu thay thế thắng.
+
+
 Status: v1 draft. New endpoints and adapters follow this contract. Existing endpoints stay readable during migration. Breaking response needs versioning, rollout, consumer verification.
 
 ## Scope

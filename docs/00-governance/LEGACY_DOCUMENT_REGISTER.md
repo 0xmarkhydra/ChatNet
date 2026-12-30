@@ -1,29 +1,29 @@
 ---
 document_id: GOV-LEG-001
 title: Legacy Document Register
-version: 1.0.1
+version: 1.1.2
 status: Draft
 owner: Documentation Workstream
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
 # Legacy Document Register
 
-## Tóm tắt
+## Summary
 
-Các tài liệu cũ được giữ để truy lại quyết định và kết quả từng đợt. Bảng dưới đây cho biết mục nào vẫn là hướng dẫn kỹ thuật đang áp dụng, mục nào là đề xuất và mục nào đã có tài liệu thay thế.
+The project retains older documents to trace decisions and results by iteration. The tables distinguish active engineering guidance, proposals and superseded documents.
 
 ## 1. Purpose
 
-Sổ này liên kết hồ sơ lưu trữ, đề xuất và hướng dẫn kỹ thuật tới tài liệu áp dụng theo baseline. Handoff và báo cáo kiểm thử giữ nội dung và mốc cũ. Các liên kết nội bộ trỏ đến thư mục hiện tại.
+This register maps archives, proposals and engineering guidance to documents applicable at the baseline. Handoffs and test reports retain their original content and baselines. Internal links use current directories.
 
-Dùng cột **Phân loại** để phân biệt tài liệu lịch sử, đề xuất và hướng dẫn còn hiệu lực. Cột **Đọc tiếp** dẫn tới mô tả theo mốc mã nguồn của bộ tài liệu mới. Với hướng dẫn còn hiệu lực, link ở cột đó bổ sung ngữ cảnh chứ không thay thế quy tắc gốc.
+Use **Classification** to distinguish historical records, proposals and active guidance. **Read next** points to the current baseline description. For active guidance, these links provide context while the original rules remain in force.
 
 ## 2. Product, security and feature specifications
 
-| Tệp gốc | Phân loại | Đọc tiếp |
+| Original file | Classification | Read next |
 |---|---|---|
 | [BLOCK_USER_CROSS_SERVICE_POLICY.md](../archive/features/BLOCK_USER_CROSS_SERVICE_POLICY.md) | Historical policy and acceptance matrix; retain as source evidence | [Identity, privacy and blocking](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md) |
 | [CALL_LIVE_TRANSLATION_WEB.md](../archive/features/CALL_LIVE_TRANSLATION_WEB.md) | Historical design note; current state re-baselined | [Calls and translation](../04-backend/CALLS_AND_TRANSLATION.md), [AI/call privacy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md) |
@@ -38,8 +38,10 @@ Dùng cột **Phân loại** để phân biệt tài liệu lịch sử, đề x
 
 ## 3. Platform and engineering documents
 
-| Tệp gốc | Phân loại | Đọc tiếp |
+| Original file | Classification | Read next |
 |---|---|---|
+| [ENTITY_DATA_BA.md](../engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` still references DATA_STANDARDS and should point to its successor. | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
+| [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
 | [FRONTEND_STRUCTURE.md](../engineering/FRONTEND_STRUCTURE.md) | Detailed navigation map referenced by AGENTS.md. Verify specific paths against the source tree. | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
 | [AI_SKILLS_SETUP.md](../engineering/AI_SKILLS_SETUP.md) | Retain as tool-specific setup guidance | [Agent workflow](AGENT_WORKFLOW.md) |
 | [engineering/FRONTEND_STANDARDS.md](../engineering/FRONTEND_STANDARDS.md) | Active project guidance; remains applicable | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
@@ -47,13 +49,13 @@ Dùng cột **Phân loại** để phân biệt tài liệu lịch sử, đề x
 | [engineering/AGENT_FILE_OWNERSHIP.md](../engineering/AGENT_FILE_OWNERSHIP.md) | Active concurrency and file ownership policy | [Agent workflow](AGENT_WORKFLOW.md) |
 | [engineering/UI_SKILL_ORCHESTRATION.md](../engineering/UI_SKILL_ORCHESTRATION.md) | Active UI skill dispatch policy | [Agent workflow](AGENT_WORKFLOW.md) |
 
-### Báo cáo chuyển đổi Flutter
+### Flutter conversion reports
 
-[Chat/PWA](../archive/flutter/flutter-chat-pwa-parity.md), [Danh bạ](../archive/flutter/flutter-contacts-pwa-parity.md), [bước 2](../archive/flutter/flutter-migration-step2.md), [bước 3](../archive/flutter/flutter-migration-step3.md) và [bước 4](../archive/flutter/flutter-migration-step4.md) là các ghi nhận theo đợt. Tra [Flutter client](../05-clients/MOBILE_FLUTTER.md) trước khi dùng chúng để đánh giá hiện trạng theo baseline.
+[Chat/PWA](../archive/flutter/flutter-chat-pwa-parity.md), [Contacts](../archive/flutter/flutter-contacts-pwa-parity.md), [step 2](../archive/flutter/flutter-migration-step2.md), [step 3](../archive/flutter/flutter-migration-step3.md) and [step 4](../archive/flutter/flutter-migration-step4.md) document individual iterations. Consult [Flutter client](../05-clients/MOBILE_FLUTTER.md) before using them to assess the current baseline.
 
 ## 4. Desktop documents
 
-| Tệp gốc | Phân loại | Đọc tiếp |
+| Original file | Classification | Read next |
 |---|---|---|
 | [desktop/README.md](../archive/desktop/README.md) | Historical index; current desktop state is documented separately | [Electron desktop](../05-clients/DESKTOP_ELECTRON.md) |
 | [desktop/01_PRODUCT_SCOPE.md](../archive/desktop/01_PRODUCT_SCOPE.md) | Historical PRD; contains planned-state wording that predates implementation | [Electron desktop](../05-clients/DESKTOP_ELECTRON.md), [Feature status](../01-product/FEATURE_STATUS_REGISTER.md) |
@@ -67,24 +69,46 @@ Dùng cột **Phân loại** để phân biệt tài liệu lịch sử, đề x
 ## 5. Historical handoffs
 
 The following are retained without rewriting their dated execution results:
-- [Agent 1](../archive/agent-handoffs/CHATNET_AGENT1_HANDOFF.md) và [Agent 2](../archive/agent-handoffs/CHATNET_AGENT2_HANDOFF.md).
-- [Hồ sơ Agent 3](../archive/agent-handoffs/agent-3/), [Agent 4](../archive/agent-handoffs/agent-4/) và [Agent 5](../archive/agent-handoffs/agent-5/).
+- [Agent 1](../archive/agent-handoffs/CHATNET_AGENT1_HANDOFF.md) and [Agent 2](../archive/agent-handoffs/CHATNET_AGENT2_HANDOFF.md).
+- [Agent 3 records](../archive/agent-handoffs/agent-3/), [Agent 4](../archive/agent-handoffs/agent-4/) and [Agent 5](../archive/agent-handoffs/agent-5/).
 
 They are historical evidence only. Any PASS, IN_REVIEW, BLOCKED or NOT RUN result applies to the build, branch, environment and date stated inside the handoff.
 
-## 6. Đề xuất Distributed Media
+## 6. Distributed Media proposal
 
-[Hồ sơ Distributed Media](../proposals/distributed-media-storage/README.md) gồm [đặc tả](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_SPEC.md), [bàn giao BA](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_BA_HANDOFF.md) và [ma trận QA](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_QA_MATRIX.md). Đề xuất chưa triển khai, chưa có bằng chứng độ bền và không cấp quyền thu phí thật hoặc xóa dữ liệu S3/R2 production.
+The [Distributed Media records](../proposals/distributed-media-storage/README.md) include the [specification](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_SPEC.md), [BA handoff](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_BA_HANDOFF.md) and [QA matrix](../proposals/distributed-media-storage/CHATNET_DISTRIBUTED_MEDIA_RECOVERY_QA_MATRIX.md). The proposal remains unimplemented. Durability is unverified. It authorizes neither actual charges nor deletion of production S3/R2 data.
 
-Các tệp này đã có ở checkout `3664430`. Hồ sơ và gói ZIP bàn giao được chuyển cùng nhau vào `docs/proposals/distributed-media-storage/`.
+These files existed at checkout `3664430`. The records and handoff ZIP moved together to `docs/proposals/distributed-media-storage/`.
 
-## 7. Tra cứu hồ sơ lưu trữ
+## 7. Archive lookup
 
-- [README thời MVP](../archive/README_MVP.md) — bản chụp từ baseline. README gốc hiện là cổng vào tài liệu mới.
-- [Mục lục lịch sử](../archive/README.md) — handoff, báo cáo batch và ghi chú tính năng được gom theo nhóm trong `docs/archive/`.
+- [MVP README](../archive/README_MVP.md) — baseline snapshot. The root README now serves as the documentation portal.
+- [Historical index](../archive/README.md) — handoffs, batch reports and feature notes grouped under `docs/archive/`.
 
-## Lịch sử thay đổi
+## 8. Retained evidence
 
-- 1.0.1 (2026-11-19) — Phân loại rõ hướng dẫn còn hiệu lực và hồ sơ cũ. Thêm liên kết trực tiếp và đối chiếu các báo cáo Flutter.
+Each entry below is a **retained evidence record, original content and baseline kept**. These records describe specific runs or comparisons. Under [Document Control, section 2.1](DOCUMENT_CONTROL.md#21-exceptions), they retain their original format without controlled-document front matter. Assigning the current source SHA would imply that the checks ran again.
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+| Record | Reason for retention |
+|---|---|
+| [SOCCO_247_BASELINE_20261220](../06-security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
+| [SOCCO_129_DESKTOP_SMOKE_20261220](../07-quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
+| [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../07-quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
+| [SOCCO_144_WEB_CI_8FD4C409](../07-quality/SOCCO_144_WEB_CI_8FD4C409.md) | Web and Tailwind CI evidence tied to commit `8fd4c409`. |
+| [SOCCO_229_GO_CHARACTERIZATION_20261220](../07-quality/SOCCO_229_GO_CHARACTERIZATION_20261220.md) | Go characterization results tied to the compared revisions. |
+| [SOCCO_243_REGRESSION_20261220](../07-quality/SOCCO_243_REGRESSION_20261220.md) | Integration regression results for the recorded run on 2026-12-20. |
+| [SOCCO_243_REGRESSION_8FD4C409](../07-quality/SOCCO_243_REGRESSION_8FD4C409.md) | Separate regression results tied to commit `8fd4c409`. |
+
+The [historical documentation audit](../07-quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
+
+## Change history
+
+- 1.1.2 (2026-12-30) — Registered seven historical evidence records and documented the audit baseline exception.
+
+- 1.1.1 (2026-12-30) — Translated the document into English.
+
+- 1.1.0 (2026-12-30) — Recorded the superseded data standards from PR #633, both architecture reviews and their successors.
+
+- 1.0.1 (2026-11-19) — Distinguished active guidance from historical records. Added direct links and cross-checked Flutter reports.
+
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.

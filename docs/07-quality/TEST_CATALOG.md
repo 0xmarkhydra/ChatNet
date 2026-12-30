@@ -1,21 +1,25 @@
 ---
 document_id: QA-CAT-001
-title: ChatNet Test and Check Catalog
-version: 1.0.1
+title: Test and Check Catalog
+version: 1.1.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
-# ChatNet Test and Check Catalog
+# Test and Check Catalog
 
-## Tóm tắt
+## Summary
 
-Đây là danh mục lệnh và file kiểm, không phải kết quả. Chọn lệnh theo rủi ro, dùng PostgreSQL/Redis cách ly cho integration và ghi rõ fixture/test thật.
+Package manifests and platform workflows own the executable checks.
 
-## 1. Frontend commands
+## 1. Scope and audience
+
+Test engineers, reviewers and release owners. Source reference: [frontend/package.json:18](../../frontend/package.json#L18).
+
+## 1.1.Frontend commands
 
 Run from frontend/. The scripts below are defined in frontend/package.json at the stated baseline.
 
@@ -139,7 +143,12 @@ When package scripts or workflow commands change, update this catalog from packa
 | Flutter Web and policy | [Flutter workflow](../../.github/workflows/flutter-web-ci.yml), [mobile policy workflow](../../.github/workflows/mobile-policy-ci.yml) | Workflow definitions; execution evidence is separate. |
 | Web static and localization | [Package manifest](../../frontend/package.json) | Also includes `check:i18n`, `check:design-system`, `check:tailwind-policy` and `check:authedapp-growth`. |
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Verify command availability and tool versions. Report skipped tests separately from passing tests. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

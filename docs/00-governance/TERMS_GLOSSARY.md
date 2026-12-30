@@ -1,54 +1,85 @@
 ---
 document_id: GOV-TERM-001
-title: ChatNet Terms and Glossary
-version: 1.0.0
+title: ChatNet Glossary
+version: 2.0.1
 status: Draft
 owner: Engineering Governance
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
-# ChatNet Terms and Glossary
+# ChatNet Glossary
 
-## Tóm tắt
+## Summary
 
-Dùng cùng cách gọi giữa Product, Dev và QA. Ba phân biệt quan trọng là Web/PWA khác Flutter native, pilot khác production và tạo yêu cầu đơn khác hoàn tất thanh toán.
+Product, Development and QA share these terms. Distinguish Web/PWA from native Flutter, pilot from production, order creation from payment completion, and objects from viewer-specific relationships.
 
-| Term | Meaning in ChatNet documentation |
+## 1. Scope and audience
+
+These definitions apply throughout `docs/`. Each term has one meaning. Add new terms here before using them in requirements.
+
+## 2. Products and components
+
+| Term | Meaning |
 |---|---|
-| ChatNet / Sovo | Project and product codebase. Source packages may still use the soco identifier. |
+| ChatNet / Sovo | The project and its product source code. Some packages retain the identifier `soco`. |
 | Web | React application served by the Web deployment. |
-| PWA | Web application with install/update/offline capabilities; not equivalent to a native mobile app. |
-| Desktop | Electron shell hosting the shared frontend and exposing a constrained native bridge. |
-| Mobile client | Flutter source under mobile/; source presence does not establish store publication or production support. |
-| Gateway | Go HTTP reverse proxy that routes public API paths to internal services and serves the frontend fallback. |
-| Auth service | Go service responsible for registration, login, session lifecycle and E2EE device/key-package endpoints. |
-| Chat service | Go service responsible for messaging, conversations, groups, identity/social graph, preferences, media access and realtime events. |
-| Feed service | Go service responsible for posts, comments, reactions, stories, moderation and marketplace endpoints. |
-| Call service | Go service responsible for call lifecycle, LiveKit credentials, participant state and call translation sessions. |
-| Translation service | Go service that proxies text/UI translation to a configured AI provider without exposing provider credentials to the client. |
-| E2EE | End-to-end encryption: plaintext is intended to be available only to participating endpoints. |
-| MLS | Messaging Layer Security, specified by IETF RFC 9420. |
-| Pilot | Explicitly limited experiment; not a default, production-ready or generally available feature. |
-| SSE | Server-Sent Events; server-to-client event stream over HTTP. |
-| Presence | Ephemeral online/activity state, currently associated with Redis TTL behavior. |
-| Read receipt | Server-tracked read progress for a conversation or channel. |
-| Presigned URL | Time-limited object-storage URL that grants a scoped upload/download operation. |
-| Relay object | Temporary server/object-storage copy used to transfer media. |
-| Storage Node | Proposed opt-in peer device for distributed storage; not implemented in the current source baseline. |
-| Point / Coin | Product concepts described in a specification; no Point/Coin ledger tables are present in the inspected schema baseline. |
-| Marketplace | Feed-service subdomain with product drafts, publishing, cart and order-pending endpoints; payment is not configured by the current schema evidence. |
-| Implemented | Behavior exists in the named source baseline. Does not imply tested, deployed or production-ready. |
-| Tested | A named test has been executed against a stated commit/build and environment. |
-| Deployed | A build has been installed in a named environment and its deployment is evidenced. |
-| Production Ready | All release, security, operational and acceptance gates for the stated scope have been satisfied and approved. |
-| NOT RUN | Verification has not been executed or no trustworthy execution evidence is available. |
-| BLOCKED | A prerequisite, environment, approval or implementation dependency prevents verification or release. |
-| ADR | Architecture Decision Record: a durable record of context, decision, alternatives and consequences. |
+| PWA | Installable Web application with updates and partial offline support. Its capabilities differ from a native application. |
+| Desktop | Electron shell running the shared frontend with a restricted native bridge. |
+| Flutter app | Source under `mobile/`, progressing toward a release candidate. Source availability does not establish store release. |
+| Gateway | Go reverse proxy that routes `/api/*` to internal services and serves the frontend. |
+| Auth | Service for registration, login, sessions, devices and E2EE key packages. |
+| Chat | Service for messages, conversations, groups, social relationships, preferences, media access and realtime delivery. |
+| Feed | Service for posts, comments, reactions, stories, moderation, marketplace and travel. |
+| Call | Service for call lifecycle, LiveKit details, participants and call interpretation. |
+| Translation | Service that forwards translation requests to providers while keeping provider keys off clients. |
+
+<a id="3-dữ-liệu-và-đồng-bộ"></a>
+
+## 3. Data and synchronization
+
+| Term | Meaning |
+|---|---|
+| Has | Ordered IDs for a query scoped to an account and viewer, such as a friends list. |
+| Object | Data keyed by type and ID. Global objects (user profiles) remain separate from viewer-specific relationships (friendship status). |
+| State | Temporary state with an expiry, such as presence, typing and upload progress. Neither persistent nor versioned. |
+| Sync | Synchronization metadata including versions, revisions, cursors and mutation results. |
+| Envelope | Standard response structure with `has` / `object` / `changes` / `removed` / `meta`. See the [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). |
+| `version` | Monotonically increasing object number used to discard stale data. |
+| `revision` | Monotonically increasing number for a list or relationship, distinct from object `version`. |
+| Pagination cursor | Opaque string identifying the next page position. Clients do not parse it. |
+| `syncCursor` | Position in a user’s event stream used to resume delivery. |
+| Snapshot | Complete list response at a point in time. Unversioned snapshots stay outside the live store. |
+| Delta | Response containing only changes since the client’s known cursor or version. |
+| Tombstone | Versioned removal record that prevents older data from restoring an object. Reasons include `deleted` and `revoked`. |
+| Revocation | A viewer loses access to an object. The client must remove all related projections. The object itself can still exist. |
+| Projection | Viewer-specific client representation of server data. The server remains authoritative. |
+| Session-scoped store | Client store bound to an authenticated session. Destroy it on logout, account change or access loss. |
+| Generation | Number assigned to a load by the client adapter. Discard responses from older generations. |
+| Live store | Store accepting only versioned objects. |
+| Transactional outbox | Table recording events in the same transaction as business changes. A worker publishes the events to the realtime stream. |
+| Resync | Reloading the affected scope when the client cannot resume the event stream. |
+| Idempotency-Key | Header identifying a write operation so retries can avoid duplicate records. |
+
+## 4. Process and quality
+
+| Term | Meaning |
+|---|---|
+| ADR | Architecture Decision Record. Captures context, decision, alternatives and consequences. |
 | SRS | Software Requirements Specification. |
-| V&V | Verification and Validation: conformance to specified requirements and fitness for intended use. |
+| V&V | Verification and Validation. Checks conformance to specifications and fitness for intended use. |
+| Baseline | Source commit used for verification. The previous baseline was `5e23db61`. |
+| PASS / FAIL / NOT RUN / BLOCKED | Verification outcomes. BLOCKED indicates a prerequisite, environment, approval or dependency prevents verification or release. |
+| Pilot | Limited trial without a production commitment. |
 
-## Lịch sử thay đổi
+## 5. Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Section 3 draws on [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md) and [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md). Most concepts in section 3 remain unimplemented at the baseline.
+
+## Change history
+
+- 2.0.1 (2026-12-30) — Translated the document into English.
+
+- 2.0.0 (2026-12-30) — Rewrote the glossary in Vietnamese, added data and synchronization terms, and updated the baseline.
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.

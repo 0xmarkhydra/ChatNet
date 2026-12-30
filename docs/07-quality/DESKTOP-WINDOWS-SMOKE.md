@@ -1,24 +1,42 @@
-# Kiểm thử gói Desktop Windows
+---
+document_id: QA-DESK-SMOKE-001
+title: Windows Desktop Smoke Test
+version: 1.0.0
+status: Draft
+owner: Quality Engineering
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
+normative_basis: "ISO/IEC/IEEE 29119-3:2021"
+---
 
-SOCCO-129. Ngày 20/12/2026. Source ứng dụng tại `fc932eb0`.
-Windows x64, Node 24.21.0, Electron 45.1.0.
+# Windows Desktop Smoke Test
 
-| Kiểm tra | Kết quả |
-| --- | --- |
-| `npm test --prefix desktop` | PASS 83, FAIL 0, SKIP 1. Ca symlink bị bỏ qua. |
-| `npm run build --prefix desktop` | PASS. Tạo ứng dụng đóng gói `win-unpacked`. |
-| `npx electron-builder --win --x64 --publish never` trong `desktop/` | PASS. Tạo bộ cài NSIS nội bộ, chưa ký. |
-| `node frontend/scripts/desktop-shell-smoke.mjs` | PASS trên ứng dụng đóng gói. |
-| `npm run manifest:internal --prefix desktop` | PASS. Ghi SHA-256 của bộ cài. |
+## Summary
 
-Smoke kiểm tra sandbox, IPC, kho khóa hệ điều hành, trạng thái cửa sổ và lưu
-trữ qua lần khởi động lại. Dùng profile thử riêng. Lần chạy đầu hết thời gian
-chờ do màn hình dùng ngôn ngữ hệ thống. Script hiện đặt tiếng Việt cho ca
-kiểm tra nhãn hộp thoại.
+Historical SOCCO-129 evidence from 2026-12-20. The tested application source was fc932eb0 on Windows x64, Node 24.21.0 and Electron 45.1.0.
 
-Bộ cài `Sovo-0.1.0-win-x64.exe` có SHA-256
-`864bd98bc84147f26b39d75211f09ff22ae9b3583b672dbeb1c47ea41cdf1531`.
-Không lưu bộ cài trong Git.
+## 1. Scope and audience
 
-Chưa chạy cài đặt từ NSIS, kiểm tra chữ ký, tài khoản thật, chat, gọi điện
-hoặc thông báo hệ điều hành. macOS chưa chạy trên máy này.
+Test engineers, reviewers and release owners. Source reference: [desktop/src/main.cjs:157](../../desktop/src/main.cjs#L157).
+
+## 2. Recorded results
+
+| Command | Historical result |
+|---|---|
+| `npm test --prefix desktop` | 83 passed, 0 failed, 1 symlink test skipped |
+| `npm run build --prefix desktop` | PASS, win-unpacked output |
+| `npx electron-builder --win --x64 --publish never` in desktop/ | PASS, internal unsigned NSIS installer |
+| `node frontend/scripts/desktop-shell-smoke.mjs` | PASS against the packaged app |
+| `npm run manifest:internal --prefix desktop` | PASS, installer digest recorded |
+
+The isolated profile covered sandboxing, IPC, the OS credential vault, window state and restart persistence. The first dialog check timed out under the system locale. The test then selected Vietnamese for the label check.
+
+Sovo-0.1.0-win-x64.exe SHA-256: `864bd98bc84147f26b39d75211f09ff22ae9b3583b672dbeb1c47ea41cdf1531`. The installer is outside Git.
+
+## Verification and limitations
+
+NSIS installation, signing, live accounts, chat, calls, OS notifications and macOS were outside the recorded run. Current build: NOT RUN.
+
+## Change history
+
+- 1.0.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.

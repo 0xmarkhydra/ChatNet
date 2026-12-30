@@ -1,90 +1,93 @@
 ---
 document_id: GOV-BASE-001
 title: Documentation Baseline and Change Control
-version: 1.0.0
+version: 2.0.1
 status: Draft
-owner: Documentation Workstream
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+owner: Engineering Governance
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
 # Documentation Baseline and Change Control
 
-## Tóm tắt
+## Summary
 
-Nhánh tài liệu mô tả commit nền, không trộn thay đổi chưa commit của checkout khác. Khi baseline đổi, đối chiếu lại route, migration, IPC, CI và trạng thái phát hành.
+The documentation describes a fixed source commit. It excludes uncommitted changes from other checkouts. The current baseline is `a868c2c7`, combining `sub-main@5e23db61` with six branches merged on 2026-12-30. Recheck routes, migrations, IPC, CI and release status when the baseline changes.
 
-## 1. Documentation worktree
+## 1. Scope and audience
+
+This policy defines the baseline, source precedence and procedures for changing the baseline. It applies to authors and reviewers.
+
+## 2. Current baseline
 
 | Field | Value |
 |---|---|
-| Branch | docs/ieee-standardization |
-| Worktree | `D:\06-work\ChatNet\.worktrees\docs-ieee-standardization` |
-| Base branch | toan-nguyen-dev |
-| Base commit | 40c1f1b35958ee22c1278986bf82ff57520137a1 |
-| Work scope | Documentation files and project README only |
-| Integration state | Documentation integrated locally into `toan-nguyen-dev` from reviewed snapshot `ef9e741`. No push or release was performed as part of this integration. |
+| Source branch | `sub-main` |
+| Commit | `a868c2c7182a1fbb1321e57047820b256cd67005`. Base `sub-main@5e23db61` (merge of PR #632) plus merges of `docs/api-data-standard` (PR #633), `fix/plane-agent-168`, `fix/plane-agent-170-seller`, `fix/plane-agent-172`, `fix/web-proxy-dns` and `fix/auth-test-cleanup`. |
+| Documentation branch | `docs/entity-data-architecture-report` |
+| Current scope | Rewrite the documentation using the ISO/IEC/IEEE framework and incorporate the Has/Object/State/Sync data standard. |
+| Unmerged branches | `origin/refactor/solid` (mobile and backend conflicts), `origin/docs/sovo-threads-feed-travel-badges-design` (conflict in `docs/design/ChatNet-Mobile.figcraft`). Awaiting the owner’s decision. |
+| Integration | The user authorizes commits and pushes to `sub-main` only and excludes `main`. |
 
-## 2. Source-state snapshot at work start
+### 2.1 Older baselines still in use
 
-Baseline này là commit nguồn cố định của nhánh tài liệu, không phải snapshot của checkout đang sửa dở. Lúc tiếp tục công việc, checkout chính ở `toan-nguyen-dev@3664430` và có thay đổi sẵn trong `AGENTS.md`. Checkout thử nghiệm tách `HEAD@40c1f1b` có các thay đổi Backend, Frontend, Desktop và test chưa commit. Các thay đổi đó không được sao chép vào worktree tài liệu, không dùng làm bằng chứng của baseline.
+Documents retaining earlier baselines on 2026-12-30 and the reasons for retention
 
-### 2.1 Chênh lệch với checkout phát triển
-
-Mốc đối chiếu là `toan-nguyen-dev@3664430d8e70afc1e1889c9e86882ca92dffecbc`. Đây là một commit khác, **không** phải baseline của đặc tả, không phải trạng thái chưa commit và không phải bằng chứng đã triển khai. Bảng dưới đây chỉ ghi phần chênh lệch Feed được rà soát trong đợt này.
-
-| Thay đổi có ở commit đối chiếu | Route hoặc hành vi thay đổi | Migration bổ sung theo thứ tự thực thi |
+| Document | Baseline | Reason for deferred verification |
 |---|---|---|
-| Text Story | `POST /api/stories` hỗ trợ nội dung chữ. `GET /api/stories?includeText=true` đưa Story chữ vào kết quả. Hai route đã có ở baseline, nhưng hành vi này chưa có. | `016_text_stories.sql` |
-| Đăng lại bài | `POST /api/posts/{id}/repost`, `DELETE /api/posts/{id}/repost` | `017_feed_reposts.sql` |
-| Thích bình luận | `PUT /api/posts/{id}/comments/{commentId}/like`, `DELETE /api/posts/{id}/comments/{commentId}/like` | `018_comment_likes.sql` |
+| [USE_CASES](../01-product/USE_CASES.md) | `40c1f1b` | Product needs to reconfirm workflows after 2,109 commits. Time did not permit a step-by-step review. [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) provides a more recent data review. |
 
-Nguồn đối chiếu Git là `backend/cmd/feed/main.go`, `backend/internal/database/migrate.go` và các file SQL được nhúng tại hai SHA. Xem [danh mục HTTP](../03-interfaces/API_CATALOG.md#6-feed-service) và [trình tự migration](../04-backend/DATABASE_MIGRATIONS.md#2-embedded-migration-sequence) cho riêng baseline `40c1f1b`. Trước khi dùng bộ tài liệu để nghiệm thu `3664430` hoặc commit mới hơn, cần cập nhật baseline và rà lại toàn bộ bề mặt ở mục 6, không chỉ bốn route này.
+Outside this table, documents assigned to Ufo (03 except two files, 04–08) record individual baselines in their front matter.
 
-## 3. Source authority
+Documents awaiting review retain `40c1f1b` (2026-11-19) or `16071abb` (2026-12-15) in their front matter. Each document must identify the baseline it actually covers. Do not assume earlier findings apply to `5e23db61`.
 
-For statements in this documentation set:
-1. The baseline commit above is the reproducible implementation reference.
-2. Code and tests in the baseline outrank old prose documentation.
-3. Uncommitted work is recorded as an observation only and MUST NOT be presented as part of the committed baseline.
-4. Product-owner decisions in historical specifications may define intended product behavior, but MUST be labeled separately from implementation state.
-5. Deployment and production readiness require environment-specific evidence not established by a local source checkout.
+## 3. Source precedence
 
-## 4. Documentation-only boundary
+1. Code and tests at the baseline.
+2. Owner decisions recorded in the [approval register](APPROVAL_REGISTER.md) or approved ADRs.
+3. Documentation verified against the baseline.
+4. Legacy documents, handoffs and proposals.
 
-This workstream may create or revise:
-- README.md;
-- Markdown and descriptive interface specifications under docs/;
-- documentation indexes and architecture diagrams embedded as Mermaid.
+Record uncommitted changes only as observations. They MUST NOT appear as baseline facts. Production readiness requires evidence from the relevant environment. A local checkout alone cannot establish it.
 
-It MUST NOT modify application source, tests, package manifests, migrations, Dockerfiles, workflows, environment files, secrets, generated assets or runtime configuration.
+## 4. Scope boundaries
 
-No staging, commit, push, merge, deployment or production action is implied by this document.
+This effort covers only `README.md`, Markdown and interface specifications under `docs/`, indexes and Mermaid diagrams. Authors MUST NOT modify application code, tests, package manifests, migrations, Dockerfiles, workflows, environment files, secrets or runtime configuration. Documentation alone implies no staging, commit, push, merge, deployment or production action.
 
-## 5. Change-control record
+<a id="5-nhật-ký-thay-đổi-baseline"></a>
+
+## 5. Baseline change log
 
 | Date | Change | Baseline / evidence |
 |---|---|---|
-| 2026-11-19 | Confirmed isolated documentation worktree | docs/ieee-standardization at 40c1f1b |
-| 2026-11-19 | Started IEEE/ISO/IEC/IEEE documentation standardization | User approval in ChatNet conversation |
-| 2026-11-19 | Recorded Feed drift without changing the documentation baseline | Git diff `40c1f1b` → `3664430` |
+| 2026-11-19 | Began ISO/IEC/IEEE documentation standardization | `40c1f1b`, branch `docs/ieee-standardization` |
+| 2026-11-19 | Recorded Feed differences without changing the baseline | Git diff from `40c1f1b` to `3664430` |
+| 2026-12-15 | Partially rechecked architecture, security and interfaces | `16071abb` |
+| 2026-12-30 | Unified documentation and added ADR-0007 through ADR-0009 and the data contract standard | Checked at `5e23db61` |
+| 2026-12-30 | Merged six branches at the user’s request and changed the baseline | `a868c2c7`. Rechecked cited source files affected by the merges. |
 
-The final documentation review kept the source baseline unchanged. See the [handoff record](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md#bàn-giao-review-tài-liệu) for the distinction between document checks and product acceptance.
+## 6. Changing the baseline
 
-## 6. Re-baselining
+When integrating source changes, update the baseline commit and recheck the following items.
 
-When source changes are integrated, update the baseline commit and recheck:
-- backend service routes and authorization middleware;
-- database schema and migration sequence;
-- frontend feature boundaries and API clients;
-- desktop IPC and native security controls;
-- mobile source and build status;
-- CI workflows and test scripts;
-- feature status and residual security risks.
+- Service routes and authorization middleware. Run `node docs/03-interfaces/verify-inventory.cjs`.
+- Database schema and migration order.
+- Frontend feature boundaries and API clients.
+- Desktop IPC and native security controls.
+- Flutter source and build status.
+- CI workflows and test scripts.
+- Feature status and residual security risks.
 
-A document that has not been rechecked against a later code baseline MUST identify its older baseline.
+Documents awaiting verification against the new baseline MUST retain their previous baseline in the front matter.
 
-## Lịch sử thay đổi
+## 7. Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Search `docs/` for `baseline_commit:` to list active baselines. Verify `5e23db61` with `git log -1 5e23db61`.
+
+## Change history
+
+- 2.0.1 (2026-12-30) — Translated the document into English.
+
+- 2.0.0 (2026-12-30) — Rewrote the document in Vietnamese. Changed the baseline to `5e23db61` and added source precedence and the baseline change log.
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.

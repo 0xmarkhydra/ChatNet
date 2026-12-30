@@ -1,19 +1,19 @@
 ---
 document_id: ARC-CTX-001
 title: ChatNet System Context
-version: 1.0.1
+version: 1.0.3
 status: Draft
 owner: System Architecture
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: ISO/IEC/IEEE 42010:2022
 ---
 
 # ChatNet System Context
 
-## Tóm tắt
+## Summary
 
-Người dùng có ba cách tiếp cận từ source. ChatNet kiểm quyền ở service dù request được định tuyến qua Gateway. LiveKit, storage, email, push và AI là ranh giới ngoài cần kiểm riêng theo môi trường.
+Users reach the system through three clients in the source. ChatNet checks authorization in each service even though requests are routed through the Gateway. LiveKit, storage, email, push and AI are external boundaries that must be checked per environment.
 
 ## 1. Purpose
 
@@ -31,7 +31,10 @@ End users interact through Web/PWA, Electron Desktop or the Flutter client sourc
 
 The services use PostgreSQL for durable records, Redis for realtime and ephemeral coordination, and S3-compatible object storage for media. The Call service integrates with LiveKit. Push uses OneSignal. Registration uses a configured email provider. Translation uses a server-configured AI provider.
 
-## Ranh giới triển khai và phụ thuộc
+Detailed diagrams are in the [architecture diagrams](ARCHITECTURE_DIAGRAMS.md).
+
+<a id="ranh-giới-triển-khai-và-phụ-thuộc"></a>
+## Deployment boundary and dependencies
 
 ```mermaid
 flowchart TD
@@ -39,10 +42,10 @@ flowchart TD
     Gateway --> Services["Auth, Chat, Feed, Call, Translate"]
     Services --> Pg["PostgreSQL"]
     Services --> Redis["Redis"]
-    Services --> External["Storage và dịch vụ ngoài"]
+    Services --> External["Storage and external services"]
 ```
 
-Sơ đồ thể hiện API và phụ thuộc từ source. Media trên trình duyệt có thể đi trực tiếp tới object storage hoặc LiveKit theo quyền được backend cấp, không nhất thiết qua Gateway. Đối chiếu [Gateway](../../backend/cmd/gateway/main.go), [runner](../../backend-run.sh) và [deployment view](DEPLOYMENT_ARCHITECTURE.md).
+The diagram shows the API and dependencies found in source. Browser media may go directly to object storage or LiveKit under permissions issued by the backend, not necessarily through the Gateway. Compare with [Gateway](../../backend/cmd/gateway/main.go), [runner](../../backend-run.sh) and [deployment view](DEPLOYMENT_ARCHITECTURE.md).
 
 ## 4. External actors and systems
 
@@ -96,7 +99,9 @@ Distributed peer storage, paid media recovery, Point/Coin ledger operations and 
 
 The authenticated browser or app communicates with ChatNet, not with a newly deployed travel service: the [Gateway](../../backend/cmd/gateway/main.go) routes Feed traffic and [Feed](../../backend/cmd/feed/travel_routes.go) owns Travel Passport and owner updates. [Chat presence notifications](../../backend/cmd/chat/presence.go) invalidate client contact state through the existing realtime boundary; consent and access checks remain backend responsibilities. Neither flow demonstrates deployment or external provider availability.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.3 (2026-12-30) — Translated to English; content unchanged.
+- 1.0.2 (2026-12-30) — Reconciled services and external dependencies with `backend/internal/*` imports at `5e23db61`. Linked the diagram set.
+- 1.0.0 (2026-11-19) — Normalized content and reconciled with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

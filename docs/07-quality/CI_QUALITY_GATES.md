@@ -1,21 +1,25 @@
 ---
 document_id: QA-CI-001
-title: ChatNet CI and Quality Gates
-version: 1.1.1
+title: Continuous Integration Quality Gates
+version: 1.2.0
 status: Draft
 owner: Build and Quality Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-18
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
-# ChatNet CI and Quality Gates
+# Continuous Integration Quality Gates
 
-## Tóm tắt
+## Summary
 
-Phân biệt manifest, workflow, run CI cá nhân, run GitHub và nghiệm thu thiết bị. Xác minh tên script trong package trước khi kết luận workflow có thể chạy trọn.
+Mobile policy checks compare changes with the target revision. The [Web CSS gate](../../.github/workflows/web-pwa-ci.yml#L48) runs independently.
 
-## 1. Workflow inventory
+## 1. Scope and audience
+
+Test engineers, reviewers and release owners. Source reference: [.github/workflows/mobile-policy-ci.yml:25](../../.github/workflows/mobile-policy-ci.yml#L25).
+
+## 1.1.Workflow inventory
 
 The committed source baseline contains four GitHub Actions workflow definitions.
 
@@ -71,13 +75,13 @@ A local test PASS is not GitHub Actions PASS. A workflow file existing is not a 
 - test environment and service versions;
 - skipped/blocked steps.
 
-Runner CI cục bộ và Dockerfile image nằm trong repo tại [scripts/ci](../../scripts/ci/README.md). Cache và kết quả chạy giữ ngoài repo. Lần chạy runner này, lần chạy GitHub Actions và lần smoke trên thiết bị thật phải ghi riêng.
+The [local CI runner](../../scripts/ci/README.md) and its image definition live in the repository. Keep caches and run artifacts outside the checkout. Record local CI, hosted CI and device smoke tests independently.
 
 ## 4. Current workflow caveats
 
-**Đã xử lý (SOCCO-222):** [workflow Desktop](../../.github/workflows/desktop-foundation-ci.yml) gọi `check:desktop-notifications`. Script này từng thiếu trong [frontend/package.json](../../frontend/package.json), nay đã được thêm. Gate cần Chromium của Playwright (`npx playwright install chromium`, workflow đã có bước này). Chưa chạy workflow Ubuntu/macOS/Windows thật.
+**SOCCO-222:** The [desktop workflow](../../.github/workflows/desktop-foundation-ci.yml) invokes check:desktop-notifications from [the frontend manifest](../../frontend/package.json). The workflow installs Playwright Chromium. Hosted OS matrix: NOT RUN.
 
-Gate trình duyệt `check:chat-rail-responsive` và `check:desktop-notifications` từng dừng ở `page.goto` 30 giây khi cache Vite lạnh. Lần tải đầu mất 30-65 giây trên máy Windows có ổ ngoài. Hai script nay cho lần tải đầu thêm thời gian, không đổi assertion.
+Cold Vite startup on Windows with an external drive previously took 30–65 seconds. The chat rail and desktop notification checks allow a longer first navigation while retaining the original assertions.
 
 - Web/PWA workflow branch filters and Desktop workflow branch filters differ.
 - Desktop workflow is scoped to its feature branch and dev PRs; do not assume it runs on every documentation or toan-nguyen-dev branch update.
@@ -99,10 +103,13 @@ Gate trình duyệt `check:chat-rail-responsive` và `check:desktop-notification
 
 When workflow files or package scripts change, update this document and TEST_CATALOG.md. Never weaken or remove a quality gate solely to obtain a green status without documenting the risk and obtaining owner approval.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Record the head and base revisions and each job result. Do not raise baselines to hide failures. Runtime checks: NOT RUN.
 
-- 1.1.0 (2026-12-15) — Ghi đủ bốn workflow, bộ lọc trigger và giới hạn kiểm chứng.
+## Change history
 
-- 1.1.1 (2026-12-18) — Thêm script `check:desktop-notifications`; ghi nguyên nhân timeout lần tải đầu của hai gate trình duyệt; trỏ tới runner và Dockerfile trong scripts/ci.
+- 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.1.0 (2026-12-15) — Documented all four workflows, trigger filters and verification limits.
+- 1.1.1 (2026-12-18) — Added check:desktop-notifications, documented two cold-start browser timeouts and linked the local runner.

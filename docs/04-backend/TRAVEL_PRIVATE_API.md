@@ -1,4 +1,33 @@
-# Private journey API
+---
+document_id: BE-TRAVEL-PRIVATE-001
+title: Private Journey API
+version: 1.0.0
+status: Draft
+owner: Backend Engineering
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
+normative_basis: "RFC 9110"
+---
+
+# Private Journey API
+
+## Summary
+
+Private notes use the original updatedAt value for concurrency checks.
+
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/feed/travel_private.go:137](../../backend/cmd/feed/travel_private.go#L137).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Note | Exact updatedAt | Owner only | travel.updated | travelNoteCursor |
+
+### Proposed changes
+
+Keep the timestamp intact. Do not promote this compatibility mechanism to a system-wide delta cursor. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
 
 The existing travel passport, geography, trip and post check-in contracts are unchanged. Migration 034 extends the canonical `travel_journal_notes` table from migration 033 with version timestamps, and adds owner-only wished places and import receipts. Private notes and wishes are never exposed to visitors. Explicitly shared journal notes retain the existing journal visibility and block rules. The earlier PR-only migration 029 was not released.
 
@@ -55,3 +84,11 @@ Migration 050. Every route returns the full document `{joinRequests, join, poll,
 ## Verification
 
 From the isolated worktree's backend directory: `gofmt -w cmd/feed/travel_private*.go`, `go test ./cmd/feed ./internal/database`. Run the database integration tests with CHATNET_TEST_DATABASE_URL pointing only to a disposable PostgreSQL database; they cover idempotent writes, pagination, validation, and user isolation.
+
+## Verification and limitations
+
+Simulate concurrent edits. Expect a conflict and retained local draft. Check [cursor parsing](../../backend/cmd/feed/travel_private.go#L45). Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.0.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.

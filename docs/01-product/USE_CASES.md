@@ -1,7 +1,7 @@
 ---
 document_id: UC-CHATNET-001
 title: ChatNet Core Use Cases
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Product and Engineering
 baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
@@ -11,9 +11,9 @@ normative_basis: ISO/IEC/IEEE 29148:2018
 
 # ChatNet Core Use Cases
 
-## Tóm tắt
+## Summary
 
-Mỗi kịch bản chỉ áp cho tác nhân có quyền và môi trường cấu hình phù hợp. Với media, call và Marketplace, luôn kiểm nhánh thất bại cùng luồng chính. Liên kết yêu cầu và ca nghiệm thu ở [ma trận](../07-quality/TRACEABILITY_MATRIX.md).
+Each scenario applies only to an authorized actor and a suitably configured environment. For media, calls and Marketplace, always test the failure branch together with the main flow. Requirement and acceptance links are in the [matrix](../07-quality/TRACEABILITY_MATRIX.md).
 
 ## UC-01 — Register and verify an account
 
@@ -161,11 +161,12 @@ Mỗi kịch bản chỉ áp cho tác nhân có quyền và môi trường cấu
 
 **Source:** Restored distributed-media proposal under docs/proposals/distributed-media-storage/.
 
-## Truy vết kịch bản
+<a id="truy-vết-kịch-bản"></a>
+## Scenario traceability
 
-Các liên kết dưới đây dẫn đến yêu cầu đại diện và ca kiểm liên quan. Chúng không khẳng định toàn bộ bước của use case đã được nghiệm thu. Xem các checkpoint liên kết từ [ma trận](../07-quality/TRACEABILITY_MATRIX.md) cho từng yêu cầu.
+The links below lead to representative requirements and related test cases. They do not claim that every step of a use case has been accepted. See the checkpoints linked from the [matrix](../07-quality/TRACEABILITY_MATRIX.md) for each requirement.
 
-| Use case | Yêu cầu liên quan | Ca kiểm liên quan |
+| Use case | Related requirements | Related test cases |
 |---|---|---|
 | UC-01 | [REQ-AUTH-001](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-001), [REQ-AUTH-005](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-005) | [TC-AUTH-001](../07-quality/ACCEPTANCE_CASES.md#tc-auth-001) |
 | UC-02 | [REQ-CHAT-001](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-001), [REQ-CHAT-003](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-chat-003), [NFR-REL-001](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-rel-001) | [TC-CHAT-001](../07-quality/ACCEPTANCE_CASES.md#tc-chat-001), [TC-REL-001](../07-quality/ACCEPTANCE_CASES.md#tc-rel-001) |
@@ -176,8 +177,9 @@ Các liên kết dưới đây dẫn đến yêu cầu đại diện và ca ki�
 | UC-07 | [REQ-CALL-003](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-call-003), [REQ-CALL-004](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-call-004) | [TC-CALL-001](../07-quality/ACCEPTANCE_CASES.md#tc-call-001) |
 | UC-08 | [NFR-PLAT-001](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-plat-001) | [TC-DESK-001](../07-quality/ACCEPTANCE_CASES.md#tc-desk-001) |
 | UC-09 | [REQ-MKT-001](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-mkt-001), [REQ-MKT-006](SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-mkt-006) | [TC-MKT-001](../07-quality/ACCEPTANCE_CASES.md#tc-mkt-001) |
-| UC-10 | Ngoài baseline sản phẩm. [Đặc tả và QA riêng](../proposals/distributed-media-storage/README.md). | Không có ca nghiệm thu sản phẩm ở baseline này. |
+| UC-10 | Outside the product baseline. [Separate specification and QA](../proposals/distributed-media-storage/README.md). | No product acceptance case at this baseline. |
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-30) — Translated to English; content unchanged. Baseline kept at `40c1f1b` (see BASELINE_AND_CHANGE_CONTROL).
+- 1.0.0 (2026-11-19) — Normalized content and reconciled with the baseline.

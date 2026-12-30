@@ -1,5 +1,8 @@
 # ChatNet Entity Data Architecture — BA v1
 
+> **Superseded (2026-12-30).** Thay bằng [DOMAIN_BUSINESS_ANALYSIS](../01-product/DOMAIN_BUSINESS_ANALYSIS.md), [DATA_CONTRACT_STANDARD](../03-interfaces/DATA_CONTRACT_STANDARD.md) và [ADR-0007](../09-decisions/0007-normalized-entity-contract.md). Giữ lại làm bằng chứng của PR #633. Khi khác nhau, tài liệu thay thế thắng.
+
+
 Status: proposed baseline. Goal: one expandable data contract for Web, PWA and Flutter while keeping current APIs unchanged.
 
 ## Business goal

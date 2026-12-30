@@ -1,21 +1,25 @@
 ---
 document_id: UX-STD-001
-title: Sovo Design System and Accessibility
-version: 1.0.1
+title: Design System and Accessibility
+version: 1.1.0
 status: Draft
 owner: Product Design and Frontend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: WCAG 2.2; ISO/IEC 25010:2023
 ---
 
-# Sovo Design System and Accessibility
+# Design System and Accessibility
 
-## Tóm tắt
+## Summary
 
-Tái sử dụng semantic token và component có sẵn. Kiểm keyboard, focus, touch, zoom và reduced motion. Ảnh chỉ xác nhận bố cục nhìn thấy, không thay thế kiểm cây trợ năng.
+Use shared Sovo components and tokens. The latest approved mobile design determines supported screens and states.
 
-## 1. Design system source of truth
+## 1. Scope and audience
+
+Client developers, designers and QA engineers. Source reference: [frontend/package.json:11](../../frontend/package.json#L11).
+
+## 1.1.Design system source of truth
 
 The current Web/Desktop renderer uses:
 - Tailwind CSS v4 theme and utilities;
@@ -88,7 +92,12 @@ A new global theme, token set, icon system or component primitive requires revie
 
 The Web design, Tailwind and localization checks are declared in [frontend scripts](../../frontend/package.json); Flutter accessibility evidence includes [Contacts widget and semantics cases](../../mobile/test/contacts_screen_parity_test.dart). These checks supplement rather than replace keyboard, screen-reader and real-device acceptance.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Check all five locales, keyboard focus, zoom, touch targets and error announcements. Preserve user content verbatim. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

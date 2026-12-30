@@ -1,21 +1,25 @@
 ---
 document_id: WEB-PWA-001
-title: ChatNet Web and PWA
-version: 1.0.1
+title: Web and Progressive Web App
+version: 1.1.0
 status: Draft
 owner: Web Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# ChatNet Web and PWA
+# Web and Progressive Web App
 
-## Tóm tắt
+## Summary
 
-Kiểm cập nhật, offline và notification theo trình duyệt. Service worker không được giữ API riêng tư theo phiên. Một build thành công không chứng minh khả năng cài PWA hay push trên thiết bị thật.
+The service worker selects public assets. [Session responses](../../frontend/src/app/hooks/useAppSession.ts#L19) have separate ownership. [Contacts](../../frontend/src/features/contacts/api/contacts.ts#L5) bypasses the response cache.
 
-## 1. Build and runtime
+## 1. Scope and audience
+
+Client developers, designers and QA engineers. Source reference: [frontend/public/sw.js:23](../../frontend/public/sw.js#L23).
+
+## 1.1.Build and runtime
 
 The Web client is a React/TypeScript application built with Vite. Vite runs locally on port 5173 and can proxy /api requests to a configured API origin. Production build emits the SPA assets and a versioned service worker.
 
@@ -73,7 +77,12 @@ The package contains many additional feature-specific checks. See TEST_CATALOG.m
 
 [Router coverage](../../frontend/src/app/router/StoryRouting.test.tsx) distinguishes Story viewer and background navigation; the [Story editor](../../frontend/src/features/feed/components/StoryEditor.i18n.test.tsx) and [viewer audio](../../frontend/src/features/feed/components/StoryViewer.audio.test.tsx) have separate source checks. [Travel Passport](../../frontend/src/features/profile/components/TravelPassportPage.tsx) is a profile feature, not a proof of offline availability. [Chat reconnect](../../frontend/src/features/chat/hooks/useChatOutboxReconnect.ts) reconciles pending delivery separately from the service worker's public asset cache.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+Switch accounts, go offline and inspect Cache Storage. Private API responses must not be served from the public asset cache. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.
