@@ -120,6 +120,40 @@ void main() {
   );
 
   test(
+    'signing out offline still removes the session from the device',
+    () async {
+      const store = FlutterSecureStorage();
+      var calls = 0;
+      final api = Api(
+        storage: store,
+        dio: _rest((request) {
+          calls++;
+          throw DioException.connectionError(
+            requestOptions: request,
+            reason: 'offline',
+          );
+        }),
+      );
+      addTearDown(api.dispose);
+      await api.authenticate(_session(1, 'A1'));
+      await store.write(key: 'soco.chat.1.A1', value: 'cached chats');
+      await store.write(key: 'soco.chat.2.B', value: 'another account');
+
+      await api.logout();
+      expect(calls, 1);
+      expect(api.session, isNull);
+      expect(await store.read(key: _key), isNull);
+      expect(await store.read(key: 'soco.chat.1.A1'), isNull);
+      expect(await store.read(key: 'soco.chat.2.B'), 'another account');
+
+      final reopened = Api(storage: store);
+      addTearDown(reopened.dispose);
+      await reopened.restore();
+      expect(reopened.session, isNull);
+    },
+  );
+
+  test(
     'delayed frame from previous generation cannot revoke replacement',
     () async {
       final response = StreamController<List<int>>();
