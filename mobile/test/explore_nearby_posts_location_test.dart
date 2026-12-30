@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:soco/api.dart';
+import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/presentation/explore_nearby_posts.dart';
 
 /// Characterizes the location handling of the Explore nearby-posts card:
 /// coordinates are only taken after the explicit button, a denied permission
@@ -88,16 +88,23 @@ Future<void> _open(WidgetTester tester, _NearbyApi api) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: ExploreNearbyPosts(api: api, preview: false, onViewAll: () {}),
-        ),
-      ),
-    ),
-  );
+  await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('nav-discover')));
+  await tester.pumpAndSettle();
+  final strip = find.byKey(const ValueKey('explore-horizontal-tabs'));
+  final posts = find.byKey(const ValueKey('explore-tab-posts'));
+  await tester.scrollUntilVisible(
+    posts,
+    180,
+    scrollable: find
+        .descendant(of: strip, matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.tap(posts);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('explore-posts-full')), findsOneWidget);
+  expect(api.calls, isEmpty);
 }
 
 void main() {

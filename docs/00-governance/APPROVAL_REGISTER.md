@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.10
+version: 1.1.14
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -62,6 +62,8 @@ Product owner confirmed in project chat at 20:58 ICT; approval applies to releas
 | AGENT-145 | Defer Google/Apple; retain email; future matching-email linking requires existing-account authentication. No provider registration in first release. | [Auth 1.3.2](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
 | AGENT-77 | Defer SMS; retain TOTP; no new SMS provider, countries or budget. | [Auth 1.3.2](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
 | AGENT-76 | Defer seller verification; no document/face collection, badge, provider or fees in first release. | [Marketplace 1.1.2](../04-backend/MARKETPLACE.md) |
+| AGENT-65 | Product owner confirmed 21:00 ICT: defer new providers, zero incremental provider spend, no new route activation; candidate pricing is research only. | [Provider decision](../proposals/SOVO-MOBILE-v1/DEPENDENCY-ADR.md#agent-65--socco-257--đề-xuất-provider-và-ngân-sách-2026-12-30) |
+| AGENT-64 | Product owner confirmed 21:01 ICT: defer stranger matching; 18+ verified companion pilot only after separate approval; trusted position snapshots at most two hours; account deletion stays disabled until retention matrix and written legal/store review. Legal and Security approval remain pending. | [Travel safety scope](../proposals/SOVO-MOBILE-v1/TRV-SCREEN-SPEC.md#agent-64--socco-256--chính-sách-phạm-vi-bản-đầu-2026-12-30) |
 
 This table lists documents with version metadata. Use the [documentation portal](../README.md) to find documents by task.
 
@@ -73,7 +75,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.10 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.14 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -124,7 +126,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
-| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.1 | Quality Engineering | | | |
+| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.3 | Quality Engineering | | | |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
 | OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.1 | Platform Engineering | | | |
 | OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.0 | Platform Engineering | | | |
@@ -159,6 +161,10 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.14 (2026-12-30) — Synchronized trace version with focused Flutter Contacts evidence; no change to acceptance approval.
+- 1.1.13 (2026-12-30) — Synchronized supplemental encoder measurement trace version; no acceptance approval changes.
+- 1.1.12 (2026-12-30) — Recorded Product approval of AGENT-64 first-release safety principles; legal/store and deletion activation remain pending.
+- 1.1.11 (2026-12-30) — Recorded the owner's AGENT-65 decision to defer new providers at zero incremental vendor spend.
 - 1.1.10 (2026-12-30) — Recorded explicit first-release scope approval for AGENT-145, AGENT-77 and AGENT-76; document approval status unchanged.
 - 1.1.9 (2026-12-30) — Synchronized Auth and Marketplace draft versions; AGENT-145/77/76 decisions await owner approval.
 - 1.1.8 (2026-12-30) — Synchronized SRS and traceability versions for AGENT-190; no acceptance decisions changed.

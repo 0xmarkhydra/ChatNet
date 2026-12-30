@@ -25,9 +25,10 @@ Phạm vi TRV-001–018 theo [MASTER](MASTER.md#8-travel-ecosystem). Hiện tr�
 
 Hợp đồng API, quyền vị trí, thời hạn lưu giữ và quy tắc an toàn cần quyết định riêng. Chưa xác minh quyền ở backend hoặc chạy kiểm thử ứng dụng.
 
-## AGENT-64 / SOCCO-256 — đề xuất chính sách chờ duyệt (2026-12-30)
+<a name="agent-64--socco-256--đề-xuất-chính-sách-chờ-duyệt-2026-12-30"></a>
+## AGENT-64 / SOCCO-256 — chính sách phạm vi bản đầu (2026-12-30)
 
-Đối chiếu nguồn tại D `996f32af`; các file backend dưới đây không khác `sub-main` `3029eb87`. Đây là đề xuất cho Product, Security và pháp chế, không phải phê duyệt phát hành hoặc xác nhận tuân thủ luật/store.
+Đối chiếu nguồn tại D `996f32af`; các file backend dưới đây không khác `sub-main` `3029eb87`. Product đã duyệt nguyên tắc phạm vi bản đầu ngày 2026-12-30; ma trận lưu/xóa, Security, pháp chế và store review còn chờ. Đây không phải phê duyệt phát hành hoặc xác nhận tuân thủ luật/store.
 
 | Phạm vi | Hiện trạng có bằng chứng | Đề xuất cho đợt đầu |
 |---|---|---|
@@ -49,4 +50,6 @@ Nguồn chính thức đã tra cứu 2026-12-30: [Apple App Review Guidelines](h
 
 **Bằng chứng fixture:** Go `TestTrustedContactsIntegration`, `TestTrustedLocationIntegration`, `TestTravelSocialIntegration`, `TestExpandedDataExportPrivacyIntegration`, `TestAccountDataExportIntegration`, `TestAccountDeletionDraftIntegration`: 6 test cha, 15 PASS tính cả subtest, 0 FAIL/SKIP trên PostgreSQL/Redis cô lập, dữ liệu giả, database test đã được dọn. Đây không chứng minh các route draft được bật hoặc xóa cuối hoạt động; thiết bị thật, store, production và sign-off: NOT RUN / PENDING.
 
-**Chờ quyết định:** (1) hoãn tìm người lạ, pilot 18+ sau xác minh; (2) giữ phiên vị trí tối đa hai giờ, không lịch sử riêng của live location; (3) duyệt ma trận lưu/xóa và mốc xóa cuối, bao gồm ngoại lệ dữ liệu giao dịch/backup; (4) pháp chế và store compliance xác nhận văn bản. AGENT-64 tiếp tục In Progress, không bật tính năng hoặc thay đổi chính sách đang chạy.
+**Quyết định Product, 2026-12-30 21:01 ICT:** chủ dự án duyệt nguyên tắc an toàn bản đầu: hoãn tìm người lạ; pilot companion 18+ chỉ sau xác minh và duyệt riêng; giữ chia sẻ vị trí tin cậy tối đa hai giờ, snapshot không lưu lịch sử; chưa bật xóa tài khoản đến khi ma trận lưu/xóa, pháp chế và store review có xác nhận bằng văn bản.
+
+**Còn chờ:** ma trận lưu/xóa chi tiết, mốc xóa cuối (30 ngày mới là giá trị draft trong DDL), ngoại lệ giao dịch/backup, xác nhận Security/pháp chế/store bằng văn bản. Không ghi đã đạt compliance hoặc bật xóa thật. AGENT-64 tiếp tục In Progress cho đến khi đủ bằng chứng theo phiếu gốc.
