@@ -109,6 +109,8 @@ func run() error {
 	mux.Handle("/api/stories", feedProxy)
 	mux.Handle("/api/stories/", feedProxy)
 	mux.Handle("/api/marketplace/", feedProxy)
+	mux.Handle("/api/v1/entities/users/batch", chatProxy)
+	mux.Handle("/api/v1/entities/contacts", chatProxy)
 
 	if staticDir := strings.TrimSpace(os.Getenv("STATIC_DIR")); staticDir != "" {
 		mux.Handle("/", spaHandler(staticDir))

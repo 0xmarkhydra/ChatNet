@@ -335,6 +335,15 @@ var passportCustomizationSQL string
 //go:embed migrations/107_passport_photos.sql
 var passportPhotosSQL string
 
+//go:embed migrations/108_entity_versions.sql
+var entityVersionsSQL string
+
+//go:embed migrations/109_realtime_outbox.sql
+var realtimeOutboxSQL string
+
+//go:embed migrations/110_contact_entity_pages.sql
+var contactEntityPagesSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -712,6 +721,15 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelCommunitySQL); err != nil {
 		return fmt.Errorf("apply travel community migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, entityVersionsSQL); err != nil {
+		return fmt.Errorf("migration 108 entity versions: %w", err)
+	}
+	if _, err = tx.Exec(ctx, realtimeOutboxSQL); err != nil {
+		return fmt.Errorf("migration 109 realtime outbox: %w", err)
+	}
+	if _, err = tx.Exec(ctx, contactEntityPagesSQL); err != nil {
+		return fmt.Errorf("migration 110 contact entity pages: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

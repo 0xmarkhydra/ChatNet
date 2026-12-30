@@ -67,7 +67,7 @@ func run() error {
 	}
 	port := config.Env("PORT", "8082")
 	log.Printf("chat service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations, s.runRealtimeOutbox)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
@@ -231,6 +231,12 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/conversations/{id}/join-requests/{requestId}", session(s.reviewGroupJoinRequest))
 	mux.Handle("GET /api/conversations/{id}/admin-audit", unlocked(s.listGroupAudit))
 	mux.Handle("GET /api/events", session(s.events))
+	mux.Handle("POST /api/v1/entities/users/batch", session(func(w http.ResponseWriter, r *http.Request) {
+		httpx.RequestID(http.HandlerFunc(s.batchEntityUsers)).ServeHTTP(w, r)
+	}))
+	mux.Handle("GET /api/v1/entities/contacts", session(func(w http.ResponseWriter, r *http.Request) {
+		httpx.RequestID(http.HandlerFunc(s.listEntityContacts)).ServeHTTP(w, r)
+	}))
 	return mux
 }
 
