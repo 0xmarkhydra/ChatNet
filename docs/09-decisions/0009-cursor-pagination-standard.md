@@ -1,8 +1,8 @@
 ---
 document_id: ADR-0009
 title: Cursor pagination standard
-version: 0.1.2
-status: Draft
+version: 0.2.0
+status: Approved
 owner: API Architecture
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
 last_updated: 2026-12-30
@@ -11,7 +11,7 @@ normative_basis: "ISO/IEC/IEEE 42010:2022; IETF RFC 9110"
 
 # Cursor pagination standard
 
-**Record type:** proposal. **Decision status:** Proposed.
+**Record type:** decision. **Decision status:** Accepted on 2026-12-30 by delegation of the project owner.
 
 ## Context
 
@@ -23,7 +23,7 @@ Each endpoint paginates differently: `offset`, `before`, `after` or `cursor`. So
 
 Cursors already exist in the Ranked Feed (`backend/cmd/feed/posts.go:256`, `:349`; `backend/cmd/feed/ranking.go:31–51`), Comments (`backend/cmd/feed/comment_pages.go:28`), the Marketplace cart (`backend/cmd/feed/marketplace.go:167`) and the Notification center, each with its own format.
 
-## Proposed decision
+## Decision
 
 1. New routes use opaque cursors. Clients never parse a cursor.
 2. A cursor encodes a keyset over a stable sort key plus `id`, for example `(created_at, id)` or `(priority, id)`. A matching index is required.
@@ -47,6 +47,7 @@ Random page access becomes a requirement. A cursor must be shared across devices
 
 ## Change history
 
+- 0.2.0 (2026-12-30) — Accepted by delegation of the project owner. No change to the decision text.
 - 0.1.2 (2026-12-30) — Clarified that appended pages are not dropped by the revision rule.
 - 0.1.1 (2026-12-30) — Translated to English. Added the Marketplace cart cursor.
 - 0.1.0 (2026-12-30) — First proposal.

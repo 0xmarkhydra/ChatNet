@@ -1,7 +1,7 @@
 ---
 document_id: REQ-SRS-001
 title: ChatNet software requirements specification
-version: 1.2.1
+version: 1.2.2
 status: Draft
 owner: Product and Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -318,11 +318,12 @@ Owners in column 3 are proposals and not yet confirmed. No quantitative, compati
 | TBD-04 | Speech translation provider terms | Product, Security | REQ-CALL-003, REQ-CALL-004 |
 | TBD-05 | Payment model | Product, Security | REQ-MKT-003, REQ-ECON-001 |
 | TBD-06 | p95, bytes-transferred and client RAM budgets after the Contacts measurement | Platform Engineering, Product | NFR-SCALE-001, NFR-NET-001 |
-| TBD-07 | Official envelope, SSE replay window, outbox scope | System Architecture | NFR-SYNC-003/004/005 |
-| TBD-08 | Data allowed offline on Web/PWA and Flutter | Product, Security | NFR-SYNC-001/002 |
+| TBD-07 | Resolved 2026-12-30 (ADR-0007, ADR-0008): official envelope; replay window 1,000 events or 24 hours per user; outbox for messages, group membership, friendships, blocks and access revocation | System Architecture | NFR-SYNC-003/004/005 |
+| TBD-08 | Resolved 2026-12-30: durable offline storage only for Travel packs the user downloads; Contacts, conversations and messages are session-only cache; wider storage is reconsidered in phase C after measurement and a security review | Product, Security | NFR-SYNC-001/002 |
 
 ## Change history
 
+- 1.2.2 (2026-12-30) — Resolved TBD-07 and TBD-08 by delegation of the project owner.
 - 1.2.1 (2026-12-30) — Translated to English. HTTP API row now points to the catalog and OpenAPI for coverage instead of a fixed count. Added the data contract row to section 3.
 - 1.2.0 (2026-12-30) — Updated baseline to `5e23db61`. Brought Flutter RC into scope. Added NFR-SYNC-001…005, NFR-SCALE-001, NFR-NET-001 and TBD-06…08 per ADR-0007 to ADR-0009.
 - 1.1.0 (2026-11-19) — Added the 29148 SRS sections: introduction, overall description, external interfaces, performance, standards. Defined "authorized", "valid", "rejected". Numbered sections and added the TBD table. No requirement IDs or content changed.

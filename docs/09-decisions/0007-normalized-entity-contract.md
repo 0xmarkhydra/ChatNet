@@ -1,8 +1,8 @@
 ---
 document_id: ADR-0007
 title: Normalized data contract — Has, Object, State, Sync
-version: 0.1.2
-status: Draft
+version: 0.2.0
+status: Approved
 owner: System Architecture
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
 last_updated: 2026-12-30
@@ -11,7 +11,7 @@ normative_basis: "ISO/IEC/IEEE 42010:2022"
 
 # Normalized data contract — Has, Object, State, Sync
 
-**Record type:** proposal. **Decision status:** Proposed. The architecture owner must approve it before new features adopt it.
+**Record type:** decision. **Decision status:** Accepted on 2026-12-30 by delegation of the project owner.
 
 ## Context
 
@@ -19,7 +19,7 @@ The same user, message or post appears on many screens. Today each API returns i
 
 The project owner proposed the Has + Object model for Backend, Web, PWA and Flutter. PR #633 (merged into the documentation branch at `a868c2c7`) added two draft documents, the TypeScript and Dart `EntityStore`/`EntityClient` SDK, and two snapshot routes, `/api/v1/entities/friends` and `/api/v1/entities/friends/requests`. The two drafts describe two different envelopes. See the [review report](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md) and the [upgrade proposal](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md).
 
-## Proposed decision
+## Decision
 
 1. Client data has four layers. **Has**: ordered ID lists and relationships for one query. **Object**: data by type and ID. **State**: short-lived state with a TTL. **Sync**: versions, revisions and cursors.
 2. The standard envelope builds on the PR #633 SDK shape: `has`, `object`, `changes`, `removed`, `meta`. Add `schema` (contract version) and per-list revisions in `meta.revisions`, which keeps the `has`/`changes` shapes accepted by SDK v1. `state` and `sync` are optional. Details are in the [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md).
@@ -57,6 +57,7 @@ Measurements on Contacts show no gain in bytes transferred, request count or ren
 
 ## Change history
 
+- 0.2.0 (2026-12-30) — Accepted by delegation of the project owner. No change to the decision text.
 - 0.1.2 (2026-12-30) — Cross-review fixes: revisions in `meta.revisions`; added `profile_notes` UUID version.
 - 0.1.1 (2026-12-30) — Translated to English. Updated evidence after the PR #633 merge and corrected the list of tables with a `version` column.
 - 0.1.0 (2026-12-30) — First proposal, merging the draft BA, the draft DATA_STANDARDS and the cross-review results.
