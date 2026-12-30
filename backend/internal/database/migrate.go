@@ -344,6 +344,9 @@ var realtimeOutboxSQL string
 //go:embed migrations/110_contact_entity_pages.sql
 var contactEntityPagesSQL string
 
+//go:embed migrations/111_contact_sync.sql
+var contactSyncSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -730,6 +733,9 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, contactEntityPagesSQL); err != nil {
 		return fmt.Errorf("migration 110 contact entity pages: %w", err)
+	}
+	if _, err = tx.Exec(ctx, contactSyncSQL); err != nil {
+		return fmt.Errorf("migration 111 contact sync: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

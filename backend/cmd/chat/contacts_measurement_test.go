@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -109,6 +110,24 @@ func TestContactsPilotMeasurements(t *testing.T) {
 	}
 	measure("pilot-one-change-full-response", pilot, "/api/v1/entities/contacts?limit=100", etag, 200)
 
+	livePath := "/api/v1/entities/contacts?sync=1&limit=100"
+	live := call(pilot, livePath, "")
+	var snapshot struct {
+		Meta struct {
+			Revisions map[string]int64 `json:"revisions"`
+		} `json:"meta"`
+	}
+	if live.Code != 200 || json.Unmarshal(live.Body.Bytes(), &snapshot) != nil {
+		t.Fatal("invalid live snapshot")
+	}
+	revision := snapshot.Meta.Revisions["contact:all"]
+	measure("live-first", pilot, livePath, "", 200)
+	measure("live-unchanged", pilot, livePath, live.Header().Get("ETag"), 304)
+	if _, err := db.Exec(ctx, `UPDATE friend_contact_metadata SET nickname='Changed again' WHERE owner_id=$1 AND contact_id=$2`, owner, owner+1); err != nil {
+		t.Fatal(err)
+	}
+	measure("live-one-change-delta", pilot, fmt.Sprintf("/api/v1/entities/contacts?sync=1&since=%d", revision), "", 200)
+
 	key := "chatnet:measurement:contacts:" + uuid.NewString()
 	t.Cleanup(func() { _ = rdb.Del(context.Background(), key).Err() })
 	pipe := rdb.Pipeline()
@@ -123,4 +142,31 @@ func TestContactsPilotMeasurements(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("redis-stream-1000 memory=%d bytes", memory)
+
+	stream := "chatnet:measurement:live-contacts:" + uuid.NewString()
+	keys := make([]string, 0, 1001)
+	keys = append(keys, stream)
+	pipe = rdb.Pipeline()
+	for i := range 1000 {
+		dedup := fmt.Sprintf("%s:outbox:%d", stream, i)
+		keys = append(keys, dedup)
+		appendRealtimeEvent.Eval(ctx, pipe, []string{stream, dedup}, fmt.Sprintf(`{"type":"contact.changed","revision":%d}`, i+1))
+	}
+	t.Cleanup(func() { _ = rdb.Del(context.Background(), keys...).Err() })
+	if _, err := pipe.Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	streamMemory, err := rdb.MemoryUsage(ctx, stream).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dedupMemory := int64(0)
+	for _, key := range keys[1:] {
+		usage, err := rdb.MemoryUsage(ctx, key).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dedupMemory += usage
+	}
+	t.Logf("live-redis-1000 stream=%d dedup=%d bytes", streamMemory, dedupMemory)
 }

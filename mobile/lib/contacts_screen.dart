@@ -9,6 +9,8 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/contacts/presentation/widgets/friends_sky.dart';
+import 'features/contacts/data/live_contacts_repository.dart';
+import 'features/contacts/state/entity_store_providers.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -207,6 +209,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   void didUpdateWidget(covariant ContactsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visible != widget.visible) _syncPresence();
+    if (!oldWidget.visible && widget.visible) {
+      final live = ref.read(liveContactsRepositoryProvider);
+      if (live.hasSnapshot) unawaited(_refreshLiveContacts(live));
+    }
     if (oldWidget.newFriendRequest != widget.newFriendRequest) {
       // Match the PWA: the header's add-friend action opens invitations.
       setState(() {
@@ -284,23 +290,43 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       error = '';
     });
     try {
-      ref.invalidate(contactsProvider);
-      final snapshot = await ref.read(contactsProvider.future);
+      final live = ref.read(liveContactsRepositoryProvider);
+      final liveLoaded = await live.sync();
+      ContactsSnapshot? snapshot;
+      if (!liveLoaded) {
+        ref.invalidate(contactsProvider);
+        snapshot = await ref.read(contactsProvider.future);
+      }
+      List<Json> nextSuggestions = [];
+      if (liveLoaded) {
+        try {
+          nextSuggestions = (await ref.read(contactsRepositoryProvider).suggestions())
+              .map((person) => person.toJson()).toList();
+        } catch (_) {
+          // Suggestions are optional.
+        }
+      } else {
+        nextSuggestions = snapshot!.suggestions.map((person) => person.toJson()).toList();
+      }
       List<Json> personalContacts = [];
-      try {
-        personalContacts = objects(
-          await widget.api.request('GET', '/api/contacts'),
-        );
-      } catch (_) {
-        // The directory remains usable if contact metadata is unavailable.
+      if (!liveLoaded) {
+        try {
+          personalContacts = objects(
+            await widget.api.request('GET', '/api/contacts'),
+          );
+        } catch (_) {
+          // The directory remains usable if contact metadata is unavailable.
+        }
       }
       if (!mounted) return;
+      final projection = liveLoaded ? live.project() : null;
+      final nextFriends = projection?.friends ?? snapshot!.friends;
       setState(() {
-        contactMetadata = {
+        contactMetadata = projection?.metadata ?? {
           for (final record in personalContacts)
             if (record['id'] is num) (record['id'] as num).toInt(): record,
         };
-        friends = snapshot.friends.map((friend) {
+        friends = nextFriends.map((friend) {
           final item = friend.toJson();
           final id = (item['id'] as num?)?.toInt();
           final meta = id == null ? null : contactMetadata[id];
@@ -312,9 +338,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             },
           };
         }).toList();
-        suggestions = snapshot.suggestions
-            .map((person) => person.toJson())
-            .toList();
+        suggestions = nextSuggestions;
         loading = false;
         error = '';
       });
@@ -329,6 +353,31 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     } finally {
       if (mounted) setState(() => _refreshing = false);
       _flushPresence();
+    }
+  }
+
+  void _showLiveContacts(LiveContactsRepository live) {
+    if (!mounted || !live.isCurrent) return;
+    final projection = live.project();
+    setState(() {
+      contactMetadata = projection.metadata;
+      friends = projection.friends.map((friend) {
+        final item = friend.toJson();
+        final meta = contactMetadata[friend.id];
+        return <String, dynamic>{
+          ...item,
+          'nickname': meta?['nickname'] ?? '',
+          'favorite': meta?['favorite'] == true,
+        };
+      }).toList();
+    });
+  }
+
+  Future<void> _refreshLiveContacts(LiveContactsRepository live) async {
+    try {
+      if (await live.sync()) _showLiveContacts(live);
+    } catch (_) {
+      // Keep the last authorized snapshot until the next reconnect.
     }
   }
 
@@ -864,6 +913,18 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     });
     ref.listen(realtimeEventProvider, (_, next) {
       final event = next.asData?.value;
+      if (event?['type'] == 'contacts.changed' || event?['type'] == 'contacts.resync') {
+        final live = ref.read(liveContactsRepositoryProvider);
+        final applied = live.receive(event!);
+        if (widget.visible && live.hasSnapshot) {
+          if (applied) {
+            _showLiveContacts(live);
+          } else {
+            unawaited(_refreshLiveContacts(live));
+          }
+        }
+        return;
+      }
       if (event?['type'] == 'reconnect') _queuePresence();
       if (widget.visible &&
           (event?['scope'] == 'all' ||
