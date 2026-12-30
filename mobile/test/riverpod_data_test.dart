@@ -135,6 +135,12 @@ class StubApi extends Api {
   }
 }
 
+class _OfflineApi extends StubApi {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async =>
+      throw const ApiError('offline');
+}
+
 class PresignedMediaApi extends Api {
   PresignedMediaApi(Dio dio) : super(dio: dio);
 
@@ -179,6 +185,31 @@ void main() {
       expect(friends.friends.single.status, FriendStatus.accepted);
     },
   );
+
+  for (final (name, load)
+      in <(String, Future<Object?> Function(ProviderContainer))>[
+        ('feed', (c) => c.read(feedProvider.future)),
+        ('contacts', (c) => c.read(contactsProvider.future)),
+        ('call history', (c) => c.read(callHistoryProvider.future)),
+        ('profile', (c) => c.read(profileProvider.future)),
+        ('privacy', (c) => c.read(privacyProvider.future)),
+        ('preferences', (c) => c.read(preferencesProvider.future)),
+      ]) {
+    test('$name load reports a failure instead of waiting forever', () async {
+      final api = _OfflineApi();
+      final container = ProviderContainer(
+        overrides: [apiProvider.overrideWithValue(api)],
+      );
+      addTearDown(() {
+        container.dispose();
+        api.dispose();
+      });
+      await expectLater(
+        load(container).timeout(const Duration(seconds: 3)),
+        throwsA(isA<ApiError>()),
+      );
+    });
+  }
 
   test(
     'call history AsyncNotifier supports forced refresh and session isolation',
