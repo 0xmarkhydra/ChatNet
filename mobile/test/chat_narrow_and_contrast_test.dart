@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,11 +99,11 @@ void main() {
     final status = tester.widget<Text>(
       find.byKey(const ValueKey('chat-delivery-302')),
     );
-    expect(status.style!.color, socoMuted);
+    expect(status.style!.color, SovoHues.inkMuted);
     final sender = tester.widget<Text>(
       find.descendant(of: message(301), matching: find.text('linh')),
     );
-    expect(sender.style!.color, socoMuted);
+    expect(sender.style!.color, SovoHues.inkMuted);
     await closeChat(tester);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -82,9 +83,9 @@ void main() {
       await render(dark: false, colored: false);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,
-        socoText,
+        SovoHues.navy,
       );
-      expect(tester.widget<Text>(showOriginal).style!.color, socoMuted);
+      expect(tester.widget<Text>(showOriginal).style!.color, SovoHues.inkMuted);
       await render(dark: true, colored: true);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,

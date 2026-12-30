@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
@@ -22,7 +23,7 @@ void main() {
       final scaffold = tester.widget<Scaffold>(
         find.byKey(const ValueKey('inbox-folders-screen')),
       );
-      final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
+      final canvas = dark ? SocoDarkColors.canvas : SovoHues.canvas;
       expect(scaffold.backgroundColor, canvas);
       expect(find.byType(SkyAppBar), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-name-input')), findsOneWidget);

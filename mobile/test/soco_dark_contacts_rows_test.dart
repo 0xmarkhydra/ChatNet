@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +46,7 @@ void main() {
       final surface = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('contacts-compact-friends-surface')),
       );
-      expect(surface.color, dark ? SocoDarkColors.canvas : socoCanvas);
+      expect(surface.color, dark ? SocoDarkColors.canvas : SovoHues.canvas);
       final data = api.friends.firstWhere((item) => item['id'] == 2);
       final name = tester.widget<Text>(
         find.descendant(
