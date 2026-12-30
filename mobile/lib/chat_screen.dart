@@ -21,6 +21,7 @@ import 'data/chat_local_state.dart';
 import 'features/chat/data/sovi_stickers.dart';
 import 'features/chat/presentation/widgets/sticker_suggestion_bar.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
+import 'features/chat/data/conversation_settings_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
 import 'features/chat/presentation/widgets/contact_card.dart';
@@ -1950,10 +1951,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final failedMessage = tr(context, 'chat.pins.roomUpdateFailed');
     setState(() => pinBusy = true);
     try {
-      await widget.api.request(
-        pinned ? 'DELETE' : 'PUT',
-        '/api/conversations/${id.toInt()}/pin',
-      );
+      await ConversationSettingsRepository(widget.api).setPinned(id.toInt(), !pinned);
       await _refresh();
       if (mounted) _show(doneMessage);
     } catch (_) {
@@ -1975,26 +1973,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       var mentionNotifications = muteMinutes != null || !nextMuted;
       final group = room['type'] == 'group';
+      final settings = ConversationSettingsRepository(widget.api);
       if (group) {
-        final current = object(
-          await widget.api.request(
-            'GET',
-            '/api/conversations/$id/notification-settings',
-          ),
-        );
+        final current = await settings.notifications(id);
         if (current['mentionNotifications'] is! bool) {
           throw ApiError(_t('ui.couldNotReadTheGroupS'));
         }
         // Muting normal messages does NOT mute explicit @mentions.
         mentionNotifications = current['mentionNotifications'] == true;
       }
-      final result = object(
-        await widget.api
-            .request('PUT', '/api/conversations/$id/notification-settings', {
-              'messageNotifications': muteMinutes != null || !nextMuted,
-              'mentionNotifications': mentionNotifications,
-              'muteMinutes': ?muteMinutes,
-            }),
+      final result = await settings.setNotifications(
+        id,
+        messages: muteMinutes != null || !nextMuted,
+        mentions: mentionNotifications,
+        muteMinutes: muteMinutes,
       );
       if (result['messageNotifications'] is! bool) {
         throw ApiError(_t('ui.theServerDoesNotSupportNotification'));
