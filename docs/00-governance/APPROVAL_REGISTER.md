@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.6
+version: 1.1.7
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -63,7 +63,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.6 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.7 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -116,12 +116,12 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.0 | Quality Engineering | | | |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
-| OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.0 | Platform Engineering | | | |
+| OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.1 | Platform Engineering | | | |
 | OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-DEV-001 | [Local Development for ChatNet](../08-operations/LOCAL_DEVELOPMENT.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-MAINT-001 | [ChatNet Maintenance, Recovery and Retirement](../08-operations/MAINTENANCE_AND_RETIREMENT.md) | 1.1.0 | Platform Engineering | | | |
 | OPS-INDEX-001 | [ChatNet Operations and Releases](../08-operations/README.md) | 1.2.0 | Platform Engineering | | | |
-| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.0 | Platform Engineering | | | |
+| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.1 | Platform Engineering | | | |
 | ADR-0001 | [Electron for the First Desktop Release](../09-decisions/0001-electron-desktop-shell.md) | 1.0.2 | Desktop Architecture | | | |
 | ADR-0002 | [SSE and Redis Pub/Sub for Realtime Chat Updates](../09-decisions/0002-sse-realtime-delivery.md) | 1.0.3 | System Architecture | | | |
 | ADR-0003 | [Server-Side Storage of AI Provider Keys](../09-decisions/0003-server-side-ai-provider-secrets.md) | 1.0.2 | System Architecture | | | |
@@ -149,6 +149,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.7 (2026-12-30) — Synchronized current operations document versions for the proposed Contacts pilot plan; no rollout approval.
 - 1.1.6 (2026-12-30) — Recorded AGENT-66 existing design and baseline decisions, with E2EE approval explicitly pending.
 - 1.1.5 (2026-12-30) — Named the approving reviewer, narrowed the blank-column rule, and synced ADR-INDEX-001 to 1.2.2.
 - 1.1.4 (2026-12-30) — Recorded approval of DATA_CONTRACT_STANDARD and ADR-0007 to ADR-0009 by delegation of the project owner.
