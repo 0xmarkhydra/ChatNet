@@ -1,7 +1,7 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.6
+version: 1.1.7
 status: Draft
 owner: Quality Engineering
 baseline_commit: df711347df997560d1be2131dd4f02d898563f98
@@ -125,19 +125,21 @@ Source baseline D `1b9f4a41` (documentation-only merges and subsequent documenta
 | Contacts adapter and generation | [API tests](../../frontend/src/features/contacts/api/contacts.test.ts), [request tests](../../frontend/src/features/contacts/hooks/useContactData.requests.test.tsx), [lifecycle tests](../../frontend/src/features/contacts/hooks/useContactSurfaceLifecycle.test.tsx), [EntityStore](../../frontend/src/shared/api/entityStore.test.ts), [profile friends](../../frontend/src/features/profile/hooks/useProfileFriends.test.tsx) | PASS (5 Vitest files, 13 tests total). This is not cross-platform runtime acceptance. |
 | Existing Dart entity and Contacts tests | [Entity store](../../mobile/test/entity_store_test.dart), [Contacts parity](../../mobile/test/contacts_screen_parity_test.dart) | PASS (Flutter 3.50.0/Dart 3.14.0, 2 files, 23 tests total on D; locked dependencies verified offline). |
 | Shared envelope fixture (AGENT-188) | [Common fixture](../../testdata/entity-envelope.json) and Go/TS/Dart tests | PASS: focused shared fixture tests. |
-| Network and resource metrics (AGENT-189) | [Local Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md) | PARTIAL: initial, unchanged and changed full page. Delta, client and network measurements remain open. |
+| Network and resource metrics (AGENT-189) | [Local Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md) | PARTIAL: source C measured local full page, delta, client fixture and Redis stream memory. Physical-device and production network measurements remain open. |
 
 The [Contacts pilot measurements](CONTACTS_PILOT_MEASUREMENTS.md) and focused transport tests provide partial evidence. Full NFR acceptance remains pending. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
 
 #### Supplemental D encoding measurement (2026-12-30)
 
-[Archived measurement evidence](../archive/quality/CONTACTS_D_ENCODER_MEASUREMENT_20261230.md). The synthetic encoder-only comparison found increased encoding time, allocation and gzip size for the full unversioned snapshot; it does not establish end-to-end performance. **PARTIAL**: AGENT-189 network, delta, client and Redis measurements remain open; no rollout or acceptance approval changed.
+[Archived measurement evidence](../archive/quality/CONTACTS_D_ENCODER_MEASUREMENT_20261230.md). The synthetic encoder-only comparison found increased encoding time, allocation and gzip size for the full unversioned snapshot; it does not establish end-to-end performance. **PARTIAL**: AGENT-189 records separate local delta, client and Redis measurements in [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md). Physical-device and production network measurements remain open. No rollout or acceptance approval changed.
 
 ### Live Contacts evidence (source C, 2026-12-30)
 
 [Measurements](CONTACTS_PILOT_MEASUREMENTS.md) record the source C PostgreSQL/Redis fixture, response sizes, handler p95, stream memory and focused client tests. [Web tests](../../frontend/src/features/contacts/api/liveContacts.test.ts) and [Flutter tests](../../mobile/test/live_contacts_repository_test.dart) cover live changes and recovery. This is C's recorded evidence, not a run on the merged Solid candidate. Production and device measurements remain NOT RUN; rollout is gated.
 
 ## Change history
+
+- 1.1.7 (2026-12-31) — Clarified the source C local delta, client and Redis measurements and outstanding device/network evidence. No new rollout or integrated runtime acceptance.
 
 - 1.1.6 (2026-12-31) — Reconciled parallel C and Solid drafts, preserving the source C live Contacts evidence and Solid historical encoder archive. No merged-candidate runtime acceptance or rollout approval implied.
 

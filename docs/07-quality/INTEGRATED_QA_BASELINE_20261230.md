@@ -82,3 +82,5 @@ The integrated source includes `41da9624`, which passes the travel hub builder t
 | Web localization | PASS | `npm --prefix frontend run check:i18n` passed for all five catalogs. |
 
 IA-001 navigation tests cover the five tabs, the market entry and return to Explore. Device and release acceptance remain unverified.
+
+The subsequent Contacts contract check passed with `node frontend/scripts/contacts-api-check.mjs`. It covered current entity reads, legacy fallback, cancellation, request paths and response bodies.

@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.19
+version: 1.1.20
 status: Draft
 owner: Engineering Governance
 baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
@@ -82,6 +82,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.17 | Engineering Governance | | | New draft rows only; review pending |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.18 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.19 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.20 | Engineering Governance | | | Draft, review pending |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -149,6 +150,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.5 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.6 | Quality Engineering | | | |
+| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.7 | Quality Engineering | | | Draft, review pending |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
 | OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.2 | Platform Engineering | | | |
 | OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.3 | Platform Engineering | | | |
@@ -186,6 +188,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.20 (2026-12-31) — Recorded the reconciled Contacts traceability draft; prior rows and approval decisions remain unchanged.
 
 - 1.1.19 (2026-12-31) — Reconciled parallel C and Solid draft version records. Retained prior approval evidence and archived historical reports; recorded five changed API, event, database and operations drafts with new versions. No new approvals.
 
