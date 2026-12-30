@@ -1,5 +1,22 @@
 import { expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { EntityClient, EntityStore, readSnapshot } from './entityStore'
+
+it('reads the shared entity contract fixture', () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../../testdata/entity-envelope.json', import.meta.url), 'utf8'))
+  const store = new EntityStore()
+  for (const step of fixture.steps) {
+    if (step.action === 'apply') {
+      store.applyResponse(step.payload)
+      expect(store.getList('users:friends')).toEqual(step.list)
+    } else if (step.action === 'reject' || step.action === 'error' || step.action === 'resync') {
+      expect(() => store.applyResponse(step.payload)).toThrow()
+    } else {
+      throw new Error('Unknown fixture action')
+    }
+  }
+  expect(store.get('users', 2)).toBeUndefined()
+})
 
 it('supports legacy arrays and validates server order and completeness', () => {
   const rows = [{ id: 2 }, { id: 1 }]

@@ -1,7 +1,27 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/api/entity_store.dart';
 
 void main() {
+  test('reads the shared entity contract fixture', () {
+    final fixture =
+        jsonDecode(File('../testdata/entity-envelope.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final store = EntityStore();
+    for (final step in fixture['steps'] as List<dynamic>) {
+      final payload = step['payload'] as Map<String, dynamic>;
+      if (step['action'] == 'apply') {
+        store.applyResponse(payload);
+        expect(store.getList('users:friends'), step['list']);
+      } else {
+        expect(['reject', 'error', 'resync'], contains(step['action']));
+        expect(() => store.applyResponse(payload), throwsFormatException);
+      }
+    }
+    expect(store.get('users', 2), isNull);
+  });
   test('snapshot preserves order and rejects missing objects', () {
     final rows = [
       {'id': 2},
