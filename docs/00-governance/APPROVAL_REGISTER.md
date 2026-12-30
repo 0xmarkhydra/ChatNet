@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.4
+version: 1.1.5
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -13,7 +13,7 @@ normative_basis: "ISO/IEC/IEEE 15289:2019"
 
 ## Summary
 
-This register identifies who approved each document version and when. Approval columns remain blank pending approval. A document moves from `Draft` to `In Review` or `Approved` only when its row records the reviewer, date and decision.
+This register identifies who approved each document version and when. Approval columns are blank for documents not yet approved. A document moves from `Draft` to `In Review` or `Approved` only when its row records the reviewer, date and decision.
 
 ## 1. Rules
 
@@ -54,7 +54,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.4 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.5 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -68,7 +68,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | ARC-CTX-001 | [ChatNet System Context](../02-architecture/SYSTEM_CONTEXT.md) | 1.0.3 | System Architecture | | | |
 | API-CAT-001 | [ChatNet HTTP API Catalog](../03-interfaces/API_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
 | API-GOV-001 | [ChatNet API and Event Contract Governance](../03-interfaces/CONTRACT_GOVERNANCE.md) | 1.3.1 | API Architecture | | | |
-| API-DATA-001 | [Normalized Data Contract Standard](../03-interfaces/DATA_CONTRACT_STANDARD.md) | 0.2.0 | API Architecture | Project owner (delegated to the advisory group) | 2026-12-30 | Approved. Replaces DATA_STANDARDS and ENTITY_DATA_BA from PR #633. Implementation status of each item is unchanged. |
+| API-DATA-001 | [Normalized Data Contract Standard](../03-interfaces/DATA_CONTRACT_STANDARD.md) | 0.2.0 | API Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Approved. Replaces DATA_STANDARDS and ENTITY_DATA_BA from PR #633. Implementation status of each item is unchanged. |
 | ARC-DIAG-001 | [ChatNet Architecture Diagrams](../02-architecture/ARCHITECTURE_DIAGRAMS.md) | 1.0.2 | System Architecture | | | New |
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
 | API-ERR-001 | [ChatNet HTTP Error Catalog](../03-interfaces/ERROR_CATALOG.md) | 1.3.0 | API Architecture | | | |
@@ -119,10 +119,10 @@ This table lists documents with version metadata. Use the [documentation portal]
 | ADR-0004 | [Multiple Go Services in One Container Behind Gateway](../09-decisions/0004-multi-process-backend-container.md) | 1.0.4 | Platform Engineering | | | |
 | ADR-0005 | [Opt-In MLS E2EE Pilot Disabled by Default](../09-decisions/0005-mls-e2ee-opt-in-pilot.md) | 1.0.2 | Cryptography and Security Engineering | | | |
 | ADR-0006 | [Per-Service Authorization and Gateway Routing](../09-decisions/0006-per-service-authorization.md) | 1.0.2 | System Architecture | | | |
-| ADR-0007 | [Normalized Has, Object, State, Sync Contract](../09-decisions/0007-normalized-entity-contract.md) | 0.2.0 | System Architecture | Project owner (delegated to the advisory group) | 2026-12-30 | Accepted decision |
-| ADR-0008 | [SSE Resume with Redis Streams and a Transactional Outbox](../09-decisions/0008-realtime-resume-and-outbox.md) | 0.2.0 | System Architecture | Project owner (delegated to the advisory group) | 2026-12-30 | Accepted decision |
-| ADR-0009 | [Cursor Pagination Standard](../09-decisions/0009-cursor-pagination-standard.md) | 0.2.0 | API Architecture | Project owner (delegated to the advisory group) | 2026-12-30 | Accepted decision |
-| ADR-INDEX-001 | [Architecture Decision Records](../09-decisions/README.md) | 1.2.1 | System Architecture | | | |
+| ADR-0007 | [Normalized Has, Object, State, Sync Contract](../09-decisions/0007-normalized-entity-contract.md) | 0.2.0 | System Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Accepted decision |
+| ADR-0008 | [SSE Resume with Redis Streams and a Transactional Outbox](../09-decisions/0008-realtime-resume-and-outbox.md) | 0.2.0 | System Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Accepted decision |
+| ADR-0009 | [Cursor Pagination Standard](../09-decisions/0009-cursor-pagination-standard.md) | 0.2.0 | API Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Accepted decision |
+| ADR-INDEX-001 | [Architecture Decision Records](../09-decisions/README.md) | 1.2.2 | System Architecture | | | |
 
 ### Sovo Mobile review evidence
 
@@ -140,6 +140,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.5 (2026-12-30) — Named the approving reviewer, narrowed the blank-column rule, and synced ADR-INDEX-001 to 1.2.2.
 - 1.1.4 (2026-12-30) — Recorded approval of DATA_CONTRACT_STANDARD and ADR-0007 to ADR-0009 by delegation of the project owner.
 - 1.1.3 (2026-12-30) — Bumped GOV-LEG-001 to 1.1.3 after AGENTS.md was pointed to DATA_CONTRACT_STANDARD.
 - 1.1.2 (2026-12-30) — Consolidated duplicate Sovo Mobile review evidence, added four missing records and synchronized current versions with document metadata. Approval decisions remain unchanged.
