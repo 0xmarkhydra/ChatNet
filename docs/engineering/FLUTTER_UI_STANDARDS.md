@@ -7,6 +7,7 @@
 - Đọc [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) (ngôn ngữ thiết kế chung; giá trị token của Flutter theo mục 3), [FLUTTER_STRUCTURE.md](FLUTTER_STRUCTURE.md), [AGENT_FILE_OWNERSHIP.md](AGENT_FILE_OWNERSHIP.md) và [PROMPT_JS_TO_DART.md](../../mobile/PROMPT_JS_TO_DART.md) trước khi chuyển đổi giao diện.
 - Tài liệu này quy định cách triển khai Design System trên Flutter; PROMPT_JS_TO_DART quy định quy trình chuyển đổi và chứng minh parity. Không thay thế hợp đồng backend, quy tắc kiến trúc hay quy tắc bảo mật.
 - Chuẩn đối chiếu cho Flutter là `docs/design/ChatNet-Mobile.figcraft`, bản sửa gần nhất, do chủ dự án thiết kế; nếu khác token chung, ghi rõ variant đã duyệt. Không lấy ảnh làm lý do suy đoán khi có source/computed style.
+- Không tự chỉnh sửa file `.figcraft`, thêm tab hoặc suy ra bố cục mới từ roadmap cũ. Chỉ thay đổi thiết kế khi chủ dự án chỉ đạo rõ phạm vi; hồ sơ đồng bộ và roadmap cũ trong `docs/archive/design/` chỉ dùng để tra cứu lịch sử.
 - Web dùng React, Tailwind v4, shadcn/ui source-owned và lucide-react. Flutter dùng widget native; không nhúng WebView hoặc sao chép JSX/CSS để giả lập native UI.
 
 ## 2. Stack UI và icon đích

@@ -270,6 +270,7 @@ var exportJSONQueries = []struct{ name, query string }{
 	{"travel_collections", `SELECT id,title,shared FROM travel_collections WHERE user_id=$1`},
 	{"travel_hub_entries", `SELECT id,kind,title,body,place_id,topic_key,start_date,end_date,capacity,published,cancelled,trip_id,created_at FROM travel_hub_entries WHERE owner_id=$1`},
 	{"travel_hub_answers", `SELECT id,entry_id,body,helpful,created_at FROM travel_hub_answers WHERE user_id=$1`},
+	{"travel_hub_members", `SELECT entry_id,accepted,created_at FROM travel_hub_members WHERE user_id=$1`},
 	{"travel_local_preferences", `SELECT enabled FROM travel_local_preferences WHERE user_id=$1`},
 	{"travel_wishes", `SELECT code FROM travel_wishes WHERE user_id=$1`},
 	{"travel_passport_settings", `SELECT visibility,pinned_badge,appearance_json AS appearance FROM travel_passport_settings WHERE user_id=$1`},

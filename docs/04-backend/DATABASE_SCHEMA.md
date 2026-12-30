@@ -1,11 +1,11 @@
 ---
 document_id: DB-SCHEMA-001
 title: PostgreSQL Schema
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Data and Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -118,6 +118,8 @@ See the [execution order](DATABASE_MIGRATIONS.md) and [embedded SQL](../../backe
 Compare the static inventory with the database catalog after migration. Renames, dropped tables and dynamic DDL require separate inspection. Runtime tests: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded two Contacts synchronization tables from C; no production migration implied.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

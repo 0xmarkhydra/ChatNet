@@ -83,6 +83,7 @@ var crossServiceAccess = map[string]string{
 	"travel_expenses auth r":                     "draft account data export (not mounted) copies the user's own rows",
 	"travel_hub_answers auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"travel_hub_entries auth r":                  "draft account data export (not mounted) copies the user's own rows",
+	"travel_hub_members auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"travel_journal_notes auth r":                "draft account data export (not mounted) copies the user's own rows",
 	"travel_local_preferences auth r":            "draft account data export (not mounted) copies the user's own rows",
 	"travel_memories auth r":                     "draft account data export (not mounted) copies the user's own rows",

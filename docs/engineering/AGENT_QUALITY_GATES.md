@@ -4,7 +4,7 @@ Applies to every contributor, including agents resuming interrupted sessions. Th
 
 ## 1. Before editing (preflight and ownership)
 
-- Fetch origin/main for a new task; inspect branch, worktree, staged/unstaged/untracked changes, relevant open PRs and AGENT_FILE_OWNERSHIP.md. Claim exact paths and coordinate overlaps. On handoff, preserve existing work and re-read applicable instructions at that branch's commit before continuing.
+- Verify the assigned branch/worktree and fetch the authorized task integration base (normally origin/main for a Main-targeted PR). Inspect staged/unstaged/untracked changes, relevant open PRs and AGENT_FILE_OWNERSHIP.md. Stop on a wrong worktree; do not change unauthorized branches. Required workflow comparison bases below still apply. Claim exact paths and coordinate overlaps. On handoff, preserve existing work and re-read applicable instructions at that branch's commit before continuing.
 - Read AGENTS.md, applicable skills (Ponytail for every coding task; engineering and UI skills as relevant), and the standards below. Record in task/PR notes which files were inspected, existing implementation to reuse, scope, test plan and risks.
 - Trace actual callers, state owners, APIs, tokens, localization, tests and installed dependencies. Search for a shared equivalent before creating a component, helper, hook, repository, picker, asset, icon, dependency or abstraction. No competing implementation or new package without owner approval.
 - Treat existing code violations as legacy debt, not precedent. Do not modify baselines, suppress rules, weaken tests or change unrelated files to pass a gate.

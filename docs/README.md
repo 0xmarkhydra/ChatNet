@@ -4,7 +4,7 @@ This collection describes [baseline `a868c2c7`](00-governance/BASELINE_AND_CHANG
 
 **Quick start** — [Local development](08-operations/LOCAL_DEVELOPMENT.md) · [Architecture](02-architecture/SYSTEM_ARCHITECTURE.md) · [API](03-interfaces/API_CATALOG.md) · [Feature status](01-product/FEATURE_STATUS_REGISTER.md)
 
-For implementation, read the rules and contracts for the affected area. The index is navigation. Draft specifications require recorded approval before they establish requirements. [Archive](archive/README.md) contains optional historical evidence.
+For implementation, start with [AGENTS.md](../AGENTS.md) and read the rules and contracts for the affected area. The index is navigation, not a mandatory reading checklist. Draft specifications require the recorded approval before they establish new requirements; [archive](archive/README.md) is optional historical evidence.
 
 ## Documentation index
 

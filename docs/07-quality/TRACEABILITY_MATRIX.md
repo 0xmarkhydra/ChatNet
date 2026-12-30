@@ -1,11 +1,11 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.5
+version: 1.1.6
 status: Draft
 owner: Quality Engineering
 baseline_commit: df711347df997560d1be2131dd4f02d898563f98
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29148:2018; ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -31,7 +31,7 @@ Follow each SRS ID to its design, source reference and acceptance checkpoint. A 
 | <a name="trace-nfr-sync-004"></a>[NFR-SYNC-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-004) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [frontend/src/app/hooks/useAppRealtime.ts](../../frontend/src/app/hooks/useAppRealtime.ts) | [TC-SYNC-004 · AC-SYNC-004](ACCEPTANCE_CASES.md#ac-sync-004) | Controlled integration test | PASS: focused Web and Flutter Contacts recovery tests; other domains remain pending |
 | <a name="trace-nfr-sync-005"></a>[NFR-SYNC-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-005) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [backend/cmd/chat/realtime_outbox.go](../../backend/cmd/chat/realtime_outbox.go) | [TC-SYNC-005 · AC-SYNC-005](ACCEPTANCE_CASES.md#ac-sync-005) | Controlled integration test | PARTIAL: PostgreSQL and Redis integration tests |
 | <a name="trace-nfr-scale-001"></a>[NFR-SCALE-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-scale-001) | [Design reference](../09-decisions/0009-cursor-pagination-standard.md) | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) | [TC-SCALE-001 · AC-SCALE-001](ACCEPTANCE_CASES.md#ac-scale-001) | Controlled integration test | PARTIAL: Contacts cursor integration tests |
-| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md](../../docs/07-quality/CONTACTS_PILOT_MEASUREMENTS.md) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | PARTIAL: [live fixture](CONTACTS_PILOT_MEASUREMENTS.md); device RAM and production network remain NOT RUN |
+| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [Contacts pilot measurements](CONTACTS_PILOT_MEASUREMENTS.md) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | PARTIAL: [live fixture](CONTACTS_PILOT_MEASUREMENTS.md); device RAM and production network remain NOT RUN |
 | <a name="trace-req-auth-001"></a>[REQ-AUTH-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-001) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `registerVerify` | [TC-AUTH-001 · AC-AUTH-001](ACCEPTANCE_CASES.md#ac-auth-001) | Test API | NOT RUN |
 | <a name="trace-req-auth-005"></a>[REQ-AUTH-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-005) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `consumeOTP` | [TC-AUTH-001 · AC-AUTH-005](ACCEPTANCE_CASES.md#ac-auth-005) | Test API | NOT RUN |
 | <a name="trace-req-auth-002"></a>[REQ-AUTH-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-002) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | [main.go](../../backend/cmd/auth/main.go) — `login` | [TC-AUTH-001 · AC-AUTH-002](ACCEPTANCE_CASES.md#ac-auth-002) | Test API | NOT RUN |
@@ -131,9 +131,15 @@ The [Contacts pilot measurements](CONTACTS_PILOT_MEASUREMENTS.md) and focused tr
 
 #### Supplemental D encoding measurement (2026-12-30)
 
-[Archived measurement evidence](../archive/quality/CONTACTS_D_ENCODER_MEASUREMENT_20261230.md). The synthetic encoder-only comparison found increased encoding time, allocation and gzip size for the full unversioned snapshot; it does not establish end-to-end performance. **PARTIAL**: AGENT-189 records separate local delta, client and Redis measurements in [Contacts measurements](CONTACTS_PILOT_MEASUREMENTS.md). Physical-device and production network measurements remain open. No rollout or acceptance approval changed.
+[Archived measurement evidence](../archive/quality/CONTACTS_D_ENCODER_MEASUREMENT_20261230.md). The synthetic encoder-only comparison found increased encoding time, allocation and gzip size for the full unversioned snapshot; it does not establish end-to-end performance. **PARTIAL**: AGENT-189 network, delta, client and Redis measurements remain open; no rollout or acceptance approval changed.
+
+### Live Contacts evidence (source C, 2026-12-30)
+
+[Measurements](CONTACTS_PILOT_MEASUREMENTS.md) record the source C PostgreSQL/Redis fixture, response sizes, handler p95, stream memory and focused client tests. [Web tests](../../frontend/src/features/contacts/api/liveContacts.test.ts) and [Flutter tests](../../mobile/test/live_contacts_repository_test.dart) cover live changes and recovery. This is C's recorded evidence, not a run on the merged Solid candidate. Production and device measurements remain NOT RUN; rollout is gated.
 
 ## Change history
+
+- 1.1.6 (2026-12-31) — Reconciled parallel C and Solid drafts, preserving the source C live Contacts evidence and Solid historical encoder archive. No merged-candidate runtime acceptance or rollout approval implied.
 
 - 1.1.5 (2026-12-31) — Relocated supplemental encoder measurement to historical evidence; trace status and acceptance unchanged.
 
@@ -145,7 +151,3 @@ The [Contacts pilot measurements](CONTACTS_PILOT_MEASUREMENTS.md) and focused tr
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Assigned one trace row and one checkpoint per identifier.
 - 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.
-
-### Live Contacts evidence
-
-[Measurements](CONTACTS_PILOT_MEASUREMENTS.md) record the PostgreSQL and Redis fixture, response sizes, handler p95 and stream memory. [Web tests](../../frontend/src/features/contacts/api/liveContacts.test.ts) and [Flutter tests](../../mobile/test/live_contacts_repository_test.dart) cover live changes and recovery. The server remains gated. Production and device measurements are NOT RUN.

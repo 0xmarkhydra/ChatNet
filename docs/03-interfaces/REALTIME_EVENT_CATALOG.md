@@ -1,11 +1,11 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "RFC 9110"
 ---
 
@@ -72,6 +72,8 @@ Resume with `after` set to the last applied stream ID. The server prefers it to 
 Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Reconnect, cross-device ordering and revocation tests: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded Contacts revision events and recovery contract; no rollout approval.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.1.1 (2026-12-15) — Clarified presence, known-type and future-type payload rules.

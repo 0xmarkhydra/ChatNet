@@ -57,3 +57,13 @@ The full Flutter suite ran after the chat recovery tests in `57759311`. Later co
 | Mobile policy | PASS | Six policy tests passed. `node scripts/mobile-policy-check.mjs origin/main` found zero new findings. |
 
 These checks do not verify hosted CI, physical devices, release signing or deployment.
+
+## Solid integration recheck
+
+The merge combines C at `715f32ce` with `refactor/solid` at `12c77653`. The incoming backend change adds the current user's travel hub memberships to the draft export inventory. Mobile source did not change in this merge.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go tests | PASS | `go test ./...` passed. External-service integration tests require their separate test environment. |
+| Go vet | PASS | `go vet ./...` passed. |
+| Design trace links | PASS | All 140 requirement rows have the expected columns. Local links in the active matrix resolved. Linked tests cover only the stated partial scope. |

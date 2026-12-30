@@ -44,6 +44,7 @@ var exportUserTables = map[string]string{
 	"travel_passport_settings":     "travel_passport_settings",
 	"travel_trip_stages":           "trip_stages",
 	"travel_trips":                 "trips",
+	"travel_hub_members":           "travel_hub_members",
 	"travel_wishes":                "travel_wishes",
 	"trusted_contacts":             "trusted_contacts",
 	"user_blocks":                  "blocks",
@@ -52,7 +53,6 @@ var exportUserTables = map[string]string{
 }
 var excludedUserTables = map[string]string{
 	"contact_sync_heads":             "Contact synchronization revisions are operational metadata. Personal contact data is exported separately.",
-	"travel_hub_members":             "Travel hub registrations are memberships of other people's listings, not personal content records; own listings and answers are exported instead.",
 	"account_data_exports":           "Export queue/download leases and deletion workflow records are internal operations, not exported recursively.",
 	"account_deletion_requests":      "Export queue/download leases and deletion workflow records are internal operations, not exported recursively.",
 	"activity_notifications":         "Generated notification records reference other actors' actions; own notification preferences and security history are exported instead.",

@@ -64,7 +64,7 @@ Khi đổi tab, giữ stack, scroll, filter và draft của từng tab. Back đ�
 
 ## Đặc tả màn hình điều hướng
 
-Thứ tự tab IA-001 đã được duyệt. Các hành vi còn lại dưới đây là đề xuất thiết kế theo [MASTER](https://github.com/0xmarkhydra/ChatNet/blob/b3f36621d3e61509926ffc5fd4eb6ad85cfad46d/docs/proposals/SOVO-MOBILE-v1/MASTER.md#3-navigation). Dùng graph và bảng lối vào/ra ở trên để đối chiếu. Các trạng thái cần kiểm trên bản thiết kế trước khi triển khai.
+Thứ tự tab IA-001 đã được duyệt. Các hành vi còn lại dưới đây là đề xuất thiết kế theo [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#3-navigation). Dùng graph và bảng lối vào/ra ở trên để đối chiếu. Các trạng thái cần kiểm trên bản thiết kế trước khi triển khai.
 
 | Mã | Màn hình và bố cục | Hành vi và kiểm tra thiết kế |
 | --- | --- | --- |

@@ -135,4 +135,4 @@ Kết quả đọc code tại `80af1844`: server có 482 API, app gọi 301, 176
 - Còn mở: câu báo lỗi mạng cố định tiếng Việt, câu lỗi của server là tiếng Anh.
 - Đã sửa trên nhánh tích hợp: thông báo đơn mới mở đúng đơn của người bán. Danh sách kiểm quyền qua API và hỗ trợ xác nhận, giao hàng. Xem `notification_sheet.dart` và `market_screen/market_screen_data.dart`.
 - Màn yêu cầu xem lại: `features/feed/presentation/screens/moderation_appeal_screen.dart` mở từ thông báo. API quyết định và gửi yêu cầu kiểm quyền chủ sở hữu. Test widget đạt.
-- [Kiểm kê API](../../03-interfaces/verify-inventory.cjs) hiện đối chiếu 500 thao tác và 27 loại SSE. Số này dùng phạm vi OpenAPI và AsyncAPI, khác số đếm lịch sử trên.
+- [Kiểm kê API](../../../03-interfaces/verify-inventory.cjs) hiện đối chiếu 500 thao tác và 27 loại SSE. Số này dùng phạm vi OpenAPI và AsyncAPI, khác số đếm lịch sử trên.

@@ -1,11 +1,11 @@
 ---
 document_id: API-CAT-001
 title: ChatNet HTTP API Catalog
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: OpenAPI Specification 3.2.1; IETF RFC 9110
 ---
 
@@ -21,7 +21,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 
 ## 2. Implemented routes
 
-500 operations across 379 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 192 handler-derived entries, 3 handler-verified entries and 24 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
+500 operations across 379 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 193 handler-derived entries, 3 handler-verified entries and 26 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
 
 ### auth (44)
 
@@ -560,6 +560,8 @@ See the [baseline change log](../00-governance/BASELINE_AND_CHANGE_CONTROL.md).
 Run `node scripts/check-openapi-routes.mjs` and `node docs/03-interfaces/verify-inventory.cjs` from the repository root. Check the [contract policy](CONTRACT_GOVERNANCE.md) before relying on a schema. Runtime verification: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded private event route and current OpenAPI inventory counts on the merged draft; runtime acceptance unchanged.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.1.0 (2026-11-19) — Classified OpenAPI coverage as a route inventory.
