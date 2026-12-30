@@ -1,8 +1,8 @@
 ---
 document_id: API-DATA-001
 title: Normalized data contract standard
-version: 0.1.2
-status: Draft
+version: 0.2.0
+status: Approved
 owner: API Architecture
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
 last_updated: 2026-12-30
@@ -125,6 +125,7 @@ Limits: this document describes the target contract. Most items are Proposed. No
 
 ## Change history
 
+- 0.2.0 (2026-12-30) — Approved by delegation of the project owner together with ADR-0007 to ADR-0009. Implementation status of each item is unchanged.
 - 0.1.2 (2026-12-30) — Cross-review fixes: list revisions moved to `meta.revisions` to keep SDK v1 compatibility; revision rule separated from pagination; error envelope marked Proposed and made additive.
 - 0.1.1 (2026-12-30) — Translated to English. Status updated after the PR #633 merge.
 - 0.1.0 (2026-12-30) — Merged the draft `ENTITY_DATA_BA.md` and `DATA_STANDARDS.md` from PR #633. Fixed the conflicts in envelope, route mechanism, transport and revocation tombstones.
