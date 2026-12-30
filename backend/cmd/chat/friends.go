@@ -94,7 +94,7 @@ func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Presence stays hidden when either side blocked the other.
-	s.respondWithPresence(w, r, rows, func(row friendRow) bool {
+	s.respondWithPresence(w, r, rows, "friends", func(row friendRow) bool {
 		return !row.BlockedByMe && !row.BlockedByOther && row.ShowOnline
 	}, claims.UserID)
 }
@@ -106,10 +106,10 @@ func (s *server) listFriendRequests(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load friend requests")
 		return
 	}
-	s.respondWithPresence(w, r, rows, func(row friendRow) bool { return row.ShowOnline }, claims.UserID)
+	s.respondWithPresence(w, r, rows, "requests", func(row friendRow) bool { return row.ShowOnline }, claims.UserID)
 }
 
-func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, rows []friendRow, showPresence func(friendRow) bool, userID int64) {
+func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, rows []friendRow, list string, showPresence func(friendRow) bool, userID int64) {
 	items := make([]friendConnection, 0, len(rows))
 	var eligible []int
 	for _, row := range rows {
@@ -133,7 +133,7 @@ func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, row
 	for i := range items {
 		items[i].MutualFriendsCount = counts[items[i].ID]
 	}
-	httpx.JSON(w, http.StatusOK, items)
+	httpx.EntityList(w, r, "friendConnections", list, items, func(item friendConnection) int64 { return item.ID })
 }
 
 func (s *server) sendFriendRequest(w http.ResponseWriter, r *http.Request) {

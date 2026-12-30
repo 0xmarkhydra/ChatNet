@@ -1,4 +1,5 @@
 import '../api.dart';
+import '../core/api/entity_store.dart';
 import '../models/models.dart';
 
 /// Transport adapters use the existing authenticated API instance. Keeping the
@@ -128,7 +129,16 @@ class ContactsRepository {
   final Api api;
 
   Future<List<FriendConnection>> friends() async {
-    final data = objects(await api.request('GET', '/api/friends'));
+    final path = api.isDemo
+        ? '/api/friends'
+        : '/api/friends?format=entities-v1';
+    final data = objects(
+      readSnapshot(
+        await api.request('GET', path),
+        'friendConnections',
+        'friends',
+      ),
+    );
     return List.unmodifiable(data.map(FriendConnection.fromJson));
   }
 

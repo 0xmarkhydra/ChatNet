@@ -1,8 +1,14 @@
+import { readSnapshot } from '../../../shared/api/entityStore'
+
 /** API request boundary for Contacts. Consumers own response parsing and UI state. */
 export type ContactsRequest = (path: string, init?: RequestInit) => Promise<Response>
 
-export function listFriends(request: ContactsRequest, signal?: AbortSignal) {
-  return request('/api/friends', { cache: 'no-store', signal })
+export async function listFriends(request: ContactsRequest, signal?: AbortSignal) {
+  const response = await request('/api/friends', {
+    cache: 'no-store', signal, headers: { Accept: 'application/json; profile=entities-v1' },
+  })
+  if (!response.ok) return response
+  return Response.json(readSnapshot(await response.json(), 'friendConnections', 'friends'))
 }
 
 export function listFriendRequests(request: ContactsRequest, signal?: AbortSignal) {

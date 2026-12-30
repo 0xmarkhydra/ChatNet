@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -70,16 +69,23 @@ class StubApi extends Api {
       ];
     }
     if (path == '/api/stories?includeText=true') return [];
-    if (path == '/api/friends') {
-      return [
-        {
-          'id': 2,
-          'username': 'friend',
-          'displayName': 'Friend',
-          'online': true,
-          'status': 'accepted',
+    if (path == '/api/friends?format=entities-v1') {
+      return {
+        'has': {
+          'friendConnections:friends': [2],
         },
-      ];
+        'object': {
+          'friendConnections': {
+            '2': {
+              'id': 2,
+              'username': 'friend',
+              'displayName': 'Friend',
+              'online': true,
+              'status': 'accepted',
+            },
+          },
+        },
+      };
     }
     if (path == '/api/users/suggestions') return [];
     if (path.startsWith('/api/users/search')) {
