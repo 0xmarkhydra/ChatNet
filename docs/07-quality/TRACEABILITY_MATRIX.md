@@ -1,7 +1,7 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.2
+version: 1.1.3
 status: Draft
 owner: Quality Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -123,7 +123,8 @@ Source baseline D `1b9f4a41` (documentation-only merges and subsequent documenta
 |---|---|---|
 | Snapshot encoding | [TestEntityList](../../backend/internal/httpx/entities_test.go) | PASS (focused Go unit test, 1 test). |
 | Contacts adapter and generation | [API tests](../../frontend/src/features/contacts/api/contacts.test.ts), [request tests](../../frontend/src/features/contacts/hooks/useContactData.requests.test.tsx), [lifecycle tests](../../frontend/src/features/contacts/hooks/useContactSurfaceLifecycle.test.tsx), [EntityStore](../../frontend/src/shared/api/entityStore.test.ts), [profile friends](../../frontend/src/features/profile/hooks/useProfileFriends.test.tsx) | PASS (5 Vitest files, 13 tests total). This is not cross-platform runtime acceptance. |
-| Shared envelope fixture (AGENT-188) | Go/TS/Dart common fixtures and report awaited | NOT RUN for shared fixture suite; no Dart SDK evidence. |
+| Existing Dart entity and Contacts tests | [Entity store](../../mobile/test/entity_store_test.dart), [Contacts parity](../../mobile/test/contacts_screen_parity_test.dart) | PASS (Flutter 3.50.0/Dart 3.14.0, 2 files, 23 tests total on D; locked dependencies verified offline). |
+| Shared envelope fixture (AGENT-188) | Go/TS/Dart common fixtures and report awaited | NOT RUN for shared fixture suite; existing Dart tests above are not a common-fixture run. |
 | Network and resource metrics (AGENT-189) | Before/after initial, unchanged and delta loads; p95, bytes, requests, resync, RAM | NOT RUN; budget TBD-06 remains open. |
 
 Keep NFR-SYNC-001–005, NFR-SCALE-001 and NFR-NET-001 acceptance results unchanged until the corresponding full cases run. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
@@ -142,6 +143,7 @@ Conclusion limited to this fixture: the full unversioned snapshot increases enco
 
 ## Change history
 
+- 1.1.3 (2026-12-30) — Recorded focused Dart SDK and Contacts parity results, without claiming shared fixture or full acceptance.
 - 1.1.2 (2026-12-30) — Added paired synthetic encoder measurements; AGENT-189 and cross-platform acceptance remain pending.
 - 1.1.1 (2026-12-30) — Added measured focused Contacts pilot tests and explicitly pending AGENT-188/189 evidence; full acceptance unchanged.
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
