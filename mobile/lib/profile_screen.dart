@@ -351,9 +351,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _load() async {
+    // A failure from an earlier visit must not be shown again as current.
+    if (ref.read(profileProvider).hasError) ref.invalidate(profileProvider);
+    if (ref.read(preferencesProvider).hasError) {
+      ref.invalidate(preferencesProvider);
+    }
     try {
       final profileRequest = ref.read(profileProvider.future);
       final preferencesRequest = ref.read(preferencesProvider.future);
+      // Offline both fail; waiting together leaves no unhandled error behind.
+      await Future.wait<Object>([profileRequest, preferencesRequest]);
       final loadedProfile = await profileRequest;
       final loadedPreferences = await preferencesRequest;
       if (!mounted) return;

@@ -348,6 +348,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final revision = ++_feedRevision;
     final friendsOnly = _friendsOnly;
     _autoPageBlocked = false;
+    // The posts' translation button needs the preferences too.
+    if (ref.read(preferencesProvider).hasError) {
+      ref.invalidate(preferencesProvider);
+    }
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
