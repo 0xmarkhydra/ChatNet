@@ -5,12 +5,14 @@ import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
+import '../../../data/chatnet_repositories.dart';
+import '../../../models/models.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../data/social_events.dart';
 import 'screens/event_detail_screen.dart';
-import 'widgets/event_create_dialog.dart';
+part 'widgets/event_create_dialog.dart';
 
 /// FD-09: Social events & RSVP synced with `/api/feed/events`.
 class SocialEventsScreen extends StatefulWidget {

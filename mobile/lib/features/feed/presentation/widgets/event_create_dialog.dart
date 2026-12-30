@@ -1,10 +1,4 @@
-import 'package:flutter/material.dart';
-
-import '../../../../api.dart';
-import '../../../../core/theme/soco_tokens.dart';
-import '../../../../data/chatnet_repositories.dart';
-import '../../../../localization.dart';
-import '../../../../models/models.dart';
+part of '../events_screen.dart';
 
 typedef EventDraft = ({
   String title,
@@ -149,8 +143,9 @@ class _EventCreateDialogState extends State<EventCreateDialog> {
               onSelectionChanged: (value) => setState(() {
                 _private = value.single;
                 _error = null;
-                if (_private)
+                if (_private) {
                   _friends ??= ContactsRepository(widget.api).friends();
+                }
               }),
             ),
             if (_private) ...[
@@ -172,8 +167,9 @@ class _EventCreateDialogState extends State<EventCreateDialog> {
                     );
                   }
                   final friends = snapshot.data ?? const <FriendConnection>[];
-                  if (friends.isEmpty)
+                  if (friends.isEmpty) {
                     return Text(tr(context, 'newChat.noFriends'));
+                  }
                   return SizedBox(
                     width: 320,
                     height: 200,
