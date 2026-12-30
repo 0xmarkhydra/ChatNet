@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +47,7 @@ void main() {
       final surface = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('contacts-compact-friends-surface')),
       );
-      expect(surface.color, dark ? SocoDarkColors.canvas : SovoHues.canvas);
+      expect(surface.color, dark ? SovoDark.bg : SovoHues.canvas);
       final data = api.friends.firstWhere((item) => item['id'] == 2);
       final name = tester.widget<Text>(
         find.descendant(
@@ -62,13 +63,10 @@ void main() {
           ),
         ),
       );
-      expect(
-        name.style?.color,
-        dark ? SocoDarkColors.ink : SovoColors.light.text,
-      );
+      expect(name.style?.color, dark ? SovoDark.text : SovoColors.light.text);
       expect([
-        dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A),
-        dark ? SocoDarkColors.muted : SovoColors.light.text2,
+        dark ? SovoDark.success : const Color(0xFF16A34A),
+        dark ? SovoDark.text2 : SovoColors.light.text2,
       ], contains(status.style?.color));
       for (final action in ['chat', 'call']) {
         final button = find.byKey(ValueKey('friend-$action-2'));

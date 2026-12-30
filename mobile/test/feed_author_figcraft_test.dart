@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,13 +65,10 @@ void main() {
       await render(dark: true, colored: false);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,
-        SocoDarkColors.ink,
+        SovoDark.text,
       );
       final showOriginal = find.text('See original');
-      expect(
-        tester.widget<Text>(showOriginal).style!.color,
-        SocoDarkColors.muted,
-      );
+      expect(tester.widget<Text>(showOriginal).style!.color, SovoDark.text2);
       await tester.tap(showOriginal);
       await tester.pumpAndSettle();
       expect(body('Original fixture'), findsOneWidget);

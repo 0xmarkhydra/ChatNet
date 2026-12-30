@@ -10,11 +10,6 @@ import 'core/theme/sovo_hues.dart';
 export 'core/theme/sovo_colors.dart';
 
 const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
-const socoViolet = Color(0xFF7C3AED);
-const socoOrange = Color(0xFFD97706);
-const socoTeal = SovoHues.teal600;
-const socoRed = SovoHues.rose600;
-const socoSurfaceMuted = SovoHues.surfaceMuted;
 
 const socoGradient = LinearGradient(
   begin: Alignment.centerLeft,
@@ -48,8 +43,8 @@ ThemeData buildSocoTheme({
     useMaterial3: true,
     colorScheme: scheme.copyWith(
       primary: accent.primary,
-      secondary: socoViolet,
-      tertiary: socoOrange,
+      secondary: SovoColors.light.secondary,
+      tertiary: SovoColors.light.warning,
       surface: Colors.white,
       outline: SovoHues.line,
       outlineVariant: SovoHues.line,

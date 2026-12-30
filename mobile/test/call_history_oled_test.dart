@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +40,7 @@ void main() {
       final canvas = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('call-history-canvas')),
       );
-      expect(canvas.color, dark ? SocoDarkColors.canvas : SovoHues.canvas);
+      expect(canvas.color, dark ? SovoDark.bg : SovoHues.canvas);
       final chips = find.byType(ChoiceChip);
       expect(tester.widget<ChoiceChip>(chips.first).selected, isTrue);
       await tester.tap(chips.at(1));

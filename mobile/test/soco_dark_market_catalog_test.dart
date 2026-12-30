@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -60,7 +61,7 @@ void main() {
       final field = tester.widget<TextField>(search);
       expect(
         field.decoration!.fillColor,
-        dark ? SocoDarkColors.surface : Colors.white,
+        dark ? SovoDark.surface : Colors.white,
       );
       expect(find.text('Fixture product'), findsOneWidget);
       await tester.enterText(search, 'absent');

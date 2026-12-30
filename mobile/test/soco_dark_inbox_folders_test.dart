@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +24,7 @@ void main() {
       final scaffold = tester.widget<Scaffold>(
         find.byKey(const ValueKey('inbox-folders-screen')),
       );
-      final canvas = dark ? SocoDarkColors.canvas : SovoHues.canvas;
+      final canvas = dark ? SovoDark.bg : SovoHues.canvas;
       expect(scaffold.backgroundColor, canvas);
       expect(find.byType(SkyAppBar), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-name-input')), findsOneWidget);
@@ -33,7 +34,7 @@ void main() {
         find.descendant(of: folder, matching: find.byType(AppIcon)),
       );
       expect(delete.icon, LucideIcons.trash2);
-      expect(delete.color, dark ? SocoDarkColors.reactionLike : socoRed);
+      expect(delete.color, dark ? SovoDark.like : SovoLight.badge);
       expect(tester.takeException(), isNull);
     });
   }

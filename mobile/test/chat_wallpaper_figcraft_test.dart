@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -100,12 +101,12 @@ void main() {
     await tester.pumpAndSettle();
     final header = tester.widget<ChatSheetHeader>(find.byType(ChatSheetHeader));
     final title = tester.widget<Text>(find.text(header.title));
-    expect(title.style?.color, SocoDarkColors.ink);
+    expect(title.style?.color, SovoDark.text);
     final colors = Theme.of(
       tester.element(find.byType(ChatSheetHeader)),
     ).colorScheme;
     expect(
-      (SocoDarkColors.ink.computeLuminance() + .05) /
+      (SovoDark.text.computeLuminance() + .05) /
           (colors.surface.computeLuminance() + .05),
       greaterThanOrEqualTo(4.5),
     );

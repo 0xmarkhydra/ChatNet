@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/theme/soco_accent_palette.dart';
@@ -25,7 +26,7 @@ void main() {
     expect(light.colorScheme.primary, const Color(0xFF0369A1));
     expect(dark.colorScheme.primary, const Color(0xFF0369A1));
     expect(dark.colorScheme.secondary, const Color(0xFF38BDF8));
-    expect(dark.colorScheme.error, SocoDarkColors.reactionLike);
+    expect(dark.colorScheme.error, SovoDark.like);
   });
 
   testWidgets('DS-008 screen selects a palette and resets to default', (
