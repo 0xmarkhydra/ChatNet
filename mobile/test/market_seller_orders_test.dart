@@ -17,6 +17,7 @@ class SellerFixture extends Api {
   bool pending = true;
   bool confirmed = false;
   bool shipped = false;
+  bool failConfirmed = false;
   bool conflict = false;
   int loads = 0;
   final writes = <(String, String, Json?)>[];
@@ -45,6 +46,7 @@ class SellerFixture extends Api {
         };
       }
       if (path == '/api/marketplace/orders/seller?status=confirmed&limit=50') {
+        if (failConfirmed) throw const ApiError('Unavailable', 503);
         return {
           'orders': [
             if (confirmed && !shipped)
@@ -221,6 +223,19 @@ void main() {
   ) async {
     await mount(tester, SellerFixture(), selectedOrder: 40);
     expect(find.text('SC-40 · Older Buyer'), findsOneWidget);
+    expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+  });
+  testWidgets('confirmed sales can retry without hiding pending sales', (
+    tester,
+  ) async {
+    final api = SellerFixture()..failConfirmed = true;
+    await mount(tester, api);
+    expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+    api.failConfirmed = false;
+    await tester.ensureVisible(find.text('Thử lại'));
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thử lại'), findsNothing);
     expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
   });
   testWidgets('shipping requires a tracking code', (tester) async {

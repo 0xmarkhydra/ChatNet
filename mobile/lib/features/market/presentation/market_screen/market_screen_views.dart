@@ -313,6 +313,13 @@ extension _MarketViews on _MarketScreenState {
               children: [for (final item in myProducts) _myProduct(item)],
             ),
           ),
+        if (_sellerConfirmedFailed) ...[
+          Text(tr(context, 'api.server')),
+          TextButton(
+            onPressed: _loadAll,
+            child: Text(tr(context, 'common.retry')),
+          ),
+        ],
         if (sellerOrders.isNotEmpty) ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,

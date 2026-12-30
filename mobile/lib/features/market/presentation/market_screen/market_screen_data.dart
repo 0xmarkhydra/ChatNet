@@ -18,20 +18,33 @@ extension _MarketData on _MarketScreenState {
           'GET',
           '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
         ),
-        widget.api.request(
-          'GET',
-          '/api/marketplace/orders/seller?status=confirmed&limit=50',
-        ),
       ]);
+      List<Json> confirmed = [];
+      var confirmedFailed = false;
+      if (section == MarketSection.sell) {
+        try {
+          final result = object(
+            await widget.api.request(
+              'GET',
+              '/api/marketplace/orders/seller?status=confirmed&limit=50',
+            ),
+          );
+          confirmed = objects(
+            result['orders'],
+          ).where((order) => order['status'] == 'confirmed').toList();
+        } catch (_) {
+          confirmedFailed = true;
+        }
+      }
       final sales = [
         ...objects(
           object(results[4])['orders'],
         ).where((order) => order['status'] == 'pending_confirmation'),
-        ...objects(
-          object(results[5])['orders'],
-        ).where((order) => order['status'] == 'confirmed'),
+        ...confirmed,
       ];
-      final selected = widget.initialSellerOrderId;
+      final selected = section == MarketSection.sell
+          ? widget.initialSellerOrderId
+          : null;
       if (selected != null && !sales.any((order) => order['id'] == selected)) {
         final result = object(
           await widget.api.request(
@@ -59,6 +72,7 @@ extension _MarketData on _MarketScreenState {
           ...sales.where((order) => order['id'] == selected),
           ...sales.where((order) => order['id'] != selected),
         ];
+        _sellerConfirmedFailed = confirmedFailed;
         loading = false;
       });
     } catch (_) {
@@ -68,6 +82,12 @@ extension _MarketData on _MarketScreenState {
         _loadFailed = true;
       });
     }
+  }
+
+  void _openSection(MarketSection value) {
+    if (section == value) return;
+    _rebuild(() => section = value);
+    if (value == MarketSection.sell) _loadAll();
   }
 
   void _toastLocalized(String key) {
@@ -370,7 +390,7 @@ extension _MarketData on _MarketScreenState {
             'market-header-sell',
             'market.sell',
             LucideIcons.plus,
-            () => _rebuild(() => section = MarketSection.sell),
+            () => _openSection(MarketSection.sell),
           ),
         ],
         MarketSection.sell => [
@@ -415,7 +435,7 @@ extension _MarketData on _MarketScreenState {
         MarketSection.sell: tr(context, 'market.sell'),
       },
       value: section,
-      onChanged: (value) => _rebuild(() => section = value),
+      onChanged: _openSection,
       itemKey: (value) => ValueKey('market-tab-${value.name}'),
     ),
   );
