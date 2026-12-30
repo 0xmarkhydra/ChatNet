@@ -53,3 +53,19 @@ Nguồn chính thức đã tra cứu 2026-12-30: [Apple App Review Guidelines](h
 **Quyết định Product, 2026-12-30 21:01 ICT:** chủ dự án duyệt nguyên tắc an toàn bản đầu: hoãn tìm người lạ; pilot companion 18+ chỉ sau xác minh và duyệt riêng; giữ chia sẻ vị trí tin cậy tối đa hai giờ, snapshot không lưu lịch sử; chưa bật xóa tài khoản đến khi ma trận lưu/xóa, pháp chế và store review có xác nhận bằng văn bản.
 
 **Còn chờ:** ma trận lưu/xóa chi tiết, mốc xóa cuối (30 ngày mới là giá trị draft trong DDL), ngoại lệ giao dịch/backup, xác nhận Security/pháp chế/store bằng văn bản. Không ghi đã đạt compliance hoặc bật xóa thật. AGENT-64 tiếp tục In Progress cho đến khi đủ bằng chứng theo phiếu gốc.
+
+### Ma trận lưu và xóa đề xuất
+
+Bản thiết kế cho AGENT-64 dùng để rà soát. Các mốc chưa có quyết định pháp chế vẫn để chờ. Không chạy worker xóa cuối hoặc bật tìm người lạ từ bảng này.
+
+| Loại dữ liệu | Khi thu hồi hoặc yêu cầu xóa | Thời hạn và người xác nhận |
+| --- | --- | --- |
+| Vị trí tin cậy trực tiếp | Dừng cấp quyền đọc ngay, xóa snapshot bằng cleanup và theo dõi lỗi | Phiên tối đa 120 phút. Không lưu lịch sử. Security kiểm thử thời gian cleanup. |
+| Check-in và bài chia sẻ | Ngừng hiển thị theo quyền hiện tại. Tách nội dung cá nhân khỏi bản sao người nhận đã lưu | Product và pháp chế chốt phạm vi xóa, quyền người nhận và thời gian lưu. |
+| Kết nối và sở thích đồng hành | Tắt gợi ý ngay khi rút đồng ý. Không dùng vị trí chính xác hoặc thuộc tính nhạy cảm để xếp hạng | Pilot 18+ cần xác minh và duyệt riêng. Security xác nhận thu hồi hai chiều. |
+| Hồ sơ, tin và tệp | Xác minh chủ tài khoản, thu hồi phiên khi yêu cầu xóa. Lập danh sách dữ liệu theo chủ sở hữu và tham chiếu của người khác | Mốc 30 ngày chỉ là đề xuất. Pháp chế chốt dữ liệu được giữ, ẩn hoặc xóa trước khi bật worker. |
+| Đơn hàng và giao dịch | Giữ tính toàn vẹn đơn, tách thông tin nhận dạng khi chính sách cho phép | Pháp chế xác nhận nghĩa vụ lưu và ngoại lệ. Không xóa theo khóa ngoại hàng loạt. |
+| Gói xuất dữ liệu | Chỉ chủ tài khoản tải sau xác minh. Không chứa bí mật hoặc dữ liệu riêng của người khác | Đề xuất hết hạn sau 7 ngày theo mã hiện có. Security kiểm quyền tải và cleanup. |
+| Nhật ký và backup | Giới hạn quyền truy cập, ghi nhận yêu cầu xóa để áp dụng lại sau khôi phục | Pháp chế và vận hành chốt thời hạn, chu kỳ backup và ngoại lệ. Không hứa xóa bản sao ngoài quyền kiểm soát. |
+
+Trước khi kích hoạt, kiểm thử rút đồng ý, người chưa xác minh tuổi, chặn hai chiều, hủy yêu cầu, người bán có đơn, chủ nhóm và khôi phục backup trên dữ liệu giả. Security, pháp chế và chủ phát hành xác nhận bằng văn bản cho từng phạm vi.
