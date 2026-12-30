@@ -9,7 +9,6 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
-import '../../travel/travel.dart';
 import '../data/my_travel_repository.dart';
 import '../data/travel_passport_themes.dart';
 import '../models/passport_book.dart';
@@ -26,9 +25,14 @@ part 'travel_passport_card.dart';
 /// Owner-only, read-only summary styled after FigCraft DM-18c. This route
 /// does not request location or change any passport visibility or trip data.
 class TravelPassportSummaryScreen extends StatefulWidget {
-  const TravelPassportSummaryScreen({super.key, required this.api});
+  const TravelPassportSummaryScreen({
+    super.key,
+    required this.api,
+    required this.travelHubBuilder,
+  });
 
   final Api api;
+  final WidgetBuilder travelHubBuilder;
 
   @override
   State<TravelPassportSummaryScreen> createState() =>
@@ -519,7 +523,11 @@ class _TravelPassportSummaryScreenState
 
   void _openBook(PassportBook book) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => TravelPassportBookScreen(api: widget.api, book: book),
+      builder: (_) => TravelPassportBookScreen(
+        api: widget.api,
+        book: book,
+        travelHubBuilder: widget.travelHubBuilder,
+      ),
     ),
   );
 
@@ -551,7 +559,7 @@ class _TravelPassportSummaryScreenState
             '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => TravelHubScreen(api: widget.api),
+            builder: widget.travelHubBuilder,
           ),
         ),
       ),

@@ -492,9 +492,13 @@ extension _ProfileData on _ProfileScreenState {
   }
 
   void _openPassport() {
+    final api = widget.api;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TravelPassportSummaryScreen(api: widget.api),
+        builder: (_) => TravelPassportSummaryScreen(
+          api: api,
+          travelHubBuilder: (_) => TravelHubScreen(api: api),
+        ),
       ),
     );
   }

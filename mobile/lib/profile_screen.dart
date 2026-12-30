@@ -18,6 +18,7 @@ import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
+import 'features/travel/travel.dart' show TravelHubScreen;
 import 'features/profile/data/my_travel_repository.dart';
 import 'features/profile/models/travel_counts.dart';
 import 'features/profile/presentation/screens/travel_badges_screen.dart';

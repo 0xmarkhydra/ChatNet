@@ -7,7 +7,6 @@ import '../../../../core/theme/sovo_hues.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../../../widgets.dart' show UserAvatar;
-import '../../../travel/travel.dart';
 import '../../data/country_stamps.dart';
 import '../../data/travel_passport_themes.dart';
 import '../../models/passport_book.dart';
@@ -22,10 +21,12 @@ class TravelPassportBookScreen extends StatelessWidget {
     super.key,
     required this.api,
     required this.book,
+    required this.travelHubBuilder,
   });
 
   final Api api;
   final PassportBook book;
+  final WidgetBuilder travelHubBuilder;
 
   static const _perPage = 6;
 
@@ -169,7 +170,7 @@ class TravelPassportBookScreen extends StatelessWidget {
       ),
       _NextPage(
         onOpen: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => TravelHubScreen(api: api)),
+          MaterialPageRoute<void>(builder: travelHubBuilder),
         ),
       ),
     ];
