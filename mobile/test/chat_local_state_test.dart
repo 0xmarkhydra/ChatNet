@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -19,6 +20,36 @@ class _MediaApi extends Api {
 }
 
 void main() {
+  test('concurrent drains send queued messages once and in order', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = _DelayedSendApi();
+    addTearDown(api.dispose);
+    final state = ChatLocalState(api);
+    final first = ChatLocalState.clientId(), second = ChatLocalState.clientId();
+    for (final (id, text) in [(first, 'first'), (second, 'second')]) {
+      await state.enqueue({
+        'clientId': id,
+        'roomId': 2,
+        'channelId': 0,
+        'body': {'clientId': id, 'text': text},
+      });
+    }
+    final draining = state.drain(foreground: () => true);
+    await api.started.future;
+    await state.drain(foreground: () => true);
+    expect(api.bodies, [
+      {'clientId': first, 'text': 'first'},
+    ]);
+    expect(state.outbox.first['status'], 'sending');
+    api.release.complete();
+    await draining;
+    expect(api.bodies, [
+      {'clientId': first, 'text': 'first'},
+      {'clientId': second, 'text': 'second'},
+    ]);
+    expect(state.outbox, isEmpty);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   group('removed composer file', () {
     const file = {'storageRef': 'removed'};
@@ -271,6 +302,34 @@ void main() {
       expect(api.messages.length, 1);
     },
   );
+}
+
+class _DelayedSendApi extends Api {
+  _DelayedSendApi() {
+    session = {
+      'token':
+          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'delayed-send', 'uid': 1})))}.sig',
+      'user': {'id': 1},
+    };
+  }
+
+  final started = Completer<void>(), release = Completer<void>();
+  final bodies = <Json>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    expect('$method $path', 'POST /api/conversations/2/messages');
+    bodies.add({...body!});
+    if (bodies.length == 1) {
+      started.complete();
+      await release.future;
+    }
+    return {
+      'id': bodies.length,
+      'conversationId': 2,
+      'clientId': body['clientId'],
+    };
+  }
 }
 
 class _OfflineApi extends Api {
