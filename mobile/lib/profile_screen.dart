@@ -32,7 +32,7 @@ import 'language_picker.dart';
 import 'localization.dart';
 import 'profile_qr.dart';
 import 'profile_extras.dart';
-import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'features/feed/feed.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/chat/presentation/personal_wallpaper_screen.dart';
 import 'features/settings/presentation/accent_palette_screen.dart';

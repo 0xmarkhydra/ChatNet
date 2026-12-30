@@ -8,7 +8,7 @@ import 'feed_story_viewer.dart';
 import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
 import 'core/theme/sovo_colors.dart';
-import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'features/feed/feed.dart';
 import 'core/theme/sovo_hues.dart';
 
 class ProfileExtras extends StatefulWidget {
