@@ -58,17 +58,12 @@ extension _ShellNavigation on HomeShellState {
     if (query.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (routeContext) => GlobalSearchScreen(
+        // The search page closes itself before calling these handlers.
+        builder: (_) => GlobalSearchScreen(
           api: widget.api,
           initialQuery: query,
-          onOpenConversation: (room) {
-            Navigator.of(routeContext).pop();
-            _openChat(room);
-          },
-          onOpenFeedPost: (postId) {
-            Navigator.of(routeContext).pop();
-            openFeedPost(postId);
-          },
+          onOpenConversation: _openChat,
+          onOpenFeedPost: openFeedPost,
         ),
       ),
     );
