@@ -27,6 +27,7 @@ import (
 // FK actions, deliberately not a retention/destruction policy. Any new or
 // changed reference must extend the review before implementing final deletion.
 var accountDeletionFKInventory = map[string]string{
+	"contact_sync_heads.owner_id":            "c",
 	"account_data_exports.user_id":           "c",
 	"account_deletion_requests.user_id":      "c",
 	"activity_notifications.actor_id":        "c",
