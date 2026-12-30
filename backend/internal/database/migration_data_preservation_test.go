@@ -80,6 +80,12 @@ func TestMigratePreservesLegacyDomainData(t *testing.T) {
 			// Simulate the state immediately before the history visibility column.
 			exec("ALTER TABLE conversation_members DROP COLUMN history_hidden")
 			exec("INSERT INTO users(id,email,username,password_hash,display_name) VALUES(101,'u101@example.invalid','u101','!','Đà Lạt'),(102,'u102@example.invalid','u102','!','東京')")
+			// The 028 table before 044 adds pinned_badge.
+			exec(`CREATE TABLE travel_passport_settings (
+				user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+				visibility TEXT NOT NULL DEFAULT 'counts' CHECK (visibility IN ('private','counts','details'))
+			)`)
+			exec("INSERT INTO travel_passport_settings(user_id,visibility) VALUES(101,'private')")
 			exec("INSERT INTO conversations(id,type,name,created_by) VALUES(201,'group','旅',101)")
 			exec("INSERT INTO conversation_members(conversation_id,user_id,role,last_read_message_id,cleared_through_message_id) VALUES(201,101,'owner',302,301),(201,102,'member',301,0)")
 			exec("INSERT INTO messages(id,conversation_id,user_id,text,client_id,request_fingerprint) VALUES(301,201,101,'old message','old-client-1',repeat('a',64)),(302,201,102,'reply','old-client-2',repeat('b',64))")
@@ -159,9 +165,24 @@ func TestMigratePreservesLegacyDomainData(t *testing.T) {
 					{"SELECT jsonb_build_array(status,inventory_reserved) FROM market_orders WHERE id=701", `["pending_confirmation", false]`},
 					{"SELECT to_jsonb(count(*)) FROM market_order_history WHERE order_id=701 AND status='pending_confirmation'", "1"},
 					{"SELECT to_jsonb(visibility) FROM social_events WHERE id=801", `"public"`},
+					{"SELECT to_jsonb(visibility) FROM travel_passport_settings WHERE user_id=101", `"private"`},
 				} {
 					if got := string(read(check.sql)); got != check.want {
 						t.Fatalf("upgrade run %d: %s, got %s want %s", pass, check.sql, got, check.want)
+					}
+				}
+				if pass == 1 {
+					if got := string(read("SELECT COALESCE(to_jsonb(pinned_badge),'null'::jsonb) FROM travel_passport_settings WHERE user_id=101")); got != "null" {
+						t.Fatalf("migration 044 changed the default badge: %s", got)
+					}
+					exec("UPDATE travel_passport_settings SET pinned_badge='fixture-badge' WHERE user_id=101")
+					exec("INSERT INTO post_thread_parts(post_id,position,content) VALUES(501,2,'continuation')")
+				} else {
+					if got := string(read("SELECT to_jsonb(pinned_badge) FROM travel_passport_settings WHERE user_id=101")); got != `"fixture-badge"` {
+						t.Fatalf("migration 044 changed the saved badge: %s", got)
+					}
+					if got := string(read("SELECT to_jsonb(content) FROM post_thread_parts WHERE post_id=501 AND position=2")); got != `"continuation"` {
+						t.Fatalf("migration 043 changed the continuation: %s", got)
 					}
 				}
 			}
