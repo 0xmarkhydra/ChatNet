@@ -4,7 +4,7 @@ Read this project policy and the relevant local skills before editing code.
 
 **Mandatory engineering quality gates (all contributors):** Follow `docs/engineering/AGENT_QUALITY_GATES.md` for preflight, reuse-first, structure, UI/asset/icon standards, performance, optimistic/offline behavior, verification and handoff. Re-read the applicable policies when resuming another agent's task. Before every Mobile PR run `node --test scripts/mobile-policy-check.test.mjs` and `node scripts/mobile-policy-check.mjs origin/main` from the task worktree. Do not introduce new debt, weaken checks or bypass review. Record evidence in the PR template.
 
-**API and data contracts:** Read `docs/engineering/DATA_STANDARDS.md` before changing a service response, client adapter, entity cache, offline mutation or realtime event. Classify the response, preserve existing clients and test success, failure, authorization and ordering on affected platforms.
+**API and data contracts:** Read `docs/03-interfaces/DATA_CONTRACT_STANDARD.md` and ADR-0007 to ADR-0009 in `docs/09-decisions/` before changing a service response, client adapter, entity cache, offline mutation or realtime event. Classify the response, preserve existing clients and test success, failure, authorization and ordering on affected platforms.
 
 **Parallel-agent requirement:** follow `docs/engineering/AGENT_FILE_OWNERSHIP.md`. Only one active writer may edit a given file; coordinate ownership and check other worktrees/PRs before editing. Isolated branches alone do not prevent conflicts.
 

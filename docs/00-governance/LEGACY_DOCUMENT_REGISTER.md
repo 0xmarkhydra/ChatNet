@@ -1,7 +1,7 @@
 ---
 document_id: GOV-LEG-001
 title: Legacy Document Register
-version: 1.1.2
+version: 1.1.3
 status: Draft
 owner: Documentation Workstream
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -40,7 +40,7 @@ Use **Classification** to distinguish historical records, proposals and active g
 
 | Original file | Classification | Read next |
 |---|---|---|
-| [ENTITY_DATA_BA.md](../engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` still references DATA_STANDARDS and should point to its successor. | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
+| [ENTITY_DATA_BA.md](../engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` now points to the successor (2026-12-30). | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
 | [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
 | [FRONTEND_STRUCTURE.md](../engineering/FRONTEND_STRUCTURE.md) | Detailed navigation map referenced by AGENTS.md. Verify specific paths against the source tree. | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
 | [AI_SKILLS_SETUP.md](../engineering/AI_SKILLS_SETUP.md) | Retain as tool-specific setup guidance | [Agent workflow](AGENT_WORKFLOW.md) |
@@ -103,6 +103,7 @@ The [historical documentation audit](../07-quality/DOCS_BASELINE_AUDIT.md#summar
 
 ## Change history
 
+- 1.1.3 (2026-12-30) — AGENTS.md now points to DATA_CONTRACT_STANDARD instead of the superseded DATA_STANDARDS.
 - 1.1.2 (2026-12-30) — Registered seven historical evidence records and documented the audit baseline exception.
 
 - 1.1.1 (2026-12-30) — Translated the document into English.
