@@ -7,7 +7,7 @@ import type { ApiRequest } from '@/shared/types/api'
 import {
   defaultStickerPacks,
   fetchStickerFile,
-  matchCatalogSticker,
+  filterCatalogStickers,
   resolvePackName,
   resolveStickerImage,
   resolveStickerLabel,
@@ -145,7 +145,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
       : (tab === 'recent' || tab === 'favorites')
         ? saved.flatMap(id => { const item = catalogBySlug.get(id); return item ? [item] : [] })
         : []
-    return base.filter(item => matchCatalogSticker(item, query))
+    return filterCatalogStickers(base, query)
   }, [tab, catalogStickers, catalogBySlug, selectedPack, kindFilter, saved, query])
 
   const online = (current?.items ?? []).flatMap(item => rendition === 'animated' ? [item] : item.stillUrl && item.stillPreview ? [{ ...item, url: item.stillUrl, preview: item.stillPreview }] : [])
