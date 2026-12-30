@@ -57,6 +57,20 @@ Json _page(
 };
 
 void main() {
+  test('one request per snapshot and unchanged refresh', () async {
+    final api = _ContactsApi()
+      ..responses.addAll([
+        () => _page(1, [1, 2]),
+        () => _page(1, [], append: true),
+      ]);
+    final live = LiveContactsRepository(api, EntityStore());
+    expect(await live.sync(), isTrue);
+    expect(await live.sync(), isTrue);
+    expect(api.paths, hasLength(2));
+    expect(api.paths.last, contains('since=1'));
+    expect(live.project().friends, hasLength(2));
+  });
+
   test('loads pages, applies authorized changes and resyncs gaps', () async {
     final api = _ContactsApi()
       ..responses.addAll([
@@ -74,6 +88,7 @@ void main() {
     final store = EntityStore();
     final live = LiveContactsRepository(api, store);
     expect(await live.sync(), isTrue);
+    expect(api.paths, hasLength(2));
     expect(live.project().friends.map((friend) => friend.id), [2, 1]);
     expect(api.paths.last, contains('cursor=next'));
     final change = _page(5, [1], append: true);
@@ -87,6 +102,7 @@ void main() {
       isTrue,
     );
     expect(live.project().metadata[1]?['nickname'], 'Alias');
+    expect(api.paths, hasLength(2));
     expect(
       live.receive({
         'type': 'contacts.changed',
@@ -97,6 +113,7 @@ void main() {
     );
     expect(live.receive({'type': 'contacts.resync', 'revision': 7}), isFalse);
     expect(await live.sync(), isTrue);
+    expect(api.paths, hasLength(3));
     expect(api.paths.last, contains('since=5'));
     expect(live.project().friends.map((friend) => friend.id), [2]);
     // A delta with a list replacement removes revoked contacts.

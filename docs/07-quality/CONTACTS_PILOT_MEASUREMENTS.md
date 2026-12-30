@@ -45,3 +45,21 @@ The first live read is larger than the legacy response. A delta sends one change
 The production Redis append script stored 1,000 short contact markers in 60,488 bytes of stream memory. Its 1,000 deduplication keys used another 160,000 bytes. The test measures Redis `MEMORY USAGE`, not total process memory. Stream entries expire after 24 hours and the stream retains at most 1,000 entries. Deduplication keys expire after 48 hours.
 
 Run the command above to reproduce. Real device RAM, network transit, background refresh traffic and production throughput remain NOT RUN. Focused client tests cover pagination, delta application, revocation, session changes and gap recovery. No rollout approval follows from this fixture.
+
+## Client fixture
+
+The Web fixture runs the actual Contacts adapters with 100 synthetic contacts and 100 retained copies. Three Node runs measured approximately 42.2 KB per legacy copy and 48.8 KB per live copy, including the projected list. These are V8 heap differences after garbage collection, not browser process memory. The live copy uses more heap.
+
+The Dart fixture measures the core entity store with 100 synthetic contacts and 300 retained copies. Three runs measured approximately 112.9–113.3 KB per store after garbage collection. This excludes the Flutter projection, UI and native memory. The two runtimes and fixture shapes are not directly comparable.
+
+| Contact operation | Legacy | Live |
+| --- | ---: | ---: |
+| Web friends and metadata, one page | 2 requests | 1 request |
+| Web unchanged refresh, one page | 2 requests | 1 request |
+| Applied realtime change | Not measured | 0 requests |
+| Revision gap recovery | Not measured | 1 request |
+| Flutter live snapshot or unchanged refresh | Not measured | 1 request |
+
+The Web fixture excludes invitations, which use one additional request in both paths. The visible Web refresh timer ticks every 20 seconds and permits a Contacts poll every 60 seconds. That gives two Contacts requests per 60 seconds with live sync and invitations, versus three with legacy friends, metadata and invitations. A disabled pilot adds one failed probe per refresh. Flutter loads invitations and suggestions separately. Its presence timer reads the legacy friends list every 180 seconds while visible. Presence events can trigger additional reads on both clients.
+
+Run `node --expose-gc frontend/scripts/measure-contacts.mjs` and `dart --enable-vm-service=0 scripts/measure-contact-store.dart` from the repository root. The Dart command uses an authenticated loopback VM service and closes it on exit. Run `flutter test test/live_contacts_repository_test.dart` from `mobile/` for request and recovery assertions. Full app, device and production measurements remain NOT RUN.
