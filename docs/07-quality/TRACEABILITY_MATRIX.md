@@ -1,7 +1,7 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Quality Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -115,8 +115,22 @@ These checks do not create new SRS identifiers.
 
 Compare the unique SRS, trace and checkpoint IDs. Report missing, duplicate or dangling references. Runtime acceptance: NOT RUN.
 
+### Contacts pilot evidence (AGENT-190, 2026-12-30)
+
+Source baseline D `1b9f4a41` (documentation-only merges and subsequent documentation edits). The route and event inventory verifier passed: 497 operations, 496 gateway mappings, 25 SSE update types, six HTTP-status inventories, 108 shared migrations plus one Chat-only, 31 base and 109 incremental table names, 14 backend packages, 55 literal Go environment names; zero diff. OpenAPI and AsyncAPI were not edited by D.
+
+| Scope | Evidence | Status |
+|---|---|---|
+| Snapshot encoding | [TestEntityList](../../backend/internal/httpx/entities_test.go) | PASS (focused Go unit test, 1 test). |
+| Contacts adapter and generation | [API tests](../../frontend/src/features/contacts/api/contacts.test.ts), [request tests](../../frontend/src/features/contacts/hooks/useContactData.requests.test.tsx), [lifecycle tests](../../frontend/src/features/contacts/hooks/useContactSurfaceLifecycle.test.tsx), [EntityStore](../../frontend/src/shared/api/entityStore.test.ts), [profile friends](../../frontend/src/features/profile/hooks/useProfileFriends.test.tsx) | PASS (5 Vitest files, 13 tests total). This is not cross-platform runtime acceptance. |
+| Shared envelope fixture (AGENT-188) | Go/TS/Dart common fixtures and report awaited | NOT RUN for shared fixture suite; no Dart SDK evidence. |
+| Network and resource metrics (AGENT-189) | Before/after initial, unchanged and delta loads; p95, bytes, requests, resync, RAM | NOT RUN; budget TBD-06 remains open. |
+
+Keep NFR-SYNC-001–005, NFR-SCALE-001 and NFR-NET-001 acceptance results unchanged until the corresponding full cases run. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
+
 ## Change history
 
+- 1.1.1 (2026-12-30) — Added measured focused Contacts pilot tests and explicitly pending AGENT-188/189 evidence; full acceptance unchanged.
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Assigned one trace row and one checkpoint per identifier.
 - 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.5
+version: 1.1.10
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -42,7 +42,26 @@ Approval of a document does not imply approval of the following items.
 
 This decision records design scope. Phase 1 still covers Web and PWA.
 
+### AGENT-66 baseline decisions and open gates
+
+| Gate | Record | Decision / status |
+|---|---|---|
+| Mobile design | [Flutter UI standards](../engineering/FLUTTER_UI_STANDARDS.md#3-token-và-typography), AGENT-66 | Owner decisions recorded 2026-12-23: FigCraft colors; approved outgoing bubble gradient; typography limits. This does not approve runtime or release. |
+| P0-1 priority | AGENT-72, [crosswalk](../proposals/SOVO-MOBILE-v1/SOLID-ADR-SRS-CROSSWALK.md) | Roadmap documented; completion of individual phases is not asserted. |
+| P0-2 SOLID separation | [Crosswalk, 2026-12-28 decision](../proposals/SOVO-MOBILE-v1/SOLID-ADR-SRS-CROSSWALK.md#quyết-định-ngày-2026-12-28) | Existing Product decision: Sovo first; separate SOLID Slice D after an approved SHA. |
+| P0-3 E2EE | AGENT-47, [feature matrix](../proposals/SOVO-MOBILE-v1/E2EE-MOBILE-DECISION.md) | Draft; Product/Security approval pending. E2EE stays disabled. |
+
 ## 3. Approval records
+
+### First-release scope decisions (2026-12-30)
+
+Product owner confirmed in project chat at 20:58 ICT; approval applies to release scope only, not implementation, security/legal sign-off or release publication.
+
+| Ticket | Approved decision | Record |
+|---|---|---|
+| AGENT-145 | Defer Google/Apple; retain email; future matching-email linking requires existing-account authentication. No provider registration in first release. | [Auth 1.3.2](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
+| AGENT-77 | Defer SMS; retain TOTP; no new SMS provider, countries or budget. | [Auth 1.3.2](../04-backend/AUTHENTICATION_AND_SESSIONS.md) |
+| AGENT-76 | Defer seller verification; no document/face collection, badge, provider or fees in first release. | [Marketplace 1.1.2](../04-backend/MARKETPLACE.md) |
 
 This table lists documents with version metadata. Use the [documentation portal](../README.md) to find documents by task.
 
@@ -54,12 +73,12 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.5 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.10 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
 | PRD-PROD-001 | [ChatNet Product Overview](../01-product/PRODUCT_OVERVIEW.md) | 2.0.0 | Product and Engineering | | | |
-| REQ-SRS-001 | [ChatNet Software Requirements Specification](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) | 1.2.2 | Product and Engineering | | | |
+| REQ-SRS-001 | [ChatNet Software Requirements Specification](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) | 1.2.3 | Product and Engineering | | | |
 | BA-DOM-001 | [Domain Business and Data Analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) | 0.1.1 | Product and Engineering | | | New |
 | UC-CHATNET-001 | [ChatNet Core Use Cases](../01-product/USE_CASES.md) | 1.0.1 | Product and Engineering | | | |
 | ARC-DATA-001 | [ChatNet Data Architecture](../02-architecture/DATA_ARCHITECTURE.md) | 2.0.2 | Data and Backend Engineering | | | |
@@ -73,14 +92,14 @@ This table lists documents with version metadata. Use the [documentation portal]
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
 | API-ERR-001 | [ChatNet HTTP Error Catalog](../03-interfaces/ERROR_CATALOG.md) | 1.3.0 | API Architecture | | | |
 | EVT-CAT-001 | [ChatNet Realtime Event Catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
-| BE-AUTH-001 | [Authentication and Session Management](../04-backend/AUTHENTICATION_AND_SESSIONS.md) | 1.3.0 | Identity and Backend Engineering | | | |
+| BE-AUTH-001 | [Authentication and Session Management](../04-backend/AUTHENTICATION_AND_SESSIONS.md) | 1.3.2 | Identity and Backend Engineering | | | |
 | BE-OVW-001 | [ChatNet Backend Overview](../04-backend/BACKEND_OVERVIEW.md) | 1.2.0 | Backend Engineering | | | |
 | BE-CALL-001 | [Calls and Live Translation](../04-backend/CALLS_AND_TRANSLATION.md) | 1.1.0 | Realtime and Backend Engineering | | | |
 | BE-CHAT-001 | [Messaging, Conversations and Groups](../04-backend/CHAT_AND_GROUPS.md) | 1.2.0 | Messaging Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.0 | Data and Backend Engineering | | | |
 | BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.0 | Identity and Backend Engineering | | | |
-| BE-MKT-001 | [Marketplace Backend Foundation](../04-backend/MARKETPLACE.md) | 1.1.0 | Commerce Engineering | | | |
+| BE-MKT-001 | [Marketplace Backend Foundation](../04-backend/MARKETPLACE.md) | 1.1.2 | Commerce Engineering | | | |
 | BE-MEDIA-001 | [ChatNet Media Storage and Access](../04-backend/MEDIA_STORAGE.md) | 1.2.0 | Backend and Security Engineering | | | |
 | PRD-ECON-001 | [Point and Coin Product Specification](../04-backend/POINT_COIN_PRODUCT_SPEC.md) | 1.1.0 | Product and Finance | | | |
 | BE-FEED-001 | [Social Feed, Stories and Moderation](../04-backend/SOCIAL_FEED.md) | 1.2.0 | Social Platform Engineering | | | |
@@ -105,14 +124,14 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
-| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.0 | Quality Engineering | | | |
+| QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.1 | Quality Engineering | | | |
 | VV-PLAN-001 | [ChatNet Verification and Validation Plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) | 1.2.0 | Quality and Systems Engineering | | | |
-| OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.0 | Platform Engineering | | | |
+| OPS-DEPLOY-001 | [ChatNet Deployment and Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md) | 1.2.1 | Platform Engineering | | | |
 | OPS-ENV-001 | [ChatNet Environment Configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-DEV-001 | [Local Development for ChatNet](../08-operations/LOCAL_DEVELOPMENT.md) | 1.2.0 | Platform Engineering | | | |
 | OPS-MAINT-001 | [ChatNet Maintenance, Recovery and Retirement](../08-operations/MAINTENANCE_AND_RETIREMENT.md) | 1.1.0 | Platform Engineering | | | |
 | OPS-INDEX-001 | [ChatNet Operations and Releases](../08-operations/README.md) | 1.2.0 | Platform Engineering | | | |
-| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.0 | Platform Engineering | | | |
+| OPS-REL-001 | [Release Management and Rollback](../08-operations/RELEASE_MANAGEMENT.md) | 1.1.1 | Platform Engineering | | | |
 | ADR-0001 | [Electron for the First Desktop Release](../09-decisions/0001-electron-desktop-shell.md) | 1.0.2 | Desktop Architecture | | | |
 | ADR-0002 | [SSE and Redis Pub/Sub for Realtime Chat Updates](../09-decisions/0002-sse-realtime-delivery.md) | 1.0.3 | System Architecture | | | |
 | ADR-0003 | [Server-Side Storage of AI Provider Keys](../09-decisions/0003-server-side-ai-provider-secrets.md) | 1.0.2 | System Architecture | | | |
@@ -140,6 +159,11 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.10 (2026-12-30) — Recorded explicit first-release scope approval for AGENT-145, AGENT-77 and AGENT-76; document approval status unchanged.
+- 1.1.9 (2026-12-30) — Synchronized Auth and Marketplace draft versions; AGENT-145/77/76 decisions await owner approval.
+- 1.1.8 (2026-12-30) — Synchronized SRS and traceability versions for AGENT-190; no acceptance decisions changed.
+- 1.1.7 (2026-12-30) — Synchronized current operations document versions for the proposed Contacts pilot plan; no rollout approval.
+- 1.1.6 (2026-12-30) — Recorded AGENT-66 existing design and baseline decisions, with E2EE approval explicitly pending.
 - 1.1.5 (2026-12-30) — Named the approving reviewer, narrowed the blank-column rule, and synced ADR-INDEX-001 to 1.2.2.
 - 1.1.4 (2026-12-30) — Recorded approval of DATA_CONTRACT_STANDARD and ADR-0007 to ADR-0009 by delegation of the project owner.
 - 1.1.3 (2026-12-30) — Bumped GOV-LEG-001 to 1.1.3 after AGENTS.md was pointed to DATA_CONTRACT_STANDARD.
