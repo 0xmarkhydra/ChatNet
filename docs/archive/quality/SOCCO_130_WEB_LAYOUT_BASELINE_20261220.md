@@ -2,7 +2,7 @@
 
 Source revision: `fc932eb07eed61bf6dadd8e157d0faf0eccbbea9` (origin/main).
 
-The [screenshots](./socco-130-baseline/) were captured with Google Chrome and Playwright against Vite on a detached worktree. Viewports are 390 × 844 and 1440 × 900 at scale 1. API requests use local fixtures from the layout check. External requests were blocked.
+The [screenshots](socco-130-baseline/) were captured with Google Chrome and Playwright against Vite on a detached worktree. Viewports are 390 × 844 and 1440 × 900 at scale 1. API requests use local fixtures from the layout check. External requests were blocked.
 
 ## Captured routes
 

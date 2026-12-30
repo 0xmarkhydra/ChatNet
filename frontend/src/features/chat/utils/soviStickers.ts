@@ -232,11 +232,20 @@ export function normalizeStickerQuery(value: string): string {
     .trim()
 }
 
-export function matchCatalogSticker(sticker: CatalogSticker, query: string): boolean {
-  const needle = normalizeStickerQuery(query)
-  if (!needle) return true
+function matchesStickerNeedle(sticker: CatalogSticker, needle: string): boolean {
   const haystack = [sticker.slug, sticker.keywords, sticker.suggestPhrases ?? '', ...Object.values(sticker.labels)].join(' ')
   return normalizeStickerQuery(haystack).includes(needle)
+}
+
+export function matchCatalogSticker(sticker: CatalogSticker, query: string): boolean {
+  const needle = normalizeStickerQuery(query)
+  return !needle || matchesStickerNeedle(sticker, needle)
+}
+
+/** Normalize once for the whole current catalog, without retaining user query or catalog state. */
+export function filterCatalogStickers(stickers: CatalogSticker[], query: string): CatalogSticker[] {
+  const needle = normalizeStickerQuery(query)
+  return needle ? stickers.filter(sticker => matchesStickerNeedle(sticker, needle)) : stickers.slice()
 }
 
 export function suggestCatalogStickers(

@@ -73,7 +73,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-BASE-001 | [Documentation Baseline and Change Control](../00-governance/BASELINE_AND_CHANGE_CONTROL.md) | 2.0.1 | Engineering Governance | | | |
 | GOV-DOC-001 | [Document Control](../00-governance/DOCUMENT_CONTROL.md) | 2.0.1 | Engineering Governance | | | |
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
-| GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
+| GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.4 | Documentation Workstream | | | Draft, review pending |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.17 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
@@ -121,7 +121,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-ACC-001 | [Acceptance Cases by Requirement](../07-quality/ACCEPTANCE_CASES.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.2.0 | Build and Quality Engineering | | | |
 | QA-DESK-SMOKE-001 | [Windows Desktop Smoke Test](../07-quality/DESKTOP-WINDOWS-SMOKE.md) | 1.0.0 | Quality Engineering | | | |
-| QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../07-quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
+| QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../archive/quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
 | QA-PLAN-001 | [ChatNet Quality Assurance Plan](../07-quality/QUALITY_ASSURANCE_PLAN.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |

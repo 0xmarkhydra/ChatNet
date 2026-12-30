@@ -119,6 +119,35 @@ var excludedUserTables = map[string]string{
 	"user_two_factor":                "Session credentials, device cryptographic state, push tokens and account lock secrets are prohibited in exports.",
 }
 
+func accountExportSections(t *testing.T) map[string]string {
+	t.Helper()
+	sections := map[string]string{"files": exportMediaQuery}
+	for _, v := range exportJSONQueries {
+		if _, exists := sections[v.name]; exists || !strings.Contains(v.query, "$1") {
+			t.Fatalf("invalid export section %s", v.name)
+		}
+		sections[v.name] = v.query
+	}
+	return sections
+}
+
+func TestAccountExportSectionInventory(t *testing.T) {
+	sections := accountExportSections(t)
+	for table, section := range exportUserTables {
+		if _, excluded := excludedUserTables[table]; excluded {
+			t.Errorf("user-linked table %s has both an export section and an exclusion", table)
+		}
+		if !strings.Contains(sections[section], table) || sections[section] == "" {
+			t.Errorf("invalid export mapping %s -> %s", table, section)
+		}
+	}
+	for table, reason := range excludedUserTables {
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("missing exclusion reason for %s", table)
+		}
+	}
+}
+
 func TestAccountExportUserTableInventory(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
@@ -143,13 +172,7 @@ func TestAccountExportUserTableInventory(t *testing.T) {
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
-	sections := map[string]string{"files": exportMediaQuery}
-	for _, v := range exportJSONQueries {
-		if _, exists := sections[v.name]; exists || !strings.Contains(v.query, "$1") {
-			t.Fatalf("invalid export section %s", v.name)
-		}
-		sections[v.name] = v.query
-	}
+	sections := accountExportSections(t)
 	rows, err := db.Query(ctx, `SELECT DISTINCT conrelid::regclass::text
  FROM pg_constraint WHERE contype='f' AND confrelid='users'::regclass ORDER BY 1`)
 	if err != nil {
