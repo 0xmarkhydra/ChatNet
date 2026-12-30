@@ -1,7 +1,7 @@
 ---
 document_id: BE-MKT-001
 title: Marketplace Orders and Cart
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Commerce Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -104,11 +104,28 @@ Before commercial launch, the product owner must approve:
 
 See [Point/Coin product specification](POINT_COIN_PRODUCT_SPEC.md) for a separate economic feature proposal. Marketplace payment must not assume Coin is the chosen payment rail.
 
+### Seller identity decision — AGENT-76 (draft, 2026-12-30)
+
+The D marketplace source has seller-owned products, order snapshots, moderation and reports; the inspected Feed service does not establish a seller identity-document/face verification integration. Do not confuse account identity with a verified seller status.
+
+| Decision | Recommendation for owner approval |
+|---|---|
+| First release | Defer the identity collection screen and any verification mark until requirements are approved. Do not collect images or biometric video for an unavailable flow. |
+| External provider versus manual | If verification becomes necessary, prefer a reviewed specialist provider over manual storage of documents by the project; compare coverage, retention, data region, DPA, error/appeal flows and vendor risk first. No provider selected. |
+| Fee and responsibility | No additional verification charge in the deferred scope. For future rollout, agree fees per check/retry and responsibility for payment; no contract or spend before approval. |
+| Data retention | Prefer storing only an approved result, provider reference and necessary audit metadata; no raw documents/face images in ChatNet unless a specific lawful need and documented lifecycle are approved. Provide revocation, correction and deletion procedures; confirm provider deletion and backup retention independently. |
+| Mandatory versus optional | Do not require verification or display a badge yet. If released, decide whether a verified mark is optional or mandatory for particular seller activities after consumer protection, fraud and legal review. |
+
+Review [Vietnam personal data law 91/2025/QH15](https://vanban.chinhphu.vn/?classid=1&docid=214590&pageid=27160) and [Apple privacy rules](https://developer.apple.com/app-store/review/guidelines/#privacy) with qualified counsel and Release/Security. See [AGENT-64 safety and retention proposal](../proposals/SOVO-MOBILE-v1/TRV-SCREEN-SPEC.md#agent-64--socco-256--đề-xuất-chính-sách-chờ-duyệt-2026-12-30). No legal/store compliance determination, new provider, data collection or account policy is authorized by this draft. Owner decision PENDING, runtime NOT RUN.
+
+Focused existing marketplace fixtures `TestMarketStorefrontIntegration` and `TestMarketProductReportsIntegration`: 2 parent tests / 3 PASS including subtest, 0 FAIL/SKIP, isolated PostgreSQL/Redis. This is not seller identity verification runtime or approval evidence.
+
 ## Verification and limitations
 
 Change the price after opening the cart. Verify the [checkout result](../../backend/cmd/feed/marketplace.go#L91) against the server quote. Runtime tests: NOT RUN.
 
 ## Change history
 
+- 1.1.1 (2026-12-30) — Added pending seller identity decisions (AGENT-76), without changing implementation or approval.
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

@@ -1,7 +1,7 @@
 ---
 document_id: BE-AUTH-001
 title: Authentication and Sessions
-version: 1.3.0
+version: 1.3.1
 status: Draft
 owner: Identity and Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -62,6 +62,31 @@ Auth also exposes:
 
 These routes support the experimental E2EE/MLS workstream. Their presence does not establish production key transparency, device recovery or full group rekey behavior. See [E2EE/MLS status](../06-security/E2EE_MLS_STATUS.md).
 
+### Pending product decisions: sign-in and second factor (AGENT-145 / AGENT-77)
+
+Reviewed D `996f32af` on 2026-12-30. The auth entry point provides local account sign-in; the [Web Google action](../../frontend/src/features/auth/components/AuthScreen.tsx#L299) is disabled, with a [test](../../frontend/src/features/auth/components/AuthScreen.audit-auth.test.tsx#L146). The [Flutter action](../../mobile/lib/auth_screen.dart#L557) shows an unavailable message. Auth has [authenticator tests](../../backend/cmd/auth/two_factor_test.go); the [Flutter security screen](../../mobile/lib/features/settings/presentation/security_sessions_screen.dart#L179) presents the authenticator and an SMS row, but the presence of a row is not provider support. No Google or SMS integration was verified in the Auth service. Do not present either as operational.
+
+| Decision (AGENT-145) | Recommendation for owner approval |
+|---|---|
+| Release scope | Defer Google and Apple sign-in for the first release, keep existing local email sign-in; hide unavailable entry points only after owner/UI approval. |
+| Provider account ownership | If later enabled, the project owner/company controls the cloud app registrations; named maintainers get least-privilege access and release credentials remain outside the repository. Do not use a personal account as an unreviewed dependency. |
+| Existing account linking | Do not link because emails match. Require the person to authenticate to their existing local account before explicitly linking, using a stable provider identity; verify account recovery and unlink behavior. |
+| Apple option | Check [Apple Review guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) before enabling a third-party primary login on iOS. It generally requires an equivalent privacy-preserving option unless an exception applies. Review Sign in with Apple or another compliant option; do not infer store approval. |
+
+[Google OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect) identifies the provider subject, not the mutable email, as the stable identifier. If implemented, review server-side validation, session binding, explicit linking/unlinking and recovery; no provider access or account creation in this draft.
+
+| Decision (AGENT-77) | Recommendation for owner approval |
+|---|---|
+| SMS scope | Defer SMS as a second factor; retain the implemented authenticator/recovery flows. Do not remove existing user access or silently fall back to SMS. |
+| Provider and budget | No provider selected, no new subscription, zero incremental SMS cost for this release. If later approved, choose provider and price per destination, cap monthly spend and message attempts before enabling; require verified phone enrollment and a recovery policy. |
+| Countries | None enabled for first release; use a country allowlist only after regulatory, delivery and cost review. |
+
+[NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/) treats public telephone-network out-of-band verification as restricted; consider carrier/number-change risks and an alternative authenticator in a later design. This is engineering risk guidance, not a claim of ChatNet compliance.
+
+Focused evidence: `AuthScreen.audit-auth.test.tsx` 8 PASS; `TestLoginIdentifierIntegration`, `TestTwoFactorIntegration`, `TestRFC6238SHA1`, `TestTwoFactorEncryptionAndRecovery` 4 parent tests / 6 PASS including subtests on an isolated PostgreSQL/Redis fixture; 0 FAIL/SKIP. This verifies existing behavior, not Google sign-in or SMS delivery.
+
+Both recommendations await explicit owner decisions. No UI, route, authentication, SMS provider or credential changes; new-provider and Flutter runtime acceptance NOT RUN. Do not treat the proposed deferral as approved or close the tickets before the owner records the decisions.
+
 ## 5. Security requirements
 
 1. JWT signing secrets and OTP pepper MUST be provided through secure environment configuration.
@@ -114,6 +139,7 @@ Revoke one of two active sessions. Check that the other session continues to wor
 
 ## Change history
 
+- 1.3.1 (2026-12-30) — Added pending product decisions on external login and SMS (AGENT-145/77); no implementation or approval change.
 - 1.3.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.1.0 (2026-12-15) — Reconciled scope with 16071abb.

@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.8
+version: 1.1.9
 status: Draft
 owner: Engineering Governance
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -63,7 +63,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
-| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.8 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.9 | Engineering Governance | | | |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -82,14 +82,14 @@ This table lists documents with version metadata. Use the [documentation portal]
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
 | API-ERR-001 | [ChatNet HTTP Error Catalog](../03-interfaces/ERROR_CATALOG.md) | 1.3.0 | API Architecture | | | |
 | EVT-CAT-001 | [ChatNet Realtime Event Catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
-| BE-AUTH-001 | [Authentication and Session Management](../04-backend/AUTHENTICATION_AND_SESSIONS.md) | 1.3.0 | Identity and Backend Engineering | | | |
+| BE-AUTH-001 | [Authentication and Session Management](../04-backend/AUTHENTICATION_AND_SESSIONS.md) | 1.3.1 | Identity and Backend Engineering | | | |
 | BE-OVW-001 | [ChatNet Backend Overview](../04-backend/BACKEND_OVERVIEW.md) | 1.2.0 | Backend Engineering | | | |
 | BE-CALL-001 | [Calls and Live Translation](../04-backend/CALLS_AND_TRANSLATION.md) | 1.1.0 | Realtime and Backend Engineering | | | |
 | BE-CHAT-001 | [Messaging, Conversations and Groups](../04-backend/CHAT_AND_GROUPS.md) | 1.2.0 | Messaging Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.0 | Data and Backend Engineering | | | |
 | BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.0 | Identity and Backend Engineering | | | |
-| BE-MKT-001 | [Marketplace Backend Foundation](../04-backend/MARKETPLACE.md) | 1.1.0 | Commerce Engineering | | | |
+| BE-MKT-001 | [Marketplace Backend Foundation](../04-backend/MARKETPLACE.md) | 1.1.1 | Commerce Engineering | | | |
 | BE-MEDIA-001 | [ChatNet Media Storage and Access](../04-backend/MEDIA_STORAGE.md) | 1.2.0 | Backend and Security Engineering | | | |
 | PRD-ECON-001 | [Point and Coin Product Specification](../04-backend/POINT_COIN_PRODUCT_SPEC.md) | 1.1.0 | Product and Finance | | | |
 | BE-FEED-001 | [Social Feed, Stories and Moderation](../04-backend/SOCIAL_FEED.md) | 1.2.0 | Social Platform Engineering | | | |
@@ -149,6 +149,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.9 (2026-12-30) — Synchronized Auth and Marketplace draft versions; AGENT-145/77/76 decisions await owner approval.
 - 1.1.8 (2026-12-30) — Synchronized SRS and traceability versions for AGENT-190; no acceptance decisions changed.
 - 1.1.7 (2026-12-30) — Synchronized current operations document versions for the proposed Contacts pilot plan; no rollout approval.
 - 1.1.6 (2026-12-30) — Recorded AGENT-66 existing design and baseline decisions, with E2EE approval explicitly pending.
