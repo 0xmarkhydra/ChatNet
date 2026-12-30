@@ -195,6 +195,10 @@ export function useAppRealtime({
     events.addEventListener('update', (event) => {
       const connectedSession = sessionRef.current
       if (!connectedSession || !isCurrent()) return
+      // Other features (calls) share this connection instead of opening their own.
+      window.dispatchEvent(new CustomEvent('chatnet:realtime-update', {
+        detail: { sessionId, data: (event as MessageEvent).data },
+      }))
       const update = parseRealtimeEvent((event as MessageEvent).data)
       if (!update) return
       if (update.type === 'message' && update.message) {
