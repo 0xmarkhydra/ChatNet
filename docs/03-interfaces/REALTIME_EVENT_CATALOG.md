@@ -1,11 +1,11 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "RFC 9110"
 ---
 
@@ -30,7 +30,7 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
 | session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
-### 25 update types
+### 27 update types
 
 | Type | Publisher | Minimum handling |
 |---|---|---|
@@ -41,6 +41,8 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | call.reminder | [callback_reminders.go:186](../../backend/cmd/call/callback_reminders.go#L186) | Use callId to reconcile the call session. |
 | call.updated | [calls.go:240](../../backend/cmd/call/calls.go#L240) | Use callId to reconcile the call session. |
 | category.updated | [categories.go:40](../../backend/cmd/chat/categories.go#L40) | Check viewer scope before applying conversationId. Zero is allowed. |
+| contacts.changed | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Apply the authorized envelope only at the next revision. Otherwise sync. |
+| contacts.resync | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Sync Contacts from the last applied revision. |
 | conversation.created | [conversations.go:473](../../backend/cmd/chat/conversations.go#L473) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.read | [read_state.go:64](../../backend/cmd/chat/read_state.go#L64) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.removed | [groups.go:558](../../backend/cmd/chat/groups.go#L558) | Check viewer scope before applying conversationId. Zero is allowed. |
@@ -70,6 +72,8 @@ Resume with `after` set to the last applied stream ID. The server prefers it to 
 Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Reconnect, cross-device ordering and revocation tests: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded Contacts revision events and recovery contract; no rollout approval.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.1.1 (2026-12-15) — Clarified presence, known-type and future-type payload rules.

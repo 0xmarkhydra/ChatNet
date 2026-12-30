@@ -1,11 +1,11 @@
 ---
 document_id: DB-MIG-001
 title: PostgreSQL Migration Process
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Data and Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -150,6 +150,7 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 109. 108_entity_versions.sql
 110. 109_realtime_outbox.sql
 111. 110_contact_entity_pages.sql
+112. 111_contact_sync.sql
 
 ## 3. Change control
 
@@ -160,6 +161,8 @@ Inspect go:embed and tx.Exec together. Run twice on disposable PostgreSQL and ch
 Run the inventory verifier and test both an empty database and an upgraded disposable copy. Runtime tests: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded migration 111 from C; empty and upgraded isolated database verification remains required.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

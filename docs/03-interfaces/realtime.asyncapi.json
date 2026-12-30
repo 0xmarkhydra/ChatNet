@@ -86,6 +86,15 @@
             "call": {
               "type": "object",
               "description": "Optional snapshot on some Call updates. Nested fields are outside this contract."
+            },
+            "revision": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "entities": {
+              "type": "object",
+              "description": "Authorized Contacts entity envelope for contacts.changed."
             }
           },
           "required": [
@@ -163,6 +172,35 @@
                   }
                 }
               }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "contacts.changed"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "revision",
+                  "entities"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "contacts.resync"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "revision"
+                ]
+              }
             }
           ]
         },
@@ -174,6 +212,8 @@
           "call.reminder",
           "call.updated",
           "category.updated",
+          "contacts.changed",
+          "contacts.resync",
           "conversation.created",
           "conversation.read",
           "conversation.removed",

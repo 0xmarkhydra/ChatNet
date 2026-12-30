@@ -9,6 +9,8 @@ import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/sky_scene.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/contacts/presentation/widgets/friends_sky.dart';
+import 'features/contacts/data/live_contacts_repository.dart';
+import 'features/contacts/state/entity_store_providers.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,6 +137,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   void didUpdateWidget(covariant ContactsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visible != widget.visible) _syncPresence();
+    if (!oldWidget.visible && widget.visible) {
+      final live = ref.read(liveContactsRepositoryProvider);
+      if (live.hasSnapshot) unawaited(_refreshLiveContacts(live));
+    }
     if (oldWidget.newFriendRequest != widget.newFriendRequest) {
       // Match the PWA: the header's add-friend action opens invitations.
       setState(() {
@@ -166,6 +172,18 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     });
     ref.listen(realtimeEventProvider, (_, next) {
       final event = next.asData?.value;
+      if (event?['type'] == 'contacts.changed' || event?['type'] == 'contacts.resync') {
+        final live = ref.read(liveContactsRepositoryProvider);
+        final applied = live.receive(event!);
+        if (widget.visible && live.hasSnapshot) {
+          if (applied) {
+            _showLiveContacts(live);
+          } else {
+            unawaited(_refreshLiveContacts(live));
+          }
+        }
+        return;
+      }
       if (event?['type'] == 'reconnect') _queuePresence();
       if (widget.visible &&
           (event?['scope'] == 'all' ||

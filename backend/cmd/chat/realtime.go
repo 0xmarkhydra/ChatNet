@@ -18,6 +18,7 @@ import (
 )
 
 type realtimeEvent struct {
+	ContactRevision   int64         `json:"revision,omitempty"`
 	CategoryID        *int64        `json:"categoryId,omitempty"`
 	Type              string        `json:"type"`
 	ConversationID    int64         `json:"conversationId"`

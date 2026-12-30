@@ -690,6 +690,25 @@ class _GroupSettingsPanelState extends State<GroupSettingsPanel> {
                       value: _wallpaperLabel(context),
                       onTap: () => widget.onChoose(ChatInfoAction.wallpaper),
                     ),
+                    _GroupSettingsRow(
+                      key: const ValueKey('group-settings-quick-reaction'),
+                      icon: LucideIcons.heart,
+                      title: tr(context, 'groupSettings.quickReaction'),
+                      value: '❤️',
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: Text(tr(context, 'groupSettings.quickReaction')),
+                          content: Text(tr(context, 'groupSettings.quickReactionHint')),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: Text(tr(context, 'common.close')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     if (roomId != null)
                       _GroupSettingsRow(
                         key: const ValueKey('group-settings-nicknames'),

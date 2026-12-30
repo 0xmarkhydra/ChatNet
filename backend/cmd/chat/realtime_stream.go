@@ -128,6 +128,10 @@ func (s *server) renderRealtime(ctx context.Context, payload string, claims *aut
 	if json.Unmarshal([]byte(payload), &event) != nil {
 		return "", false
 	}
+	if event.Type == "contact.changed" {
+		// Resolve private contact data only after checking the current viewer's access.
+		return s.renderContactChange(ctx, claims.UserID, event.ContactRevision)
+	}
 	if event.Type == "conversation.removed" {
 		return fmt.Sprintf(`{"type":"conversation.removed","conversationId":%d}`, event.ConversationID), true
 	}

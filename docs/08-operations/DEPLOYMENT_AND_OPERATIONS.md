@@ -1,11 +1,11 @@
 ---
 document_id: OPS-DEPLOY-001
 title: Deployment and Operations
-version: 1.2.2
+version: 1.2.3
 status: Draft
 owner: Platform Engineering
 baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -49,13 +49,15 @@ Scope: `GET /api/v1/entities/contacts` compared to legacy Contacts reads. The se
 | 4xx/5xx | Record status-class counts and rates (denominator: route requests), separately track 404 legacy fallback, 401/403 and 5xx. Never convert authentication/authorization errors into fallback success. |
 | Memory | Measure client working set and Redis load under the approved replay ceiling only if that feature is implemented; report unavailable metrics as NOT RUN. |
 
-AGENT-189 supplies the measured baseline; thresholds require owner approval. The Contacts pilot supports versions, keyset pagination and conditional 304 responses. SSE supports replay and resync. Contacts live deltas, client request counts and memory measurements remain unverified. See the [pilot measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md). For a rollback, pause the rollout and use the control in [Release Management](RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191). Confirm route selection, list parity, mutation behavior, account isolation and reconnect convergence with synthetic accounts. Record reason, release SHA and evidence. Do not change production without approval.
+AGENT-189 supplies the measured baseline; thresholds require owner approval. The Contacts pilot supports versions, keyset pagination and conditional 304 responses. SSE supports replay and resync. Local fixtures measure Contacts deltas, client request counts and memory. Physical-device and production measurements remain unverified. See the [pilot measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md). For a rollback, pause the rollout and use the control in [Release Management](RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191). Confirm route selection, list parity, mutation behavior, account isolation and reconnect convergence with synthetic accounts. Record reason, release SHA and evidence. Do not change production without approval.
 
 ## Verification and limitations
 
 Compare the running release, health, API origin and a representative flow. Deployment and recovery rehearsal: NOT RUN.
 
 ## Change history
+
+- 1.2.3 (2026-12-31) — Recorded C local Contacts evidence and preserved archive link; physical devices, production and rollout remain unverified.
 
 - 1.2.1 (2026-12-30) — Added the Contacts pilot metrics and recovery plan (AGENT-191); runtime rollout NOT RUN.
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.

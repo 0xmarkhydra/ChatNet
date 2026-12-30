@@ -53,6 +53,8 @@ class EntityStore {
   List<EntityRow?> getMany(String kind, Iterable<int> ids) =>
       ids.map((id) => get(kind, id)).toList();
   List<int>? getList(String key) => _lists[key];
+  int? getRevision(String key) => _revisions[key];
+  bool get isClosed => _closed;
   int beginList(String key) {
     _check(!_closed);
     return _generations.update(key, (value) => value + 1, ifAbsent: () => 1);

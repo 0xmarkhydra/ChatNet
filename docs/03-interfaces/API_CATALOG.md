@@ -1,11 +1,11 @@
 ---
 document_id: API-CAT-001
 title: ChatNet HTTP API Catalog
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Backend Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: OpenAPI Specification 3.2.1; IETF RFC 9110
 ---
 
@@ -21,7 +21,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 
 ## 2. Implemented routes
 
-499 operations across 378 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 192 handler-derived entries, 3 handler-verified entries and 24 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
+500 operations across 379 path templates. [OpenAPI](openapi.json) includes 278 route-inventory entries, 193 handler-derived entries, 3 handler-verified entries and 26 entries without a coverage label. The four Contacts reads use [friends.go:115–166](../../backend/cmd/chat/friends.go#L115). The other labels were inherited. A registration proves the route exists in source. It does not establish runtime availability, authorization or full schema coverage.
 
 ### auth (44)
 
@@ -295,7 +295,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | PUT | /api/users/{id}/follow | [user_follows.go:26](../../backend/cmd/chat/user_follows.go#L26) |
 | PUT | /api/users/{id}/trusted-contact | [trusted_contacts.go:47](../../backend/cmd/chat/trusted_contacts.go#L47) |
 
-### feed (233)
+### feed (234)
 
 | Method | Path | Source |
 |---|---|---|
@@ -304,7 +304,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | DELETE | /api/feed/community/entry/{id}/answer/{answer}/helpful | [travel_community.go:47](../../backend/cmd/feed/travel_community.go#L47) |
 | DELETE | /api/feed/community/entry/{id}/join | [travel_community.go:49](../../backend/cmd/feed/travel_community.go#L49) |
 | DELETE | /api/feed/community/entry/{id}/members/{member} | [travel_community.go:52](../../backend/cmd/feed/travel_community.go#L52) |
-| DELETE | /api/feed/events/{id} | [events.go:99](../../backend/cmd/feed/events.go#L99) |
+| DELETE | /api/feed/events/{id} | [events.go:100](../../backend/cmd/feed/events.go#L100) |
 | DELETE | /api/feed/places/{place}/reviews/me | [places.go:44](../../backend/cmd/feed/places.go#L44) |
 | DELETE | /api/feed/places/{place}/save | [places.go:48](../../backend/cmd/feed/places.go#L48) |
 | DELETE | /api/feed/saved-collections/{id} | [saved_collections.go:39](../../backend/cmd/feed/saved_collections.go#L39) |
@@ -346,7 +346,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | GET | /api/feed/community/trips | [travel_community.go:56](../../backend/cmd/feed/travel_community.go#L56) |
 | GET | /api/feed/discover/posts | [main.go:83](../../backend/cmd/feed/main.go#L83) |
 | GET | /api/feed/events | [events.go:95](../../backend/cmd/feed/events.go#L95) |
-| GET | /api/feed/events/{id} | [events.go:97](../../backend/cmd/feed/events.go#L97) |
+| GET | /api/feed/events/{id} | [events.go:98](../../backend/cmd/feed/events.go#L98) |
 | GET | /api/feed/mentions | [main.go:113](../../backend/cmd/feed/main.go#L113) |
 | GET | /api/feed/moderation/appeals | [moderation_appeals.go:63](../../backend/cmd/feed/moderation_appeals.go#L63) |
 | GET | /api/feed/moderation/decisions | [moderation_appeals.go:60](../../backend/cmd/feed/moderation_appeals.go#L60) |
@@ -428,7 +428,7 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | GET | /api/stories/privacy/hidden-viewers | [main.go:130](../../backend/cmd/feed/main.go#L130) |
 | GET | /api/stories/references | [main.go:134](../../backend/cmd/feed/main.go#L134) |
 | PATCH | /api/feed/community/entry/{id} | [travel_community.go:41](../../backend/cmd/feed/travel_community.go#L41) |
-| PATCH | /api/feed/events/{id} | [events.go:98](../../backend/cmd/feed/events.go#L98) |
+| PATCH | /api/feed/events/{id} | [events.go:99](../../backend/cmd/feed/events.go#L99) |
 | PATCH | /api/feed/moderation/appeals/{id} | [moderation_appeals.go:64](../../backend/cmd/feed/moderation_appeals.go#L64) |
 | PATCH | /api/feed/moderation/reports/{id} | [main.go:105](../../backend/cmd/feed/main.go#L105) |
 | PATCH | /api/feed/saved-collections/{id} | [saved_collections.go:38](../../backend/cmd/feed/saved_collections.go#L38) |
@@ -437,7 +437,8 @@ Backend, client and QA teams use the [route parser](../../scripts/check-openapi-
 | PATCH | /api/posts/{id} | [main.go:97](../../backend/cmd/feed/main.go#L97) |
 | PATCH | /api/posts/{id}/comments/{commentId} | [main.go:100](../../backend/cmd/feed/main.go#L100) |
 | POST | /api/feed/events | [events.go:96](../../backend/cmd/feed/events.go#L96) |
-| POST | /api/feed/events/{id}/rsvp | [events.go:100](../../backend/cmd/feed/events.go#L100) |
+| POST | /api/feed/events/private | [events.go:97](../../backend/cmd/feed/events.go#L97) |
+| POST | /api/feed/events/{id}/rsvp | [events.go:101](../../backend/cmd/feed/events.go#L101) |
 | POST | /api/feed/mentions/{id}/hide | [main.go:116](../../backend/cmd/feed/main.go#L116) |
 | POST | /api/feed/mentions/{id}/read | [main.go:114](../../backend/cmd/feed/main.go#L114) |
 | POST | /api/feed/mentions/{id}/unread | [main.go:116](../../backend/cmd/feed/main.go#L116) |
@@ -559,6 +560,8 @@ See the [baseline change log](../00-governance/BASELINE_AND_CHANGE_CONTROL.md).
 Run `node scripts/check-openapi-routes.mjs` and `node docs/03-interfaces/verify-inventory.cjs` from the repository root. Check the [contract policy](CONTRACT_GOVERNANCE.md) before relying on a schema. Runtime verification: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Recorded private event route and current OpenAPI inventory counts on the merged draft; runtime acceptance unchanged.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.1.0 (2026-11-19) — Classified OpenAPI coverage as a route inventory.

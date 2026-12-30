@@ -1,10 +1,10 @@
 ---
 document_id: BE-ID-001
 title: Profiles, Contacts and Relationships
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Identity and Backend Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
@@ -39,6 +39,8 @@ Chat owns profile reads, discovery, relationships, viewer preferences and blocki
 ### Experimental Contacts pilot
 
 [Gateway](../../backend/cmd/gateway/main.go#L80) forwards GET /api/v1/entities/friends and GET /api/v1/entities/friends/requests to Chat. [The list handler](../../backend/cmd/chat/friends.go#L162) returns a snapshot on these paths and an array on legacy paths. [EntityList](../../backend/internal/httpx/entities.go#L6) returns private, no-store, ordered IDs in has and authorized rows in object. IDs must be unique positive JavaScript-safe integers. Neither a version nor a list revision is supplied.
+
+The live route `GET /api/v1/entities/contacts?sync=1` returns a session-authorized snapshot, or a delta with `since`. The list revision binds cursor pages. An expired cursor requires a new snapshot. An unchanged ETag returns 304. The [contact journal](../../backend/internal/database/migrations/111_contact_sync.sql) records removals and changes. Realtime events carry the authorized projection and revision. Revoked access removes the contact from the viewer list. The server enables the route only with `CHATNET_CONTACTS_ENTITY_PILOT=1`. Legacy routes remain available.
 
 | Operation | Contract |
 |---|---|

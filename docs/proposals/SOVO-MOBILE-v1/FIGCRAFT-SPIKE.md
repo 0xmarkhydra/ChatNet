@@ -19,3 +19,13 @@ Nguồn kiểm tra là bản cục bộ `docs/design/ChatNet-Mobile.figcraft`, S
 Không phát hiện thiếu khả năng trong phạm vi thử. Chưa cần phương án dự phòng. Nếu một màn hình cần khả năng chưa kiểm chứng, ghi lỗi và trình chủ sản phẩm duyệt phương án trước khi thay chuẩn. Việc kiểm chứng này chưa phê duyệt thiết kế hoặc phát hành.
 
 Chuẩn Penpot của màn hình cũ giữ nguyên cho đến khi màn hình có thiết kế FigCraft được duyệt. Xem [quy chuẩn Flutter](../../engineering/FLUTTER_UI_STANDARDS.md).
+
+## Đối chiếu bản tích hợp
+
+Ngày 2026-12-30, bản `docs/design/ChatNet-Mobile.figcraft` có SHA-256
+`9AFB79DE98A66BE151899566C50318023653C6B3F7230AE2F00F82D297D7A8B6`.
+Đọc được trang P00, F01, F03 và các biến Light/Dark từ tài liệu hiện tại.
+Thử nghiệm chỉnh sửa ở bảng trên thuộc bản cũ. Không sửa tài liệu thiết kế hiện tại.
+Các token Flutter dùng `SovoLight`, `SovoDark`, `SovoColors` và `SocoTokens`.
+Kiểm tra `node scripts/sovo-tokens.mjs --check` và các test token đạt.
+Phạm vi nghiệm thu từng màn và thiết bị vẫn theo các phiếu thiết kế tương ứng.

@@ -313,6 +313,13 @@ extension _MarketViews on _MarketScreenState {
               children: [for (final item in myProducts) _myProduct(item)],
             ),
           ),
+        if (_sellerConfirmedFailed) ...[
+          Text(tr(context, 'api.server')),
+          TextButton(
+            onPressed: _loadAll,
+            child: Text(tr(context, 'common.retry')),
+          ),
+        ],
         if (sellerOrders.isNotEmpty) ...[
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -338,6 +345,7 @@ extension _MarketViews on _MarketScreenState {
               child: MarketSellerOrderCard(
                 order: order,
                 onConfirm: busy ? null : () => _confirmSellerOrder(order),
+                onShip: busy ? null : () => _shipSellerOrder(order),
                 onMessage: () =>
                     _openChatWith(order['buyerUsername']?.toString() ?? ''),
               ),

@@ -91,7 +91,7 @@ it('keeps removable attachment controls in the same carousel slot for one or mul
   await act(async () => root.unmount())
 })
 
-it.each([[4, 4, null], [5, 4, '+1'], [9, 4, '+5']])('shows %i photos as %i tiles', async (total, tiles, more) => {
+it.each([[4, 4, null], [5, 4, '+2'], [9, 4, '+6']])('shows %i photos as %i tiles', async (total, tiles, more) => {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)

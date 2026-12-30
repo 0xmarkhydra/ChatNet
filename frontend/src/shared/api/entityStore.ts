@@ -51,6 +51,7 @@ export class EntityStore {
   get(kind: string, id: number) { return this.rows.get(kind + ':' + id) }
   getMany(kind: string, keys: readonly number[]) { return keys.map(id => this.get(kind, id)) }
   getList(key: string) { return this.lists.get(key) }
+  getRevision(key: string) { return this.revisions.get(key) }
   beginList(key: string) {
     check(!this.closed)
     const generation = (this.generations.get(key) ?? 0) + 1

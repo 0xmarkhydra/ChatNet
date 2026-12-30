@@ -30,6 +30,7 @@ class MarketScreen extends StatefulWidget {
     required this.api,
     this.query = '',
     this.initialSection = MarketSection.products,
+    this.initialSellerOrderId,
     this.onOpenConversation,
     this.sectionRequest,
     this.sectionRequestId = 0,
@@ -42,6 +43,7 @@ class MarketScreen extends StatefulWidget {
   final Api api;
   final String query;
   final MarketSection initialSection;
+  final int? initialSellerOrderId;
   final ValueChanged<Json>? onOpenConversation;
 
   /// Places the header of the open section. Without it no header is shown.
@@ -71,6 +73,7 @@ class _MarketScreenState extends State<MarketScreen> {
   bool loading = true;
   bool busy = false;
   bool _loadFailed = false;
+  bool _sellerConfirmedFailed = false;
 
   final _listingForm = GlobalKey();
   final titleController = TextEditingController();
@@ -93,7 +96,7 @@ class _MarketScreenState extends State<MarketScreen> {
     }
     if (oldWidget.sectionRequestId != widget.sectionRequestId &&
         widget.sectionRequest != null) {
-      setState(() => section = widget.sectionRequest!);
+      _openSection(widget.sectionRequest!);
     }
   }
 

@@ -1,0 +1,210 @@
+import '../../../api.dart';
+import '../../../core/api/entity_store.dart';
+import '../../../models/models.dart';
+
+const _list = 'contact:all';
+
+/// Keeps Contacts in the session store. Presence is short-lived and separate.
+class LiveContactsRepository {
+  LiveContactsRepository(this.api, this.store) : _generation = api.generation;
+
+  final Api api;
+  final EntityStore store;
+  final int _generation;
+  final _presence = <int, Json>{};
+  int _pendingRevision = 0;
+  Future<bool>? _flight;
+
+  bool get isCurrent => api.generation == _generation && !store.isClosed;
+  bool get hasSnapshot => isCurrent && store.getRevision(_list) != null;
+
+  bool _apply(Json data, [int? generation]) {
+    if (!isCurrent) return false;
+    final revision = (data['meta'] as Json?)?['revisions']?[_list];
+    if (data['schema'] != 'chatnet.entities.v1' ||
+        revision is! int ||
+        revision < 0 ||
+        revision < (store.getRevision(_list) ?? 0)) {
+      return false;
+    }
+    if (generation == null) {
+      store.applyResponse(data);
+    } else if (!store.applyListResponse(_list, generation, data)) {
+      return false;
+    }
+    final removed = (data['removed'] as Json?)?['contact'];
+    if (removed is List) {
+      for (final item in removed) {
+        if (item is Json) _presence.remove(item['id']);
+      }
+    }
+    final state = data['state'];
+    if (state is Json) {
+      for (final entry in state.entries) {
+        final id = int.tryParse(entry.key.replaceFirst('presence:', ''));
+        if (entry.key.startsWith('presence:') &&
+            id != null &&
+            entry.value is Json) {
+          _presence[id] = entry.value as Json;
+        }
+      }
+    }
+    return true;
+  }
+
+  bool receive(Json event) {
+    final revision = event['revision'];
+    final current = store.getRevision(_list);
+    if (!isCurrent || revision is! int || revision < 0) return false;
+    if (revision > _pendingRevision) _pendingRevision = revision;
+    if (current == null) return false;
+    if (revision <= current) return true;
+    if (event['type'] != 'contacts.changed' ||
+        revision != current + 1 ||
+        event['entities'] is! Json) {
+      return false;
+    }
+    final entities = event['entities'] as Json;
+    if ((entities['meta'] as Json?)?['revisions']?[_list] != revision) {
+      return false;
+    }
+    try {
+      return _apply(entities);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  Future<bool> sync() {
+    if (_flight != null) return _flight!;
+    final future = _sync();
+    _flight = future;
+    return future.whenComplete(() {
+      if (identical(_flight, future)) _flight = null;
+    });
+  }
+
+  Future<Json?> _page(String query) async {
+    try {
+      final value = object(
+        await api.request('GET', '/api/v1/entities/contacts?sync=1&$query'),
+      );
+      final meta = value['meta'];
+      if (value['schema'] != 'chatnet.entities.v1' ||
+          meta is! Json ||
+          meta['revisions'] is! Json ||
+          (meta['revisions'] as Json)[_list] is! int) {
+        throw const FormatException('Invalid contacts response');
+      }
+      return value;
+    } on ApiError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<bool> _snapshot(int generation) async {
+    var page = await _page('limit=100');
+    if (page == null) return false;
+    final meta = page['meta'] as Json;
+    final revision = (meta['revisions'] as Json)[_list];
+    final combined = <String, dynamic>{
+      'schema': 'chatnet.entities.v1',
+      'object': <String, dynamic>{
+        'user': <String, dynamic>{},
+        'contact': <String, dynamic>{},
+      },
+      'has': <String, dynamic>{_list: <int>[]},
+      'state': <String, dynamic>{},
+      'meta': meta,
+    };
+    final cursors = <String>{};
+    while (true) {
+      final pageMeta = page!['meta'] as Json;
+      if ((pageMeta['revisions'] as Json)[_list] != revision) {
+        throw const ApiError('Contacts changed', 400);
+      }
+      final ids =
+          (page['has'] as Json?)?[_list] ??
+          ((page['changes'] as Json?)?[_list] as Json?)?['append'];
+      if (ids is! List) throw const FormatException('Invalid contacts page');
+      ((combined['has'] as Json)[_list] as List<int>).addAll(ids.cast<int>());
+      final objects = page['object'] as Json;
+      for (final kind in ['user', 'contact']) {
+        ((combined['object'] as Json)[kind] as Json).addAll(
+          objects[kind] as Json,
+        );
+      }
+      if (page['state'] is Json) {
+        (combined['state'] as Json).addAll(page['state'] as Json);
+      }
+      if (pageMeta['hasMore'] != true) break;
+      final cursor = pageMeta['nextCursor'];
+      if (cursor is! String || !cursors.add(cursor)) {
+        throw const FormatException('Invalid contacts cursor');
+      }
+      page = await _page(
+        'limit=100&cursor=${Uri.encodeQueryComponent(cursor)}',
+      );
+      if (page == null) return false;
+    }
+    final next = ((combined['has'] as Json)[_list] as List<int>).toSet();
+    final removed = (store.getList(_list) ?? const <int>[])
+        .where((id) => !next.contains(id))
+        .map((id) => {'id': id, 'version': (revision as int) + 1})
+        .toList();
+    if (removed.isNotEmpty) combined['removed'] = {'contact': removed};
+    return _apply(combined, generation);
+  }
+
+  Future<bool> _sync() async {
+    if (!isCurrent || api.isDemo) return false;
+    final generation = store.beginList(_list);
+    final revision = store.getRevision(_list);
+    try {
+      if (revision == null) {
+        if (!await _snapshot(generation)) return false;
+      } else {
+        final delta = await _page('since=$revision');
+        if (delta == null) return false;
+        if (!_apply(delta, generation) &&
+            (store.getRevision(_list) ?? -1) <
+                (delta['meta']['revisions'][_list] as int)) {
+          return false;
+        }
+      }
+    } on ApiError catch (error) {
+      if (error.status != 400 || !isCurrent) rethrow;
+      if (!await _snapshot(generation)) return false;
+    }
+    final current = store.getRevision(_list);
+    if (isCurrent && current != null && _pendingRevision > current) {
+      final delta = await _page('since=$current');
+      if (delta != null) _apply(delta, generation);
+    }
+    return isCurrent;
+  }
+
+  ({List<FriendConnection> friends, Map<int, Json> metadata}) project() {
+    final friends = <FriendConnection>[];
+    final metadata = <int, Json>{};
+    for (final id in store.getList(_list) ?? const <int>[]) {
+      final user = store.get('user', id), contact = store.get('contact', id);
+      if (user == null || contact == null) {
+        throw const FormatException('Missing contact');
+      }
+      friends.add(
+        FriendConnection.fromJson({
+          ...user,
+          'status': 'accepted',
+          'online': _presence[id]?['online'] == true,
+          'offlineSince': _presence[id]?['offlineSince'],
+          'updatedAt': contact['updatedAt'],
+          'favorite': contact['favorite'],
+        }),
+      );
+      metadata[id] = {...contact};
+    }
+    return (friends: friends, metadata: metadata);
+  }
+}

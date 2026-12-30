@@ -198,19 +198,10 @@ extension _ShellScreens on HomeShellState {
                 compact && tab == SocoTab.discover && _mobileSearchOpen
                 ? _expandedHeaderSearch()
                 : null,
-            interpretationRequest: _interpretationRequest,
             onOpenInterpretation: _openInterpretation,
             interpretationBottomInset: compact
                 ? SocoBottomNavigationBar.height
                 : 0,
-            onCategoryChanged: (category) {
-              if (mounted) {
-                _rebuild(
-                  () => _exploreInterpretationSelected =
-                      category == ExploreCategory.interpretation,
-                );
-              }
-            },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onOpenMarket: () => _select(SocoTab.market.index),
@@ -358,6 +349,7 @@ extension _ShellScreens on HomeShellState {
         ? _expandedHeaderSearch()
         : null,
     actions: [
+      _interpretationButton(),
       _notificationButton(key: const ValueKey('header-notifications')),
       MobileHeaderMenu(
         key: ValueKey('mobile-chat-menu'),

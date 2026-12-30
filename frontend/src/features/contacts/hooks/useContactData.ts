@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import type { Tab } from '../../../shared/types/navigation'
@@ -9,6 +9,8 @@ import { useFriendSearchRequests } from './useFriendSearchRequests'
 import type { FriendConnection } from '../types'
 import { listFriendRequests, listContactMetadata, listFriends } from '../api/contacts'
 import { toContactMetadataIndex } from '../utils/contactMetadata'
+import { useEntityStore } from '../../../shared/context/EntityStoreContext'
+import { LiveContacts } from '../api/liveContacts'
 type Options = AppDataContext
 export function useContactData({
   session,
@@ -16,6 +18,8 @@ export function useContactData({
   apiFetch,
 }: Options) {
   const scope = session?.sessionId || ''
+  const entityStore = useEntityStore()
+  const live = useMemo(() => entityStore ? new LiveContacts(entityStore) : null, [entityStore])
   const [friends, setFriends] = useScopedState<FriendConnection[]>(scope, [])
   const [friendRequests, setFriendRequests] = useScopedState<FriendConnection[]>(scope, [])
   const [contactMetadata, setContactMetadata] = useScopedState<Record<number, { nickname: string; note: string; favorite: boolean }>>(scope, {})
@@ -26,6 +30,12 @@ export function useContactData({
   const [friendSyncSessionId, setFriendSyncSessionId] = useScopedState(scope, '')
   const [friendSyncError, setFriendSyncError] = useScopedState(scope, '')
   const [friendSyncBusy, setFriendSyncBusy] = useScopedState(scope, false)
+  const publishLive = useCallback(() => {
+    if (!live) return
+    const { friends, metadata } = live.project()
+    setFriends(friends)
+    setContactMetadata(metadata)
+  }, [live, setFriends, setContactMetadata])
 
   const friendSyncFlight = useRef<{ sessionId: string; revision: number; promise: Promise<void> } | null>(null)
   const friendSyncAbort = useRef<AbortController | null>(null)
@@ -76,6 +86,14 @@ export function useContactData({
           const items: unknown = await response.json().catch(() => null)
           if (isCurrent() && Array.isArray(items)) setFriendRequests(items as FriendConnection[])
         }).catch(() => undefined)
+      if (live && await live.sync(apiFetch, controller.signal)) {
+        if (!isCurrent()) return
+        publishLive()
+        setFriendSyncSessionId(sessionId)
+        setFriendSyncError('')
+        return
+      }
+      if (!isCurrent()) return
       void listContactMetadata(apiFetch, controller.signal)
         .then(async (response) => {
           if (!response.ok) return
@@ -103,6 +121,38 @@ export function useContactData({
       if (!controller.signal.aborted && sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current) setFriendSyncBusy(false)
     }
   }
+
+  const refreshRef = useLatest(refreshFriendConnections)
+  useEffect(() => {
+    if (!live || !scope) return
+    const onUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId: string; data: string }>).detail
+      if (detail?.sessionId !== scope || sessionRef.current?.sessionId !== scope) return
+      let update: Record<string, unknown>
+      try { update = JSON.parse(detail.data) as Record<string, unknown> } catch { return }
+      if (update.type === 'contacts.changed' || update.type === 'contacts.resync') {
+        if (live.receive(update)) publishLive()
+        else if (entityStore?.getRevision('contact:all') !== undefined) void refreshRef.current()
+      } else if (update.type === 'presence.changed' && entityStore?.getRevision('contact:all') !== undefined) {
+        void listFriends(apiFetch).then(async response => {
+          if (!response.ok) return
+          const friends: unknown = await response.json()
+          if (sessionRef.current?.sessionId !== scope || entityStore.isClosed || !Array.isArray(friends)) return
+          live.updatePresence(friends)
+          publishLive()
+        }).catch(() => undefined)
+      }
+    }
+    const onReconnect = () => {
+      if (entityStore?.getRevision('contact:all') !== undefined) void refreshRef.current()
+    }
+    window.addEventListener('chatnet:realtime-update', onUpdate)
+    window.addEventListener('chatnet:sse-reconnected', onReconnect)
+    return () => {
+      window.removeEventListener('chatnet:realtime-update', onUpdate)
+      window.removeEventListener('chatnet:sse-reconnected', onReconnect)
+    }
+  }, [live, scope, sessionRef, entityStore, apiFetch, publishLive, refreshRef])
 
   return {
     friends,

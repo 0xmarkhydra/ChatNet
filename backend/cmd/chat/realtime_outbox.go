@@ -20,6 +20,10 @@ type realtimeOutboxEvent struct {
 	MessageID      int64
 	RemovedUserID  int64
 	Recipients     []int64
+	ContactChanges []struct {
+		OwnerID  int64 `json:"ownerId"`
+		Revision int64 `json:"revision"`
+	}
 }
 
 // Redis deduplicates each delivery if the worker stops before deleting its row.
@@ -41,12 +45,22 @@ func realtimeStreamKey(userID int64) string {
 
 func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEvent) error {
 	pipe := s.redis.Pipeline()
+	revisions := make(map[int64]int64, len(event.ContactChanges))
+	for _, change := range event.ContactChanges {
+		revisions[change.OwnerID] = change.Revision
+	}
 	for _, userID := range event.Recipients {
 		kind := event.Type
 		if userID == event.RemovedUserID {
 			kind = "conversation.removed"
 		}
 		payload := map[string]any{"type": kind, "conversationId": event.ConversationID}
+		if kind == "contact.changed" {
+			if revisions[userID] < 1 {
+				return errors.New("missing contact revision")
+			}
+			payload = map[string]any{"type": kind, "revision": revisions[userID]}
+		}
 		if event.MessageID > 0 {
 			payload["messageId"] = event.MessageID
 		}
@@ -73,9 +87,9 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	var event realtimeOutboxEvent
-	err = tx.QueryRow(ctx, `SELECT id,event_key::text,event_type,conversation_id,message_id,removed_user_id,recipients
+	err = tx.QueryRow(ctx, `SELECT id,event_key::text,event_type,conversation_id,message_id,removed_user_id,recipients,contact_changes
 		FROM realtime_outbox ORDER BY id LIMIT 1 FOR UPDATE`).Scan(&event.ID, &event.Key, &event.Type,
-		&event.ConversationID, &event.MessageID, &event.RemovedUserID, &event.Recipients)
+		&event.ConversationID, &event.MessageID, &event.RemovedUserID, &event.Recipients, &event.ContactChanges)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

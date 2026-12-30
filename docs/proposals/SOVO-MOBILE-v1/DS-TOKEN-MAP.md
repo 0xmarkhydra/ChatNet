@@ -18,3 +18,14 @@
 | DS-012 | [Scale](figcraft://node/267) có `touchMin` 44 và các token kích thước. | `SocoTokens.touch` là 44. Bàn giao tên token, trạng thái chọn, lỗi, tải và vô hiệu hóa cùng màn thiết kế. |
 
 Chưa có phê duyệt đầy đủ cho các biến thể trên. Cần lưu bản thiết kế, chốt màu lệch và kiểm token tối trước khi xác nhận khớp Flutter. Kiểm tra thiết bị và WCAG còn chưa chạy.
+
+## Đối chiếu bản tích hợp ngày 2026-12-30
+
+Các dòng trên ghi nhận baseline `8fd4c409`. Bản hiện tại dùng
+`SovoColors` và palette sinh từ `design/tokens/sovo.tokens.json`.
+Giá trị Flutter được ghi trong [quy chuẩn UI](../../engineering/FLUTTER_UI_STANDARDS.md).
+Đối chiếu Light/Dark của F01 với các vai trò `bg`, `surface`,
+`surfaceMuted`, `line`, `text`, `text2`, `surface2` và `bubbleIn`.
+Màu nhấn tối và chuyển màu bong bóng theo quyết định trong quy chuẩn UI.
+Không đổi thiết kế nguồn. Kiểm tra token sinh tự động và test theme trong
+Flutter. Kiểm tra thiết bị và nghiệm thu từng màn thuộc các phiếu riêng.

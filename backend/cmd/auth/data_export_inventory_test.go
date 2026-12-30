@@ -52,6 +52,7 @@ var exportUserTables = map[string]string{
 	"user_preferences":             "preferences",
 }
 var excludedUserTables = map[string]string{
+	"contact_sync_heads":             "Contact synchronization revisions are operational metadata. Personal contact data is exported separately.",
 	"account_data_exports":           "Export queue/download leases and deletion workflow records are internal operations, not exported recursively.",
 	"account_deletion_requests":      "Export queue/download leases and deletion workflow records are internal operations, not exported recursively.",
 	"activity_notifications":         "Generated notification records reference other actors' actions; own notification preferences and security history are exported instead.",

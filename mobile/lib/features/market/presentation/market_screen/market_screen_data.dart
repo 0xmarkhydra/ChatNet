@@ -3,6 +3,7 @@ part of '../market_screen.dart';
 /// Loading, cart, checkout, drafts and the product list.
 extension _MarketData on _MarketScreenState {
   Future<void> _loadAll() async {
+    final generation = widget.api.generation;
     _rebuild(() {
       loading = true;
       _loadFailed = false;
@@ -18,15 +19,60 @@ extension _MarketData on _MarketScreenState {
           '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
         ),
       ]);
+      List<Json> confirmed = [];
+      var confirmedFailed = false;
+      if (section == MarketSection.sell) {
+        try {
+          final result = object(
+            await widget.api.request(
+              'GET',
+              '/api/marketplace/orders/seller?status=confirmed&limit=50',
+            ),
+          );
+          confirmed = objects(
+            result['orders'],
+          ).where((order) => order['status'] == 'confirmed').toList();
+        } catch (_) {
+          confirmedFailed = true;
+        }
+      }
+      final sales = [
+        ...objects(
+          object(results[4])['orders'],
+        ).where((order) => order['status'] == 'pending_confirmation'),
+        ...confirmed,
+      ];
+      final selected = section == MarketSection.sell
+          ? widget.initialSellerOrderId
+          : null;
+      if (selected != null && !sales.any((order) => order['id'] == selected)) {
+        final result = object(
+          await widget.api.request(
+            'GET',
+            '/api/marketplace/orders/seller?before=${selected + 1}&limit=1',
+          ),
+        );
+        sales.insertAll(
+          0,
+          objects(result['orders']).where(
+            (order) =>
+                order['id'] == selected &&
+                ['pending_confirmation', 'confirmed'].contains(order['status']),
+          ),
+        );
+      }
       if (!mounted) return;
+      if (generation != widget.api.generation) return;
       _rebuild(() {
         products = objects(object(results[0])['products']);
         cart = objects(object(results[1])['items']);
         orders = objects(object(results[2])['orders']);
         myProducts = objects(object(results[3])['products']);
-        sellerOrders = objects(
-          object(results[4])['orders'],
-        ).where((order) => order['status'] == 'pending_confirmation').toList();
+        sellerOrders = [
+          ...sales.where((order) => order['id'] == selected),
+          ...sales.where((order) => order['id'] != selected),
+        ];
+        _sellerConfirmedFailed = confirmedFailed;
         loading = false;
       });
     } catch (_) {
@@ -36,6 +82,12 @@ extension _MarketData on _MarketScreenState {
         _loadFailed = true;
       });
     }
+  }
+
+  void _openSection(MarketSection value) {
+    if (section == value) return;
+    _rebuild(() => section = value);
+    if (value == MarketSection.sell) _loadAll();
   }
 
   void _toastLocalized(String key) {
@@ -204,6 +256,56 @@ extension _MarketData on _MarketScreenState {
     }
   }
 
+  Future<void> _shipSellerOrder(Json order) async {
+    final id = (order['id'] as num?)?.toInt();
+    if (id == null || busy) return;
+    final generation = widget.api.generation;
+    var trackingCode = '';
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, 'market.sellerShip')),
+        content: TextField(
+          onChanged: (value) => trackingCode = value.trim(),
+          maxLength: 120,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: tr(context, 'market.trackingCode'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(context, 'common.cancel')),
+          ),
+          TextButton(
+            onPressed: () {
+              if (trackingCode.isNotEmpty) Navigator.pop(context, trackingCode);
+            },
+            child: Text(tr(context, 'market.sellerShip')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || code == null || generation != widget.api.generation) return;
+    _rebuild(() => busy = true);
+    try {
+      await widget.api.request('PUT', '/api/marketplace/orders/$id/status', {
+        'status': 'shipping',
+        'trackingCode': code,
+      });
+      if (!mounted || generation != widget.api.generation) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderShipped');
+    } catch (_) {
+      if (!mounted || generation != widget.api.generation) return;
+      await _loadAll();
+      _toastLocalized('market.sellerOrderShipFailed');
+    } finally {
+      if (mounted) _rebuild(() => busy = false);
+    }
+  }
+
   Future<void> _openChatWith(String username) async {
     if (username.isEmpty || widget.onOpenConversation == null) {
       _toastLocalized('market.actionChatFailed');
@@ -288,7 +390,7 @@ extension _MarketData on _MarketScreenState {
             'market-header-sell',
             'market.sell',
             LucideIcons.plus,
-            () => _rebuild(() => section = MarketSection.sell),
+            () => _openSection(MarketSection.sell),
           ),
         ],
         MarketSection.sell => [
@@ -333,7 +435,7 @@ extension _MarketData on _MarketScreenState {
         MarketSection.sell: tr(context, 'market.sell'),
       },
       value: section,
-      onChanged: (value) => _rebuild(() => section = value),
+      onChanged: _openSection,
       itemKey: (value) => ValueKey('market-tab-${value.name}'),
     ),
   );

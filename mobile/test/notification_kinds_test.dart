@@ -104,6 +104,44 @@ class _OrdersApi extends DemoApi {
   }
 }
 
+class _AppealsApi extends DemoApi {
+  bool expired = false;
+  bool timeoutAfterSubmit = false;
+  final writes = <Json?>[];
+  Json decision = {
+    'id': 23,
+    'targetType': 'post',
+    'reason': 'Unverified link',
+    'appealDeadline': DateTime.now()
+        .toUtc()
+        .add(const Duration(days: 3))
+        .toIso8601String(),
+  };
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    const base = '/api/feed/moderation/decisions/23';
+    if (method == 'GET' && path == base) {
+      return {
+        ...decision,
+        if (expired) 'appealDeadline': '2000-01-01T00:00:00Z',
+      };
+    }
+    if (method == 'POST' && path == '$base/appeal') {
+      writes.add(body);
+      decision = {
+        ...decision,
+        'appealAt': DateTime.now().toUtc().toIso8601String(),
+        'appealState': 'pending',
+        'appealReason': body?['reason'],
+      };
+      if (timeoutAfterSubmit) throw const ApiError('Timeout');
+      return decision;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<({DemoApi api, List<int> posts})> _tapNotice(
   WidgetTester tester,
   Json fields,
@@ -143,6 +181,63 @@ Future<({DemoApi api, List<int> posts})> _tapNotice(
 }
 
 void main() {
+  testWidgets('security navigation rejects a changed session', (tester) async {
+    final api = DemoApi();
+    final store = NotificationStore(api);
+    addTearDown(api.dispose);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      const MaterialApp(home: SizedBox(key: ValueKey('home'))),
+    );
+    final open = await notificationTarget(
+      tester.element(find.byKey(const ValueKey('home'))),
+      store,
+      {'kind': 'security.login'},
+    );
+    api.generation++;
+    open!();
+    await tester.pump();
+    expect(find.byType(SecuritySessionsScreen), findsNothing);
+  });
+
+  for (final timeout in [false, true]) {
+    testWidgets('appeal reconciles submission timeout=$timeout', (
+      tester,
+    ) async {
+      final api = _AppealsApi()..timeoutAfterSubmit = timeout;
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: ModerationAppealScreen(api: api, decisionId: 23)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Unverified link'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('moderation-appeal-reason')),
+        'Official ticket link',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gửi yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(api.writes, [
+        {'reason': 'Official ticket link'},
+      ]);
+      expect(find.text('Yêu cầu đang được xem xét'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+  }
+
+  testWidgets('expired appeal cannot be submitted', (tester) async {
+    final api = _AppealsApi()..expired = true;
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: ModerationAppealScreen(api: api, decisionId: 23)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đã hết thời hạn yêu cầu xem lại'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(api.writes, isEmpty);
+  });
+
   test('each notice kind has its own copy in all five languages', () {
     for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
       final messages = screenMessages[locale]!;

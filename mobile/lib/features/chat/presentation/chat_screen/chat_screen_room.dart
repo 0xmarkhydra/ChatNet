@@ -312,10 +312,7 @@ extension _ChatRoom on _ChatScreenState {
     final failedMessage = tr(context, 'chat.pins.roomUpdateFailed');
     _rebuild(() => pinBusy = true);
     try {
-      await widget.api.request(
-        pinned ? 'DELETE' : 'PUT',
-        '/api/conversations/${id.toInt()}/pin',
-      );
+      await ConversationSettingsRepository(widget.api).setPinned(id.toInt(), !pinned);
       await _refresh();
       if (mounted) _show(doneMessage);
     } catch (_) {
@@ -337,26 +334,20 @@ extension _ChatRoom on _ChatScreenState {
     try {
       var mentionNotifications = muteMinutes != null || !nextMuted;
       final group = room['type'] == 'group';
+      final settings = ConversationSettingsRepository(widget.api);
       if (group) {
-        final current = object(
-          await widget.api.request(
-            'GET',
-            '/api/conversations/$id/notification-settings',
-          ),
-        );
+        final current = await settings.notifications(id);
         if (current['mentionNotifications'] is! bool) {
           throw ApiError(_t('ui.couldNotReadTheGroupS'));
         }
         // Muting normal messages does NOT mute explicit @mentions.
         mentionNotifications = current['mentionNotifications'] == true;
       }
-      final result = object(
-        await widget.api
-            .request('PUT', '/api/conversations/$id/notification-settings', {
-              'messageNotifications': muteMinutes != null || !nextMuted,
-              'mentionNotifications': mentionNotifications,
-              'muteMinutes': ?muteMinutes,
-            }),
+      final result = await settings.setNotifications(
+        id,
+        messages: muteMinutes != null || !nextMuted,
+        mentions: mentionNotifications,
+        muteMinutes: muteMinutes,
       );
       if (result['messageNotifications'] is! bool) {
         throw ApiError(_t('ui.theServerDoesNotSupportNotification'));
