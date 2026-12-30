@@ -1,10 +1,10 @@
 ---
 document_id: SEC-THREAT-001
 title: Threat Model
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Security Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
 last_updated: 2026-12-30
 normative_basis: OWASP ASVS 5.0.0
 ---
@@ -25,7 +25,7 @@ Service owners, security reviewers and client developers. Source reference: [fro
 |---|---|---|
 | Account A response arrives after B signs in | Cancel requests, check session generation and clear the previous cache | AC-SYNC-001, including background tabs |
 | Revoked content returns from an old response | Remove the projection and references. Require explicit reauthorization before restoring access. | AC-SYNC-002, including offline restart |
-| SSE URL discloses a bearer token | Redact query values at every layer. Evaluate short-lived, single-use tickets before changing the transport. | Sanitized logs across client and gateway |
+| SSE URL discloses a bearer token or stream cursor | Redact query values at every layer. The Web client still sends the bearer token in the EventSource URL. Evaluate short-lived, single-use tickets before changing transport. | Sanitized logs across client and gateway |
 
 ## 1.1.Scope and method
 
