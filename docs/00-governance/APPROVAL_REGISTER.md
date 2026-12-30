@@ -1,11 +1,11 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.16
+version: 1.1.17
 status: Draft
 owner: Engineering Governance
 baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -74,17 +74,24 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-DOC-001 | [Document Control](../00-governance/DOCUMENT_CONTROL.md) | 2.0.1 | Engineering Governance | | | |
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
+| GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.4 | Documentation Workstream | | | Historical mutation reports and active rule reference; review pending |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
+| GOV-ARC-LEG-001 | [Historical document index](../archive/README.md) | 1.0.2 | Engineering Governance | | | Archive scope clarified; review pending |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.14 | Engineering Governance | | | |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.16 | Engineering Governance | | | Prior draft version retained |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.17 | Engineering Governance | | | New draft rows only; review pending |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
+| PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.1 | Product and Engineering | | | Checked-in draft version; review pending |
 | PRD-PROD-001 | [ChatNet Product Overview](../01-product/PRODUCT_OVERVIEW.md) | 2.0.0 | Product and Engineering | | | |
+| PRD-PROD-001 | [ChatNet Product Overview](../01-product/PRODUCT_OVERVIEW.md) | 2.0.1 | Product and Engineering | | | Checked-in draft version; review pending |
 | REQ-SRS-001 | [ChatNet Software Requirements Specification](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md) | 1.2.4 | Product and Engineering | | | |
 | BA-DOM-001 | [Domain Business and Data Analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) | 0.1.1 | Product and Engineering | | | New |
 | UC-CHATNET-001 | [ChatNet Core Use Cases](../01-product/USE_CASES.md) | 1.0.1 | Product and Engineering | | | |
 | ARC-DATA-001 | [ChatNet Data Architecture](../02-architecture/DATA_ARCHITECTURE.md) | 2.0.2 | Data and Backend Engineering | | | |
 | ARC-DEP-001 | [ChatNet Deployment Architecture](../02-architecture/DEPLOYMENT_ARCHITECTURE.md) | 2.0.0 | Platform Engineering | | | |
+| ARC-DEP-001 | [ChatNet Deployment Architecture](../02-architecture/DEPLOYMENT_ARCHITECTURE.md) | 2.0.1 | Platform Engineering | | | Checked-in draft version; review pending |
 | ARC-SYS-001 | [ChatNet System Architecture](../02-architecture/SYSTEM_ARCHITECTURE.md) | 2.0.2 | System Architecture | | | |
 | ARC-CTX-001 | [ChatNet System Context](../02-architecture/SYSTEM_CONTEXT.md) | 1.0.3 | System Architecture | | | |
 | API-CAT-001 | [ChatNet HTTP API Catalog](../03-interfaces/API_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
@@ -92,6 +99,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | API-DATA-001 | [Normalized Data Contract Standard](../03-interfaces/DATA_CONTRACT_STANDARD.md) | 0.2.0 | API Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Approved. Replaces DATA_STANDARDS and ENTITY_DATA_BA from PR #633. Implementation status of each item is unchanged. |
 | ARC-DIAG-001 | [ChatNet Architecture Diagrams](../02-architecture/ARCHITECTURE_DIAGRAMS.md) | 1.0.2 | System Architecture | | | New |
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
+| ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.1 | System Architecture | | | Checked-in draft version; review pending |
 | API-ERR-001 | [ChatNet HTTP Error Catalog](../03-interfaces/ERROR_CATALOG.md) | 1.3.0 | API Architecture | | | |
 | EVT-CAT-001 | [ChatNet Realtime Event Catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
 | BE-AUTH-001 | [Authentication and Session Management](../04-backend/AUTHENTICATION_AND_SESSIONS.md) | 1.3.2 | Identity and Backend Engineering | | | |
@@ -160,6 +168,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.0.0 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.17 (2026-12-31) — Added draft version records for the archive index, legacy register, this register, and four existing checked-in drafts missing their current-version rows. Existing approval decisions remain unchanged.
 
 - 1.1.16 (2026-12-30) — Synchronized client, security and operations drafts for the integrated Contacts pilot. Approval status is unchanged.
 - 1.1.15 (2026-12-30) — Synchronized draft SRS and traceability versions. Approval decisions remain unchanged.
