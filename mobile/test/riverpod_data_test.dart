@@ -69,7 +69,7 @@ class StubApi extends Api {
       ];
     }
     if (path == '/api/stories?includeText=true') return [];
-    if (path == '/api/friends?format=entities-v1') {
+    if (path == '/api/v1/entities/friends') {
       return {
         'has': {
           'friendConnections:friends': [2],

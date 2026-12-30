@@ -133,7 +133,11 @@ func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, row
 	for i := range items {
 		items[i].MutualFriendsCount = counts[items[i].ID]
 	}
-	httpx.EntityList(w, r, "friendConnections", list, items, func(item friendConnection) int64 { return item.ID })
+	if r.Pattern == "GET /api/v1/entities/friends" || r.Pattern == "GET /api/v1/entities/friends/requests" {
+		httpx.EntityList(w, "friendConnections", list, items, func(item friendConnection) int64 { return item.ID })
+		return
+	}
+	httpx.JSON(w, http.StatusOK, items)
 }
 
 func (s *server) sendFriendRequest(w http.ResponseWriter, r *http.Request) {
