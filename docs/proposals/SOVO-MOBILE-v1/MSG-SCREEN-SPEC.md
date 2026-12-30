@@ -24,3 +24,24 @@ Liên kết FigCraft chỉ trỏ đến khung liên quan, chưa xác nhận đ�
 Tin đang chờ máy chủ xác nhận hiển thị trạng thái chờ. Khi mất mạng, giữ nháp và cho phép thử lại khi phù hợp. Chỉ hiển thị đã gửi sau khi nhận ACK. Kiểm mất mạng trước ACK, kết nối lại và tránh hiển thị trùng.
 
 Ma trận E2EE, quyền gọi và thời hạn vị trí còn cần quyết định. Chưa duyệt thiết kế trên thiết bị hoặc chạy kiểm thử ứng dụng.
+
+## Mã nguồn và kiểm thử tham chiếu
+
+Liên kết trỏ đến một phần hiện hữu. Chưa xác nhận toàn bộ tiêu chí qua các test này. Xem [hợp đồng kỹ thuật](MOBILE-TECHNICAL-CONTRACTS.md) và [chat offline](OFFLINE-CHAT-CONTRACT.md).
+
+| Mã | Mã nguồn | Kiểm thử |
+| --- | --- | --- |
+| MSG-001 | [inbox_folders_screen.dart](../../../mobile/lib/features/chat/presentation/inbox_folders_screen.dart) | [soco_dark_inbox_folders_test.dart](../../../mobile/test/soco_dark_inbox_folders_test.dart) |
+| MSG-002 | [chat_screen_bubble.dart](../../../mobile/lib/features/chat/presentation/chat_screen/chat_screen_bubble.dart) | [chat_cluster_figcraft_test.dart](../../../mobile/test/chat_cluster_figcraft_test.dart) |
+| MSG-003 | [chat_screen_composer.dart](../../../mobile/lib/features/chat/presentation/chat_screen/chat_screen_composer.dart) | [composer_translate_test.dart](../../../mobile/test/composer_translate_test.dart), [composer_pending_attachment_integration_test.dart](../../../mobile/test/composer_pending_attachment_integration_test.dart) |
+| MSG-004 | [chat_screen_message_edits.dart](../../../mobile/lib/features/chat/presentation/chat_screen/chat_screen_message_edits.dart) | [message_actions_figcraft_test.dart](../../../mobile/test/message_actions_figcraft_test.dart), [message_resend_test.dart](../../../mobile/test/message_resend_test.dart) |
+| MSG-005 | [conversation_translation_section.dart](../../../mobile/lib/features/chat/presentation/widgets/conversation_translation_section.dart) | [chat_translation_settings_figcraft_test.dart](../../../mobile/test/chat_translation_settings_figcraft_test.dart) |
+| MSG-006 | [soco_voice_recorder_controls.dart](../../../mobile/lib/features/chat/presentation/widgets/soco_voice_recorder_controls.dart) | [chat_voice_playback_speed_test.dart](../../../mobile/test/chat_voice_playback_speed_test.dart), [voice_recorder_controls_test.dart](../../../mobile/test/voice_recorder_controls_test.dart) |
+| MSG-007 | [group_admin_screens.dart](../../../mobile/lib/features/chat/presentation/group_admin_screens.dart) | [group_admin_screens_test.dart](../../../mobile/test/group_admin_screens_test.dart), [group_poll_figcraft_test.dart](../../../mobile/test/group_poll_figcraft_test.dart) |
+| MSG-008 | [conversation_details_screen.dart](../../../mobile/lib/features/chat/presentation/conversation_details_screen.dart) | [chat_shared_content_figcraft_test.dart](../../../mobile/test/chat_shared_content_figcraft_test.dart), [chat_shared_tab_loading_test.dart](../../../mobile/test/chat_shared_tab_loading_test.dart) |
+| MSG-009 | [saved_messages_screen.dart](../../../mobile/lib/features/chat/presentation/saved_messages_screen.dart) | [chat_records_test.dart](../../../mobile/test/chat_records_test.dart) |
+| MSG-010 | [call_surface.dart](../../../mobile/lib/call_surface.dart) | [widget_test.dart](../../../mobile/test/widget_test.dart) |
+| MSG-011 | [call_translation_settings_screen.dart](../../../mobile/lib/call_translation_settings_screen.dart) | [call_translation_settings_figcraft_test.dart](../../../mobile/test/call_translation_settings_figcraft_test.dart) |
+| MSG-012 | [call_history_screen.dart](../../../mobile/lib/call_history_screen.dart) | [chat_call_history_scope_test.dart](../../../mobile/test/chat_call_history_scope_test.dart), [contact_call_history_entry_test.dart](../../../mobile/test/contact_call_history_entry_test.dart) |
+| MSG-013 | [chat_lock_screens.dart](../../../mobile/lib/features/chat/presentation/chat_lock_screens.dart) | [chat_lock_test.dart](../../../mobile/test/chat_lock_test.dart) |
+| MSG-014 | [live_location_sender.dart](../../../mobile/lib/features/chat/data/live_location_sender.dart) | [chat_records_test.dart](../../../mobile/test/chat_records_test.dart) |

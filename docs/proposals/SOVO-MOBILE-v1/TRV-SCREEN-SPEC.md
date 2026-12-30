@@ -11,7 +11,7 @@ Liên kết FigCraft chỉ trỏ đến khung liên quan, chưa xác nhận đ�
 | TRV-003 | Màn check-in cho chọn địa điểm hoặc xem gợi ý vị trí. Xác nhận trước khi ghi nhận. | Kiểm từ chối quyền và hủy xác nhận. | [66382](figcraft://node/66382) |
 | TRV-004 | Khám phá có bản đồ, danh sách, bộ lọc và lựa chọn gợi ý cá nhân. | Kiểm chuyển bản đồ/danh sách và bộ lọc rỗng. | [66206](figcraft://node/66206) |
 | TRV-005 | Bộ lọc địa điểm gồm du lịch, ăn uống, lưu trú, giao thông và dịch vụ thiết yếu. | Kiểm danh mục thiếu dữ liệu và mở chi tiết. | [66382](figcraft://node/66382) |
-| TRV-006 | Chi tiết địa điểm có ảnh, đánh giá, kinh nghiệm và nút dịch. | Kiểm ảnh lỗi, đánh giá rỗng và xem nguyên văn. | [66382](figcraft://node/66382) |
+| TRV-006 | [place_posts.dart](../../../mobile/lib/features/discover/presentation/place_posts.dart) | NOT RUN |
 | TRV-007 | Màn tìm bạn đồng hành có điểm đến, thời gian, ngôn ngữ, sở thích và phong cách. | Kiểm chưa đồng ý tham gia và không có kết quả. Chờ quyết định an toàn và tuổi. | [65796](figcraft://node/65796) |
 | TRV-008 | Màn tham gia hiển thị thông tin sẽ chia sẻ và nút dừng. Yêu cầu kết nối có chấp nhận hoặc từ chối. | Kiểm thu hồi đồng ý và quyền xem thông tin. | [65796](figcraft://node/65796) |
 | TRV-009 | Danh sách chuyến mở chi tiết cá nhân hoặc nhóm, địa điểm, ghi chú và tài liệu. | Kiểm tạo, mở chuyến rỗng và quyền thành viên. | [74356](figcraft://node/74356), [74720](figcraft://node/74720) |
@@ -71,3 +71,28 @@ Bản thiết kế cho AGENT-64 dùng để rà soát. Các mốc chưa có quy�
 | Nhật ký và backup | Giới hạn quyền truy cập, ghi nhận yêu cầu xóa để áp dụng lại sau khôi phục | Pháp chế và vận hành chốt thời hạn, chu kỳ backup và ngoại lệ. Không hứa xóa bản sao ngoài quyền kiểm soát. |
 
 Trước khi kích hoạt, kiểm thử rút đồng ý, người chưa xác minh tuổi, chặn hai chiều, hủy yêu cầu, người bán có đơn, chủ nhóm và khôi phục backup trên dữ liệu giả. Security, pháp chế và chủ phát hành xác nhận bằng văn bản cho từng phạm vi.
+
+## Mã nguồn và kiểm thử tham chiếu
+
+Liên kết trỏ đến một phần hiện hữu. Chưa xác nhận toàn bộ tiêu chí qua các test này. Xem [hợp đồng kỹ thuật](MOBILE-TECHNICAL-CONTRACTS.md).
+
+| Mã | Mã nguồn | Kiểm thử |
+| --- | --- | --- |
+| TRV-001 | [travel_hub_screen.dart](../../../mobile/lib/features/travel/presentation/travel_hub_screen.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-002 | [travel_passport_book_screen.dart](../../../mobile/lib/features/profile/presentation/screens/travel_passport_book_screen.dart) | [travel_passport_book_test.dart](../../../mobile/test/travel_passport_book_test.dart) |
+| TRV-003 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | NOT RUN |
+| TRV-004 | [nearby_places.dart](../../../mobile/lib/nearby_places.dart) | NOT RUN |
+| TRV-005 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | NOT RUN |
+| TRV-006 | [place_page.dart](../../../mobile/lib/features/discover/presentation/place_page.dart) | [explore_friend_feedback_integration_test.dart](../../../mobile/test/explore_friend_feedback_integration_test.dart) |
+| TRV-007 | [travel_community_screen.dart](../../../mobile/lib/features/discover/presentation/travel_community_screen.dart) | [travel_community_test.dart](../../../mobile/test/travel_community_test.dart) |
+| TRV-008 | [travel_community_detail.dart](../../../mobile/lib/features/discover/presentation/travel_community_detail.dart) | [travel_community_test.dart](../../../mobile/test/travel_community_test.dart) |
+| TRV-009 | [travel_trip_detail.dart](../../../mobile/lib/features/profile/presentation/travel_trip_detail.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-010 | [travel_itinerary_screen.dart](../../../mobile/lib/features/travel/presentation/travel_itinerary_screen.dart) | [travel_trip_screens_test.dart](../../../mobile/test/travel_trip_screens_test.dart) |
+| TRV-011 | [saved_places_screen.dart](../../../mobile/lib/features/places/presentation/saved_places_screen.dart) | NOT RUN |
+| TRV-012 | [trip_story_recap.dart](../../../mobile/lib/features/profile/presentation/trip_story_recap.dart) | [trip_story_recap_test.dart](../../../mobile/test/trip_story_recap_test.dart) |
+| TRV-013 | [travel_expenses_screen.dart](../../../mobile/lib/features/travel/presentation/travel_expenses_screen.dart) | [travel_records_test.dart](../../../mobile/test/travel_records_test.dart) |
+| TRV-014 | [travel_hub_screen.dart](../../../mobile/lib/features/travel/presentation/travel_hub_screen.dart) | NOT RUN |
+| TRV-015 | [travel_safety_screen.dart](../../../mobile/lib/features/travel/presentation/travel_safety_screen.dart) | [travel_records_test.dart](../../../mobile/test/travel_records_test.dart) |
+| TRV-016 | [market_screen.dart](../../../mobile/lib/features/market/presentation/market_screen.dart) | [market_catalog_contract_integration_test.dart](../../../mobile/test/market_catalog_contract_integration_test.dart) |
+| TRV-017 | NOT RUN | NOT RUN |
+| TRV-018 | [travel_badges_screen.dart](../../../mobile/lib/features/profile/presentation/screens/travel_badges_screen.dart) | [travel_badges_test.dart](../../../mobile/test/travel_badges_test.dart) |

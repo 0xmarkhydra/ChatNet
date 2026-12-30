@@ -24,3 +24,26 @@ Liên kết FigCraft chỉ trỏ đến khung liên quan, chưa xác nhận đ�
 | AI-016 | Màn sử dụng hiển thị lượt và chi phí khi có dữ liệu. Không suy đoán số liệu còn thiếu. | Kiểm hết lượt và trạng thái chưa có số liệu. | NOT RUN |
 
 Chưa chọn provider, quota hoặc thiết kế adapter. Cần quyết định riêng về dữ liệu gửi đi và lưu giữ. Không đưa khóa hoặc nội dung nhạy cảm vào nhật ký. Kiểm thử ứng dụng và duyệt thiết kế còn chưa chạy.
+
+## Mã nguồn và kiểm thử tham chiếu
+
+Liên kết trỏ đến một phần hiện hữu. Chưa xác nhận toàn bộ tiêu chí qua các test này. Xem [hợp đồng kỹ thuật](MOBILE-TECHNICAL-CONTRACTS.md).
+
+| Mã | Mã nguồn | Kiểm thử |
+| --- | --- | --- |
+| AI-001 | [interpretation_screen.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen.dart) | [interpretation_layout_test.dart](../../../mobile/test/interpretation_layout_test.dart) |
+| AI-002 | [live_interpretation.dart](../../../mobile/lib/features/interpretation/presentation/live_interpretation.dart) | [interpretation_layout_test.dart](../../../mobile/test/interpretation_layout_test.dart) |
+| AI-003 | [interpretation_languages.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen/interpretation_languages.dart) | [interpretation_prefs_test.dart](../../../mobile/test/interpretation_prefs_test.dart) |
+| AI-004 | [interpretation_page.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen/interpretation_page.dart) | [interpretation_layout_test.dart](../../../mobile/test/interpretation_layout_test.dart) |
+| AI-005 | NOT RUN | NOT RUN |
+| AI-006 | NOT RUN | NOT RUN |
+| AI-007 | NOT RUN | NOT RUN |
+| AI-008 | NOT RUN | NOT RUN |
+| AI-009 | [interpretation_session.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen/interpretation_session.dart) | [interpretation_layout_test.dart](../../../mobile/test/interpretation_layout_test.dart) |
+| AI-010 | [phrasebook_screen.dart](../../../mobile/lib/features/interpretation/presentation/phrasebook_screen.dart) | NOT RUN |
+| AI-011 | [interpretation_screen.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen.dart) | [interpretation_prefs_test.dart](../../../mobile/test/interpretation_prefs_test.dart) |
+| AI-012 | NOT RUN | NOT RUN |
+| AI-013 | [interpretation_page.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen/interpretation_page.dart) | [interpretation_layout_test.dart](../../../mobile/test/interpretation_layout_test.dart) |
+| AI-014 | [phrasebook_screen.dart](../../../mobile/lib/features/interpretation/presentation/phrasebook_screen.dart) | NOT RUN |
+| AI-015 | NOT RUN | NOT RUN |
+| AI-016 | [interpretation_session.dart](../../../mobile/lib/features/interpretation/presentation/interpretation_screen/interpretation_session.dart) | NOT RUN |
