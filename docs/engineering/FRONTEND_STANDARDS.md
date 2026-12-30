@@ -37,6 +37,9 @@ Run `npm --prefix frontend run check:architecture` and `npm --prefix frontend ru
 - Distinguish local UI state, session/auth state, URL state and server state. Keep a clear source of truth; avoid redundant Context/caches. Context is not a default global store.
 - Every async read must consider abort/cancellation, request ordering and session identity, including A → B → A. A late response/callback must not leak previous-account data or overwrite newer state.
 - Treat mutations separately from reads: avoid automatic retries after ambiguous writes, preserve idempotency keys, optimistic state and outbox delivery/recovery guarantees.
+- An ambiguous write (timeout, lost acknowledgement or server error) is unconfirmed, not proof of failure. Replay only when the server enforces idempotency and the established flow permits the same account, operation, key and payload; otherwise reconcile using authoritative reads and keep the outcome unconfirmed. Reconnect must not implicitly replay unrelated writes. Preserve the separate approved Chat outbox contract.
+- Invalidate older read revisions when a mutation begins. Revalidation must respect session identity and latest-wins ordering even if cancellation is not honored. A cached snapshot or ordinary refreshed list is not acknowledgement of a pending write; require authoritative reconciliation before clearing its pending state.
+- Persistent mutation journals must be bounded, account-scoped and restricted to the fields required for the approved operation; generic checkout journals must not contain credentials, payment data or arbitrary request bodies. If the established flow requires a durable journal before sending, storage failure must leave the write unsent. Keep distinct feature-specific storage contracts separate.
 - Keep E2EE key material, WebRTC/LiveKit device/room lifecycle and push/PWA subscriptions in their established ownership boundaries.
 
 ## UI, accessibility and performance
