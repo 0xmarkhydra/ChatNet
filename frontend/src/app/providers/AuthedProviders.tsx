@@ -1,4 +1,6 @@
-import type { ReactNode, RefObject } from 'react'
+﻿import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { EntityStore } from '../../shared/api/entityStore'
+import { EntityStoreContext } from '../../shared/context/EntityStoreContext'
 import { useApiRequest } from '../hooks/useApiRequest'
 import { ApiContext } from '../../shared/context/ApiContext'
 import { NoticeProvider } from '../../shared/context/NoticeContext'
@@ -15,7 +17,7 @@ type AuthedProvidersProps = {
   children: ReactNode
 }
 
-/** Cross-cutting services for the signed-in app: session, API client and toasts. */
+/** Cross-cutting services for the signed-in app: session, API client, entity store and toasts. */
 export default function AuthedProviders({
   session,
   sessionRef,
@@ -24,10 +26,17 @@ export default function AuthedProviders({
   children,
 }: AuthedProvidersProps) {
   const api = useApiRequest({ session, sessionRef, sessionClient, responseCache })
+  // App.tsx keys this tree by user and session, so logout or an account switch unmounts it and drops every cached entity.
+  const [entityStore, setEntityStore] = useState(() => new EntityStore())
+  // StrictMode replays effect cleanup, which closes the store; replace it instead of serving a closed one.
+  if (entityStore.isClosed) setEntityStore(new EntityStore())
+  useEffect(() => () => entityStore.dispose(), [entityStore])
   return (
     <SessionContext.Provider value={{ session, sessionRef }}>
       <ApiContext.Provider value={api}>
-        <NoticeProvider>{children}</NoticeProvider>
+        <EntityStoreContext.Provider value={entityStore}>
+          <NoticeProvider>{children}</NoticeProvider>
+        </EntityStoreContext.Provider>
       </ApiContext.Provider>
     </SessionContext.Provider>
   )

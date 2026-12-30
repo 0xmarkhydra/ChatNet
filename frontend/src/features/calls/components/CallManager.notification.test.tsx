@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -154,4 +154,37 @@ it('defers media until a call, avoids stale or duplicate launches, and checks E2
     expect(host.querySelector('[data-testid=room]')?.textContent).toBe('restored')
     expect(mocks.roomRendered.mock.lastCall?.[0]).toMatchObject({ autoPublish: false })
   } finally { await act(async () => root.unmount()) }
+})
+
+it('uses the shared realtime stream: no own EventSource, ringing and ended arrive as window events', async () => {
+  const sources = vi.fn()
+  vi.stubGlobal('EventSource', class { constructor() { sources() } addEventListener() {} close() {} })
+  let calls: unknown[] = []
+  mocks.getCurrentCalls.mockImplementation(async () => calls)
+  const emit = (sessionId: string, payload: object) => act(async () => {
+    window.dispatchEvent(new CustomEvent('chatnet:realtime-update', { detail: { sessionId, data: JSON.stringify(payload) } }))
+  })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(
+      <CallManager request={vi.fn()} apiBase="" token="token" sessionId="session-1" userId={1}
+        sourceLanguage="vi" targetLanguage="en" conversations={[]} />,
+    ))
+    expect(sources).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-testid=incoming]')).toBeNull()
+
+    calls = [{ id: 'call-9', conversationId: 7, incoming: true, joined: false, status: 'ringing', mediaType: 'audio', configured: true }]
+    await emit('other-session', { type: 'call.created', callId: 'call-9' })
+    expect(host.querySelector('[data-testid=incoming]')).toBeNull()
+    await emit('session-1', { type: 'call.created', callId: 'call-9' })
+    expect(host.querySelector('[data-testid=incoming]')).not.toBeNull()
+
+    calls = []
+    await emit('session-1', { type: 'call.ended', callId: 'call-9' })
+    expect(host.querySelector('[data-testid=incoming]')).toBeNull()
+    expect(sources).not.toHaveBeenCalled()
+  } finally {
+    await act(async () => root.unmount())
+  }
 })
