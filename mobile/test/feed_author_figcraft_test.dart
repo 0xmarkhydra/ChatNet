@@ -11,7 +11,6 @@ import 'package:soco/features/feed/presentation/widgets/feed_post_media.dart';
 import 'package:soco/feed_post_detail.dart';
 import 'package:soco/feed_visitor_profile.dart';
 import 'package:soco/localization.dart';
-import 'package:soco/theme.dart';
 import 'package:soco/widgets.dart';
 
 class _DisplayTranslationFixture extends DemoApi {

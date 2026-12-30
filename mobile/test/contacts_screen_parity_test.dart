@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';

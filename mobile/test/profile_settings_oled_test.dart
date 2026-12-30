@@ -7,7 +7,6 @@ import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/core/theme/sovo_colors.dart';
 import 'package:soco/core/widgets/sky_scene.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 
 import 'profile_settings_parity_test.dart' show tapVisible;

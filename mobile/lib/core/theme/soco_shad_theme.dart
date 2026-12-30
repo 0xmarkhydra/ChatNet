@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../theme.dart';
 import 'sovo_hues.dart';
 import 'soco_tokens.dart';
 

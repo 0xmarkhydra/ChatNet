@@ -4,7 +4,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 
 void main() {

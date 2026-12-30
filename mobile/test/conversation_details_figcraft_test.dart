@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/features/chat/presentation/conversation_details_screen.dart';
-import 'package:soco/theme.dart';
 
 void main() {
   testWidgets('DM-12 conversation details use OLED roles and preserve light', (

@@ -2,7 +2,6 @@ import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:soco/theme.dart';
 
 import 'support/chat_gesture_harness.dart';
 import 'support/light_theme.dart';
