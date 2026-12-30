@@ -78,6 +78,10 @@ final realtimeRevisionProvider = Provider.autoDispose<AsyncValue<int>>(
       .whenData((event) => event['_revision'] as int),
 );
 
+/// Screens awaiting these providers own their retry actions. Automatic
+/// retries can leave an imperative read waiting while nobody listens.
+Duration? _noRetry(int retryCount, Object error) => null;
+
 class ConversationsNotifier extends AsyncNotifier<List<Conversation>> {
   @override
   Future<List<Conversation>> build() {
@@ -253,6 +257,7 @@ class FeedNotifier extends AsyncNotifier<FeedSnapshot> {
 
 final feedProvider = AsyncNotifierProvider<FeedNotifier, FeedSnapshot>(
   FeedNotifier.new,
+  retry: _noRetry,
 );
 
 class ContactsSnapshot {
@@ -285,6 +290,7 @@ class ContactsNotifier extends AsyncNotifier<ContactsSnapshot> {
 final contactsProvider =
     AsyncNotifierProvider<ContactsNotifier, ContactsSnapshot>(
       ContactsNotifier.new,
+      retry: _noRetry,
     );
 
 class CallHistoryNotifier extends AsyncNotifier<List<CallHistoryRecord>> {
@@ -304,16 +310,20 @@ class CallHistoryNotifier extends AsyncNotifier<List<CallHistoryRecord>> {
 final callHistoryProvider =
     AsyncNotifierProvider<CallHistoryNotifier, List<CallHistoryRecord>>(
       CallHistoryNotifier.new,
+      retry: _noRetry,
     );
 
 final profileProvider = FutureProvider<ProfileMediaState>(
   (ref) => ref.watch(profileRepositoryProvider).load(),
+  retry: _noRetry,
 );
 final privacyProvider = FutureProvider<UserPrivacy>(
   (ref) => ref.watch(profileRepositoryProvider).privacy(),
+  retry: _noRetry,
 );
 final preferencesProvider = FutureProvider<UserPreferences>(
   (ref) => ref.watch(profileRepositoryProvider).preferences(),
+  retry: _noRetry,
 );
 
 /// The notifier lives with the user session, so a logout discards request

@@ -137,6 +137,10 @@ extension _FeedLoad on _FeedScreenState {
     final revision = ++_feedRevision;
     final friendsOnly = _friendsOnly;
     _autoPageBlocked = false;
+    // Translation controls also need preferences after a failed load.
+    if (ref.read(preferencesProvider).hasError) {
+      ref.invalidate(preferencesProvider);
+    }
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
