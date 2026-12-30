@@ -91,6 +91,19 @@ test('verified generated palette hex values are not debt; UI hex still fails the
   assert.equal(findRegressions({}, counts).length, 5)
 })
 
+test('generated palette accepts CRLF checkouts without accepting changed content', (t) => {
+  const { frontend, generated, mobile, tokens } = generatedTokenFixture(t)
+  const crlf = (source) => source.replaceAll('\n', '\r\n')
+  writeFileSync(generated, crlf(css(tokens)))
+  writeFileSync(mobile, crlf(dart(tokens)))
+  assert.deepEqual(measureDesignDebt(frontend).counts, {})
+  writeFileSync(generated, crlf(css(tokens) + '\n.card { color: #123456; }\n'))
+  assert.throws(() => measureDesignDebt(frontend), /Sovo tokens out of date/)
+  writeFileSync(generated, crlf(css(tokens)))
+  writeFileSync(mobile, crlf(dart(tokens) + '\n'))
+  assert.throws(() => measureDesignDebt(frontend), /Sovo tokens out of date/)
+})
+
 test('generated palette must exactly match the source and both outputs', (t) => {
   const { frontend, source, generated, mobile, tokens } = generatedTokenFixture(t)
   const canonicalCss = css(tokens)

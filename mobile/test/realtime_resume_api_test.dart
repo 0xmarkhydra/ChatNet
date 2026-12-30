@@ -31,11 +31,12 @@ void main() {
     final events = await api
         .events()
         .map((_) => api.lastRealtimeEvent)
-        .take(3)
+        .take(4)
         .toList();
     expect(events.map((event) => event['type']), [
       'reconnect',
       'friend.updated',
+      'reconnect',
       'reconnect',
     ]);
     expect(events.last['scope'], 'all');

@@ -1,6 +1,6 @@
 # SOVO Mobile: đặc tả thiết kế Travel
 
-Phạm vi TRV-001–018 theo [MASTER](MASTER.md#8-travel-ecosystem). Hiện trạng và phần thiếu có trong [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các màn dưới đây là đề xuất thiết kế. Giữ năm tab theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md).
+Phạm vi TRV-001–018 theo MASTER, mục 8 Travel Ecosystem (`MASTER.md` chưa có trong kho mã). Hiện trạng và phần thiếu có trong [ma trận](https://github.com/0xmarkhydra/ChatNet/blob/cbd4729481b10998f07e5738e324bd86978a30fb/docs/proposals/SOVO-MOBILE-v1/TRACEABILITY-20261220.md). Các màn dưới đây là đề xuất thiết kế. Giữ năm tab theo [đặc tả điều hướng](IA-ROUTES-FLOWS.md).
 
 | Mã | Thiết kế màn hình | Kiểm tra thiết kế |
 | --- | --- | --- |

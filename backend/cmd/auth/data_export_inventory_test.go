@@ -44,10 +44,7 @@ var exportUserTables = map[string]string{
 	"travel_passport_settings":     "travel_passport_settings",
 	"travel_trip_stages":           "trip_stages",
 	"travel_trips":                 "trips",
-	"travel_hub_entries":           "travel_hub_entries",
-	"travel_hub_answers":           "travel_hub_answers",
 	"travel_hub_members":           "travel_hub_members",
-	"travel_local_preferences":     "travel_local_preferences",
 	"travel_wishes":                "travel_wishes",
 	"trusted_contacts":             "trusted_contacts",
 	"user_blocks":                  "blocks",
@@ -107,7 +104,6 @@ var excludedUserTables = map[string]string{
 	"topic_merge_audit":              "Internal idempotency receipts, audit, invite secrets or event ledger are operational records, not user-authored export content.",
 	"topic_onboarding":               "Topic recommendations and onboarding preferences are outside the explicit export groups; avoid including derived recommendation profiles without review.",
 	"topic_preferences":              "Topic recommendations and onboarding preferences are outside the explicit export groups; avoid including derived recommendation profiles without review.",
-	"travel_hub_members":             "Travel hub registrations are memberships of other people's listings, not personal content records; own listings and answers are exported instead.",
 	"travel_import_receipts":         "Internal idempotency receipts, audit, invite secrets or event ledger are operational records, not user-authored export content.",
 	"travel_next_poll_votes":         "Engagement records reference others' content or activity; not in the approved personal content sections.",
 	"travel_next_polls":              "Next-trip polls collect friends' votes and are not in the approved export groups; review separately before exposing them.",
@@ -120,6 +116,35 @@ var excludedUserTables = map[string]string{
 	"user_follow_notifications":      "Generated notification records reference other actors' actions; own notification preferences and security history are exported instead.",
 	"user_reports":                   "Moderation, abuse reports and feedback can contain allegations, other users' private evidence or staff decisions; exclude from the personal archive.",
 	"user_two_factor":                "Session credentials, device cryptographic state, push tokens and account lock secrets are prohibited in exports.",
+}
+
+func accountExportSections(t *testing.T) map[string]string {
+	t.Helper()
+	sections := map[string]string{"files": exportMediaQuery}
+	for _, v := range exportJSONQueries {
+		if _, exists := sections[v.name]; exists || !strings.Contains(v.query, "$1") {
+			t.Fatalf("invalid export section %s", v.name)
+		}
+		sections[v.name] = v.query
+	}
+	return sections
+}
+
+func TestAccountExportSectionInventory(t *testing.T) {
+	sections := accountExportSections(t)
+	for table, section := range exportUserTables {
+		if _, excluded := excludedUserTables[table]; excluded {
+			t.Errorf("user-linked table %s has both an export section and an exclusion", table)
+		}
+		if !strings.Contains(sections[section], table) || sections[section] == "" {
+			t.Errorf("invalid export mapping %s -> %s", table, section)
+		}
+	}
+	for table, reason := range excludedUserTables {
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("missing exclusion reason for %s", table)
+		}
+	}
 }
 
 func TestAccountExportUserTableInventory(t *testing.T) {
@@ -146,13 +171,7 @@ func TestAccountExportUserTableInventory(t *testing.T) {
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
-	sections := map[string]string{"files": exportMediaQuery}
-	for _, v := range exportJSONQueries {
-		if _, exists := sections[v.name]; exists || !strings.Contains(v.query, "$1") {
-			t.Fatalf("invalid export section %s", v.name)
-		}
-		sections[v.name] = v.query
-	}
+	sections := accountExportSections(t)
 	rows, err := db.Query(ctx, `SELECT DISTINCT conrelid::regclass::text
  FROM pg_constraint WHERE contype='f' AND confrelid='users'::regclass ORDER BY 1`)
 	if err != nil {
