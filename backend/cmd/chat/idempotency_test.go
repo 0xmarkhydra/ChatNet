@@ -281,6 +281,23 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 		t.Fatalf("mutated text must not become accepted as original fingerprint, got %d", status)
 	}
 
+	// A blocked sender cannot deliver new text by editing an old message.
+	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", users[1], users[0]); err != nil {
+		t.Fatal(err)
+	}
+	blockedReq := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/messages/%d", original.ID), strings.NewReader(`{"text":"after block"}`))
+	blockedReq.SetPathValue("id", fmt.Sprint(original.ID))
+	blockedReq.Header.Set("Authorization", "Bearer "+token)
+	blockedResponse := httptest.NewRecorder()
+	authx.Middleware("test", http.HandlerFunc(s.editMessage)).ServeHTTP(blockedResponse, blockedReq)
+	var storedText string
+	if err := db.QueryRow(ctx, "SELECT text FROM messages WHERE id=$1", original.ID).Scan(&storedText); err != nil || blockedResponse.Code != http.StatusForbidden || storedText != "updated on another device" {
+		t.Fatalf("edit after block: status=%d text=%q err=%v", blockedResponse.Code, storedText, err)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1", users[1]); err != nil {
+		t.Fatal(err)
+	}
+
 	revokeReq := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/messages/%d", original.ID), nil)
 	revokeReq.SetPathValue("id", fmt.Sprint(original.ID))
 	revokeReq.Header.Set("Authorization", "Bearer "+token)
