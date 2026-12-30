@@ -16,7 +16,6 @@ import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
-import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'presentation/soco_bottom_navigation.dart';
 import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/soco_nav_clearance.dart';
@@ -69,12 +68,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
-  // Where the user left the floating interpretation button (null = default).
-  Offset? _shortcutPosition;
-  // The live interpreter modal is up; the shortcut steps aside meanwhile.
   bool _liveInterpretationOpen = false;
-  final int _interpretationRequest = 0;
-  bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -295,47 +289,6 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             if (!compact && !hideBottomNav) _bottomNavigation(),
                           ],
                         ),
-                        if (!compact &&
-                            !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
-                          Positioned(
-                            right: 16,
-                            bottom: 88,
-                            child: FloatingActionButton.small(
-                              key: const ValueKey(
-                                'global-interpretation-shortcut',
-                              ),
-                              heroTag: null,
-                              shape: const CircleBorder(),
-                              tooltip: tr(context, 'calls.ambientTab'),
-                              onPressed: _openInterpretation,
-                              child: const AppIcon(LucideIcons.languages),
-                            ),
-                          ),
-                        // Draggable live-interpretation button on phones. It
-                        // settles on a side edge, slides away while the user
-                        // scrolls down to read, and stays off Profile and open
-                        // chats so it never covers a conversation.
-                        if (compact &&
-                            !_liveInterpretationOpen &&
-                            tab != SocoTab.profile &&
-                            !(tab == SocoTab.chat && conversationOpen) &&
-                            !(tab == SocoTab.discover &&
-                                _exploreInterpretationSelected))
-                          Positioned.fill(
-                            child: InterpretationShortcut(
-                              topInset: headerHeight,
-                              bottomInset: SocoBottomNavigationBar.height + 4,
-                              position: _shortcutPosition,
-                              onMoved: (point) =>
-                                  setState(() => _shortcutPosition = point),
-                              onPressed: _openInterpretation,
-                              tooltip: tr(context, 'calls.ambientTab'),
-                              tucked: _chromeHidden && !_mobileSearchOpen,
-                            ),
-                          ),
                         // While a page is read with its header away, a small
                         // arrow takes the reader back to the top and brings
                         // the header back with it. Same arrow on all five

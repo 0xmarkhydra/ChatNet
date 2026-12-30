@@ -2,6 +2,14 @@ part of '../../../home_shell.dart';
 
 /// Header actions, search field and bottom navigation.
 extension _ShellActions on HomeShellState {
+  Widget _interpretationButton({ButtonStyle? style}) => IconButton(
+    key: const ValueKey('header-interpretation'),
+    tooltip: tr(context, 'calls.ambientTab'),
+    style: style,
+    onPressed: _openInterpretation,
+    icon: const AppIcon(LucideIcons.languages, size: SocoTokens.iconMd),
+  );
+
   Widget _notificationButton({Key? key, ButtonStyle? style}) => IconButton(
     key: key,
     tooltip: tr(context, 'home.notifications'),
@@ -146,6 +154,7 @@ extension _ShellActions on HomeShellState {
       ];
     }
     return [
+      _interpretationButton(style: style),
       IconButton(
         tooltip: tr(context, 'ui.scanQr'),
         style: style,
