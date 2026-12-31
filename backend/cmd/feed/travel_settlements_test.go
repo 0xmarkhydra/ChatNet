@@ -25,7 +25,7 @@ func TestNetTripBalancesRandom(t *testing.T) {
 	rng := rand.New(rand.NewSource(42))
 	for round := 0; round < 300; round++ {
 		n := 2 + rng.Intn(15)
-		balances := make([]tripBalance, n)
+		balances := make([]traveldomain.TripBalance, n)
 		for i := range balances {
 			balances[i].UserID = int64(i + 1)
 		}
@@ -35,11 +35,11 @@ func TestNetTripBalancesRandom(t *testing.T) {
 			balances[a].AmountMinor += amount
 			balances[b].AmountMinor -= amount
 		}
-		first, ok := netTripBalances(balances)
+		first, ok := traveldomain.NetTripBalances(balances)
 		if !ok {
 			t.Fatalf("round %d invalid zero sum", round)
 		}
-		second, ok := netTripBalances(balances)
+		second, ok := traveldomain.NetTripBalances(balances)
 		if !ok || !reflect.DeepEqual(first, second) {
 			t.Fatalf("round %d nondeterministic", round)
 		}
@@ -63,10 +63,10 @@ func TestNetTripBalancesRandom(t *testing.T) {
 			t.Fatalf("round %d excessive transfers %d", round, len(first))
 		}
 	}
-	if _, ok := netTripBalances([]tripBalance{{1, 1}, {2, 0}}); ok {
+	if _, ok := traveldomain.NetTripBalances([]traveldomain.TripBalance{{UserID: 1, AmountMinor: 1}, {UserID: 2, AmountMinor: 0}}); ok {
 		t.Fatal("nonzero sum accepted")
 	}
-	if _, ok := netTripBalances([]tripBalance{{1, -traveldomain.MaxExpenseMinor}, {2, traveldomain.MaxExpenseMinor}}); !ok {
+	if _, ok := traveldomain.NetTripBalances([]traveldomain.TripBalance{{UserID: 1, AmountMinor: -traveldomain.MaxExpenseMinor}, {UserID: 2, AmountMinor: traveldomain.MaxExpenseMinor}}); !ok {
 		t.Fatal("exact max rejected")
 	}
 }

@@ -99,15 +99,15 @@ func FuzzSettlementExactConservation(f *testing.F) {
 		if len(data) > 408 {
 			return
 		}
-		balances := make([]tripBalance, 0, 2*((len(data)+7)/8))
+		balances := make([]traveldomain.TripBalance, 0, 2*((len(data)+7)/8))
 		for start := 0; start < len(data); start += 8 {
 			var buf [8]byte
 			copy(buf[:], data[start:min(start+8, len(data))])
 			v := int64(binary.LittleEndian.Uint64(buf[:]) % uint64(traveldomain.MaxExpenseMinor+1))
 			id := int64(len(balances) + 1)
-			balances = append(balances, tripBalance{id, -v}, tripBalance{id + 1, v})
+			balances = append(balances, traveldomain.TripBalance{UserID: id, AmountMinor: -v}, traveldomain.TripBalance{UserID: id + 1, AmountMinor: v})
 		}
-		got, ok := netTripBalances(balances)
+		got, ok := traveldomain.NetTripBalances(balances)
 		if !ok {
 			t.Fatal("valid zero sum rejected")
 		}
@@ -132,13 +132,13 @@ func FuzzSettlementExactConservation(f *testing.F) {
 		}
 		reverse := slices.Clone(balances)
 		slices.Reverse(reverse)
-		again, ok := netTripBalances(reverse)
+		again, ok := traveldomain.NetTripBalances(reverse)
 		if !ok || !reflect.DeepEqual(got, again) {
 			t.Fatal("transfer ordering changed")
 		}
 		if len(balances) > 0 {
 			balances[0].AmountMinor++
-			if _, ok := netTripBalances(balances); ok {
+			if _, ok := traveldomain.NetTripBalances(balances); ok {
 				t.Fatal("nonzero sum accepted")
 			}
 		}
