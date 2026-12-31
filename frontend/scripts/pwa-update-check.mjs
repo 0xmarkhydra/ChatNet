@@ -162,20 +162,22 @@ runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'
   },
 })
 
-function swFetch(path, { mode = 'cors', method = 'GET', headers = {} } = {}) {
+function swFetch(path, { mode = 'cors', method = 'GET', headers = {}, origin = 'https://soco.test' } = {}) {
   let reply
   const pending = []
   fetchEvents.fetch({
-    request: { url: 'https://soco.test' + path, mode, method, headers: new Headers(headers) },
+    request: { url: origin + path, mode, method, headers: new Headers(headers) },
     respondWith(promise) { reply = promise },
     waitUntil(promise) { pending.push(promise) },
   })
   return { reply, pending }
 }
-function publicResponse(cacheControl = '') {
+function publicResponse(cacheControl = '', { ok = true, type = 'basic', setCookie = false } = {}) {
+  const headers = new Headers(cacheControl ? { 'Cache-Control': cacheControl } : {})
+  if (setCookie) headers.set('Set-Cookie', 'synthetic=fixture')
   return {
-    ok: true, type: 'basic',
-    headers: new Headers(cacheControl ? { 'Cache-Control': cacheControl } : {}),
+    ok, type,
+    headers,
     clone() { return this },
   }
 }
@@ -197,6 +199,23 @@ result = swFetch('/assets/index-12345678.js')
 await result.reply
 await Promise.all(result.pending)
 assert.deepEqual(cachedPaths, [], 'private or no-store response must not be cached')
+const nonCacheable = [
+  ['private', publicResponse('private')],
+  ['no-store', publicResponse('no-store')],
+  ['no-cache', publicResponse('no-cache')],
+  ['mixed-case', publicResponse('PUBLIC, NO-CACHE')],
+  ['cookie', publicResponse('', { setCookie: true })],
+  ['failed response', publicResponse('', { ok: false })],
+  ['non-basic response', publicResponse('', { type: 'opaque' })],
+]
+for (const [label, response] of nonCacheable) {
+  networkResponse = response
+  result = swFetch('/assets/fixture-87654321.js')
+  assert.equal(await result.reply, response, label + ' should still reach the requesting page')
+  await Promise.all(result.pending)
+  assert.deepEqual(cachedPaths, [], label + ' must not enter the shared cache')
+}
+assert.equal(swFetch('/assets/index-12345678.js', { origin: 'https://other.invalid' }).reply, undefined, 'other origins remain outside this worker')
 networkResponse = publicResponse()
 result = swFetch('/assets/index-12345678.js')
 await result.reply
@@ -205,5 +224,8 @@ assert.deepEqual(cachedPaths, ['https://soco.test/assets/index-12345678.js'], 'o
 networkFails = true
 result = swFetch('/assets/index-12345678.js')
 assert.equal(await result.reply, networkResponse, 'public built asset remains usable offline')
+result = swFetch('/assets/unvisited-87654321.js')
+assert.equal(await result.reply, undefined, 'a never-fetched dynamic chunk is not guaranteed offline')
+assert.deepEqual(cachedPaths, ['https://soco.test/assets/index-12345678.js'], 'offline misses must not create cache entries')
 
 console.log('PASS: PWA update consent, offline fallback and private cache isolation')
