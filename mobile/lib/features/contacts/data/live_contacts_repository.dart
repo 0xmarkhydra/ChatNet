@@ -177,10 +177,20 @@ class LiveContactsRepository {
       if (error.status != 400 || !isCurrent) rethrow;
       if (!await _snapshot(generation)) return false;
     }
-    final current = store.getRevision(_list);
-    if (isCurrent && current != null && _pendingRevision > current) {
+    // One catch-up per newly observed target. If a newer event arrives while
+    // that read is pending, catch up again only if the store is still behind.
+    // An unchanged/stagnant response cannot create an automatic retry loop.
+    var requestedRevision = -1;
+    while (isCurrent) {
+      final current = store.getRevision(_list);
+      final target = _pendingRevision;
+      if (current == null || target <= current || target <= requestedRevision) {
+        break;
+      }
+      requestedRevision = target;
       final delta = await _page('since=$current');
-      if (delta != null) _apply(delta, generation);
+      if (delta == null || !isCurrent) break;
+      _apply(delta, generation);
     }
     return isCurrent;
   }

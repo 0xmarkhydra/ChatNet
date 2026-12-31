@@ -142,4 +142,132 @@ void main() {
       );
     },
   );
+
+  test('reconciles a newer revision observed during a catch-up read', () async {
+    final first = Completer<Json>();
+    final catchUp = Completer<Json>();
+    final api = _ContactsApi()
+      ..responses.addAll([
+        () => _page(1, [1]),
+        () => first.future,
+        () => catchUp.future,
+        () => _page(7, [1, 2, 3]),
+      ]);
+    final store = EntityStore();
+    addTearDown(api.dispose);
+    addTearDown(store.dispose);
+    final live = LiveContactsRepository(api, store);
+    expect(await live.sync(), isTrue);
+    final pending = live.sync();
+    expect(live.receive({'type': 'contacts.resync', 'revision': 4}), isFalse);
+    first.complete(_page(3, [1, 2]));
+    await Future<void>.delayed(Duration.zero);
+    expect(api.paths.last, contains('since=3'));
+    expect(live.receive({'type': 'contacts.resync', 'revision': 7}), isFalse);
+    final joined = live.sync();
+    catchUp.complete(_page(5, [1, 2]));
+    expect(await pending, isTrue);
+    expect(await joined, isTrue);
+    expect(store.getRevision('contact:all'), 7);
+    expect(live.project().friends.map((f) => f.id), [1, 2, 3]);
+    expect(api.paths, hasLength(4));
+    expect(api.paths.last, contains('since=5'));
+  });
+
+  test(
+    'a stagnant catch-up does not loop without another observed revision',
+    () async {
+      final first = Completer<Json>();
+      final api = _ContactsApi()
+        ..responses.addAll([
+          () => _page(1, [1]),
+          () => first.future,
+          () => _page(2, [1, 2]),
+        ]);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      expect(await live.sync(), isTrue);
+      final pending = live.sync();
+      expect(live.receive({'type': 'contacts.resync', 'revision': 5}), isFalse);
+      first.complete(_page(2, [1, 2]));
+      expect(await pending, isTrue);
+      expect(api.paths, hasLength(3));
+      expect(store.getRevision('contact:all'), 2);
+    },
+  );
+
+  test(
+    'does not read again if a contiguous event already reconciles the gap',
+    () async {
+      final first = Completer<Json>();
+      final catchUp = Completer<Json>();
+      final api = _ContactsApi()
+        ..responses.addAll([
+          () => _page(1, [1]),
+          () => first.future,
+          () => catchUp.future,
+        ]);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      expect(await live.sync(), isTrue);
+      final pending = live.sync();
+      expect(live.receive({'type': 'contacts.resync', 'revision': 4}), isFalse);
+      first.complete(_page(3, [1, 2]));
+      await Future<void>.delayed(Duration.zero);
+      expect(api.paths.last, contains('since=3'));
+      expect(
+        live.receive({
+          'type': 'contacts.changed',
+          'revision': 4,
+          'entities': _page(4, [3], append: true),
+        }),
+        isTrue,
+      );
+      expect(
+        live.receive({
+          'type': 'contacts.changed',
+          'revision': 5,
+          'entities': _page(5, [4], append: true),
+        }),
+        isTrue,
+      );
+      catchUp.complete(_page(4, [1, 2, 3]));
+      expect(await pending, isTrue);
+      expect(store.getRevision('contact:all'), 5);
+      expect(live.project().friends.map((f) => f.id), [1, 2, 3, 4]);
+      expect(api.paths, hasLength(3));
+    },
+  );
+
+  test('session change during catch-up stops additional reads', () async {
+    final first = Completer<Json>();
+    final catchUp = Completer<Json>();
+    final api = _ContactsApi()
+      ..responses.addAll([
+        () => _page(1, [1]),
+        () => first.future,
+        () => catchUp.future,
+      ]);
+    final store = EntityStore();
+    addTearDown(api.dispose);
+    addTearDown(store.dispose);
+    final live = LiveContactsRepository(api, store);
+    expect(await live.sync(), isTrue);
+    final pending = live.sync();
+    expect(live.receive({'type': 'contacts.resync', 'revision': 4}), isFalse);
+    first.complete(_page(3, [1, 2]));
+    await Future<void>.delayed(Duration.zero);
+    expect(api.paths.last, contains('since=3'));
+    expect(live.receive({'type': 'contacts.resync', 'revision': 7}), isFalse);
+    api.generation++;
+    store.dispose();
+    catchUp.complete(_page(5, [1, 2, 3]));
+    expect(await pending, isFalse);
+    expect(store.getList('contact:all'), isNull);
+    expect(api.paths, hasLength(3));
+  });
 }
