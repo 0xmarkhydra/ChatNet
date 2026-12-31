@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
@@ -35,7 +36,7 @@ func netTripBalances(balances []tripBalance) ([]tripTransfer, bool) {
 	total := new(big.Int)
 	debtors, creditors := []tripBalance{}, []tripBalance{}
 	for _, b := range balances {
-		if b.AmountMinor < -maxExpenseMinor || b.AmountMinor > maxExpenseMinor {
+		if b.AmountMinor < -traveldomain.MaxExpenseMinor || b.AmountMinor > traveldomain.MaxExpenseMinor {
 			return nil, false
 		}
 		total.Add(total, big.NewInt(b.AmountMinor))
@@ -126,7 +127,7 @@ func (s *server) listTripBalances(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || v < -maxExpenseMinor || v > maxExpenseMinor {
+		if err != nil || v < -traveldomain.MaxExpenseMinor || v > traveldomain.MaxExpenseMinor {
 			httpx.Error(w, 409, "balance exceeds supported minor units")
 			return
 		}
@@ -202,7 +203,7 @@ func (s *server) listTravelSettlements(w http.ResponseWriter, r *http.Request) {
 	currency := strings.TrimSpace(r.URL.Query().Get("currency"))
 	if currency != "" {
 		var ok bool
-		currency, ok = normalizeExpenseCurrency(currency)
+		currency, ok = traveldomain.NormalizeExpenseCurrency(currency)
 		if !ok {
 			httpx.Error(w, 400, "invalid currency")
 			return
@@ -271,8 +272,8 @@ func (s *server) createTravelSettlement(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id, err := uuid.Parse(input.ID)
-	currency, valid := normalizeExpenseCurrency(input.Currency)
-	if err != nil || id == uuid.Nil || !valid || input.ToUserID <= 0 || input.ToUserID == claims.UserID || input.AmountMinor <= 0 || input.AmountMinor > maxExpenseMinor {
+	currency, valid := traveldomain.NormalizeExpenseCurrency(input.Currency)
+	if err != nil || id == uuid.Nil || !valid || input.ToUserID <= 0 || input.ToUserID == claims.UserID || input.AmountMinor <= 0 || input.AmountMinor > traveldomain.MaxExpenseMinor {
 		httpx.Error(w, 400, "invalid settlement")
 		return
 	}

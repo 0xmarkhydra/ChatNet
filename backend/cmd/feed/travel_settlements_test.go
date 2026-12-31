@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -65,7 +66,7 @@ func TestNetTripBalancesRandom(t *testing.T) {
 	if _, ok := netTripBalances([]tripBalance{{1, 1}, {2, 0}}); ok {
 		t.Fatal("nonzero sum accepted")
 	}
-	if _, ok := netTripBalances([]tripBalance{{1, -maxExpenseMinor}, {2, maxExpenseMinor}}); !ok {
+	if _, ok := netTripBalances([]tripBalance{{1, -traveldomain.MaxExpenseMinor}, {2, traveldomain.MaxExpenseMinor}}); !ok {
 		t.Fatal("exact max rejected")
 	}
 }
