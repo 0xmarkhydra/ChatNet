@@ -19,6 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGoTestSummary } from '../go-test-summary.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BACKEND = path.join(ROOT, 'backend');
@@ -49,47 +50,39 @@ export function parseArgs(argv) {
   return { opts };
 }
 
-// Reduce `go test -json` output to counts and the list of skipped tests.
+// Reduce the shared Go JSON summary to the integration acceptance contract.
+// Preserve top-level counts and the existing known-skip policy.
 export function summarizeGoJson(text) {
-  const tests = new Map();
-  const failedPackages = new Set();
-  const output = new Map();
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('{')) continue;
-    let ev;
-    try { ev = JSON.parse(line); } catch { continue; }
-    if (!ev.Test) {
-      if (ev.Action === 'fail') failedPackages.add(ev.Package);
-      continue;
-    }
-    if (ev.Test.includes('/')) continue; // count top-level tests only
-    const key = `${ev.Package} ${ev.Test}`;
-    if (ev.Action === 'output') {
-      output.set(key, (output.get(key) ?? '') + ev.Output);
-    } else if (['pass', 'fail', 'skip'].includes(ev.Action)) {
-      tests.set(key, { pkg: ev.Package, test: ev.Test, result: ev.Action });
-    }
-  }
-  const all = [...tests.values()];
-  const skipped = all.filter((t) => t.result === 'skip').map((t) => {
-    const reason = (output.get(`${t.pkg} ${t.test}`) ?? '')
-      .split('\n').map((s) => s.trim()).find((s) => /_test\.go:\d+:/.test(s)) ?? '';
-    return { test: t.test, known: KNOWN_SKIPS.has(t.test), reason: reason.replace(/^.*?_test\.go:\d+:\s*/, '') };
-  });
+  const accumulator = createGoTestSummary();
+  for (const line of text.split('\n')) accumulator.consume(line);
+  const summary = accumulator.result();
   return {
-    pass: all.filter((t) => t.result === 'pass').length,
-    fail: all.filter((t) => t.result === 'fail').length,
-    skip: skipped.length,
-    failedTests: all.filter((t) => t.result === 'fail').map((t) => `${t.pkg} ${t.test}`),
-    failedPackages: [...failedPackages],
-    skipped,
+    ...summary.topLevelTests,
+    complete: summary.complete,
+    incomplete: {
+      tests: summary.incompleteTests, packages: summary.incompletePackages,
+      invalidLines: summary.invalidLines, unmatchedTerminals: summary.unmatchedTerminals,
+    },
+    allCases: summary.tests,
+    allTestsPassed: summary.allTestsPassed,
+    failedTests: summary.failedTests
+      .filter(key => !key.split('::')[1].includes('/'))
+      .map(key => key.replace('::', ' ')),
+    failedPackages: summary.failedPackages,
+    buildFailures: summary.buildFailures,
+    skippedSubtests: summary.skippedSubtests,
+    skipped: summary.skippedTopLevel.map(({ test, reason }) => ({
+      test, known: KNOWN_SKIPS.has(test), reason
+    })),
   };
 }
 
 export function verdict(summary, testExit) {
-  if (testExit !== 0 || summary.fail > 0 || summary.failedPackages.length > 0) return 'FAIL';
-  if (summary.pass === 0) return 'BLOCKED';
+  if (testExit !== 0 || summary.fail > 0 || summary.allCases?.fail > 0 ||
+      summary.failedPackages.length > 0 || summary.buildFailures?.length > 0) return 'FAIL';
+  if (!summary.complete || summary.pass === 0) return 'BLOCKED';
   if (summary.skipped.some((s) => !s.known)) return 'BLOCKED';
+  if ((summary.allCases?.skip ?? summary.skip) > summary.skip) return 'BLOCKED';
   return 'PASS';
 }
 

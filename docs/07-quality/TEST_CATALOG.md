@@ -1,10 +1,10 @@
 ---
 document_id: QA-CAT-001
 title: Test and Check Catalog
-version: 1.3.0
+version: 1.4.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 399eb8e0ff2528d1f47f8220e3129d9d19dacfe0
+baseline_commit: 4bc53878a4dd7faa8bba9bbd29acb38127aa9e9b
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
@@ -114,12 +114,13 @@ Desktop tests cover auth broker/vault, IPC policy, media permission, native noti
 
 ## 3. Backend commands
 
-- go test ./... from backend/ — full Go package suite.
+- `go test ./...` from `backend/` — full Go package suite. `-short` is a deliberately narrower regression and must not be labeled integration acceptance.
+- For captured `go test -json` output, use `node scripts/go-test-summary.mjs <log-file>` from the repository root. Count terminal events (including subtests and repeated runs) separately from top-level tests and packages. `ok` means the stream completed without failures; `allTestsPassed` additionally requires executed tests and zero skips. Preserve SKIP and incomplete outcomes; never convert them to PASS. Keep raw execution logs outside version-controlled sources.
 - Web/PWA CI runs Go vet and all Go package tests, including integration with disposable PostgreSQL and Redis.
-- From the repository root, `node --test scripts/ci/go-integration.test.mjs scripts/api-contract-check.test.mjs scripts/check-openapi-routes.test.mjs` checks CI runner and contract-check logic.
+- From the repository root, `node --test scripts/ci/go-integration.test.mjs scripts/go-test-summary.test.mjs scripts/api-contract-check.test.mjs scripts/check-openapi-routes.test.mjs` checks CI runner and contract-check logic.
 - `node scripts/api-contract-check.mjs` checks source/OpenAPI operations and static Web, Flutter and Desktop paths.
 - `node docs/03-interfaces/verify-inventory.cjs` checks documented routing, event, error, migration, table, package and environment-name inventories and exact catalog-to-OpenAPI source locations. Requires Node 24 and Go on PATH; no database access.
-- Desktop CI includes backend contract and disposable-database integration checks.
+- Desktop CI includes backend contract and disposable-database integration checks. The existing Web/PWA integration runner uses the shared JSON counter and blocks incomplete streams, unapproved top-level skips or any unreviewed subtest skip.
 
 ## 4. Mobile commands
 
@@ -152,6 +153,8 @@ When package scripts or workflow commands change, update this catalog from packa
 Verify command availability and tool versions. Report skipped tests separately from passing tests. Runtime checks: NOT RUN.
 
 ## Change history
+
+- 1.4.0 (2026-12-31) — Recorded the shared Go test result counter, short-versus-integration scope and incomplete-result gate.
 
 - 1.3.0 (2026-12-31) — Distinguished the PWA fixture check and built-worker browser smoke; no execution status assigned.
 
