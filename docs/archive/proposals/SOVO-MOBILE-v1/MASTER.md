@@ -263,7 +263,7 @@ Các mục dưới đây không được duyệt ngầm theo tài liệu. Ngư�
 | D3 | Thứ tự ưu tiên và các đợt phát hành; parity và nền tảng trước tính năng mới | P0-1, REL-010 | Chủ sản phẩm |
 | D4 | Thứ tự với refactor SOLID (Slice D, chat và shell) và crosswalk ADR/SRS | P0-2, ARC-001, ARC-022 | Chủ sản phẩm cùng kiến trúc |
 | D5 | Ma trận E2EE với AI, khóa hội thoại, tìm kiếm, đồng bộ; không tự hạ cấp E2EE | P0-3, ARC-012, MSG-013 | Bảo mật |
-| D6 | Phương án dự phòng nếu FigCraft không đạt ở S05; cập nhật các chuẩn còn ghi Penpot | P1-2, REL-021, [FigCraft spike](../../../proposals/SOVO-MOBILE-v1/FIGCRAFT-SPIKE.md) | Chủ sản phẩm |
+| D6 | Phương án dự phòng nếu FigCraft không đạt ở S05; cập nhật các chuẩn còn ghi Penpot | P1-2, REL-021, [FigCraft spike](FIGCRAFT-SPIKE.md) | Chủ sản phẩm |
 | D7 | Ngưỡng tuổi, phạm vi companion, xóa và xuất tài khoản, thời hạn giữ vị trí | P1-6, TRV-007, TRV-008 | Sản phẩm cùng pháp chế |
 | D8 | Phiên bản app tối thiểu, header phiên bản client, chính sách ngừng hỗ trợ, kill switch | P1-5, ARC-019, ARC-020 | Sản phẩm, kỹ thuật |
 | D9 | Duyệt từng package mới (router, lưu cục bộ, LiveKit, crash reporting) theo ADR riêng | P1-3, ARC-005, ARC-006, ARC-009, ARC-017 | Chủ repo |

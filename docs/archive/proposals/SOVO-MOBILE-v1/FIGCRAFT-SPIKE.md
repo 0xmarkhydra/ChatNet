@@ -1,5 +1,7 @@
 # Kiểm chứng FigCraft cho SOVO Mobile
 
+**Hồ sơ khảo sát lịch sử:** chỉ dùng để tra cứu kết quả theo bản thiết kế đã ghi; quy chuẩn hiện hành nằm trong tài liệu Flutter bên dưới.
+
 Phạm vi SOCCO-252: khả năng phục vụ thiết kế mobile theo PD-004, DS-012 và REL-021. Đây là kiểm chứng công cụ. Phê duyệt foundations và từng màn hình thuộc SOCCO-273 và các gate tiếp theo.
 
 ## Bằng chứng
@@ -18,7 +20,7 @@ Nguồn kiểm tra là bản cục bộ `docs/design/ChatNet-Mobile.figcraft`, S
 
 Không phát hiện thiếu khả năng trong phạm vi thử. Chưa cần phương án dự phòng. Nếu một màn hình cần khả năng chưa kiểm chứng, ghi lỗi và trình chủ sản phẩm duyệt phương án trước khi thay chuẩn. Việc kiểm chứng này chưa phê duyệt thiết kế hoặc phát hành.
 
-Chuẩn Penpot của màn hình cũ giữ nguyên cho đến khi màn hình có thiết kế FigCraft được duyệt. Xem [quy chuẩn Flutter](../../engineering/FLUTTER_UI_STANDARDS.md).
+Chuẩn Penpot của màn hình cũ giữ nguyên cho đến khi màn hình có thiết kế FigCraft được duyệt. Xem [quy chuẩn Flutter](../../../engineering/FLUTTER_UI_STANDARDS.md).
 
 ## Đối chiếu bản tích hợp
 
