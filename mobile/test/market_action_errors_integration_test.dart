@@ -121,6 +121,21 @@ class _MutableCheckoutFixture extends _MarketActionFailureFixture {
   }
 }
 
+class _RejectedCheckoutFixture extends _MutableCheckoutFixture {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/marketplace/orders') {
+      writes.add((method, path, body));
+      if (writes.where((row) => row.$1 == 'POST').length == 1) {
+        quantity = 2;
+        throw const ApiError('cart changed', 409);
+      }
+      return {'id': 41};
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
   for (final (action, section, method, path, message) in [
     (
@@ -374,4 +389,47 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'confirmed checkout rejection refreshes cart and permits explicit new key',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RejectedCheckoutFixture();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MarketScreen(api: api, initialSection: MarketSection.cart),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final checkout = find.byKey(const ValueKey('market-checkout-9'));
+      await tester.ensureVisible(checkout);
+      await tester.tap(checkout);
+      await tester.pumpAndSettle();
+      expect(api.writes, hasLength(1));
+      expect(
+        api.calls.where((row) => row == ('GET', '/api/marketplace/cart')),
+        hasLength(2),
+      );
+      expect(
+        find.text(
+          'Đơn bị từ chối. Kiểm tra giỏ hàng đã cập nhật trước khi thử lại.',
+        ),
+        findsOneWidget,
+      );
+      final rejected = api.writes.single.$3?['idempotencyKey'];
+      await tester.pump(const Duration(seconds: 5));
+      await tester.ensureVisible(checkout);
+      await tester.tap(checkout);
+      await tester.pumpAndSettle();
+      expect(api.writes, hasLength(2));
+      expect(api.writes.last.$3?['idempotencyKey'], isNot(rejected));
+      expect(find.byKey(const ValueKey('market-orders-list')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

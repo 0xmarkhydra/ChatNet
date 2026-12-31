@@ -145,11 +145,13 @@ extension _MarketData on _MarketScreenState {
       _toastLocalized('market.ordersCreated');
     } catch (error) {
       if (!isCurrent()) return;
-      // Drop the lines that are already ordered, so a retry can continue.
-      if (created > 0) await _loadAll();
+      // Refresh after confirmed rejection or partial success before retrying.
+      if (created > 0 || error is MarketCheckoutRejected) await _loadAll();
       if (isCurrent()) {
         _toastLocalized(
-          error is MarketCheckoutNeedsReview
+          error is MarketCheckoutRejected
+              ? 'market.checkoutRejected'
+              : error is MarketCheckoutNeedsReview
               ? 'market.checkoutNeedsReview'
               : 'market.actionOrderUnconfirmed',
         );

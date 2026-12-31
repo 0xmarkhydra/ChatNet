@@ -8,6 +8,23 @@ class MarketCheckoutNeedsReview extends ApiError {
     : super('Unconfirmed checkout requires reconciliation.');
 }
 
+/// The checkout endpoint checked the operation key and rejected the cart
+/// before committing an order. Other conflicts and transport failures remain
+/// unconfirmed until the original key is reconciled.
+class MarketCheckoutRejected extends ApiError {
+  const MarketCheckoutRejected()
+    : super('Checkout rejected; refresh cart.', 409);
+}
+
+bool _confirmedCartRejection(ApiError error) =>
+    error.status == 409 &&
+    error.kind == null &&
+    const {
+      'cart changed',
+      'invalid cart or price unit mismatch',
+      'product unavailable',
+    }.contains(error.message);
+
 class _CheckoutIntent {
   const _CheckoutIntent(this.signature, this.key);
 
@@ -42,7 +59,7 @@ String _newCheckoutKey() {
 }
 
 /// A checkout is explicit. Persist its operation identity before submitting,
-/// keep it after an ambiguous failure, and clear it only after a valid ACK.
+/// keep it after an ambiguous failure, and clear it after an ACK or a proven cart rejection.
 Future<void> checkoutMarketSeller(
   Api api, {
   required int sellerId,
@@ -112,23 +129,35 @@ Future<void> checkoutMarketSeller(
       }
     }
     requireCurrent();
-    final response = object(
-      await api.request('POST', '/api/marketplace/orders', {
-        'sellerId': sellerId,
-        'idempotencyKey': intent.key,
-      }),
-    );
+    Future<void> clearIntent() async {
+      requireCurrent();
+      if (scope == null) {
+        memory.remove(memoryKey);
+      } else {
+        await api.storage.delete(key: scope);
+      }
+    }
+
+    final Json response;
+    try {
+      response = object(
+        await api.request('POST', '/api/marketplace/orders', {
+          'sellerId': sellerId,
+          'idempotencyKey': intent.key,
+        }),
+      );
+    } on ApiError catch (error) {
+      if (!_confirmedCartRejection(error)) rethrow;
+      await clearIntent();
+      throw const MarketCheckoutRejected();
+    }
     requireCurrent();
     // Demo has no actual checkout server and uses sample order lists.
     final orderId = response['id'];
     if (!api.isDemo && (orderId is! int || orderId <= 0)) {
       throw const ApiError('Checkout acknowledgement is unconfirmed.');
     }
-    if (scope == null) {
-      memory.remove(memoryKey);
-    } else {
-      await api.storage.delete(key: scope);
-    }
+    await clearIntent();
   } finally {
     _activeCheckouts.remove(lock);
   }

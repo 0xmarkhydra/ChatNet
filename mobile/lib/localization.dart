@@ -696,6 +696,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.actionClearFailed': 'Không xóa được giỏ hàng.',
     'market.actionQuantityFailed': 'Không cập nhật được số lượng.',
     'market.actionOrderUnconfirmed': 'Chưa xác nhận được đơn kiểm thử.',
+    'market.checkoutRejected':
+        'Đơn bị từ chối. Kiểm tra giỏ hàng đã cập nhật trước khi thử lại.',
     'market.checkoutNeedsReview':
         'Đơn trước chưa được xác nhận. Hãy kiểm tra Đơn hàng và khôi phục giỏ ban đầu trước khi thử lại.',
     'market.actionDraftUnconfirmed': 'Chưa xác nhận được bản nháp.',
@@ -1369,6 +1371,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.actionClearFailed': 'Could not clear the cart.',
     'market.actionQuantityFailed': 'Could not update the quantity.',
     'market.actionOrderUnconfirmed': 'The test order could not be confirmed.',
+    'market.checkoutRejected':
+        'Checkout was rejected. Review the refreshed cart before trying again.',
     'market.checkoutNeedsReview':
         'The previous order is unconfirmed. Check Orders and restore the original cart before retrying.',
     'market.actionDraftUnconfirmed': 'The draft could not be confirmed.',
@@ -2029,6 +2033,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.actionClearFailed': '无法清空购物车。',
     'market.actionQuantityFailed': '无法更新数量。',
     'market.actionOrderUnconfirmed': '暂时无法确认测试订单。',
+    'market.checkoutRejected':
+        '结算已被拒绝。请检查更新后的购物车再试。',
     'market.checkoutNeedsReview': '上一笔订单尚未确认。请查看订单，并恢复原购物车后再试。',
     'market.actionDraftUnconfirmed': '暂时无法确认草稿。',
     'market.actionPublishUnconfirmed': '暂时无法确认商品是否已上架。',
@@ -2659,6 +2665,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.actionClearFailed': 'カートを空にできませんでした。',
     'market.actionQuantityFailed': '数量を更新できませんでした。',
     'market.actionOrderUnconfirmed': 'テスト注文を確認できませんでした。',
+    'market.checkoutRejected':
+        '注文が拒否されました。更新されたカートを確認してから再試行してください。',
     'market.checkoutNeedsReview': '前回の注文は未確認です。注文履歴を確認し、元のカートに戻してから再試行してください。',
     'market.actionDraftUnconfirmed': '下書きを確認できませんでした。',
     'market.actionPublishUnconfirmed': '出品を確認できませんでした。',
@@ -3293,6 +3301,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.actionClearFailed': '장바구니를 비우지 못했습니다.',
     'market.actionQuantityFailed': '수량을 변경하지 못했습니다.',
     'market.actionOrderUnconfirmed': '테스트 주문을 확인하지 못했습니다.',
+    'market.checkoutRejected':
+        '주문이 거부되었습니다. 갱신된 장바구니를 확인한 뒤 다시 시도하세요.',
     'market.checkoutNeedsReview':
         '이전 주문이 확인되지 않았습니다. 주문 내역을 확인하고 원래 장바구니로 복원한 후 다시 시도하세요.',
     'market.actionDraftUnconfirmed': '초안을 확인하지 못했습니다.',

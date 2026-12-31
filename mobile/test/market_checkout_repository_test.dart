@@ -22,6 +22,8 @@ class _CheckoutApi extends Api {
   final Map<String, int> receipts;
   final sent = <String>[];
   bool unavailable = false;
+  ApiError? rejection;
+  void Function()? beforeRejection;
   bool loseAck = false;
   bool malformedAck = false;
   Completer<void>? ackGate;
@@ -36,6 +38,10 @@ class _CheckoutApi extends Api {
     final key = body!['idempotencyKey'] as String;
     sent.add(key);
     if (!requested.isCompleted) requested.complete();
+    if (rejection != null) {
+      beforeRejection?.call();
+      throw rejection!;
+    }
     if (unavailable) throw const ApiError('Unavailable', 503);
     final order = receipts.putIfAbsent(key, () => receipts.length + 100);
     afterCommit?.call();
@@ -230,4 +236,75 @@ void main() {
     await expectLater(_submit(api), throwsA(isA<ApiError>()));
     expect(api.sent, isEmpty);
   });
+
+  test(
+    'confirmed cart rejection clears only its key and permits a changed cart',
+    () async {
+      for (final message in [
+        'cart changed',
+        'invalid cart or price unit mismatch',
+        'product unavailable',
+      ]) {
+        final api = _CheckoutApi(12, <String, int>{})
+          ..rejection = ApiError(message, 409);
+        addTearDown(api.dispose);
+        await expectLater(_submit(api), throwsA(isA<MarketCheckoutRejected>()));
+        final rejectedKey = api.sent.single;
+        expect(api.receipts, isEmpty);
+        expect(await api.storage.read(key: journalKey(12, 9)), isNull);
+        api.rejection = null;
+        final changed = [
+          {...basket[0], 'quantity': 2},
+          basket[1],
+          basket[2],
+        ];
+        await _submit(api, cart: changed);
+        expect(api.sent.last, isNot(rejectedKey));
+        expect(api.receipts, hasLength(1));
+      }
+    },
+  );
+
+  test(
+    'unknown or key-conflict 409 retains the unconfirmed checkout',
+    () async {
+      for (final message in ['checkout key already used', 'unknown conflict']) {
+        final api = _CheckoutApi(13, <String, int>{})
+          ..rejection = ApiError(message, 409);
+        addTearDown(api.dispose);
+        await expectLater(_submit(api), throwsA(isA<ApiError>()));
+        final pending = await api.storage.read(key: journalKey(13, 9));
+        expect(pending, isNotNull);
+        final changed = [
+          {...basket[0], 'quantity': 2},
+          basket[1],
+          basket[2],
+        ];
+        await expectLater(
+          _submit(api, cart: changed),
+          throwsA(isA<MarketCheckoutNeedsReview>()),
+        );
+        expect(api.sent, hasLength(1));
+        await api.storage.delete(key: journalKey(13, 9));
+      }
+    },
+  );
+
+  test(
+    'session change during a definitive rejection cannot remove old key',
+    () async {
+      final api = _CheckoutApi(14, <String, int>{})
+        ..rejection = const ApiError('cart changed', 409);
+      addTearDown(api.dispose);
+      api.beforeRejection = () {
+        api.generation++;
+        api.session = {
+          'user': {'id': 15},
+        };
+      };
+      await expectLater(_submit(api), throwsA(isA<ApiError>()));
+      expect(await api.storage.read(key: journalKey(14, 9)), isNotNull);
+      expect(await api.storage.read(key: journalKey(15, 9)), isNull);
+    },
+  );
 }
