@@ -1,11 +1,11 @@
 ---
 document_id: QA-CAT-001
 title: Test and Check Catalog
-version: 1.1.0
+version: 1.2.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+baseline_commit: 96ac51e748e4aa3b1a20e88129e68fb9ce75d51f
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -114,7 +114,10 @@ Desktop tests cover auth broker/vault, IPC policy, media permission, native noti
 ## 3. Backend commands
 
 - go test ./... from backend/ — full Go package suite.
-- Web/PWA CI runs a message idempotency integration test with disposable PostgreSQL and Redis.
+- Web/PWA CI runs Go vet and all Go package tests, including integration with disposable PostgreSQL and Redis.
+- From the repository root, `node --test scripts/ci/go-integration.test.mjs scripts/api-contract-check.test.mjs scripts/check-openapi-routes.test.mjs` checks CI runner and contract-check logic.
+- `node scripts/api-contract-check.mjs` checks source/OpenAPI operations and static Web, Flutter and Desktop paths.
+- `node docs/03-interfaces/verify-inventory.cjs` checks documented routing, event, error, migration, table, package and environment-name inventories and exact catalog-to-OpenAPI source locations. Requires Node 24 and Go on PATH; no database access.
 - Desktop CI includes backend contract and disposable-database integration checks.
 
 ## 4. Mobile commands
@@ -148,6 +151,8 @@ When package scripts or workflow commands change, update this catalog from packa
 Verify command availability and tool versions. Report skipped tests separately from passing tests. Runtime checks: NOT RUN.
 
 ## Change history
+
+- 1.2.0 (2026-12-31) — Reconciled the full Go job and static inventory commands with the workflow; no execution or release status assigned.
 
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

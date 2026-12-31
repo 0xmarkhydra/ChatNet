@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.22
+version: 1.1.23
 status: Draft
 owner: Engineering Governance
 baseline_commit: a4d8a94e1c583b7a14ffa3b5d0e1666eb9455af8
@@ -87,6 +87,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.20 | Engineering Governance | | | Draft, review pending |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.21 | Engineering Governance | | | Draft; document policy revision registered |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.22 | Engineering Governance | | | Draft; API governance and archive register revisions listed |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.23 | Engineering Governance | | | Draft; current CI and test catalog revisions listed |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -146,10 +147,12 @@ This table lists documents with version metadata. Use the [documentation portal]
 | SEC-THREAT-001 | [ChatNet Threat Model](../06-security/THREAT_MODEL.md) | 1.1.1 | Security Engineering | | | |
 | QA-ACC-001 | [Acceptance Cases by Requirement](../07-quality/ACCEPTANCE_CASES.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.2.0 | Build and Quality Engineering | | | |
+| QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.3.0 | Build and Quality Engineering | | | Draft; existing backend CI inventory gate documented |
 | QA-DESK-SMOKE-001 | [Windows Desktop Smoke Test](../07-quality/DESKTOP-WINDOWS-SMOKE.md) | 1.0.0 | Quality Engineering | | | |
 | QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../archive/quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
 | QA-PLAN-001 | [ChatNet Quality Assurance Plan](../07-quality/QUALITY_ASSURANCE_PLAN.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
+| QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.2.0 | Quality Engineering | | | Draft; static checks and full Go job command inventory |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
@@ -193,6 +196,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.23 (2026-12-31) — Registered draft CI and test catalog revisions; prior approval records unchanged.
 
 - 1.1.22 (2026-12-31) — Registered draft API governance and legacy evidence register revisions; prior approval records unchanged.
 

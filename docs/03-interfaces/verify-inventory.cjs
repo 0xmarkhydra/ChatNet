@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const dir='docs/03-interfaces/';
 const src={};for(const f of cp.execFileSync('git',['ls-files','backend/cmd'],{encoding:'utf8'}).trim().split('\n'))if(f.endsWith('.go')&&!f.endsWith('_test.go'))src[f]=fs.readFileSync(f,'utf8');
-const {collectRoutes}=require('../../scripts/check-openapi-routes.mjs');
+const {collectRoutes,openApiOperations,parseCatalog,catalogLocationMatches}=require('../../scripts/check-openapi-routes.mjs');
 const routes=new Map(), proxy=[];
 for(const [id,source] of collectRoutes()){
  const [m,p]=id.split(' ');
@@ -43,17 +43,16 @@ const N=routes.size; const rawTypes=[...events.keys()].sort();
 const gatewaySource=src['backend/cmd/gateway/main.go'];
 if (/code\s*=\s*http\.StatusServiceUnavailable\b/.test(gatewaySource)&&/writeJSON\(w,\s*code,/.test(gatewaySource))err.gateway.add(status.StatusServiceUnavailable);
 const oa=j('openapi.json'), ai=j('realtime.asyncapi.json'), api=read('API_CATALOG.md'), re=read('REALTIME_EVENT_CATALOG.md'), er=read('ERROR_CATALOG.md');
-const spec=new Map(Object.entries(oa.paths).flatMap(([p,ops])=>Object.entries(ops).map(([m,q])=>[m.toUpperCase()+' '+p,q])));
-const catalog=new Map([...api.matchAll(/^\| (GET|POST|PATCH|PUT|DELETE) \| (\/api\/[^ ]+) \| \[[^\]]+\]\(\.\.\/\.\.\/([^#)]+)#L\d+\) \|$/gm)].map(q=>[q[1]+' '+q[2],q[3]]));const ids=[...spec.values()].map(q=>q.operationId);
+const spec=openApiOperations(oa.paths);
+const {entries:catalog,duplicates:duplicateCatalogRows}=parseCatalog(api);const ids=[...spec.values()].map(q=>q.operationId);
 const diff=(a,b)=>[...[...a].filter(k=>!b.has(k)),...[...b].filter(k=>!a.has(k))];
-const failures=[...diff(new Set(routes.keys()),new Set(spec.keys())),...diff(new Set(routes.keys()),new Set(catalog.keys()))];
-for(const [id,q] of routes) if(spec.get(id)?.['x-source']!==q.f||catalog.get(id)!==q.f)failures.push('source mismatch '+id);
+const failures=[...diff(new Set(routes.keys()),new Set(spec.keys())),...diff(new Set(routes.keys()),new Set(catalog.keys())),...duplicateCatalogRows.map(id=>'duplicate catalog operation '+id)];
+for(const [id,q] of routes) if(spec.get(id)?.['x-source']!==q.f||catalog.get(id)?.file!==q.f)failures.push('source mismatch '+id);
 for(const [id,q] of spec){const p=id.split(' ')[1], names=[...p.matchAll(/\{([^}]+)\}/g)].map(q=>q[1]);for(const n of names)if(!q.parameters?.some(v=>v.name===n&&v.in==='path'&&v.required===true))failures.push('path parameter '+id+' '+n);}
 for(const [id,op] of spec){
   const line=op['x-source-line'], source=src[op['x-source']];
   if(!Number.isInteger(line)||line<1||!source?.split('\n')[line-1]?.trim())failures.push('source line '+id);
-  const [method,route]=id.split(' ');
-  if(!api.includes('| '+method+' | '+route+' | [')||!api.includes('../../'+op['x-source']+'#L'+line+')'))failures.push('catalog location '+id);
+  if(!catalogLocationMatches(catalog,id,op))failures.push('catalog location '+id);
 }
 for(const [svc,count] of Object.entries(counts)){
   if(!api.includes('### '+svc+' ('+count+')'))failures.push('service count '+svc);
