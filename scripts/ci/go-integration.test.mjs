@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseArgs, summarizeGoJson, verdict } from './go-integration.mjs';
+import { parseArgs, summarizeGoJson, verdict, validateExternalFixtures, createFixtureDatabases } from './go-integration.mjs';
 
 const line = (o) => JSON.stringify(o);
 
@@ -11,6 +11,42 @@ test('parseArgs requires both service flags together', () => {
   assert.ok(parseArgs(['--bogus']).error);
   const both = parseArgs(['--postgres-url', 'postgres://x', '--redis-addr', '127.0.0.1:1']);
   assert.equal(both.opts.redisAddr, '127.0.0.1:1');
+});
+
+test('external fixture validation uses explicit loopback and a disposable base name', () => {
+  const opts = (postgresUrl, redisAddr = '127.0.0.1:6379') => ({ postgresUrl, redisAddr });
+  assert.equal(validateExternalFixtures({ postgresUrl: null, redisAddr: null }), null);
+  assert.equal(validateExternalFixtures(opts('postgres://fixture@127.0.0.1:5432/test_local?sslmode=disable')), null);
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@[::1]:5432/test_local', '[::1]:6379')));
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1:5432/chatnet')));
+  assert.equal(validateExternalFixtures(opts('postgres://fixture@127.0.0.1:5432/chatnet?sslmode=disable'), true), null);
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@example.invalid/test_local')));
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1/test_local', 'example.invalid:6379')));
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1/test_local', '127.0.0.1:65536')));
+  assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1/test_local?application_name=unknown')));
+  assert.ok(validateExternalFixtures(opts('not a URL')));
+});
+
+test('fixture creation never drops databases and aborts on an existing name', () => {
+  const commands = [];
+  const url = 'postgres://fixture@127.0.0.1/test_local';
+  createFixtureDatabases(url, (program, args) => commands.push([program, args.at(-1)]));
+  assert.deepEqual(commands, [
+    ['psql', 'CREATE DATABASE chatnet_it'],
+    ['psql', 'CREATE DATABASE chatnet_auth_upgrade'],
+  ]);
+  const attempted = [];
+  assert.throws(() => createFixtureDatabases(url, (program, args) => {
+    attempted.push(args.at(-1));
+    throw new Error('fixture already exists');
+  }), /Existing databases were not removed/);
+  assert.deepEqual(attempted, ['CREATE DATABASE chatnet_it']);
+  const partial = [];
+  assert.throws(() => createFixtureDatabases(url, (program, args) => {
+    partial.push(args.at(-1));
+    if (partial.length === 2) throw new Error('fixture already exists');
+  }), /Existing databases were not removed/);
+  assert.deepEqual(partial, ['CREATE DATABASE chatnet_it', 'CREATE DATABASE chatnet_auth_upgrade']);
 });
 
 test('summarizeGoJson counts top-level tests and keeps skip reasons', () => {

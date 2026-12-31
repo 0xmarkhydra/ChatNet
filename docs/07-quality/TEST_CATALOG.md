@@ -1,10 +1,10 @@
 ---
 document_id: QA-CAT-001
 title: Test and Check Catalog
-version: 1.4.0
+version: 1.5.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 4bc53878a4dd7faa8bba9bbd29acb38127aa9e9b
+baseline_commit: 6164dd0959ff181bda9d5fa7de0b251db5d7c35f
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
@@ -121,6 +121,7 @@ Desktop tests cover auth broker/vault, IPC policy, media permission, native noti
 - `node scripts/api-contract-check.mjs` checks source/OpenAPI operations and static Web, Flutter and Desktop paths.
 - `node docs/03-interfaces/verify-inventory.cjs` checks documented routing, event, error, migration, table, package and environment-name inventories and exact catalog-to-OpenAPI source locations. Requires Node 24 and Go on PATH; no database access.
 - Desktop CI includes backend contract and disposable-database integration checks. The existing Web/PWA integration runner uses the shared JSON counter and blocks incomplete streams, unapproved top-level skips or any unreviewed subtest skip.
+- The [integration runner](../../scripts/ci/go-integration.mjs) must run against a fresh, dedicated disposable PostgreSQL/Redis cluster. Explicit service flags are limited to IPv4 loopback (`127.0.0.1`) addresses and a dedicated `test_*` PostgreSQL base database; the checked-in GitHub Actions service uses its own `chatnet` base. The runner creates fresh integration databases and must never delete an existing database to prepare a run. Existing fixture names block the run; use a fresh isolated cluster. A local address alone is not proof of isolation.
 
 ## 4. Mobile commands
 
@@ -153,6 +154,8 @@ When package scripts or workflow commands change, update this catalog from packa
 Verify command availability and tool versions. Report skipped tests separately from passing tests. Runtime checks: NOT RUN.
 
 ## Change history
+
+- 1.5.0 (2026-12-31) — Recorded disposable fixture boundaries and fail-closed creation without dropping existing databases.
 
 - 1.4.0 (2026-12-31) — Recorded the shared Go test result counter, short-versus-integration scope and incomplete-result gate.
 

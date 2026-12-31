@@ -50,6 +50,25 @@ export function parseArgs(argv) {
   return { opts };
 }
 
+// Explicit service flags are for disposable loopback fixtures, not shared or
+// development databases. GitHub Actions' checked-in service uses chatnet;
+// local callers must identify a dedicated test_* base database.
+export function validateExternalFixtures(opts, hostedCI = false) {
+  if (!opts.postgresUrl && !opts.redisAddr) return null;
+  let pg;
+  try { pg = new URL(opts.postgresUrl); } catch { return 'Invalid PostgreSQL fixture URL'; }
+  const name = pg.pathname.slice(1);
+  if (!['postgres:', 'postgresql:'].includes(pg.protocol) || pg.hostname !== '127.0.0.1' ||
+      pg.hash || [...pg.searchParams.keys()].some(key => key !== 'sslmode') ||
+      pg.searchParams.getAll('sslmode').length > 1 ||
+      !(/^test_[a-zA-Z0-9_]+$/.test(name) || (hostedCI && name === 'chatnet'))) {
+    return 'PostgreSQL must name a dedicated loopback test fixture, not a shared database';
+  }
+  const redis = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(opts.redisAddr ?? '');
+  if (!redis || Number(redis[1]) > 65535) return 'Redis fixture must use an explicit loopback host and port';
+  return null;
+}
+
 // Reduce the shared Go JSON summary to the integration acceptance contract.
 // Preserve top-level counts and the existing known-skip policy.
 export function summarizeGoJson(text) {
@@ -137,10 +156,16 @@ function withDatabase(url, name) {
   return u.toString();
 }
 
-function createDatabases(adminUrl, names) {
-  for (const name of names) {
-    spawnSync('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `DROP DATABASE IF EXISTS ${name}`], { stdio: 'ignore' });
-    execFileSync('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `CREATE DATABASE ${name}`], { stdio: ['ignore', 'ignore', 'inherit'] });
+// Never delete pre-existing databases. Existing fixture names block the run;
+// restart the dedicated disposable cluster before retrying.
+export function createFixtureDatabases(adminUrl, execute = execFileSync) {
+  for (const name of ['chatnet_it', 'chatnet_auth_upgrade']) {
+    try {
+      execute('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `CREATE DATABASE ${name}`],
+        { stdio: ['ignore', 'ignore', 'inherit'] });
+    } catch {
+      throw new Error('Cannot create fresh fixture databases; use a fresh disposable cluster. Existing databases were not removed.');
+    }
   }
 }
 
@@ -152,11 +177,17 @@ async function main() {
     return;
   }
   const { opts } = parsed;
+  const fixtureError = validateExternalFixtures(opts, process.env.GITHUB_ACTIONS === 'true');
+  if (fixtureError) {
+    process.stdout.write(`${JSON.stringify({ status: 'BLOCKED', reason: fixtureError })}\n`);
+    process.exitCode = 2;
+    return;
+  }
   const cleanups = [];
   let report;
   try {
     const svc = opts.postgresUrl ? { postgresUrl: opts.postgresUrl, redisAddr: opts.redisAddr } : await startDisposable(cleanups);
-    createDatabases(svc.postgresUrl, ['chatnet_it', 'chatnet_auth_upgrade']);
+    createFixtureDatabases(svc.postgresUrl);
     const env = {
       ...process.env,
       CHATNET_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_it'),
