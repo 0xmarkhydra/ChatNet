@@ -1,10 +1,10 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -34,7 +34,7 @@ func ParseCursor(raw, scope string, now time.Time) (Cursor, error) {
 		return cursor, ErrInvalidCursor
 	}
 	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil || !DecodeStrictJSON(strings.NewReader(string(data)), &cursor) || cursor.Scope != scope ||
+	if err != nil || !DecodeStrictJSON(bytes.NewReader(data), &cursor) || cursor.Scope != scope ||
 		cursor.ID < 1 || cursor.ID > 1<<53-1 || cursor.SortTime.IsZero() || cursor.IssuedAt.IsZero() || cursor.IssuedAt.After(now) {
 		return Cursor{}, ErrInvalidCursor
 	}
