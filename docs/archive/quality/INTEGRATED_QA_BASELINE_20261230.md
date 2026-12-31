@@ -95,3 +95,25 @@ The integration includes `ffe61a4d`, which coalesces presence refreshes within a
 | Contacts API contract | PASS | `npm --prefix frontend run check:contacts-api` passed. |
 | Web unit tests | PASS | `npm --prefix frontend run test:unit -- --maxWorkers=3` passed 2,014 tests in 477 files. |
 | Web build | PASS with local workaround | The standard build hit a Windows esbuild temporary-file removal error. A process-local preload kept transform inputs in memory and the build passed. Large-chunk warnings remain. |
+
+## Market read ordering integration recheck
+
+The integration includes `2ce0eccd`, which ignores superseded market reads and tests session changes and failed reads.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Market seller tests | PASS | 22 Flutter tests passed. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,503 tests. |
+| Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
+## Market repository integration recheck
+
+The integration includes `6e7b082f`, which separates market snapshot reads from presentation.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Market repository and seller tests | PASS | Both focused Flutter test files passed. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,515 tests. |
+| Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
