@@ -12,6 +12,8 @@ export function checkInEntries(posts: Post[], publicOnly = false) {
   })
 }
 
+export type CheckInEntry = ReturnType<typeof checkInEntries>[number]
+
 export function splitPlaceLabel(label: string) {
   const [name, ...rest] = label.split(',')
   return { name: name.trim() || label, address: rest.join(',').trim() }
@@ -30,7 +32,7 @@ export function matches(value: string, query: string) {
 export type Footprint = { id: string; label: string; count: number; url?: string; posts: Post[] }
 
 // One card per recorded location label, one visit per unique check-in post.
-function groupFootprints(entries: ReadonlyArray<ReturnType<typeof checkInEntries>[number]>): Footprint[] {
+function groupFootprints(entries: readonly CheckInEntry[]): Footprint[] {
   const groups = new Map<string, Footprint>()
   const seen = new Set<number>()
   for (const entry of [...entries].sort((a, b) => b.date.localeCompare(a.date))) {

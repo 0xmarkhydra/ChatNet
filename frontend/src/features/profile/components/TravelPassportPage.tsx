@@ -359,7 +359,7 @@ function TravelPassportBody({
                         <JourneyNotes key={privateData.importRevision} request={request} username={username} initialId={noteId} />
                         <details className="min-w-0">
                           <summary className="cursor-pointer py-3 text-ui-section font-semibold text-primary">{t('profile.timeline')}</summary>
-                        <TravelJournal passport={passport} posts={posts} trips={tripPages.trips} onOpen={checkins.onOpen} />
+                        <TravelJournal passport={passport} checkins={entries} trips={tripPages.trips} onOpen={checkins.onOpen} />
                         {(tripPages.busy || tripPages.error || tripPages.cursor) && <Button variant="outline" disabled={tripPages.busy} onClick={tripPages.error && !tripPages.cursor ? tripPages.retry : () => void tripPages.more()}>{t(tripPages.busy ? 'common.loading' : tripPages.error ? 'common.retry' : 'profile.loadMoreTrips')}</Button>}
                         {(checkins.error || checkins.more) && <Button variant="outline" disabled={checkins.busy} onClick={checkins.error ? checkins.onRetry : checkins.onMore}>{t(checkins.error ? 'common.retry' : 'profile.loadOlderPosts')}</Button>}
                         </details>
