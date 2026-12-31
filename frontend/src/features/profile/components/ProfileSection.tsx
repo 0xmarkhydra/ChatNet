@@ -10,7 +10,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from "react-router-dom";
 import { StoryHighlights } from '../../feed'
 import { AppearancePicker, SettingsWorkspace } from "../../settings";
-import { PencilLine, Download, LogOut, ChevronDown, ChevronRight, Volume2, ArrowLeft, Settings, Images, RefreshCw, Camera, Plus, Ellipsis, Menu, Search } from "lucide-react";
+import { PencilLine, Download, LogOut, ChevronDown, ChevronRight, ArrowLeft, Settings, Images, RefreshCw, Camera, Plus, Ellipsis, Menu, Search } from "lucide-react";
 import { BlockedUsersPanel, type FriendConnection } from "../../contacts";
 import PostComposerLauncher from "@/shared/ui/PostComposerLauncher";
 import ProfileFriendsPreview from "./ProfileFriendsPreview";
@@ -22,6 +22,7 @@ import { Button } from "@/shared/ui/button";
 import { CoverHeader, CoverHeaderAction, COVER_HEADER_OFFSET } from "@/shared/ui/CoverHeader";
 import UiIcon from "../../../shared/ui/UiIcon";
 import ProfileNote from "./ProfileNote";
+import ProfileMessageSoundSettings from "./ProfileMessageSoundSettings";
 import ProfileAvatarMenu from "./ProfileAvatarMenu";
 import ProfileAvatarPicker from "./ProfileAvatarPicker";
 import ProfileHero from "./ProfileHero";
@@ -381,22 +382,7 @@ export default function ProfileSection({
                 }
                 messages={
                   <div className="settings-card">
-                    <div className="settings-row message-sound-row">
-                      <div><strong>{t("profile.messageSound")}</strong><small>{t("profile.messageSoundHint")}</small></div>
-                      <button type="button" role="switch" aria-checked={messageSoundEnabled}
-                        aria-label={t("profile.messageSound")}
-                        className={"switch-button" + (messageSoundEnabled ? " on" : "")}
-                        onClick={toggleMessageSound}><span /></button>
-                    </div>
-                    {messageSoundEnabled && (
-                      <div className="settings-row message-sound-preview-row">
-                        <div><strong>{t("profile.soundPreview")}</strong><small>{t("profile.soundPreviewHint")}</small></div>
-                        <button type="button" className="settings-action message-sound-preview-button"
-                          onClick={() => void previewMessageSound()}>
-                          <Volume2 size={17} aria-hidden="true" /> {t("profile.soundPreview")}
-                        </button>
-                      </div>
-                    )}
+                    <ProfileMessageSoundSettings t={t} enabled={messageSoundEnabled} onToggle={toggleMessageSound} onPreview={previewMessageSound} />
                   </div>
                 }
                 appearance={<AppearancePicker />}
@@ -828,43 +814,7 @@ export default function ProfileSection({
                       <small>{nativeNotifications.warning}</small>
                     </div>
                   )}
-                  <div className="settings-row message-sound-row">
-                    <div>
-                      <strong>{t("profile.messageSound")}</strong>
-                      <small>{t("profile.messageSoundHint")}</small>
-                    </div>
-                    <button
-                      type="button"
-                      className={`switch-button ${messageSoundEnabled ? "on" : ""}`}
-                      onClick={toggleMessageSound}
-                      aria-label={
-                        messageSoundEnabled
-                          ? t("profile.soundOff")
-                          : t("profile.soundOn")
-                      }
-                      role="switch"
-                      aria-checked={messageSoundEnabled}
-                    >
-                      <span />
-                    </button>
-                  </div>
-                  {messageSoundEnabled && (
-                    <div className="settings-row message-sound-preview-row">
-                      <div>
-                        <strong>{t("profile.soundPreview")}</strong>
-                        <small>{t("profile.soundPreviewHint")}</small>
-                      </div>
-                      <button
-                        type="button"
-                        className="settings-action message-sound-preview-button"
-                        onClick={() => void previewMessageSound()}
-                        aria-label={t("profile.soundPreview")}
-                      >
-                        <Volume2 size={17} aria-hidden="true" />
-                        {t("profile.soundPreview")}
-                      </button>
-                    </div>
-                  )}
+                  <ProfileMessageSoundSettings t={t} enabled={messageSoundEnabled} onToggle={toggleMessageSound} onPreview={previewMessageSound} compact />
                   {!isDesktopBuild && (
                     <div className="settings-row">
                       <div>
