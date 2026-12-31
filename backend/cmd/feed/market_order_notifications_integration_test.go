@@ -90,7 +90,7 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	checkout := func(key string, status int) int64 {
 		t.Helper()
 		var order marketOrder
-		if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q}`, ids[0], key), status), &order); err != nil || order.ID <= 0 {
+		if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q,"cartSignature":"%d:1"}`, ids[0], key, product), status), &order); err != nil || order.ID <= 0 {
 			t.Fatal(order, err)
 		}
 		return order.ID
@@ -126,10 +126,21 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 			t.Fatalf("order %d actor %d expected %d", order, actor, want)
 		}
 	}
-	req(1, "PUT", fmt.Sprintf("/api/marketplace/cart/%d", product), `{"quantity":1}`, 204)
+	addToCart := func() {
+		t.Helper()
+		req(1, "PUT", fmt.Sprintf("/api/marketplace/cart/%d", product), `{"quantity":1}`, 204)
+	}
+	addToCart()
+	req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":"notice-mismatch","cartSignature":"%d:2"}`, ids[0], product), 409)
 	order := checkout("notice-1", 201)
 	if checkout("notice-1", 200) != order {
 		t.Fatal("duplicate checkout")
+	}
+	// The ordered lines left the cart, so a new checkout key orders nothing.
+	req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":"notice-1-again"}`, ids[0]), 409)
+	var inCart, stock int
+	if err = db.QueryRow(ctx, "SELECT (SELECT count(*) FROM market_cart_items WHERE buyer_id=$1),(SELECT stock FROM market_products WHERE id=$2)", ids[1], product).Scan(&inCart, &stock); err != nil || inCart != 0 || stock != 2 {
+		t.Fatal("cart after checkout", inCart, stock, err)
 	}
 	check(0, order, 1)
 	check(1, order, 0)
@@ -158,12 +169,14 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	if got := inbox(1, order); got[0].OrderStatus != marketOrderReceived || got[1].OrderStatus != marketOrderShipping || got[2].OrderStatus != marketOrderConfirmed {
 		t.Fatal(got)
 	}
+	addToCart()
 	second := checkout("notice-2", 201)
 	status(1, second, cancelOrder, 200)
 	status(1, second, cancelOrder, 200)
 	check(0, second, 2)
 	check(1, second, 1)
 	check(2, second, 0)
+	addToCart()
 	third := checkout("notice-3", 201)
 	// A deferred constraint trigger fails only at commit, after the order update,
 	// history and notification inserts. All three must roll back together.

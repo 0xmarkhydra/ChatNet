@@ -587,12 +587,7 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		if replay != got {
 			t.Fatal("checkout replay changed receipt")
 		}
-		// The current API reserves inventory but retains the shopping cart;
-		// the client removes ordered lines explicitly after the ACK.
-		checkCart(o.Buyer, o.Lines)
-		for k := range o.Lines {
-			call(o.Buyer, "DELETE", cartPath(k), nil, 204)
-		}
+		// Checkout empties the ordered lines from the cart.
 		checkCart(o.Buyer, nil)
 	}
 	stock("camera", 0)
