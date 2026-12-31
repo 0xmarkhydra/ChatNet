@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseArgs, summarizeGoJson, verdict, validateExternalFixtures, createFixtureDatabases } from './go-integration.mjs';
+import { parseArgs, summarizeGoJson, verdict, validateExternalFixtures, createFixtureDatabases, missingFixtureTools } from './go-integration.mjs';
 
 const line = (o) => JSON.stringify(o);
 
@@ -25,6 +25,25 @@ test('external fixture validation uses explicit loopback and a disposable base n
   assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1/test_local', '127.0.0.1:65536')));
   assert.ok(validateExternalFixtures(opts('postgres://fixture@127.0.0.1/test_local?application_name=unknown')));
   assert.ok(validateExternalFixtures(opts('not a URL')));
+});
+
+test('fixture readiness checks only required tools and records missing commands', () => {
+  const calls = [];
+  const probe = (command, args, opts) => {
+    calls.push([command.split(/[\\/]/).at(-1), args, opts.stdio, opts.timeout]);
+    return { status: 0 };
+  };
+  assert.deepEqual(missingFixtureTools({ postgresUrl: 'postgres://fixture@127.0.0.1/test_local' }, probe), []);
+  assert.deepEqual(calls.map(([tool]) => tool), ['go', 'gofmt', 'psql']);
+  calls.length = 0;
+  assert.deepEqual(missingFixtureTools({ postgresUrl: null }, probe), []);
+  assert.deepEqual(calls.map(([tool]) => tool), ['go', 'gofmt', 'psql', 'initdb', 'pg_ctl', 'redis-server']);
+  assert.ok(calls.every(([, , stdio, timeout]) => stdio === 'ignore' && timeout === 5000));
+  assert.deepEqual(missingFixtureTools({ postgresUrl: null }, (command) => {
+    if (command.endsWith('initdb')) return { status: null, error: new Error('missing') };
+    if (command === 'redis-server') return { status: 1 };
+    return { status: 0 };
+  }), ['initdb', 'redis-server']);
 });
 
 test('fixture creation never drops databases and aborts on an existing name', () => {

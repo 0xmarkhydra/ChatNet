@@ -123,6 +123,31 @@ function pgBin(name) {
   return name;
 }
 
+// Version/format probes do not connect to a database or start services.
+// Fail before creating anything when a required executable is unavailable.
+export function missingFixtureTools(opts, probe = spawnSync) {
+  const required = [
+    ['go', 'go', ['version']],
+    ['gofmt', 'gofmt', ['-l']],
+    ['psql', 'psql', ['--version']],
+  ];
+  if (!opts.postgresUrl) {
+    required.push(
+      ['initdb', pgBin('initdb'), ['--version']],
+      ['pg_ctl', pgBin('pg_ctl'), ['--version']],
+      ['redis-server', 'redis-server', ['--version']],
+    );
+  }
+  return required.filter(([, command, args]) => {
+    try {
+      const result = probe(command, args, { stdio: 'ignore', timeout: 5000, windowsHide: true });
+      return result.error || result.status !== 0;
+    } catch {
+      return true;
+    }
+  }).map(([name]) => name);
+}
+
 async function startDisposable(cleanups) {
   if (process.getuid && process.getuid() === 0) {
     throw new Error('initdb refuses root; run as a normal user or pass --postgres-url/--redis-addr');
@@ -180,6 +205,12 @@ async function main() {
   const fixtureError = validateExternalFixtures(opts, process.env.GITHUB_ACTIONS === 'true');
   if (fixtureError) {
     process.stdout.write(`${JSON.stringify({ status: 'BLOCKED', reason: fixtureError })}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const missing = missingFixtureTools(opts);
+  if (missing.length) {
+    process.stdout.write(`${JSON.stringify({ status: 'BLOCKED', reason: 'Required test tools unavailable', missing })}\n`);
     process.exitCode = 2;
     return;
   }

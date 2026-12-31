@@ -1,10 +1,10 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.30
+version: 1.1.31
 status: Draft
 owner: Engineering Governance
-baseline_commit: 6164dd0959ff181bda9d5fa7de0b251db5d7c35f
+baseline_commit: a0b18ed7e66ea6915141946b83d701336fae9c91
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
@@ -95,6 +95,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.28 | Engineering Governance | | | Draft; registered shared domain guard |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.29 | Engineering Governance | | | Draft; registered shared test result counter |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.30 | Engineering Governance | | | Draft; registered fixture isolation rules |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.31 | Engineering Governance | | | Draft; registered fixture tool readiness |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -169,6 +170,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.3.0 | Quality Engineering | | | Draft; PWA browser smoke command and scope |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.4.0 | Quality Engineering | | | Draft; shared Go result counter and incomplete-result gate |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.5.0 | Quality Engineering | | | Draft; disposable fixture isolation and non-destructive creation |
+| QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.6.0 | Quality Engineering | | | Draft; fixture tool readiness preflight |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
@@ -213,6 +215,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.31 (2026-12-31) — Registered fixture tool readiness; prior approval records unchanged.
 - 1.1.30 (2026-12-31) — Registered fixture isolation rules; prior approval records unchanged.
 - 1.1.29 (2026-12-31) — Registered shared Go test result policy; prior approval records unchanged.
 - 1.1.28 (2026-12-31) — Registered the shared pure-domain guard; prior approval records unchanged.
