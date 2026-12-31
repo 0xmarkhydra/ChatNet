@@ -27,9 +27,13 @@ export function yearLegs(
   const images = (list: typeof inYear): TravelMedia[] => list.flatMap(e => e.media
     .filter(a => a.kind === 'image')
     .map(a => ({ ...a, url: a.url!, location: e.label, date: e.date })))
-  const caption = (list: typeof inYear) => list
-    .map(e => parsePostExtras(e.post.content ?? '').caption.replace(/\[map:[^\]]*\]/g, '').trim())
-    .find(Boolean) ?? ''
+  const caption = (list: typeof inYear) => {
+    for (const e of list) {
+      const value = parsePostExtras(e.post.content ?? '').caption.replace(/\[map:[^\]]*\]/g, '').trim()
+      if (value) return value
+    }
+    return ''
+  }
   const used = new Set<(typeof inYear)[number]>()
   const legs: YearLeg[] = trips
     .filter(t => t.startDate.startsWith(year) && Number.isFinite(Date.parse(t.startDate)))
@@ -44,7 +48,12 @@ export function yearLegs(
       }
     })
   const places = new Map<string, typeof inYear>()
-  for (const e of inYear) if (!used.has(e)) places.set(e.label, [...places.get(e.label) ?? [], e])
+  for (const e of inYear) {
+    if (used.has(e)) continue
+    const list = places.get(e.label)
+    if (list) list.push(e)
+    else places.set(e.label, [e])
+  }
   for (const [label, list] of places) legs.push({
     id: 'place:' + label, title: label.split(',')[0], place: label,
     start: list[0].date, end: list[list.length - 1].date, trip: false,
