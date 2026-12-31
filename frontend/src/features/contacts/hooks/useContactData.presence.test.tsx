@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+import { act, useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it } from "vitest";
+import { EntityStore } from "../../../shared/api/entityStore";
+import { EntityStoreContext } from "../../../shared/context/EntityStoreContext";
+import type { AppDataContext } from "../../../shared/types/api";
+import type { Session } from "../../../shared/types/session";
+import { useContactData } from "./useContactData";
+
+const fixture = {
+  schema: "chatnet.entities.v1",
+  object: {
+    user: { 4: { id: 4, version: 1, username: "fixture", displayName: "Fixture" } },
+    contact: { 4: { id: 4, version: 2, nickname: "", note: "", favorite: false } },
+  },
+  has: { "contact:all": [4] },
+  meta: { revisions: { "contact:all": 1 }, hasMore: false },
+};
+
+function presence(online: boolean) {
+  return Response.json({
+    has: { "friendConnections:friends": [4] },
+    object: { friendConnections: { 4: { id: 4, username: "fixture", online } } },
+  });
+}
+
+async function mountContacts() {
+  const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previous = flag.IS_REACT_ACT_ENVIRONMENT;
+  flag.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let store = new EntityStore();
+  let session = { sessionId: "presence-fixture" } as Session;
+  const sessionRef = { current: session };
+  const calls: Array<{ resolve: (response: Response) => void; signal?: AbortSignal }> = [];
+  const apiFetch = (path: string, options?: RequestInit): Promise<Response> => {
+    if (path === "/api/v1/entities/contacts?sync=1&limit=100") return Promise.resolve(Response.json(fixture));
+    if (path === "/api/v1/entities/friends/requests") return Promise.resolve(Response.json({
+      has: { "friendConnections:requests": [] },
+      object: { friendConnections: {} },
+    }));
+    if (path === "/api/v1/entities/friends") return new Promise(resolve => {
+      calls.push({ resolve, signal: options?.signal ?? undefined });
+    });
+    throw new Error("Unexpected fixture request: " + path);
+  };
+  let refresh!: () => Promise<void>;
+  function Probe() {
+    const data = useContactData({
+      session, sessionRef, apiFetch, setStatus: () => {}, setNotice: () => {},
+    } as AppDataContext);
+    useLayoutEffect(() => { refresh = data.refreshFriendConnections; });
+    return <span>{data.friends.map(friend => friend.id + ":" + friend.online).join(",")}</span>;
+  }
+  async function renderSession() {
+    await act(async () => root.render(
+      <EntityStoreContext.Provider value={store}><Probe /></EntityStoreContext.Provider>,
+    ));
+    await act(async () => { await refresh(); });
+  }
+  await renderSession();
+  expect(host.textContent).toBe("4:false");
+  function event() {
+    window.dispatchEvent(new CustomEvent("chatnet:realtime-update", {
+      detail: { sessionId: session.sessionId, data: JSON.stringify({ type: "presence.changed" }) },
+    }));
+  }
+  let mounted = true;
+  async function unmount() {
+    if (!mounted) return;
+    mounted = false;
+    await act(async () => root.unmount());
+    store.dispose();
+  }
+  async function dispose() {
+    await unmount();
+    host.remove();
+    flag.IS_REACT_ACT_ENVIRONMENT = previous;
+  }
+  async function switchSession(sessionId: string) {
+    const previousStore = store;
+    store = new EntityStore();
+    session = { sessionId } as Session;
+    sessionRef.current = session;
+    await renderSession();
+    previousStore.dispose();
+  }
+  return { host, calls, event, switchSession, unmount, dispose };
+}
+
+it.each([1, 20, 100, 1000])("coalesces %i presence events while a read is pending", async (count) => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => { for (let i = 0; i < count; i++) fixture.event(); });
+    expect(fixture.calls).toHaveLength(1);
+    await act(async () => fixture.calls[0].resolve(presence(count === 1)));
+    if (count > 1) {
+      expect(fixture.calls).toHaveLength(2);
+      await act(async () => fixture.calls[1].resolve(presence(true)));
+    }
+    expect(fixture.host.textContent).toBe("4:true");
+    expect(fixture.calls).toHaveLength(count === 1 ? 1 : 2);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("recovers a failed read only when a newer presence event is queued", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => { fixture.event(); fixture.event(); });
+    expect(fixture.calls).toHaveLength(1);
+    await act(async () => fixture.calls[0].resolve(Response.json({}, { status: 503 })));
+    expect(fixture.calls).toHaveLength(2);
+    expect(fixture.host.textContent).toBe("4:false");
+    await act(async () => fixture.calls[1].resolve(presence(true)));
+    expect(fixture.host.textContent).toBe("4:true");
+    expect(fixture.calls).toHaveLength(2);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("aborts a presence read on unmount and never starts its queued follow-up", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => { fixture.event(); fixture.event(); });
+    expect(fixture.calls).toHaveLength(1);
+    await fixture.unmount();
+    expect(fixture.calls[0].signal?.aborted).toBe(true);
+    // Intentionally resolve even though the fake transport ignored abort.
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    expect(fixture.calls).toHaveLength(1);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("does not retry a failed read without a new event", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[0].resolve(Response.json({}, { status: 503 })));
+    expect(fixture.calls).toHaveLength(1);
+    expect(fixture.host.textContent).toBe("4:false");
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[1].resolve(presence(true)));
+    expect(fixture.calls).toHaveLength(2);
+    expect(fixture.host.textContent).toBe("4:true");
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("ignores late presence results when the original session is revisited", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => { fixture.event(); fixture.event(); });
+    expect(fixture.calls).toHaveLength(1);
+    await fixture.switchSession("other-session");
+    expect(fixture.calls[0].signal?.aborted).toBe(true);
+    await fixture.switchSession("presence-fixture");
+    await act(async () => fixture.event());
+    expect(fixture.calls).toHaveLength(2);
+    await act(async () => fixture.calls[1].resolve(presence(true)));
+    expect(fixture.host.textContent).toBe("4:true");
+    await act(async () => fixture.calls[0].resolve(presence(false)));
+    expect(fixture.host.textContent).toBe("4:true");
+    expect(fixture.calls).toHaveLength(2);
+  } finally {
+    await fixture.dispose();
+  }
+});

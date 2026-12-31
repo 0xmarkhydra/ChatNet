@@ -84,3 +84,14 @@ The integrated source includes `41da9624`, which passes the travel hub builder t
 IA-001 navigation tests cover the five tabs, the market entry and return to Explore. Device and release acceptance remain unverified.
 
 The subsequent Contacts contract check passed with `node frontend/scripts/contacts-api-check.mjs`. It covered current entity reads, legacy fallback, cancellation, request paths and response bodies.
+
+## Contacts presence refresh integration recheck
+
+The integration includes `ffe61a4d`, which coalesces presence refreshes within a session and cancels pending reads when the session ends.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web lint, localization, architecture and design system | PASS | The frontend checks passed. All five locale catalogs matched. |
+| Contacts API contract | PASS | `npm --prefix frontend run check:contacts-api` passed. |
+| Web unit tests | PASS | `npm --prefix frontend run test:unit -- --maxWorkers=3` passed 2,014 tests in 477 files. |
+| Web build | PASS with local workaround | The standard build hit a Windows esbuild temporary-file removal error. A process-local preload kept transform inputs in memory and the build passed. Large-chunk warnings remain. |

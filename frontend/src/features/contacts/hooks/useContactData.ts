@@ -124,7 +124,39 @@ export function useContactData({
 
   const refreshRef = useLatest(refreshFriendConnections)
   useEffect(() => {
-    if (!live || !scope) return
+    if (!live || !scope || !entityStore) return
+    const presenceAbort = new AbortController()
+    let presenceInFlight = false
+    let presencePending = false
+    const isCurrent = () => !presenceAbort.signal.aborted &&
+      sessionRef.current?.sessionId === scope && !entityStore.isClosed &&
+      entityStore.getRevision('contact:all') !== undefined
+
+    const refreshPresence = async () => {
+      if (!isCurrent()) return
+      if (presenceInFlight) {
+        presencePending = true
+        return
+      }
+      presenceInFlight = true
+      try {
+        const response = await listFriends(apiFetch, presenceAbort.signal)
+        if (!response.ok) return
+        const friends: unknown = await response.json()
+        if (!isCurrent() || !Array.isArray(friends)) return
+        live.updatePresence(friends)
+        publishLive()
+      } catch {
+        // A failed presence read must not discard the current contacts.
+      } finally {
+        presenceInFlight = false
+        if (presencePending) {
+          presencePending = false
+          void refreshPresence()
+        }
+      }
+    }
+
     const onUpdate = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId: string; data: string }>).detail
       if (detail?.sessionId !== scope || sessionRef.current?.sessionId !== scope) return
@@ -133,14 +165,8 @@ export function useContactData({
       if (update.type === 'contacts.changed' || update.type === 'contacts.resync') {
         if (live.receive(update)) publishLive()
         else if (entityStore?.getRevision('contact:all') !== undefined) void refreshRef.current()
-      } else if (update.type === 'presence.changed' && entityStore?.getRevision('contact:all') !== undefined) {
-        void listFriends(apiFetch).then(async response => {
-          if (!response.ok) return
-          const friends: unknown = await response.json()
-          if (sessionRef.current?.sessionId !== scope || entityStore.isClosed || !Array.isArray(friends)) return
-          live.updatePresence(friends)
-          publishLive()
-        }).catch(() => undefined)
+      } else if (update.type === 'presence.changed') {
+        void refreshPresence()
       }
     }
     const onReconnect = () => {
@@ -149,6 +175,7 @@ export function useContactData({
     window.addEventListener('chatnet:realtime-update', onUpdate)
     window.addEventListener('chatnet:sse-reconnected', onReconnect)
     return () => {
+      presenceAbort.abort()
       window.removeEventListener('chatnet:realtime-update', onUpdate)
       window.removeEventListener('chatnet:sse-reconnected', onReconnect)
     }
