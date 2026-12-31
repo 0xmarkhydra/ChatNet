@@ -20,68 +20,20 @@ extension _MarketData on _MarketScreenState {
       _loadFailed = false;
     });
     try {
-      final results = await Future.wait([
-        api.request('GET', '/api/marketplace/products'),
-        api.request('GET', '/api/marketplace/cart'),
-        api.request('GET', '/api/marketplace/orders'),
-        api.request('GET', '/api/marketplace/products/mine'),
-        api.request(
-          'GET',
-          '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
-        ),
-      ]);
-      if (!isCurrent()) return;
-      List<Json> confirmed = [];
-      var confirmedFailed = false;
-      if (loadingSell) {
-        try {
-          final result = object(
-            await api.request(
-              'GET',
-              '/api/marketplace/orders/seller?status=confirmed&limit=50',
-            ),
-          );
-          confirmed = objects(
-            result['orders'],
-          ).where((order) => order['status'] == 'confirmed').toList();
-        } catch (_) {
-          confirmedFailed = true;
-        }
-      }
-      if (!isCurrent()) return;
-      final sales = [
-        ...objects(
-          object(results[4])['orders'],
-        ).where((order) => order['status'] == 'pending_confirmation'),
-        ...confirmed,
-      ];
-      if (selected != null && !sales.any((order) => order['id'] == selected)) {
-        final result = object(
-          await api.request(
-            'GET',
-            '/api/marketplace/orders/seller?before=${selected + 1}&limit=1',
-          ),
-        );
-        sales.insertAll(
-          0,
-          objects(result['orders']).where(
-            (order) =>
-                order['id'] == selected &&
-                ['pending_confirmation', 'confirmed'].contains(order['status']),
-          ),
-        );
-      }
-      if (!isCurrent()) return;
+      final snapshot = await loadMarketSnapshot(
+        api,
+        includeConfirmed: loadingSell,
+        selectedSellerOrderId: selected,
+        isCurrent: isCurrent,
+      );
+      if (snapshot == null || !isCurrent()) return;
       _rebuild(() {
-        products = objects(object(results[0])['products']);
-        cart = objects(object(results[1])['items']);
-        orders = objects(object(results[2])['orders']);
-        myProducts = objects(object(results[3])['products']);
-        sellerOrders = [
-          ...sales.where((order) => order['id'] == selected),
-          ...sales.where((order) => order['id'] != selected),
-        ];
-        _sellerConfirmedFailed = confirmedFailed;
+        products = snapshot.products;
+        cart = snapshot.cart;
+        orders = snapshot.orders;
+        myProducts = snapshot.myProducts;
+        sellerOrders = snapshot.sellerOrders;
+        _sellerConfirmedFailed = snapshot.sellerConfirmedFailed;
         loading = false;
       });
     } catch (_) {
