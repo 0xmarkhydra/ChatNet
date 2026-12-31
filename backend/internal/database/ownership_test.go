@@ -230,16 +230,8 @@ func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, m := range tableUseRe.FindAllStringSubmatch(string(src), -1) {
-				table := m[2]
-				if !tables[table] {
-					continue
-				}
-				mode := "r"
-				switch strings.ToUpper(m[1]) {
-				case "INTO", "UPDATE", "DELETE FROM":
-					mode = "w"
-				}
+			for use := range sourceTableUses(string(src), tables) {
+				table, mode := use.table, use.mode
 				if out[table] == nil {
 					out[table] = map[string]map[string]bool{}
 				}
