@@ -1,0 +1,136 @@
+package travel
+
+import (
+	"sort"
+	"time"
+)
+
+// Visit records the first verified visit to a distinct place.
+type Visit struct {
+	Code           string    `json:"code"`
+	FirstVisitedAt time.Time `json:"firstVisitedAt"`
+}
+
+// Badge represents an XP reward from verified visits. Sovo design page 07b: six travel badges, each worth XP by rarity. Progress
+// is derived from the same verified check-ins as the passport counts, so no
+// badge state is stored except the owner's pinned choice.
+type Badge struct {
+	ID         string     `json:"id"`
+	Rarity     string     `json:"rarity"`
+	XP         int        `json:"xp"`
+	Current    int        `json:"current"`
+	Target     int        `json:"target"`
+	Unlocked   bool       `json:"unlocked"`
+	UnlockedAt *time.Time `json:"unlockedAt,omitempty"`
+	// RulePending marks a badge whose earning rule is not approved yet; it
+	// is shown as coming soon and never unlocks. No badge uses it today.
+	RulePending bool `json:"rulePending,omitempty"`
+}
+
+// Level is the XP progression exposed in the passport summary.
+type Level struct {
+	XP        int `json:"xp"`
+	Level     int `json:"level"`
+	LevelAt   int `json:"levelAt"`
+	NextLevel int `json:"nextLevelAt,omitempty"`
+}
+
+const (
+	badgeDeparture     = "departure"
+	badgeCrossVietnam  = "cross_vietnam"
+	badgeEastAsia      = "east_asia"
+	badgeTenCountries  = "ten_countries"
+	badgeLocalFood     = "local_food"
+	badgeGlobalExplore = "global_explorer"
+)
+
+var badgeOrder = []string{badgeDeparture, badgeCrossVietnam, badgeEastAsia, badgeTenCountries, badgeLocalFood, badgeGlobalExplore}
+
+// East Asia as in the design sample (JP · KR · TW) plus the rest of the
+// region. TW resolves under CN in the bundled boundaries but stays listed for
+// operator-supplied data.
+var eastAsiaCountries = map[string]bool{"CN": true, "HK": true, "JP": true, "KP": true, "KR": true, "MN": true, "MO": true, "TW": true}
+
+// FoodTarget is the number of eligible check-ins required for the local food badge.
+const FoodTarget = 15
+
+// Level thresholds from the XP meter: Lv.1 Đồng 500 … Lv.5 Kim cương 5000.
+var levelThresholds = []int{500, 1200, 2000, 3000, 5000}
+
+// ValidBadgeID reports whether the identifier belongs to the six design badges.
+func ValidBadgeID(id string) bool {
+	for _, b := range badgeOrder {
+		if b == id {
+			return true
+		}
+	}
+	return false
+}
+
+// nthVisit returns when the n-th distinct place (1-based) was first reached.
+func nthVisit(visits []Visit, n int) *time.Time {
+	if n < 1 || len(visits) < n {
+		return nil
+	}
+	times := make([]time.Time, len(visits))
+	for i, v := range visits {
+		times[i] = v.FirstVisitedAt
+	}
+	sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+	t := times[n-1]
+	return &t
+}
+
+func countBadge(id, rarity string, xp int, visits []Visit, target int) Badge {
+	b := Badge{ID: id, Rarity: rarity, XP: xp, Current: min(len(visits), target), Target: target}
+	if at := nthVisit(visits, target); at != nil {
+		b.Unlocked, b.UnlockedAt = true, at
+	}
+	return b
+}
+
+// BadgeProgress calculates the six design badges without mutating the visits.
+func BadgeProgress(provinces, countries []Visit, foodPosts []time.Time) []Badge {
+	var eastAsia []Visit
+	for _, c := range countries {
+		if eastAsiaCountries[c.Code] {
+			eastAsia = append(eastAsia, c)
+		}
+	}
+	return []Badge{
+		countBadge(badgeDeparture, "common", 100, countries, 1),
+		countBadge(badgeCrossVietnam, "rare", 250, provinces, 10),
+		countBadge(badgeEastAsia, "epic", 500, eastAsia, 3),
+		countBadge(badgeTenCountries, "epic", 500, countries, 10),
+		foodBadge(foodPosts),
+		countBadge(badgeGlobalExplore, "legendary", 1000, countries, 25),
+	}
+}
+
+func foodBadge(posts []time.Time) Badge {
+	b := Badge{ID: badgeLocalFood, Rarity: "rare", XP: 250, Current: min(len(posts), FoodTarget), Target: FoodTarget}
+	if len(posts) >= FoodTarget {
+		at := posts[FoodTarget-1]
+		b.Unlocked, b.UnlockedAt = true, &at
+	}
+	return b
+}
+
+// LevelFor sums unlocked badge XP and applies the published level thresholds.
+func LevelFor(badges []Badge) Level {
+	out := Level{}
+	for _, b := range badges {
+		if b.Unlocked {
+			out.XP += b.XP
+		}
+	}
+	for i, at := range levelThresholds {
+		if out.XP >= at {
+			out.Level, out.LevelAt = i+1, at
+		} else {
+			out.NextLevel = at
+			break
+		}
+	}
+	return out
+}

@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	traveldomain "chatnet/cmd/feed/internal/travel"
 )
 
 func TestTravelCatalogAndBadges(t *testing.T) {
@@ -111,15 +113,15 @@ func TestTravelVisitReplayOrderIndependence(t *testing.T) {
 	first := time.Date(2024, time.February, 29, 23, 59, 59, 999999000, time.UTC)
 	next := first.Add(time.Microsecond)
 	later := first.Add(24 * time.Hour)
-	events := []travelVisit{
-		{"VN", later},
-		{"JP", next},
-		{"KR", first},
-		{"VN", first},
-		{"JP", later},
-		{"", first.Add(-time.Hour)},
+	events := []traveldomain.Visit{
+		{Code: "VN", FirstVisitedAt: later},
+		{Code: "JP", FirstVisitedAt: next},
+		{Code: "KR", FirstVisitedAt: first},
+		{Code: "VN", FirstVisitedAt: first},
+		{Code: "JP", FirstVisitedAt: later},
+		{Code: "", FirstVisitedAt: first.Add(-time.Hour)},
 	}
-	want := []travelVisit{{"KR", first}, {"VN", first}, {"JP", next}}
+	want := []traveldomain.Visit{{Code: "KR", FirstVisitedAt: first}, {Code: "VN", FirstVisitedAt: first}, {Code: "JP", FirstVisitedAt: next}}
 	orders := 0
 	var permute func(int)
 	permute = func(i int) {
