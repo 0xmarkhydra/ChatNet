@@ -16,10 +16,12 @@ import (
 // infrastructure creep back into the domain. Adapters belong outside these
 // package roots, with their own ownership and tests.
 var pureDomainImports = map[string]bool{
+	"cmp":          true,
 	"errors":       true,
 	"math":         true,
 	"math/big":     true,
 	"math/bits":    true,
+	"slices":       true,
 	"sort":         true,
 	"strconv":      true,
 	"strings":      true,

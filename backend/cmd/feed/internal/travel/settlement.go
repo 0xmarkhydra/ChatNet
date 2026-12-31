@@ -1,8 +1,9 @@
 package travel
 
 import (
+	"cmp"
 	"math/big"
-	"sort"
+	"slices"
 )
 
 // TripBalance represents one participant's net balance in minor units.
@@ -20,13 +21,30 @@ type TripTransfer struct {
 
 // NetTripBalances derives deterministic settlement transfers without mutating input.
 func NetTripBalances(balances []TripBalance) ([]TripTransfer, bool) {
-	total := new(big.Int)
-	debtors, creditors := []TripBalance{}, []TripBalance{}
+	var total, amount big.Int
+	debtorsCount, creditorsCount := 0, 0
 	for _, b := range balances {
 		if b.AmountMinor < -MaxExpenseMinor || b.AmountMinor > MaxExpenseMinor {
 			return nil, false
 		}
-		total.Add(total, big.NewInt(b.AmountMinor))
+		amount.SetInt64(b.AmountMinor)
+		total.Add(&total, &amount)
+		if b.AmountMinor < 0 {
+			debtorsCount++
+		} else if b.AmountMinor > 0 {
+			creditorsCount++
+		}
+	}
+	if total.Sign() != 0 {
+		return nil, false
+	}
+	if debtorsCount == 0 {
+		return []TripTransfer{}, true
+	}
+	// Allocate only after conservation is verified; the counts avoid slice growth.
+	debtors := make([]TripBalance, 0, debtorsCount)
+	creditors := make([]TripBalance, 0, creditorsCount)
+	for _, b := range balances {
 		if b.AmountMinor < 0 {
 			b.AmountMinor = -b.AmountMinor
 			debtors = append(debtors, b)
@@ -34,21 +52,18 @@ func NetTripBalances(balances []TripBalance) ([]TripTransfer, bool) {
 			creditors = append(creditors, b)
 		}
 	}
-	if total.Sign() != 0 {
-		return nil, false
-	}
 	// Largest amounts first; a user ID breaks ties deterministically.
 	sortBalances := func(items []TripBalance) {
-		sort.Slice(items, func(i, j int) bool {
-			if items[i].AmountMinor == items[j].AmountMinor {
-				return items[i].UserID < items[j].UserID
+		slices.SortFunc(items, func(a, b TripBalance) int {
+			if a.AmountMinor == b.AmountMinor {
+				return cmp.Compare(a.UserID, b.UserID)
 			}
-			return items[i].AmountMinor > items[j].AmountMinor
+			return cmp.Compare(b.AmountMinor, a.AmountMinor)
 		})
 	}
 	sortBalances(debtors)
 	sortBalances(creditors)
-	transfers := []TripTransfer{}
+	transfers := make([]TripTransfer, 0, debtorsCount+creditorsCount-1)
 	for i, j := 0, 0; i < len(debtors) && j < len(creditors); {
 		amount := min(debtors[i].AmountMinor, creditors[j].AmountMinor)
 		transfers = append(transfers, TripTransfer{debtors[i].UserID, creditors[j].UserID, amount})
