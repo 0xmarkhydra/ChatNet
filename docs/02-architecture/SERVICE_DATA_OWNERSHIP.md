@@ -1,10 +1,10 @@
 ---
 document_id: ARC-OWN-001
 title: Table ownership by service
-version: 1.4.0
+version: 1.5.0
 status: Draft
 owner: System Architecture
-baseline_commit: ae48682bbdd1ef0255e5c082165b355dd48cfde5
+baseline_commit: 3873d977628255d42f150b0518078ae9da6e0409
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -24,7 +24,7 @@ Scope of SOCCO-231/SOCCO-237. Audience: backend engineers, architecture reviewer
 - Every referenced table must have one logical writing owner. Code outside the owning domain must not add direct SQL writes. The [ownership guard](../../backend/internal/database/ownership_test.go) records explicit overrides and otherwise infers an owner from source access; inferential ownership and shared helpers must be reviewed before independent deployment.
 - The guard separates documented read dependencies (`crossServiceReads`) from `legacyCrossServiceWrites`. Existing write exceptions are migration debt, not permission to create a new cross-domain writer. An addition requires an approved architecture decision; remove each retired exception when its SQL write is eliminated. No blanket exemptions or widened table grants.
 - Scan runtime Go source inside the service tree, including nested domain modules. Keep fixtures and test-only SQL separate. Shared runtime SQL helpers must be explicitly attributed and reviewed by the [shared-source guard](../../backend/internal/database/ownership_shared_test.go); static scanning does not prove physical grants or actual execution.
-- The pure business-rule packages `backend/cmd/feed/internal/marketplace` and `backend/cmd/feed/internal/travel` may use only explicitly reviewed calculation dependencies. Keep HTTP handlers, persistence, session and external-service adapters outside these package roots. The [domain import guard](../../backend/cmd/feed/domain_boundaries_test.go) checks the current allowlist; review new imports explicitly rather than adding infrastructure to the pure domain. This does not imply a new service or runtime boundary.
+- The pure business-rule packages `backend/cmd/feed/internal/marketplace`, `backend/cmd/feed/internal/travel`, `backend/cmd/chat/internal/profile` and `backend/cmd/chat/internal/contacts` may use only explicitly reviewed calculation dependencies. Keep HTTP handlers, persistence, session and external-service adapters outside these package roots. The [domain import guard](../../backend/architecture/domain_boundaries_test.go) checks the shared allowlist in the backend-wide test suite; review new imports explicitly rather than adding infrastructure to the pure domain. This does not imply a new service or runtime boundary.
 - Keep transactions, identity/session controls, authorization, data invariants, idempotency, ordering and cleanup intact when relocating a write. Do not replace an atomic operation with multiple uncoordinated remote calls. Test failure, retry, concurrent changes and rollback before retiring the exception.
 - Keep the existing database and deployments during module extraction. A module owner is not automatically a new process, schema or database. New service boundaries, schema grants and migration changes require a separate reviewed compatibility plan.
 
@@ -59,6 +59,8 @@ For every family, run paired integration evidence on an isolated test database: 
 The source guard at this baseline was audited with the existing and recursive scanners. The recognized table, owner and cross-access inventory matched exactly; new tests cover runtime module traversal and separate read/write registries. No PostgreSQL grants, migration run, production topology or actual service isolation were verified. The earlier baseline citations remain historical; see the optional archive for counts and source-scan limitations.
 
 ## Change history
+
+- 1.5.0 (2026-12-31) — Centralized the pure-domain guard and included Chat Profile and Contacts; no deployment or approval change.
 
 - 1.4.0 (2026-12-31) — Established proposed owner contract acceptance criteria for each legacy write family; implementation approval and integration evidence remain pending.
 

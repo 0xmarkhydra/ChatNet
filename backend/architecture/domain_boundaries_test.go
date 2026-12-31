@@ -1,4 +1,4 @@
-package main
+package architecture
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 // adapters. New dependencies are reviewed explicitly rather than letting
 // infrastructure creep back into the domain. Adapters belong outside these
 // package roots, with their own ownership and tests.
-var feedDomainImports = map[string]bool{
+var pureDomainImports = map[string]bool{
 	"errors":       true,
 	"math":         true,
 	"math/big":     true,
@@ -26,7 +26,7 @@ var feedDomainImports = map[string]bool{
 	"unicode/utf8": true,
 }
 
-func checkFeedDomainImports(filename string, source any) error {
+func checkPureDomainImports(filename string, source any) error {
 	file, err := parser.ParseFile(token.NewFileSet(), filename, source, parser.ImportsOnly)
 	if err != nil {
 		return err
@@ -36,17 +36,19 @@ func checkFeedDomainImports(filename string, source any) error {
 		if err != nil {
 			return err
 		}
-		if !feedDomainImports[path] {
+		if !pureDomainImports[path] {
 			return fmt.Errorf("%s: domain dependency %q requires explicit review; keep infrastructure outside business rules", filename, path)
 		}
 	}
 	return nil
 }
 
-func TestFeedDomainPackagesHaveNoInfrastructureImports(t *testing.T) {
-	for _, name := range []string{"marketplace", "travel"} {
-		t.Run(name, func(t *testing.T) {
-			dir := filepath.Join("internal", name)
+func TestPureDomainPackagesHaveNoInfrastructureImports(t *testing.T) {
+	for _, module := range []struct{ service, domain string }{
+		{"feed", "marketplace"}, {"feed", "travel"}, {"chat", "profile"}, {"chat", "contacts"},
+	} {
+		t.Run(module.service+"/"+module.domain, func(t *testing.T) {
+			dir := filepath.Join("..", "cmd", module.service, "internal", module.domain)
 			entries, err := os.ReadDir(dir)
 			if err != nil {
 				t.Fatal(err)
@@ -57,7 +59,7 @@ func TestFeedDomainPackagesHaveNoInfrastructureImports(t *testing.T) {
 					continue
 				}
 				count++
-				if err := checkFeedDomainImports(filepath.Join(dir, entry.Name()), nil); err != nil {
+				if err := checkPureDomainImports(filepath.Join(dir, entry.Name()), nil); err != nil {
 					t.Error(err)
 				}
 			}
@@ -68,7 +70,7 @@ func TestFeedDomainPackagesHaveNoInfrastructureImports(t *testing.T) {
 	}
 }
 
-func TestFeedDomainImportGuard(t *testing.T) {
+func TestPureDomainImportGuard(t *testing.T) {
 	for _, tc := range []struct {
 		name, source string
 		wantError    bool
@@ -83,7 +85,7 @@ func TestFeedDomainImportGuard(t *testing.T) {
 		{"invalid source", "package fixture; import", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := checkFeedDomainImports("fixture.go", tc.source); (err != nil) != tc.wantError {
+			if err := checkPureDomainImports("fixture.go", tc.source); (err != nil) != tc.wantError {
 				t.Fatalf("error=%v, want error=%v", err, tc.wantError)
 			}
 		})
