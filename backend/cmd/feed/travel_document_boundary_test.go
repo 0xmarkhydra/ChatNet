@@ -335,3 +335,37 @@ func FuzzDocumentMetadataAndUpload(f *testing.F) {
 		}
 	})
 }
+
+func BenchmarkDocumentMetadataRead(b *testing.B) {
+	for _, size := range []string{"short", "unicode", "multipart"} {
+		b.Run(size, func(b *testing.B) {
+			name := "Synthetic travel ticket"
+			code := "FIXTURE"
+			if size != "short" {
+				name = strings.Repeat("ề", 120)
+				code = strings.Repeat("đ", 120)
+			}
+			raw, err := json.Marshal(travelDocumentInput{
+				Kind: "ticket", Name: name, BookingCode: code,
+			})
+			if err != nil {
+				b.Fatal(err)
+			}
+			contentType := "application/json"
+			if size == "multipart" {
+				raw, contentType = documentTestMultipart(b, documentTestPart{"metadata", "", raw})
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(raw))
+				req.Header.Set("Content-Type", contentType)
+				w := httptest.NewRecorder()
+				in, file, ok := readTravelDocumentInput(w, req)
+				if !ok || file != nil || in.Name != name || in.BookingCode != code || in.Kind != "ticket" {
+					b.Fatal("synthetic document metadata did not round trip")
+				}
+			}
+		})
+	}
+}
