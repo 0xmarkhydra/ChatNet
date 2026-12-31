@@ -19,6 +19,7 @@ var pureDomainImports = map[string]bool{
 	"errors":       true,
 	"math":         true,
 	"math/big":     true,
+	"math/bits":    true,
 	"sort":         true,
 	"strconv":      true,
 	"strings":      true,

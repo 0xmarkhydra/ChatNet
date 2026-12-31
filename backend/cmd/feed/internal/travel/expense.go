@@ -2,7 +2,7 @@
 package travel
 
 import (
-	"math/big"
+	"math/bits"
 	"sort"
 	"strings"
 	"time"
@@ -105,9 +105,11 @@ func NormalizeExpense(input *ExpenseInput) ([]ExpenseShare, bool) {
 		if shares[i].Parts != nil {
 			weight = *shares[i].Parts
 		}
-		value := new(big.Int).Mul(big.NewInt(input.AmountMinor), big.NewInt(weight))
-		value.Quo(value, big.NewInt(total))
-		shares[i].AmountMinor = value.Int64()
+		// The validated amount and weight are positive, and weight <= total.
+		// The exact quotient is <= AmountMinor, so Div64 cannot overflow.
+		hi, lo := bits.Mul64(uint64(input.AmountMinor), uint64(weight))
+		quotient, _ := bits.Div64(hi, lo, uint64(total))
+		shares[i].AmountMinor = int64(quotient)
 		assigned += shares[i].AmountMinor
 	}
 	for i := int64(0); i < input.AmountMinor-assigned; i++ {
