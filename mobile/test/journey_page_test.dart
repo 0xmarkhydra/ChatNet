@@ -190,6 +190,62 @@ void main() {
     expect(albums.last.cover['kind'], 'image');
   });
 
+  test('album metadata stays with the first item, even when undated', () {
+    final first = <String, dynamic>{
+      'postId': 0,
+      'memoryId': 'ignored',
+      'place': '  First  ',
+      'createdAt': 'invalid',
+      'kind': 'video',
+    };
+    final second = <String, dynamic>{
+      'postId': '0',
+      'place': 'Later',
+      'createdAt': '2026-12-31',
+      'kind': 'image',
+    };
+    final albums = journeyAlbums([
+      first,
+      {'createdAt': '2026-12-31', 'place': 'No identity'},
+      {'memoryId': 'same', 'createdAt': '1970-01-01T00:00:00Z'},
+      second,
+      {'memoryId': 'dated', 'createdAt': '2026-12-01T00:00:00Z'},
+    ]);
+    expect(albums.map((a) => a.key), ['memory:dated', 'memory:same', 'post:0']);
+    final grouped = albums.last;
+    expect(grouped.place, 'First');
+    expect(grouped.date, isNull);
+    expect(grouped.media, [first, second]);
+    expect(grouped.cover, same(second));
+    expect(grouped.media.first, same(first));
+    expect(first['place'], '  First  ');
+  });
+
+  test('album grouping preserves media order across 1000 groups', () {
+    final media = List.generate(
+      8000,
+      (i) => <String, dynamic>{
+        'postId': i % 1000,
+        'kind': i < 1000 ? 'video' : 'image',
+        'place': 'Place ${i % 1000}',
+        'createdAt': i < 1000 ? '2026-12-01' : '2026-12-31',
+        'id': i,
+      },
+    );
+    final albums = journeyAlbums(media);
+    expect(albums, hasLength(1000));
+    final keys = List.generate(1000, (i) => 'post:$i')..sort();
+    expect(albums.map((a) => a.key), keys);
+    for (final a in albums) {
+      final id = a.media.first['id'] as int;
+      expect(a.media.map((m) => m['id']), [
+        for (var i = 0; i < 8; i++) id + i * 1000,
+      ]);
+      expect(a.date, DateTime.parse('2026-12-01'));
+      expect(a.cover, same(media[id + 1000]));
+    }
+  });
+
   test('next stop does not use past stops or depend on API order', () {
     final rows = upcomingJourneyStages([
       {'id': 'later', 'day': '2026-12-22'},

@@ -60,14 +60,17 @@ class JourneyAlbum {
 List<JourneyAlbum> journeyAlbums(List<Json> media) {
   final groups = <String, JourneyAlbum>{};
   for (final item in media) {
-    final place = (item['place'] ?? '').toString().trim();
-    final date = DateTime.tryParse((item['createdAt'] ?? '').toString());
     final post = item['postId'];
     final memory = item['memoryId'];
     if (post == null && memory == null) continue;
     // Saved uploads have individual IDs, not an album ID. Keep their identity.
     final key = post != null ? 'post:$post' : 'memory:$memory';
-    (groups[key] ??= JourneyAlbum(key, place, date, [])).media.add(item);
+    (groups[key] ??= JourneyAlbum(
+      key,
+      (item['place'] ?? '').toString().trim(),
+      DateTime.tryParse((item['createdAt'] ?? '').toString()),
+      [],
+    )).media.add(item);
   }
   final albums = groups.values.toList();
   final oldest = DateTime.fromMillisecondsSinceEpoch(0);
