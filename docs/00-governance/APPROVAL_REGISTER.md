@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.21
+version: 1.1.22
 status: Draft
 owner: Engineering Governance
 baseline_commit: a4d8a94e1c583b7a14ffa3b5d0e1666eb9455af8
@@ -75,6 +75,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-DOC-001 | [Document Control](../00-governance/DOCUMENT_CONTROL.md) | 2.0.2 | Engineering Governance | | | Draft; structural metadata gate documented |
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.4 | Documentation Workstream | | | Historical mutation reports and active rule reference; review pending |
+| GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.5 | Documentation Workstream | | | Archived API verification evidence; review pending |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
 | GOV-ARC-LEG-001 | [Historical document index](../archive/README.md) | 1.0.2 | Engineering Governance | | | Archive scope clarified; review pending |
 | GOV-ARC-LEG-001 | [Historical document index](../archive/README.md) | 1.0.3 | Engineering Governance | | | |
@@ -85,6 +86,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.19 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.20 | Engineering Governance | | | Draft, review pending |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.21 | Engineering Governance | | | Draft; document policy revision registered |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.22 | Engineering Governance | | | Draft; API governance and archive register revisions listed |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -103,6 +105,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | API-CAT-001 | [ChatNet HTTP API Catalog](../03-interfaces/API_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
 | API-CAT-001 | [ChatNet HTTP API Catalog](../03-interfaces/API_CATALOG.md) | 1.2.1 | Backend Engineering | | | |
 | API-GOV-001 | [ChatNet API and Event Contract Governance](../03-interfaces/CONTRACT_GOVERNANCE.md) | 1.3.1 | API Architecture | | | |
+| API-GOV-001 | [ChatNet API and Event Contract Governance](../03-interfaces/CONTRACT_GOVERNANCE.md) | 1.4.0 | API Architecture | | | Draft; archived historical evidence and documented static checks |
 | API-DATA-001 | [Normalized Data Contract Standard](../03-interfaces/DATA_CONTRACT_STANDARD.md) | 0.2.0 | API Architecture | kidounguyen25, project owner (approval delegated in the project chat) | 2026-12-30 | Approved. Replaces DATA_STANDARDS and ENTITY_DATA_BA from PR #633. Implementation status of each item is unchanged. |
 | ARC-DIAG-001 | [ChatNet Architecture Diagrams](../02-architecture/ARCHITECTURE_DIAGRAMS.md) | 1.0.2 | System Architecture | | | New |
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
@@ -190,6 +193,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.22 (2026-12-31) — Registered draft API governance and legacy evidence register revisions; prior approval records unchanged.
 
 - 1.1.21 (2026-12-31) — Registered the draft document-control gate revision; prior approval records unchanged.
 

@@ -1,7 +1,7 @@
 ---
 document_id: GOV-LEG-001
 title: Legacy Document Register
-version: 1.1.4
+version: 1.1.5
 status: Draft
 owner: Documentation Workstream
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
@@ -92,6 +92,7 @@ Each entry below is a **retained evidence record, original content and baseline 
 
 | Record | Reason for retention |
 |---|---|
+| [API contract verification history](../archive/quality/API_CONTRACT_VERIFICATION_HISTORY.md) | Dated schema, route, gateway and event verification evidence from API-GOV-001 v1.3.1; current rules remain in [contract governance](../03-interfaces/CONTRACT_GOVERNANCE.md). |
 | [SOCCO_247_BASELINE_20261220](../archive/security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
 | [SOCCO_129_DESKTOP_SMOKE_20261220](../archive/quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
 | [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../archive/quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
@@ -103,6 +104,8 @@ Each entry below is a **retained evidence record, original content and baseline 
 The [historical documentation audit](../archive/quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
 
 ## Change history
+
+- 1.1.5 (2026-12-31) — Registered archived API contract verification history; retained original evidence checkpoints.
 
 - 1.1.4 (2026-12-31) — Registered historical mutation reviews and the active rule successor; retained document approval and baseline.
 
