@@ -48,12 +48,13 @@ async function mountContacts() {
     throw new Error("Unexpected fixture request: " + path);
   };
   let refresh!: () => Promise<void>;
+  let commits = 0;
   function Probe() {
     const data = useContactData({
       session, sessionRef, apiFetch, setStatus: () => {}, setNotice: () => {},
     } as AppDataContext);
-    useLayoutEffect(() => { refresh = data.refreshFriendConnections; });
-    return <span>{data.friends.map(friend => friend.id + ":" + friend.online).join(",")}</span>;
+    useLayoutEffect(() => { refresh = data.refreshFriendConnections; commits++; });
+    return <span data-metadata={JSON.stringify(data.contactMetadata)}>{data.friends.map(friend => friend.id + ":" + friend.online).join(",")}</span>;
   }
   async function renderSession() {
     await act(async () => root.render(
@@ -63,11 +64,12 @@ async function mountContacts() {
   }
   await renderSession();
   expect(host.textContent).toBe("4:false");
-  function event() {
+  function sendUpdate(update: Record<string, unknown>) {
     window.dispatchEvent(new CustomEvent("chatnet:realtime-update", {
-      detail: { sessionId: session.sessionId, data: JSON.stringify({ type: "presence.changed" }) },
+      detail: { sessionId: session.sessionId, data: JSON.stringify(update) },
     }));
   }
+  function event() { sendUpdate({ type: "presence.changed" }); }
   let mounted = true;
   async function unmount() {
     if (!mounted) return;
@@ -88,7 +90,7 @@ async function mountContacts() {
     await renderSession();
     previousStore.dispose();
   }
-  return { host, calls, event, switchSession, unmount, dispose };
+  return { host, calls, event, sendUpdate, switchSession, unmount, dispose, commitCount: () => commits };
 }
 
 it.each([1, 20, 100, 1000])("coalesces %i presence events while a read is pending", async (count) => {
@@ -170,6 +172,63 @@ it("ignores late presence results when the original session is revisited", async
     await act(async () => fixture.calls[0].resolve(presence(false)));
     expect(fixture.host.textContent).toBe("4:true");
     expect(fixture.calls).toHaveLength(2);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("identical presence responses do not republish the unchanged projection", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    expect(fixture.host.textContent).toBe("4:true");
+    const before = fixture.commitCount();
+    for (let i = 0; i < 10; i++) {
+      await act(async () => fixture.event());
+      await act(async () => fixture.calls[i + 1].resolve(presence(true)));
+    }
+    expect(fixture.calls).toHaveLength(11);
+    expect(fixture.host.textContent).toBe("4:true");
+    expect(fixture.commitCount()).toBe(before);
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[11].resolve(presence(false)));
+    expect(fixture.host.textContent).toBe("4:false");
+    expect(fixture.commitCount()).toBeGreaterThan(before);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("presence completion preserves newer metadata and does not restore removed contacts", async () => {
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.event());
+    await act(async () => fixture.sendUpdate({
+      type: "contacts.changed", revision: 2, entities: {
+        schema: "chatnet.entities.v1",
+        object: {contact: {4: {id: 4, version: 3, nickname: "Updated", note: "Note", favorite: true}}},
+        changes: {"contact:all": {append: []}}, meta: {revisions: {"contact:all": 2}},
+      },
+    }));
+    const metadata = fixture.host.querySelector("span")!.getAttribute("data-metadata");
+    expect(JSON.parse(metadata!)[4]).toEqual({nickname: "Updated", note: "Note", favorite: true});
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    expect(fixture.host.textContent).toBe("4:true");
+    expect(fixture.host.querySelector("span")!.getAttribute("data-metadata")).toBe(metadata);
+
+    await act(async () => fixture.event());
+    await act(async () => fixture.sendUpdate({
+      type: "contacts.changed", revision: 3, entities: {
+        schema: "chatnet.entities.v1", object: {}, has: {"contact:all": []},
+        removed: {contact: [{id: 4, version: 4}]}, meta: {revisions: {"contact:all": 3}},
+      },
+    }));
+    expect(fixture.host.textContent).toBe("");
+    expect(fixture.host.querySelector("span")!.getAttribute("data-metadata")).toBe("{}");
+    await act(async () => fixture.calls[1].resolve(presence(false)));
+    expect(fixture.host.textContent).toBe("");
+    expect(fixture.host.querySelector("span")!.getAttribute("data-metadata")).toBe("{}");
   } finally {
     await fixture.dispose();
   }

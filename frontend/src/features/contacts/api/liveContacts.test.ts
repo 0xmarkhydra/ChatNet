@@ -72,3 +72,60 @@ describe('live contacts', () => {
     expect(fetch.mock.calls[1][0]).toContain('since=1')
   })
 })
+
+it('reports actual presence changes and preserves contact projection metadata', async () => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  try {
+    const response = {...page(1, [1, 2]), object: {user: {1: user(1), 2: user(2)}, contact: {1: contact(1, 2, 'Alias'), 2: contact(2, 2)}}}
+    expect(await live.sync(vi.fn().mockResolvedValue(Response.json(response)), new AbortController().signal)).toBe(true)
+    const initial = [{id: 1, online: true}, {id: 2, online: false, offlineSince: 42}]
+    expect(live.updatePresence(initial)).toBe(true)
+    expect(live.updatePresence(initial.map(row => ({...row})))).toBe(false)
+    expect(live.updatePresence([])).toBe(false)
+    expect(live.updatePresence([{id: 1, online: 'invalid'}, {id: NaN, online: true}])).toBe(false)
+    expect(live.updatePresence([{id: 2, online: false, offlineSince: 43}])).toBe(true)
+    expect(live.updatePresence([{id: 2, online: false}])).toBe(true)
+    expect(live.updatePresence([{id: 2, online: false}])).toBe(false)
+    expect(live.updatePresence([{id: 1, online: false}, {id: 2, online: true}])).toBe(true)
+    const projection = live.project()
+    expect(projection.friends.map(row => [row.id, row.online])).toEqual([[1, false], [2, true]])
+    expect(projection.metadata[1].nickname).toBe('Alias')
+    expect(store.getRevision(key)).toBe(1)
+  } finally { store.dispose() }
+})
+
+it('owns short-lived presence records without changing received event objects', async () => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  try {
+    await live.sync(vi.fn().mockResolvedValue(Response.json(page(1, [1]))), new AbortController().signal)
+    const state = Object.freeze({ online: true, offlineSince: 42 })
+    expect(live.receive({ type: 'contacts.changed', revision: 2, entities: {
+      schema: 'chatnet.entities.v1', object: {}, changes: { [key]: { append: [] } },
+      state: { 'presence:1': state }, meta: { revisions: { [key]: 2 } },
+    } })).toBe(true)
+    expect(live.project().friends[0].online).toBe(true)
+    expect(live.updatePresence([{ id: 1, online: false }])).toBe(true)
+    expect(live.project().friends[0].online).toBe(false)
+    expect(state).toEqual({ online: true, offlineSince: 42 })
+    expect(store.getRevision(key)).toBe(2)
+  } finally { store.dispose() }
+})
+
+it('updates only visible presence fields and shares unchanged rows', async () => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  try {
+    await live.sync(vi.fn().mockResolvedValue(Response.json(page(1, [2, 1]))), new AbortController().signal)
+    const initial = live.project()
+    expect(live.projectPresence(initial.friends)).toBe(initial.friends)
+    live.updatePresence([{id: 1, online: true}, {id: 99, online: true}])
+    const updated = live.projectPresence(initial.friends)
+    expect(updated.map(row => [row.id, row.online])).toEqual([[2, false], [1, true]])
+    expect(updated[0]).toBe(initial.friends[0])
+    expect(updated[1]).not.toBe(initial.friends[1])
+    expect(initial.friends[1].online).toBe(false)
+    expect(updated[1]).toEqual({...initial.friends[1], online: true})
+    expect(live.projectPresence(updated)).toBe(updated)
+    expect(store.getRevision(key)).toBe(1)
+    expect(live.project().metadata).toEqual(initial.metadata)
+  } finally { store.dispose() }
+})

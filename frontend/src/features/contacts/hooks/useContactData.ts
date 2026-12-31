@@ -157,8 +157,7 @@ export function useContactData({
         if (!response.ok) return
         const friends: unknown = await response.json()
         if (!isCurrent() || !Array.isArray(friends)) return
-        live.updatePresence(friends)
-        publishLive()
+        if (live.updatePresence(friends)) setFriends(current => live.projectPresence(current))
       } catch {
         // A failed presence read must not discard the current contacts.
       } finally {
@@ -200,7 +199,7 @@ export function useContactData({
       window.removeEventListener('chatnet:realtime-update', onUpdate)
       window.removeEventListener('chatnet:sse-reconnected', onReconnect)
     }
-  }, [live, scope, sessionRef, entityStore, apiFetch, publishLive, refreshRef])
+  }, [live, scope, sessionRef, entityStore, apiFetch, publishLive, setFriends, refreshRef])
 
   return {
     friends,

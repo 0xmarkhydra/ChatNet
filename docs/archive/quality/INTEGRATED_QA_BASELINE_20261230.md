@@ -107,6 +107,15 @@ The integration includes `2ce0eccd`, which ignores superseded market reads and t
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
 
+## Contacts presence projection recheck
+
+The integration includes `f9bc3a2b`. Presence updates preserve unchanged contact rows and avoid rebuilding contact metadata.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web | PASS | Lint, localization, architecture, design system and Contacts checks passed. The full unit suite passed. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+
 ## Discover map marker integration recheck
 
 The C implementation already contained the marker anchor fix from `dbd64a8f`. The existing Chrome fixture passed 91 samples with a maximum drift below one pixel. The fixture blocks external requests.
