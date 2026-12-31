@@ -129,3 +129,14 @@ The integration includes `6e7b082f`, which separates market snapshot reads from 
 | Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,515 tests. |
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
+## Contacts catch-up and mobile checkout integration recheck
+
+The integration includes `9e5b4d18` and `44442b61`. Contacts schedules a further read only for an observed newer revision. Mobile retains checkout identity and sends the original cart signature.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web | PASS | Lint, localization, architecture, design system and Contacts checks passed. 2,021 tests passed in 478 files. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+| Flutter | PASS | 1,535 tests passed. Analyze reported 506 info findings and no errors or warnings. Six mobile policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |

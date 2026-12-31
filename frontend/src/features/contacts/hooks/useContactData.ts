@@ -37,7 +37,7 @@ export function useContactData({
     setContactMetadata(metadata)
   }, [live, setFriends, setContactMetadata])
 
-  const friendSyncFlight = useRef<{ sessionId: string; revision: number; promise: Promise<void> } | null>(null)
+  const friendSyncFlight = useRef<{ sessionId: string; revision: number; promise: Promise<void>; pendingRevision?: number } | null>(null)
   const friendSyncAbort = useRef<AbortController | null>(null)
   useEffect(() => () => {
     friendSyncAbort.current?.abort()
@@ -62,10 +62,23 @@ export function useContactData({
     const active = friendSyncFlight.current
     if (active?.sessionId === sessionId && active.revision === friendSyncRequest.current) return active.promise
     const promise = fetchFriendConnections()
-    const flight = { sessionId, revision: friendSyncRequest.current, promise }
+    const flight: NonNullable<typeof friendSyncFlight.current> = { sessionId, revision: friendSyncRequest.current, promise }
     friendSyncFlight.current = flight
     try { await promise }
-    finally { if (friendSyncFlight.current === flight) friendSyncFlight.current = null }
+    finally {
+      if (friendSyncFlight.current === flight) {
+        friendSyncFlight.current = null
+        const appliedRevision = entityStore?.getRevision('contact:all')
+        // A gap received during this flight may still be ahead of its catch-up response.
+        // Only an observed newer event can schedule another read; no automatic retry loop.
+        if (flight.pendingRevision !== undefined && appliedRevision !== undefined &&
+          flight.pendingRevision > appliedRevision && entityStore && !entityStore.isClosed &&
+          sessionRef.current?.sessionId === sessionId && flight.revision === friendSyncRequest.current &&
+          !friendSyncAbort.current?.signal.aborted) {
+          void refreshRef.current()
+        }
+      }
+    }
   }
   async function fetchFriendConnections() {
     const sessionId = session?.sessionId
@@ -164,7 +177,15 @@ export function useContactData({
       try { update = JSON.parse(detail.data) as Record<string, unknown> } catch { return }
       if (update.type === 'contacts.changed' || update.type === 'contacts.resync') {
         if (live.receive(update)) publishLive()
-        else if (entityStore?.getRevision('contact:all') !== undefined) void refreshRef.current()
+        else if (entityStore.getRevision('contact:all') !== undefined) {
+          const active = friendSyncFlight.current
+          const revision = update.revision
+          if (active?.sessionId === scope && active.revision === friendSyncRequest.current &&
+            typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0) {
+            active.pendingRevision = Math.max(active.pendingRevision ?? 0, revision)
+          }
+          void refreshRef.current()
+        }
       } else if (update.type === 'presence.changed') {
         void refreshPresence()
       }
