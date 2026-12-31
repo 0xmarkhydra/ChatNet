@@ -1,7 +1,8 @@
 package travel
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"time"
 )
 
@@ -17,11 +18,11 @@ func VisitList(m map[string]time.Time) []Visit {
 	for code, t := range m {
 		out = append(out, Visit{Code: code, FirstVisitedAt: t})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].FirstVisitedAt.Equal(out[j].FirstVisitedAt) {
-			return out[i].Code < out[j].Code
+	slices.SortFunc(out, func(a, b Visit) int {
+		if byTime := a.FirstVisitedAt.Compare(b.FirstVisitedAt); byTime != 0 {
+			return byTime
 		}
-		return out[i].FirstVisitedAt.Before(out[j].FirstVisitedAt)
+		return cmp.Compare(a.Code, b.Code)
 	})
 	return out
 }

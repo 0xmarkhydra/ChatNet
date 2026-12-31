@@ -1,7 +1,11 @@
 package travel
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 )
@@ -66,5 +70,41 @@ func TestTravelVisitReplayOrderIndependence(t *testing.T) {
 	}
 	if got := VisitList(nil); got == nil || len(got) != 0 {
 		t.Fatalf("empty passport must have an empty list: %#v", got)
+	}
+}
+
+func TestVisitListSortParity(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	zones := []*time.Location{time.UTC, time.FixedZone("UTC+7", 7*3600), time.FixedZone("UTC-5", -5*3600)}
+	for _, n := range []int{0, 1, 34, 200} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			for rotation := 0; rotation < 12; rotation++ {
+				input := make(map[string]time.Time, n)
+				for i := 0; i < n; i++ {
+					input[fmt.Sprintf("synthetic-%03d", i)] = base.Add(time.Duration((i+rotation)%max(1, n/4)) * time.Hour).In(zones[(i+rotation)%len(zones)])
+				}
+				before := maps.Clone(input)
+				// Independent previous comparator, including equal instants with different offsets.
+				want := make([]Visit, 0, len(input))
+				for code, at := range input {
+					want = append(want, Visit{Code: code, FirstVisitedAt: at})
+				}
+				sort.Slice(want, func(i, j int) bool {
+					if want[i].FirstVisitedAt.Equal(want[j].FirstVisitedAt) {
+						return want[i].Code < want[j].Code
+					}
+					return want[i].FirstVisitedAt.Before(want[j].FirstVisitedAt)
+				})
+				got := VisitList(input)
+				gotJSON, gotErr := json.Marshal(got)
+				wantJSON, wantErr := json.Marshal(want)
+				if gotErr != nil || wantErr != nil || string(gotJSON) != string(wantJSON) {
+					t.Fatalf("rotation %d: got %s (%v), want %s (%v)", rotation, gotJSON, gotErr, wantJSON, wantErr)
+				}
+				if !reflect.DeepEqual(input, before) {
+					t.Fatal("visit list changed the input map")
+				}
+			}
+		})
 	}
 }
