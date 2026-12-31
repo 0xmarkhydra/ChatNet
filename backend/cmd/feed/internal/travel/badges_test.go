@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -207,6 +208,76 @@ func TestLegacyPassportBadgeThresholds(t *testing.T) {
 			got := LegacyBadgeIDs(tc.provinces, tc.countries, tc.trips, tc.provinceTotal)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("legacy badge ids = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBadgeProgressSharedSortParity(t *testing.T) {
+	// Independent reference of the previous per-badge sorting rule.
+	reference := func(id, rarity string, xp int, visits []Visit, target int) Badge {
+		b := Badge{ID: id, Rarity: rarity, XP: xp, Current: min(len(visits), target), Target: target}
+		if len(visits) >= target {
+			times := make([]time.Time, len(visits))
+			for i, visit := range visits {
+				times[i] = visit.FirstVisitedAt
+			}
+			sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+			at := times[target-1]
+			b.Unlocked, b.UnlockedAt = true, &at
+		}
+		return b
+	}
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	zones := []*time.Location{time.UTC, time.FixedZone("UTC+7", 7*3600), time.FixedZone("UTC-5", -5*3600)}
+	east := []string{"JP", "KR", "TW", "CN", "MN", "HK", "KP", "MO"}
+	for _, n := range []int{0, 1, 9, 10, 24, 25, 100, 200} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			for rotation := 0; rotation < 12; rotation++ {
+				countries := make([]Visit, n)
+				for i := range countries {
+					code := fmt.Sprintf("synthetic-%03d", i)
+					if i < len(east) {
+						code = east[i]
+					}
+					// Equal instants with distinct offsets and deliberately unsorted order.
+					at := base.Add(time.Duration((i*37+rotation)%max(1, n/2)) * time.Hour).In(zones[(i+rotation)%len(zones)])
+					countries[i] = Visit{Code: code, FirstVisitedAt: at}
+				}
+				provinces := make([]Visit, min(n, 34))
+				for i := range provinces {
+					provinces[i] = Visit{Code: fmt.Sprint(i), FirstVisitedAt: base.Add(time.Duration(len(provinces)-i) * time.Hour)}
+				}
+				food := make([]time.Time, min(n, 15))
+				for i := range food {
+					food[i] = base.Add(time.Duration(i) * time.Hour)
+				}
+				beforeCountries := append([]Visit{}, countries...)
+				beforeProvinces := append([]Visit{}, provinces...)
+				beforeFood := append([]time.Time{}, food...)
+				var eastVisits []Visit
+				for _, visit := range countries {
+					if eastAsiaCountries[visit.Code] {
+						eastVisits = append(eastVisits, visit)
+					}
+				}
+				want := []Badge{
+					reference("departure", "common", 100, countries, 1),
+					reference("cross_vietnam", "rare", 250, provinces, 10),
+					reference("east_asia", "epic", 500, eastVisits, 3),
+					reference("ten_countries", "epic", 500, countries, 10),
+					foodBadge(food), // unchanged by this optimization
+					reference("global_explorer", "legendary", 1000, countries, 25),
+				}
+				got := BadgeProgress(provinces, countries, food)
+				gotJSON, gotErr := json.Marshal(got)
+				wantJSON, wantErr := json.Marshal(want)
+				if gotErr != nil || wantErr != nil || string(gotJSON) != string(wantJSON) {
+					t.Fatalf("rotation %d: got %s (%v), want %s (%v)", rotation, gotJSON, gotErr, wantJSON, wantErr)
+				}
+				if !reflect.DeepEqual(countries, beforeCountries) || !reflect.DeepEqual(provinces, beforeProvinces) || !reflect.DeepEqual(food, beforeFood) {
+					t.Fatal("badge calculation mutated its input")
+				}
 			}
 		})
 	}

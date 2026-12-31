@@ -61,9 +61,9 @@ func ValidBadgeID(id string) bool {
 	return false
 }
 
-// nthVisit returns when the n-th distinct place (1-based) was first reached.
-func nthVisit(visits []Visit, n int) *time.Time {
-	if n < 1 || len(visits) < n {
+// sortedVisitTimes copies and sorts visits only when a badge can unlock.
+func sortedVisitTimes(visits []Visit, minCount int) []time.Time {
+	if minCount < 1 || len(visits) < minCount {
 		return nil
 	}
 	times := make([]time.Time, len(visits))
@@ -71,14 +71,14 @@ func nthVisit(visits []Visit, n int) *time.Time {
 		times[i] = v.FirstVisitedAt
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
-	t := times[n-1]
-	return &t
+	return times
 }
 
-func countBadge(id, rarity string, xp int, visits []Visit, target int) Badge {
-	b := Badge{ID: id, Rarity: rarity, XP: xp, Current: min(len(visits), target), Target: target}
-	if at := nthVisit(visits, target); at != nil {
-		b.Unlocked, b.UnlockedAt = true, at
+func countBadge(id, rarity string, xp, count, target int, times []time.Time) Badge {
+	b := Badge{ID: id, Rarity: rarity, XP: xp, Current: min(count, target), Target: target}
+	if target > 0 && len(times) >= target {
+		at := times[target-1]
+		b.Unlocked, b.UnlockedAt = true, &at
 	}
 	return b
 }
@@ -91,13 +91,15 @@ func BadgeProgress(provinces, countries []Visit, foodPosts []time.Time) []Badge 
 			eastAsia = append(eastAsia, c)
 		}
 	}
+	// Three badges use the same country order; sort that copy once.
+	countryTimes := sortedVisitTimes(countries, 1)
 	return []Badge{
-		countBadge(badgeDeparture, "common", 100, countries, 1),
-		countBadge(badgeCrossVietnam, "rare", 250, provinces, 10),
-		countBadge(badgeEastAsia, "epic", 500, eastAsia, 3),
-		countBadge(badgeTenCountries, "epic", 500, countries, 10),
+		countBadge(badgeDeparture, "common", 100, len(countries), 1, countryTimes),
+		countBadge(badgeCrossVietnam, "rare", 250, len(provinces), 10, sortedVisitTimes(provinces, 10)),
+		countBadge(badgeEastAsia, "epic", 500, len(eastAsia), 3, sortedVisitTimes(eastAsia, 3)),
+		countBadge(badgeTenCountries, "epic", 500, len(countries), 10, countryTimes),
 		foodBadge(foodPosts),
-		countBadge(badgeGlobalExplore, "legendary", 1000, countries, 25),
+		countBadge(badgeGlobalExplore, "legendary", 1000, len(countries), 25, countryTimes),
 	}
 }
 
