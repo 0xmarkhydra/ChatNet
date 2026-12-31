@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -16,8 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var mentionUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
-
 func cutMentionLine(content string) (line, rest string) {
 	line, rest, hasLF := strings.Cut(content, "\n")
 	if hasLF {
@@ -25,6 +22,20 @@ func cutMentionLine(content string) (line, rest string) {
 		line = strings.TrimSuffix(line, "\r")
 	}
 	return line, rest
+}
+
+// validMentionUsername preserves the existing 1–64 character ASCII tag format.
+func validMentionUsername(value string) bool {
+	if len(value) < 1 || len(value) > 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // Only the explicit, serialized tag line at the start of a post produces
@@ -46,7 +57,7 @@ func taggedUsernames(content string) []string {
 	result := make([]string, 0, count)
 	for item := range strings.SplitSeq(raw, ",") {
 		item = strings.TrimSpace(item)
-		if !strings.HasPrefix(item, "@") || !mentionUsernamePattern.MatchString(item[1:]) {
+		if !strings.HasPrefix(item, "@") || !validMentionUsername(item[1:]) {
 			return nil
 		}
 		username := strings.ToLower(item[1:])
