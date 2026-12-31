@@ -105,16 +105,34 @@ extension _ExploreData on _ExploreScreenState {
     }
   }
 
-  Future<void> _loadRelationships() => _pendingRelationships ??=
-      _fetchRelationships().whenComplete(() => _pendingRelationships = null);
+  Future<void> _loadRelationships({bool afterMutation = false}) {
+    final pending = _pendingRelationships;
+    if (!afterMutation && pending != null) return pending;
+    // A read started before a write acknowledgment cannot reconcile it.
+    final revision = ++_relationshipReadRevision;
+    final read = _fetchRelationships(revision);
+    _pendingRelationships = read;
+    return read.whenComplete(() {
+      if (identical(_pendingRelationships, read)) {
+        _pendingRelationships = null;
+      }
+    });
+  }
 
-  Future<void> _fetchRelationships() async {
+  Future<void> _fetchRelationships(int revision) async {
+    final api = widget.api;
+    final generation = api.generation;
     try {
       final responses = await Future.wait([
-        widget.api.request('GET', '/api/friends'),
-        widget.api.request('GET', '/api/friends/requests'),
+        api.request('GET', '/api/friends'),
+        api.request('GET', '/api/friends/requests'),
       ]);
-      if (!mounted) return;
+      if (!mounted ||
+          revision != _relationshipReadRevision ||
+          !identical(widget.api, api) ||
+          generation != api.generation) {
+        return;
+      }
       _rebuild(() {
         friends = objects(responses[0]);
         friendRequests = objects(responses[1]);
@@ -166,7 +184,7 @@ extension _ExploreData on _ExploreScreenState {
         } else {
           await widget.api.request('POST', '/api/friends/$id');
         }
-        await _loadRelationships();
+        await _loadRelationships(afterMutation: true);
       }
     } catch (_) {
       if (mounted) {

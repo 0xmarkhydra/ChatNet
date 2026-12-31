@@ -105,6 +105,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   int scanRequest = 0;
   final _visited = <ExploreCategory>{};
   Future<void>? _pendingRelationships;
+  int _relationshipReadRevision = 0;
   bool _directoryStarted = false;
   bool _overviewStarted = false;
   bool _groupsStarted = false;

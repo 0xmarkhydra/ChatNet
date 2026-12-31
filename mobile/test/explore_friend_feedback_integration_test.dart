@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -73,6 +75,32 @@ class _ExploreFriendLabelsApi extends DemoApi {
     if (method != 'GET') {
       writes.add('$method $path');
       throw StateError('Label fixture must not write.');
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _DelayedRelationshipFixture extends DemoApi {
+  final first = Completer<List<Json>>();
+  int relationshipReads = 0;
+  final writes = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/users/suggestions') {
+      return <Json>[_ExploreFriendFailureApi.person];
+    }
+    if (method == 'GET' && path == '/api/friends') return <Json>[];
+    if (method == 'GET' && path == '/api/friends/requests') {
+      relationshipReads++;
+      if (relationshipReads == 1) return first.future;
+      return <Json>[
+        {'id': 701, 'direction': 'outgoing'},
+      ];
+    }
+    if (method == 'POST' && path == '/api/friends/701') {
+      writes.add(path);
+      return {'status': 'pending'};
     }
     return super.request(method, path, body);
   }
@@ -238,5 +266,71 @@ void main() {
       expect(opened, isNull);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'Explore invite reconciles a pre-action relationship read: $fails',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 860);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _DelayedRelationshipFixture();
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: 'en',
+            messages: const {},
+            child: MaterialApp(
+              home: Scaffold(
+                body: ExploreScreen(api: api, query: ''),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final people = find.byKey(const ValueKey('explore-shortcut-people'));
+        await tester.ensureVisible(people);
+        await tester.tap(people);
+        await tester.pumpAndSettle();
+        final tile = find.widgetWithText(ListTile, 'Fixture Friend');
+        final invite = find.descendant(
+          of: tile,
+          matching: find.widgetWithText(TextButton, 'Add friend'),
+        );
+        expect(api.relationshipReads, 1);
+        await tester.ensureVisible(invite);
+        await tester.tap(invite);
+        await tester.pumpAndSettle();
+        expect(api.writes, ['/api/friends/701']);
+        // The acknowledged action must not wait for the old directory read.
+        expect(api.relationshipReads, 2);
+        expect(
+          find.descendant(
+            of: tile,
+            matching: find.widgetWithText(TextButton, 'Cancel request'),
+          ),
+          findsOneWidget,
+        );
+        if (fails) {
+          api.first.completeError(const ApiError('fixture old read failed'));
+        } else {
+          api.first.complete(<Json>[]);
+        }
+        await tester.pumpAndSettle();
+        expect(api.relationshipReads, 2);
+        expect(
+          find.descendant(
+            of: tile,
+            matching: find.widgetWithText(TextButton, 'Cancel request'),
+          ),
+          findsOneWidget,
+        );
+        expect(api.writes, ['/api/friends/701']);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   }
 }
