@@ -197,6 +197,28 @@ extension _ProfileSettings on _ProfileScreenState {
   bool _matchesSetting(String label) =>
       label.toLowerCase().contains(widget.query.trim().toLowerCase());
 
+  Future<void> _openSecurity() async {
+    final api = widget.api;
+    final generation = api.generation;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SecuritySessionsScreen(
+          api: api,
+          onOpenBlocked: () {
+            _changeSection('blocked');
+            unawaited(_loadBlocked());
+          },
+        ),
+      ),
+    );
+    if (!mounted ||
+        !identical(widget.api, api) ||
+        api.generation != generation) {
+      return;
+    }
+    await _refreshSecuritySettings();
+  }
+
   Widget _settingRow({
     Key? key,
     required IconData icon,
@@ -381,17 +403,9 @@ extension _ProfileSettings on _ProfileScreenState {
           color: SovoTileColors.orange,
           title: tr(context, 'settings.security'),
           subtitle: tr(context, 'settings.securityHint'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => SecuritySessionsScreen(
-                api: widget.api,
-                onOpenBlocked: () {
-                  _changeSection('blocked');
-                  unawaited(_loadBlocked());
-                },
-              ),
-            ),
-          ),
+          onTap: privacyLoading || privacyBusy || preferencesBusy
+              ? null
+              : _openSecurity,
         ),
       if (match(tr(context, 'settings.qr')))
         _settingRow(
@@ -424,6 +438,7 @@ extension _ProfileSettings on _ProfileScreenState {
     final experience = <Widget>[
       if (match(tr(context, 'profile.autoTranslate')))
         _settingRow(
+          key: const ValueKey('profile-settings-auto-translate'),
           icon: LucideIcons.languages,
           color: SovoTileColors.blue,
           title: tr(context, 'profile.autoTranslate'),

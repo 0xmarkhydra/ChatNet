@@ -79,6 +79,38 @@ extension _ProfileData on _ProfileScreenState {
     }
   }
 
+  // The Security view can update these records while Profile is underneath.
+  // Refresh only the two settings projections, not the profile or its editors.
+  Future<void> _refreshSecuritySettings() async {
+    final api = widget.api;
+    final generation = api.generation;
+    bool current() =>
+        mounted && identical(widget.api, api) && api.generation == generation;
+
+    _rebuild(() {
+      privacy = null;
+      preferencesBusy = true;
+      _preferencesNeedRefresh = true;
+    });
+    try {
+      ref.invalidate(preferencesProvider);
+      await Future.wait<void>([
+        _loadPrivacy(),
+        ref.read(preferencesProvider.future).then<void>((loaded) {
+          if (!current()) return;
+          _rebuild(() {
+            preferences = loaded.toJson();
+            _preferencesNeedRefresh = false;
+          });
+        }),
+      ]);
+    } catch (value) {
+      if (current()) _showApiError(value);
+    } finally {
+      if (current()) _rebuild(() => preferencesBusy = false);
+    }
+  }
+
   Future<void> _changePrivacy(String key) async {
     if (privacy == null || privacyBusy || privacy![key] is! bool) return;
     await _savePrivacy({...privacy!, key: privacy![key] != true});
@@ -139,6 +171,7 @@ extension _ProfileData on _ProfileScreenState {
       if (!mounted) return;
       profile = loadedProfile.toJson();
       preferences = loadedPreferences.toJson();
+      _preferencesNeedRefresh = false;
       displayNameController.text = profile!['displayName']?.toString() ?? '';
       usernameController.text = profile!['username']?.toString() ?? '';
       bioController.text = profile!['bio']?.toString() ?? '';
@@ -328,25 +361,39 @@ extension _ProfileData on _ProfileScreenState {
     String? appLocale,
   }) async {
     if (preferencesBusy || !mounted) return;
+    final api = widget.api;
+    final generation = api.generation;
+    bool current() =>
+        mounted && identical(widget.api, api) && api.generation == generation;
     _rebuild(() => preferencesBusy = true);
-    final next = {...preferences};
-    if (autoTranslate != null) next['autoTranslate'] = autoTranslate;
-    if (target != null) next['targetLanguage'] = target;
-    if (appLocale != null) next['appLocale'] = appLocale;
     try {
+      // A failed refresh must not turn the old projection into a new write.
+      if (_preferencesNeedRefresh) {
+        ref.invalidate(preferencesProvider);
+        final loaded = await ref.read(preferencesProvider.future);
+        if (!current()) return;
+        _rebuild(() {
+          preferences = loaded.toJson();
+          _preferencesNeedRefresh = false;
+        });
+      }
+      final next = {...preferences};
+      if (autoTranslate != null) next['autoTranslate'] = autoTranslate;
+      if (target != null) next['targetLanguage'] = target;
+      if (appLocale != null) next['appLocale'] = appLocale;
       final updated = object(
-        await widget.api.request('PUT', '/api/preferences', next),
+        await api.request('PUT', '/api/preferences', next),
       );
-      if (!mounted) return;
+      if (!current()) return;
       ref.invalidate(preferencesProvider);
       _rebuild(() => preferences = updated);
       if (appLocale != null) {
         widget.onLocaleChanged(updated['appLocale']?.toString() ?? appLocale);
       }
     } catch (value) {
-      _showApiError(value);
+      if (current()) _showApiError(value);
     } finally {
-      if (mounted) _rebuild(() => preferencesBusy = false);
+      if (current()) _rebuild(() => preferencesBusy = false);
     }
   }
 

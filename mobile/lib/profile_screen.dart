@@ -232,6 +232,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final workplaceController = TextEditingController();
   final schoolController = TextEditingController();
   bool preferencesBusy = false;
+  bool _preferencesNeedRefresh = false;
   bool blockedBusy = false;
   String blockedError = '';
   List<Json> blockedUsers = [];
