@@ -141,7 +141,13 @@ it('clears previous account communities and pending join feedback on session cha
   view.props.sessionId = 'session-b'
   await view.rerender()
   expect(view.host.textContent).not.toContain('Nhóm của tài khoản A')
-  expect(view.host.querySelectorAll('.explore-skeleton')).toHaveLength(3)
+  const skeletons = view.host.querySelectorAll('.explore-skeleton')
+  expect(skeletons).toHaveLength(3)
+  for (const skeleton of skeletons) {
+    expect(skeleton.classList.contains('motion-reduce:animate-none')).toBe(true)
+    expect(skeleton.classList.contains('motion-reduce:animate-none!')).toBe(false)
+    expect(skeleton.getAttribute('aria-hidden')).toBe('true')
+  }
   await act(async () => resolveB(ok([
     { id: 2, name: 'Nhóm của tài khoản B', visibility: 'public', memberCount: 2 },
   ])))
