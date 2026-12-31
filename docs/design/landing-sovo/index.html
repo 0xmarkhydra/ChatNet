@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sovo — Nói ngôn ngữ của bạn, đến bất cứ đâu</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Dancing+Script:wght@700&family=Pangolin&family=Mali:wght@500&family=Itim&family=Sriracha&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=Yomogi&family=Klee+One:wght@600&family=Gaegu:wght@700&family=Nanum+Pen+Script&display=swap">
+<link rel="icon" href="../../../frontend/public/icon.svg">
+<style>
+:root{--blue:#2563eb;--violet:#6d4aef;--pink:#ef4dbb;--orange:#ff9f0e;--ink:#0d1630;--ink2:#52627e;--bg:#f4f6fc;--card:#fff;--line:#e2e8f5;--night:#080d1a}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;overflow-x:clip}
+h1,h2,h3{line-height:1.12;letter-spacing:-.025em}
+h2{font-size:clamp(28px,4vw,46px);text-wrap:balance}
+p{text-wrap:pretty}
+a{color:inherit;text-decoration:none}
+button,select{font:inherit}
+.wrap{width:min(1040px,100% - 40px);margin-inline:auto}
+.lead{color:var(--ink2);font-size:18px;max-width:52ch}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;font-weight:600;border:1px solid transparent;transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px #2563eb45}
+.btn.main{background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff}
+.btn.ghost{border-color:currentColor}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+
+/* nav */
+nav{position:absolute;inset:0 0 auto;z-index:20;color:#fff}
+nav .wrap{display:flex;align-items:center;gap:40px;padding:26px 0}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:22px}
+.logo svg{width:30px;height:30px}
+nav .links{display:flex;gap:34px;font-size:14px;color:#cdd8f5}
+nav .links a{position:relative;padding:6px 0}
+nav .links a::after{content:"";position:absolute;left:50%;bottom:-4px;width:16px;height:3px;border-radius:3px;background:var(--blue);translate:-50% 0;scale:0 1;transition:scale .25s}
+nav .links a:hover::after,nav .links a.here::after{scale:1 1}
+nav .links .here{color:#fff}
+nav .end{display:flex;align-items:center;gap:10px;margin-left:auto}
+nav .btn{min-height:40px;padding:0 20px;font-size:14px}
+nav .btn.solid{background:#fff;color:var(--ink)}
+nav .btn.ghost{border-color:#ffffff66}
+nav select{min-height:36px;border:0;background:transparent;color:inherit;margin-right:6px}
+nav option{color:var(--ink)}
+nav .logo,nav .links a,nav .end>*{animation:fade .5s both}
+nav .links a:nth-child(1){animation-delay:.6s}
+nav .links a:nth-child(2){animation-delay:.72s}
+nav .links a:nth-child(3){animation-delay:.84s}
+nav .links a:nth-child(4){animation-delay:.96s}
+nav .links a:nth-child(5){animation-delay:1.08s}
+nav .end>*{animation-delay:1.2s}
+nav .end>:last-child{animation-delay:1.32s}
+
+/* hero */
+.hero{position:relative;background:radial-gradient(120% 90% at 80% 10%,#1e2a6b 0,var(--night) 60%);color:#fff;padding:128px 0 64px;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.3fr .7fr;gap:40px;align-items:center;position:relative;z-index:2}
+h1{font-size:clamp(34px,4.6vw,60px)}
+h1 span{display:block;overflow:hidden;padding-bottom:.2em;margin-bottom:-.1em}
+h1 i{display:block;font-style:normal;text-wrap:balance;animation:up .9s cubic-bezier(.2,.8,.2,1) both}
+h1 span:nth-child(2) i{animation-delay:.12s}
+h1 .grad{background:linear-gradient(100deg,#4da3ff,#a98bff,var(--pink),var(--orange));-webkit-background-clip:text;background-clip:text;color:transparent}
+.underline{display:block;width:min(420px,80%);height:22px;margin-top:2px}
+.underline path{stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.1s .8s ease forwards}
+.hero .lead{color:#b9c6e4;margin:18px 0 28px}
+.actions{display:flex;gap:12px;flex-wrap:wrap}
+.greet{position:absolute;padding:8px 16px;border-radius:999px;border:1px solid #ffffff26;background:#ffffff0f;font-size:15px;color:#cdd8f5;animation:float 7s ease-in-out infinite;z-index:1}
+
+/* phone */
+.device{position:relative;justify-self:center;width:min(270px,66vw);aspect-ratio:312/657;transform:rotate(4deg);transform-origin:60% 80%;animation:arrive 1.3s .35s cubic-bezier(.18,.82,.22,1) both,drift 6s 1.8s ease-in-out infinite}
+.hand{position:absolute;z-index:2;left:-88.46%;top:-36.68%;width:276.92%;height:auto;max-width:none;pointer-events:none;filter:drop-shadow(0 24px 30px #0008)}
+.screen>*{animation:lift .7s 1.35s cubic-bezier(.2,.8,.2,1) both}
+.screen>.wave{animation-delay:1.5s}
+.screen>.said{animation-delay:1.7s}
+.screen>.note{animation-delay:1.9s}
+.screen{position:absolute;left:3%;top:1.4%;width:94%;height:97%;overflow:hidden;border-radius:34px;background:linear-gradient(170deg,#17234d,#0b1124);display:flex;flex-direction:column;padding:22px 14px;gap:10px}
+.who{text-align:center;font-size:13px;color:#a1b2ca}
+.who b{display:block;color:#fff;font-size:18px}
+.wave{display:flex;gap:4px;justify-content:center;align-items:center;height:56px}
+.wave s{width:4px;height:100%;border-radius:4px;background:linear-gradient(var(--blue),var(--pink));animation:beat 1.1s ease-in-out infinite}
+.said{margin-top:14px;display:grid;gap:8px}
+.bubble{border-radius:18px;padding:11px 14px;font-size:14px;transition:opacity .35s,transform .35s}
+.bubble small{display:block;font-size:11px;opacity:.65;margin-bottom:2px}
+.bubble.in{background:#ffffff14;justify-self:start;border-bottom-left-radius:6px}
+.bubble.out{background:linear-gradient(135deg,#2e5be6,#5b4be0);justify-self:end;border-bottom-right-radius:6px}
+.swap .bubble{opacity:0;transform:translateY(8px)}
+.note{margin-top:auto;font-size:11px;text-align:center;color:#7f8fb0}
+
+/* loop band */
+.band{background:linear-gradient(100deg,var(--blue),var(--violet));color:#fff;padding:26px 0}
+.band ol{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;counter-reset:s}
+.band li{counter-increment:s;border-left:1px solid #ffffff40;padding-left:16px}
+.band li::before{content:counter(s,decimal-leading-zero);display:block;font-size:13px;opacity:.7}
+.band b{font-size:18px}
+
+/* sections */
+section.block{position:relative;padding:72px 0}
+.head{display:grid;gap:14px;margin-bottom:32px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:26px;display:grid;gap:14px;align-content:start}
+.card h3{font-size:22px}
+.card p{color:var(--ink2);font-size:15px}
+.card .earn{font-size:13px;font-weight:600;color:var(--blue);border-top:1px solid var(--line);padding-top:14px}
+.art{height:170px;border-radius:18px;background:var(--tint);overflow:hidden;display:grid;place-items:center}
+.art img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;transition:scale .4s}
+.card:hover .art img{scale:1.07}
+
+/* money route: the journey of one review */
+.route h2{text-align:center;max-width:720px;margin-inline:auto}
+.route .lead{text-align:center;max-width:620px;margin:12px auto 0}
+.journey{position:relative;aspect-ratio:1040/430;margin-top:16px}
+.journey>#road{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.lane{fill:none;stroke:url(#roadg);stroke-width:26;stroke-linecap:round;opacity:.17}
+.dash{fill:none;stroke:url(#roadg);stroke-width:4;stroke-linecap:round;stroke-dasharray:2 12;animation:march 1.1s linear infinite}
+.stop{position:absolute;z-index:2;translate:-50% -50%;width:15%;display:grid;justify-items:center;margin:0}
+.stop::before{content:"";position:absolute;left:50%;top:40%;translate:-50% -50%;width:124%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,#fff 38%,color-mix(in srgb,var(--c) 26%,transparent) 64%,transparent);z-index:-1;scale:.82;opacity:.75;transition:scale .5s cubic-bezier(.3,1.6,.5,1),opacity .4s}
+.stop>img,.stop>.orb{width:100%;aspect-ratio:1;object-fit:contain;animation:float 5s ease-in-out infinite;transition:scale .45s cubic-bezier(.3,1.7,.5,1)}
+.stop>img{filter:drop-shadow(0 16px 14px #3a2a8a33)}
+.stop:nth-of-type(even)>img{animation-delay:-2.5s}
+.stop figcaption{position:relative;margin-top:2px;background:#fff;color:var(--ink);font-weight:700;font-size:14px;border-radius:999px;padding:4px 14px;white-space:nowrap;box-shadow:0 8px 18px -8px var(--c);transition:background .3s,color .3s}
+.stop.lit::before{scale:1.14;opacity:1}
+.stop.lit>img,.stop.lit>.orb{scale:1.13}
+.stop.lit figcaption{background:var(--c);color:#fff}
+.stop>.orb{width:70%;margin:15% 0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3b2a8c,#0d1630 70%);display:grid;place-items:center;position:relative;box-shadow:0 18px 30px -12px #2a1b6a99}
+.orb svg{width:54%;height:54%}
+.orb::before,.orb::after{content:"";position:absolute;inset:-12%;border-radius:50%;border:2px dashed #7c3aed88;animation:spin 14s linear infinite}
+.orb::after{inset:-23%;border:2px solid transparent;border-top-color:#db2777;border-bottom-color:#ff9f0e;animation:spin 5s linear infinite reverse}
+.token{position:absolute;left:0;top:0;z-index:3;translate:-50% -50%;pointer-events:none;opacity:0}
+.token.fly{opacity:1}
+img.token{width:clamp(38px,5vw,58px);filter:drop-shadow(0 8px 10px #b4530977)}
+#reader{width:clamp(40px,4.6vw,52px);aspect-ratio:1;border-radius:50%;border:3px solid #fff;background:url(faces.webp) 50% 100%/300% 200%;box-shadow:0 10px 20px -6px #2a1b6a80}
+.spark{position:absolute;z-index:3;width:22px;translate:-50% -50%;pointer-events:none;animation:burst 1s cubic-bezier(.2,.7,.4,1) both}
+.gain{position:absolute;z-index:4;translate:-50% -100%;background:linear-gradient(135deg,#ffe36e,#ff9f0e);color:#5a2a00;font-weight:800;font-size:15px;border-radius:999px;padding:6px 16px;white-space:nowrap;box-shadow:0 12px 22px -8px #ff9f0e;opacity:0;pointer-events:none}
+.gain.on{animation:gain 2.8s ease-out both}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px;counter-reset:r}
+.steps li{position:relative;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;background:#ffffffb3;border-radius:18px;padding:16px 18px;font-size:15px;box-shadow:0 14px 30px -22px var(--c);overflow:hidden;transition:translate .35s,box-shadow .35s,background .35s}
+.steps li::before{counter-increment:r;content:counter(r);width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--c);color:#fff;font-weight:700}
+.steps li::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--c);scale:0 1;transform-origin:left;transition:scale .9s ease}
+.steps li.on{translate:0 -6px;background:#fff;box-shadow:0 22px 40px -20px var(--c)}
+.steps li.on::after{scale:1 1}
+.fine{font-size:13px;color:var(--ink2);margin-top:16px;text-align:center}
+
+/* world map */
+.world{position:relative;z-index:2;padding:64px 0;overflow:hidden;background:
+  radial-gradient(40% 55% at 0 10%,#c7f5ee,transparent 70%),
+  radial-gradient(42% 55% at 100% 0,#ffe0ee,transparent 70%),
+  radial-gradient(45% 55% at 92% 100%,#ffedc9,transparent 70%),
+  radial-gradient(45% 55% at 25% 100%,#e6ddff,transparent 70%),
+  #fbfaff}
+.world .wrap{width:min(1040px,100% - 40px);display:grid;grid-template-columns:1.15fr 1fr;grid-template-areas:"map head" "map find";grid-template-rows:auto auto;align-content:center;column-gap:32px;row-gap:22px}
+.world .head{grid-area:head;align-self:end;margin:0;position:relative;z-index:3}
+.world h2{font-size:clamp(30px,3.6vw,44px)}
+.loop{position:absolute;top:28px;right:2%;width:260px;fill:none;stroke:#9db4f5;stroke-width:1.5;stroke-dasharray:900;stroke-dashoffset:900;transition:stroke-dashoffset 2.4s ease}
+.loop:has(~ .wrap .stage.on){stroke-dashoffset:0}
+.finder{grid-area:find;align-self:start;position:relative;z-index:3;display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:8px 8px 8px 20px;box-shadow:0 20px 40px -18px #3a2a8a55}
+.finder label{flex:1;min-width:0;display:grid;grid-template-columns:20px 1fr;column-gap:8px;font-size:13px;font-weight:700}
+.finder label:nth-of-type(2){flex:1.6}
+.finder label span{text-wrap:balance}
+.finder label svg{grid-row:span 2;align-self:center;width:20px;height:20px;fill:none;stroke:#ea580c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.finder select{width:100%;border:0;background:transparent;min-height:28px;color:var(--ink2);font-size:13px}
+.finder button{flex:none;width:54px;height:54px;border:0;border-radius:50%;background:var(--ink);display:grid;place-items:center;cursor:pointer;transition:scale .2s,background .2s}
+.finder button:hover{scale:1.08;background:var(--violet)}
+.finder button svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round}
+.stage{grid-area:map;align-self:center;position:relative;aspect-ratio:1000/1024}
+.stage>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.stage>picture,.stage>picture img{position:absolute;inset:0;width:100%;height:100%}
+.stage>picture.haze img{filter:blur(14px);opacity:.6}
+.link{fill:none;stroke:url(#arc);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:3 9;animation:march 1.4s linear infinite}
+#live{fill:none;stroke:url(#arc);stroke-width:5;stroke-linecap:round}
+/* map pins: the tip of the pointer sits on the place, like the video */
+.pin{position:absolute;z-index:2;translate:-50% -100%;width:62px;border:0;background:none;padding:0 0 12px;cursor:pointer}
+.pin .body{position:relative;display:block;transform-origin:50% 100%;scale:0}
+.stage.on .pin .body{animation:popin .65s cubic-bezier(.3,1.6,.5,1) both}
+.face{position:relative;display:block;width:100%;aspect-ratio:1;border-radius:50%;border:4px solid #fff;background:url(faces.webp) 0 0/300% 200%;box-shadow:0 12px 24px -6px #2a1b6a80}
+.body::after{content:"";position:absolute;left:50%;top:100%;translate:-50% -3px;border:8px solid transparent;border-top:11px solid #fff;border-bottom:0}
+.dot{position:absolute;left:50%;bottom:0;translate:-50% 50%;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 30%,transparent)}
+.dot::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--c);animation:ring 2.2s ease-out infinite}
+.pin .tag{position:absolute;left:50%;top:calc(100% + 8px);translate:-50% 0;white-space:nowrap;background:#fff;color:var(--ink);font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;box-shadow:0 4px 12px -2px #2a1b6a55}
+.pin.live{z-index:3}
+.pin.live .face{border-color:var(--c);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 35%,transparent),0 12px 24px -6px #2a1b6a80}
+.pin.live .body::after{border-top-color:var(--c)}
+.pin.speaking .face{animation:talk .5s ease-in-out 3}
+.say{position:absolute;z-index:4;width:max-content;max-width:220px;padding:10px 14px;border-radius:18px;background:#fff;color:var(--ink);font-size:14px;font-weight:600;line-height:1.4;box-shadow:0 14px 30px -8px #2a1b6a70;opacity:0;scale:.6;transition:opacity .25s,scale .3s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
+.say small{display:block;font-size:11px;font-weight:700;color:var(--violet)}
+.say.on{opacity:1;scale:1}
+.say.b{background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff}
+.say.b small{color:#dbe4ff}
+.say.mid{background:linear-gradient(135deg,#ffe36e,#ff9f0e);border-radius:999px;padding:6px 14px;font-size:12px}
+.say.mid small{display:inline;margin-right:6px;color:#5a2a00}
+
+/* marquee */
+.talk{padding:56px 0 80px;background:#fff;overflow:hidden}
+.marquee{display:flex;align-items:center;gap:30px;width:max-content;padding:30px 0 34px;animation:slide 60s linear infinite}
+.marquee:hover{animation-play-state:paused}
+/* six kinds of paper: tape, ruled, grid, kraft, pinned, index card */
+.memo{position:relative;flex:none;width:272px;rotate:var(--r);filter:drop-shadow(0 14px 14px #3b2a6a33);transition:rotate .3s,translate .3s,scale .3s}
+.memo:hover{rotate:0deg;translate:0 -10px;scale:1.05;z-index:2}
+.paper{min-height:212px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:36px 24px 26px;font-family:var(--hand)}
+.paper p:first-child{font-size:27px;line-height:1.3;color:var(--pen)}
+.paper p:last-child{font-size:20px;line-height:1.35;color:var(--pen2);border-top:2px dashed color-mix(in srgb,var(--pen2) 45%,transparent);padding-top:10px}
+.paper p:lang(zh){font-family:"Ma Shan Zheng",cursive}
+.paper p:lang(ja){font-family:"Yomogi",cursive}
+.paper p:lang(ko){font-family:"Gaegu",cursive}
+.memo:nth-child(even) .paper p:lang(zh){font-family:"ZCOOL KuaiLe",cursive}
+.memo:nth-child(even) .paper p:lang(ja){font-family:"Klee One",cursive}
+.memo:nth-child(even) .paper p:lang(ko){font-family:"Nanum Pen Script",cursive;font-size:1.2em}
+.memo:nth-child(even) .paper p:first-child:lang(ko){font-size:33px}
+
+.m1{--r:-3deg;--hand:"Patrick Hand",cursive;--pen:#2b2a6b;--pen2:#8a5a00}
+.m1 .paper{background:linear-gradient(165deg,#fff59a,#ffe45c);border-radius:2px 2px 34px 3px / 2px 2px 8px 3px}
+.m1::before,.m3::before,.m3::after{content:"";position:absolute;z-index:1;top:-12px;left:50%;width:92px;height:26px;translate:-50% 0;rotate:-4deg;background:#f3e3bdcc;border-inline:2px dashed #fff9}
+
+.m2{--r:2.5deg;--hand:"Dancing Script",cursive;--pen:#1d3f9c;--pen2:#b0185a}
+.m2 .paper{padding-left:50px;background:
+  radial-gradient(circle at 20px 50%,#d9ddee 6px,#0000 7px) 0 0/100% 48px,
+  linear-gradient(90deg,#0000 36px,#f87171 36px 38px,#0000 38px),
+  repeating-linear-gradient(#0000 0 29px,#a9cbf3 29px 30px),#fff}
+
+.m3{--r:-1.5deg;--hand:"Pangolin",cursive;--pen:#0b5d4b;--pen2:#7a2f8f}
+.m3 .paper{background:linear-gradient(#9fdcc0 1px,#0000 1px) 0 0/22px 22px,linear-gradient(90deg,#9fdcc0 1px,#0000 1px) 0 0/22px 22px,#effdf6}
+.m3::before{left:12%;top:-8px;width:64px;rotate:-38deg}
+.m3::after{left:88%;top:-8px;width:64px;rotate:38deg}
+
+.m4{--r:3deg;--hand:"Mali",cursive;--pen:#3d2210;--pen2:#7c2d12}
+.m4 .paper{background:radial-gradient(#8a64373d 1px,#0000 1.5px) 0 0/7px 7px,linear-gradient(150deg,#e3c497,#cfa873);clip-path:polygon(0 3%,9% 0,18% 4%,29% 1%,41% 3%,52% 0,63% 4%,75% 1%,87% 3%,100% 0,98% 24%,100% 49%,97% 73%,100% 97%,88% 100%,77% 96%,64% 99%,51% 96%,38% 100%,26% 97%,13% 99%,0 96%,2% 71%,0 47%,3% 22%)}
+
+.m5{--r:-2.5deg;--hand:"Itim",cursive;--pen:#7b1148;--pen2:#2b2a6b}
+.m5 .paper{background:linear-gradient(170deg,#ffd0e6,#ffabd0);border-radius:3px 3px 3px 30px / 3px 3px 3px 9px}
+.m5::before{content:"";position:absolute;z-index:1;top:-9px;left:50%;width:24px;height:24px;translate:-50% 0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 8%,#ff6b6b 30%,#b91c1c 75%);box-shadow:4px 8px 6px -2px #0004}
+
+.m6{--r:1.5deg;--hand:"Sriracha",cursive;--pen:#12366f;--pen2:#9a3412}
+.m6 .paper{background:linear-gradient(#0000 26px,#f4727299 26px 28px,#0000 28px),#dcebff;clip-path:polygon(0 0,100% 0,100% calc(100% - 34px),calc(100% - 34px) 100%,0 100%)}
+.m6::after{content:"";position:absolute;right:0;bottom:0;width:34px;height:34px;background:linear-gradient(135deg,#a9c6f2 50%,#0000 50%)}
+
+footer{background:var(--night);color:#fff;padding:64px 0 28px;border-radius:40px 40px 0 0}
+footer .wrap{display:grid;gap:24px;justify-items:center;text-align:center}
+footer p{color:#a1b2ca}
+footer small{margin-top:48px;border-top:1px solid #23314e;padding-top:20px;width:100%;color:#7f8fb0}
+
+/* the thread: the Sovo S stroke, drawn by scroll */
+.thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+.thread path{fill:none;stroke:url(#roadg2);stroke-width:4;stroke-linecap:round}
+.thread circle{fill:#fff;stroke:#a78bfa;stroke-width:3;transition:r .3s,fill .3s}
+.thread circle.on{fill:#7c3aed;stroke:#fff;r:9}
+.thread .comet{fill:#ff9f0e;stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 8px #ff9f0e)}
+main{position:relative}
+main>section>.wrap,.talk>*{position:relative;z-index:2}
+
+.rv{opacity:0;transform:translateY(36px);transition:opacity .7s,transform .7s cubic-bezier(.2,.8,.2,1)}
+.rv.on{opacity:1;transform:none}
+@keyframes up{from{transform:translateY(105%)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes arrive{from{opacity:0;transform:translate(min(60vw,640px),110px) rotate(30deg)}25%{opacity:1}to{transform:rotate(4deg)}}
+@keyframes drift{50%{translate:0 -12px;rotate:-1.6deg}}
+@keyframes fade{from{opacity:0;translate:-8px 0}}
+@keyframes lift{from{opacity:0;translate:0 36px}}
+@keyframes float{50%{transform:translateY(-10px)}}
+@keyframes beat{0%,100%{transform:scaleY(.18)}50%{transform:scaleY(1)}}
+@keyframes march{to{stroke-dashoffset:-28}}
+@keyframes slide{to{transform:translateX(calc(-50% - 15px))}}
+
+@media(max-width:900px){
+  nav .links{display:none}
+  nav .wrap{gap:12px}
+  .hero .wrap,.route .wrap,.people .wrap,.cards{grid-template-columns:1fr}
+  .band ol{grid-template-columns:1fr 1fr}
+  .cards{gap:12px}
+  .card{grid-template-columns:116px minmax(0,1fr);column-gap:14px;row-gap:6px;padding:14px;border-radius:20px;border-top-width:4px}
+  .art{grid-row:1 / span 3;height:100%;min-height:112px;border-radius:14px}
+  .art img{scale:1.45}
+  .card:hover .art img{scale:1.55}
+  .card h3{font-size:17px}
+  .card p{font-size:13px}
+  .card .earn{font-size:12px;padding-top:6px}
+  .greet{display:none}
+  section.block{padding:52px 0}
+  .orbit{margin-inline:22px}
+  .thread{opacity:.6}
+  .journey{aspect-ratio:1000/2000;margin-top:28px}
+  .stop{width:36%}
+  .stop figcaption{font-size:12px;padding:3px 10px}
+  .gain{font-size:13px}
+  .steps{grid-template-columns:1fr;gap:10px;margin-top:20px}
+}
+@media(max-width:560px){nav .btn.ghost{display:none}nav .btn{padding:0 14px}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .rv{opacity:1;transform:none}
+  .underline path{stroke-dashoffset:0}
+}
+
+/* colour */
+.band{background:linear-gradient(100deg,#2563eb,#6d4aef 38%,#c026a3 70%,#c2410c)}
+#services{background:radial-gradient(40% 50% at 0 0,#dbeafe,transparent),radial-gradient(45% 55% at 100% 30%,#fce7f3,transparent),radial-gradient(45% 45% at 30% 100%,#ccfbf1,transparent),#fbfaff}
+.card:nth-child(1){--c:#1d4ed8;--tint:#e3edff}
+.card:nth-child(2){--c:#be185d;--tint:#ffe6f2}
+.card:nth-child(3){--c:#0f766e;--tint:#dcfaf3}
+.card{border-top:6px solid var(--c);box-shadow:0 18px 40px -22px var(--c);transition:translate .3s}
+.card:hover{translate:0 -8px}
+.card h3,.card .earn{color:var(--c)}
+.route{background:linear-gradient(120deg,#fff1e2,#ffe9f4 50%,#ecebff)}
+.route h2{color:#8a1c5c}
+.talk{background:linear-gradient(135deg,#e6fcf6,#eaf1ff 55%,#f6ecff)}
+footer{background:radial-gradient(50% 70% at 15% 0,#2563eb88,transparent),radial-gradient(50% 70% at 85% 10%,#ef4dbb77,transparent),linear-gradient(160deg,#171048,#3b1670 60%,#6b1a5c)}
+footer p,footer small{color:#dcd6ff}
+.greet:nth-of-type(1){background:#2563eb4d}
+.greet:nth-of-type(2){background:#ef4dbb40}
+.greet:nth-of-type(3){background:#14b8a64d}
+.greet:nth-of-type(4){background:#ff9f0e40}
+.greet:nth-of-type(5){background:#8b5cf64d}
+main{background:
+  radial-gradient(60% 13% at 0 3%,#dbeafe,transparent),radial-gradient(55% 13% at 100% 14%,#fce7f3,transparent),
+  radial-gradient(60% 13% at 0 28%,#ffedd5,transparent),radial-gradient(60% 13% at 100% 40%,#e9e4ff,transparent),
+  radial-gradient(60% 13% at 0 55%,#ccfbf1,transparent),radial-gradient(60% 13% at 100% 68%,#ffe0ee,transparent),
+  radial-gradient(60% 13% at 0 82%,#e6ddff,transparent),radial-gradient(60% 11% at 100% 96%,#ffe4d1,transparent),#fbfaff}
+main section:is(#services,#route,#people,.talk){background:none}
+@keyframes spin{to{rotate:360deg}}
+@keyframes burst{from{opacity:1}to{transform:translate(var(--x),var(--y)) rotate(220deg);opacity:0;scale:.5}}
+@keyframes gain{0%{opacity:0;scale:.6}14%{opacity:1;scale:1.1}22%{scale:1}80%{opacity:1;margin-top:-10px}100%{opacity:0;margin-top:-22px}}
+@keyframes popin{from{scale:0;opacity:0}to{scale:1;opacity:1}}
+@keyframes ring{from{scale:.4;opacity:1}to{scale:1.6;opacity:0}}
+@keyframes talk{50%{transform:translateY(-6px) rotate(-4deg)}}
+@media(max-width:900px){
+  .world{padding:52px 0}
+  .world .wrap{width:min(1040px,100% - 32px);grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "map" "find";row-gap:20px}
+  .stage{aspect-ratio:1000/1024;margin:44px 0 52px}
+  .pin{width:38px;padding-bottom:9px}
+  .face{border-width:2px}
+  .body::after{border-width:6px;border-top-width:8px;border-bottom:0}
+  .pin .tag{display:none;font-size:11px}
+  .pin.live .tag{display:block}
+  .say{font-size:13px;max-width:56vw;padding:8px 12px}
+  .say.mid{display:none}
+  .finder{padding:6px 6px 6px 14px}
+  .finder button{width:46px;height:46px}
+  .loop{display:none}
+}
+@media(prefers-reduced-motion:reduce){.pin .body{scale:1}.loop{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#126df7"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset=".78" stop-color="#ef4dbb"/><stop offset="1" stop-color="#ff9f0e"/></linearGradient>
+  </defs>
+  <symbol id="mark" viewBox="0 0 96 96"><path d="M71 24C62 17 48 15 34 19C19 23 15 40 27 47C39 54 61 50 66 63C71 75 51 83 34 77C26 74 21 71 17 67" stroke="url(#g)" stroke-width="17" stroke-linecap="round" fill="none"/></symbol>
+</svg>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top"><svg><use href="#mark"/></svg>Sovo</a>
+    <div class="links"><a class="here" href="#top" data-t="n0"></a><a href="#services" data-t="n1"></a><a href="#route" data-t="n2"></a><a href="#people" data-t="n3"></a></div>
+    <div class="end">
+      <select id="lang" aria-label="Ngôn ngữ / Language">
+        <option value="vi">Tiếng Việt</option><option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option>
+      </select>
+      <a class="btn solid" href="/" data-t="login"></a>
+      <a class="btn ghost" href="/" data-t="signup"></a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <span class="greet" style="left:4%;top:104px">Xin chào</span>
+  <span class="greet" style="left:47%;top:120px;animation-delay:-2s">你好</span>
+  <span class="greet" style="left:56%;top:240px;animation-delay:-4s">こんにちは</span>
+  <span class="greet" style="left:52%;bottom:70px;animation-delay:-1s">안녕하세요</span>
+  <span class="greet" style="left:55%;top:540px;animation-delay:-5s">Hello</span>
+  <div class="wrap">
+    <div>
+      <h1><span><i data-t="h1a"></i></span><span><i class="grad" data-t="h1b"></i></span></h1>
+      <svg class="underline" viewBox="0 0 420 22" aria-hidden="true"><path d="M4 15C90 4 190 3 270 9S380 17 416 6" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round"/></svg>
+      <p class="lead" data-t="hp"></p>
+      <div class="actions"><a class="btn main" href="/" data-t="start"></a><a class="btn ghost" href="#route" data-t="how"></a></div>
+    </div>
+    <div class="device">
+      <div class="screen">
+        <p class="who"><b data-t="call"></b><span data-t="live"></span></p>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <div class="said" id="said">
+          <p class="bubble in"><small id="fromName"></small><span id="from"></span></p>
+          <p class="bubble out"><small data-t="yours"></small><span id="to"></span></p>
+        </div>
+        <p class="note" data-t="demo"></p>
+        </div>
+      <img class="hand" src="hand.webp" alt="" width="864" height="1152">
+    </div>
+  </div>
+</header>
+
+<div class="band">
+  <ol class="wrap">
+    <li><b data-t="l1"></b></li><li><b data-t="l2"></b></li><li><b data-t="l3"></b></li><li><b data-t="l4"></b></li>
+  </ol>
+</div>
+
+<main>
+  <svg class="thread" aria-hidden="true">
+    <defs><linearGradient id="roadg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset=".35" stop-color="#7c3aed"/><stop offset=".65" stop-color="#db2777"/><stop offset="1" stop-color="#ff9f0e"/></linearGradient></defs>
+    <path id="threadA"/><path id="threadB"/><g id="knots"></g><circle class="comet" id="comet" r="7"/>
+  </svg>
+
+  <section class="block" id="services">
+    <div class="wrap">
+      <div class="head rv"><h2 data-t="sh"></h2><p class="lead" data-t="sp"></p></div>
+      <div class="cards">
+        <article class="card rv">
+          <div class="art"><img src="card-translate.webp" alt="" width="760" height="425" loading="lazy"></div>
+          <h3 data-t="c1h"></h3><p data-t="c1p"></p><p class="earn" data-t="c1e"></p>
+        </article>
+        <article class="card rv" style="transition-delay:.12s">
+          <div class="art"><img src="card-travel.webp" alt="" width="760" height="425" loading="lazy"></div>
+          <h3 data-t="c2h"></h3><p data-t="c2p"></p><p class="earn" data-t="c2e"></p>
+        </article>
+        <article class="card rv" style="transition-delay:.24s">
+          <div class="art"><img src="card-market.webp" alt="" width="760" height="425" loading="lazy"></div>
+          <h3 data-t="c3h"></h3><p data-t="c3p"></p><p class="earn" data-t="c3e"></p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block route" id="route">
+    <div class="wrap">
+      <div class="rv"><h2 data-t="rh"></h2><p class="lead" data-t="rs"></p></div>
+      <div class="journey" id="journey">
+        <svg id="road" aria-hidden="true"><defs><linearGradient id="roadg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1040" y2="0"><stop offset="0" stop-color="#2563eb"/><stop offset=".35" stop-color="#db2777"/><stop offset=".65" stop-color="#7c3aed"/><stop offset="1" stop-color="#ff9f0e"/></linearGradient></defs><g id="legs"></g></svg>
+        <figure class="stop" data-k="post" style="--c:#2563eb"><img src="route-post.webp" alt="" loading="lazy"><figcaption data-t="v1"></figcaption></figure>
+        <figure class="stop" data-k="booking" style="--c:#db2777"><img src="route-booking.webp" alt="" loading="lazy"><figcaption data-t="v2"></figcaption></figure>
+        <figure class="stop" data-k="hub" style="--c:#7c3aed"><span class="orb"><svg><use href="#mark"/></svg></span><figcaption>Sovo</figcaption></figure>
+        <figure class="stop" data-k="you" style="--c:#ea580c"><img src="route-creator.webp" alt="" loading="lazy"><figcaption data-t="v3"></figcaption></figure>
+        <figure class="stop" data-k="platform" style="--c:#4f46e5"><img src="route-platform.webp" alt="" loading="lazy"><figcaption data-t="v4"></figcaption></figure>
+        <span class="token" id="reader"></span>
+        <img class="token" id="coinA" src="route-coin.webp" alt="">
+        <img class="token" id="coinB" src="route-coin.webp" alt="">
+        <span class="gain" id="gain" data-t="com"></span>
+      </div>
+      <ol class="steps rv"><li style="--c:#2563eb" data-t="r1"></li><li style="--c:#be185d" data-t="r2"></li><li style="--c:#c2410c" data-t="r3"></li></ol>
+      <p class="fine" data-t="rf"></p>
+    </div>
+  </section>
+
+  <section class="world" id="people">
+    <svg class="loop" viewBox="0 0 260 170" aria-hidden="true"><path d="M6 108C70 118 150 100 176 52C190 24 172 4 156 14C138 26 158 66 196 92C222 110 250 116 256 100C262 82 232 70 204 84"/></svg>
+    <div class="wrap">
+      <div class="head rv"><h2 data-t="ph"></h2><p class="lead" data-t="pp"></p></div>
+      <div class="stage" id="stage">
+        <picture class="haze" aria-hidden="true"><source media="(max-width:900px)" srcset="world-tall.webp"><img src="world-wide.webp" alt=""></picture>
+        <picture><source media="(max-width:900px)" srcset="world-tall.webp"><img src="world-wide.webp" alt=""></picture>
+        <svg id="links" viewBox="0 0 1000 642" aria-hidden="true">
+          <defs><linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1000" y2="0"><stop offset="0" stop-color="#0d9488"/><stop offset=".45" stop-color="#7c3aed"/><stop offset=".72" stop-color="#db2777"/><stop offset="1" stop-color="#ea580c"/></linearGradient></defs>
+          <g id="paths"></g><path id="live" d=""/><circle id="dot" r="9" fill="#7c3aed" stroke="#fff" stroke-width="4" opacity="0"/>
+        </svg>
+        <div class="say" id="sayA" aria-hidden="true"></div>
+        <div class="say mid" id="sayMid" aria-hidden="true"></div>
+        <div class="say b" id="sayB" aria-hidden="true"></div>
+      </div>
+      <form class="finder rv" id="finder">
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg><span data-t="iam"></span><select id="fromPlace"></select></label>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0116 0z"/><circle cx="12" cy="10" r="3"/></svg><span data-t="meet"></span><select id="toPlace"></select></label>
+        <button id="go"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+      </form>
+    </div>
+  </section>
+
+  <section class="talk">
+    <div class="wrap head rv"><h2 data-t="th"></h2><p class="lead" data-t="tp"></p></div>
+    <div class="marquee" id="marquee"></div>
+  </section>
+
+  </main>
+
+<footer>
+  <div class="wrap">
+    <svg width="72" height="72" aria-hidden="true"><use href="#mark"/></svg>
+    <h2 data-t="eh"></h2>
+    <p data-t="ep"></p>
+    <a class="btn main" href="/" data-t="start"></a>
+    <small>© <span id="year"></span> Sovo</small>
+  </div>
+</footer>
+
+<script>
+// order in every row: vi, en, zh, ja, ko
+const L = ["vi","en","zh","ja","ko"];
+const T = {
+title:["Sovo — Bạn nói tiếng Việt, họ vẫn hiểu","Sovo — You speak English, they still get it","Sovo — 你说中文，对方照样懂","Sovo — 日本語で話して、相手に伝わる","Sovo — 한국어로 말해도 통해요"],
+iam:["Tôi nói","I speak","我说","私の言葉","내 언어"],
+meet:["Muốn trò chuyện với bạn bè ở","Chat with friends in","想聊聊的朋友在","話したい友だちがいるのは","이야기할 친구가 있는 곳"],
+connect:["Kết nối","Connect","连接","つながる","연결하기"],
+via:["Sovo đang dịch","Sovo translating","Sovo 翻译中","Sovoが翻訳中","Sovo 번역 중"],
+pl_hanoi:["Hà Nội","Hanoi","河内","ハノイ","하노이"],
+pl_tokyo:["Tokyo","Tokyo","东京","東京","도쿄"],
+pl_seoul:["Seoul","Seoul","首尔","ソウル","서울"],
+pl_beijing:["Bắc Kinh","Beijing","北京","北京","베이징"],
+pl_singapore:["Singapore","Singapore","新加坡","シンガポール","싱가포르"],
+pl_manila:["Manila","Manila","马尼拉","マニラ","마닐라"],
+n0:["Trang chủ","Home","首页","ホーム","홈"],
+login:["Đăng nhập","Log in","登录","ログイン","로그인"],
+signup:["Đăng ký","Sign up","注册","新規登録","가입"],
+n1:["Tính năng","Features","功能","機能","기능"],
+n2:["Kiếm thu nhập","Earn","赚取收入","収益","수익 내기"],
+n3:["Cộng đồng","Community","社区","コミュニティ","커뮤니티"],
+open:["Mở Sovo","Open Sovo","打开 Sovo","Sovoを開く","Sovo 열기"],
+start:["Bắt đầu trò chuyện","Start talking","开始聊天","会話を始める","대화 시작하기"],
+how:["Cùng chúng tôi kiếm thu nhập","Earn with us","和我们一起赚钱","一緒に収入を得る","함께 수익 만들기"],
+h1a:["Bạn nói tiếng Việt.","You speak English.","你说中文。","日本語で話す。","한국어로 말해요."],
+h1b:["Người nước ngoài vẫn hiểu bạn.","People abroad still understand you.","外国朋友照样听得懂。","外国の人にも、ちゃんと伝わる。","외국인도 다 알아들어요."],
+hp:["Sovo dịch cuộc gọi, cuộc họp và trò chuyện ngay khi bạn đang nói, trên điện thoại và máy tính. Gặp bạn mới, kể chuyến đi, chốt đơn hàng mà không gặp rào cản ngôn ngữ.","Sovo translates calls, meetings and chats while you speak, on phone and desktop. Meet new friends, share a trip and close a sale with no language barrier.","Sovo 在你说话的同时翻译通话、会议和聊天，手机和电脑都能用。交新朋友、分享旅程、谈成订单，没有语言障碍。","Sovoは通話、会議、チャットを話すそばから翻訳。スマホでもパソコンでも。新しい友だちに出会い、旅を語り、商談をまとめる。言葉の壁はありません。","Sovo는 통화, 회의, 채팅을 말하는 즉시 번역합니다. 휴대폰과 컴퓨터에서 새 친구를 만나고, 여행을 나누고, 주문을 성사시키세요. 언어 장벽은 없습니다."],
+call:["Cuộc gọi đang dịch","Translated call","翻译通话中","翻訳通話","번역 통화"],
+live:["Điện thoại và máy tính","Phone and computer","手机与电脑","スマホとパソコン","휴대폰과 컴퓨터"],
+yours:["Bản dịch cho bạn","Translated for you","给你的译文","あなた向けの翻訳","나를 위한 번역"],
+demo:["Hội thoại minh hoạ","Sample conversation","对话示例","会話の例","대화 예시"],
+l1:["Không cần tra từ điển, cứ trò chuyện là hiểu nhau","No dictionary needed, just keep talking","不用查词典，聊着就懂了","辞書いらず、話すだけで通じ合う","사전 없이, 대화만 해도 통해요"],
+l2:["Cùng đi du lịch nào, ta cùng kết bạn","Let's travel and make friends","一起去旅行，一起交朋友","旅に出よう、友だちになろう","같이 여행 가고, 친구 해요"],
+l3:["Thăm thú, vui chơi, mua sắm","Explore, have fun, shop","游览、玩乐、购物","観光、遊び、買い物","구경하고, 놀고, 쇼핑하고"],
+l4:["Đặc sản quê? Đi du lịch là tìm được, mua ngay","Local specialties? Find and buy them on your trip","家乡特产？旅途中就能找到、买到","ご当地名物？旅先で見つけて、すぐ買える","지역 특산물? 여행 중에 바로 찾고 사요"],
+sh:["Hãy cùng kết nối với nhau","Let's connect with each other","让我们彼此连接","みんなでつながろう","우리 함께 연결해요"],
+sp:["Sovo dùng AI gỡ rào cản ngôn ngữ. Sau đó bạn kết nối, đặt chỗ và mua bán ngay trong cùng một ứng dụng.","Sovo uses AI to remove the language barrier. Then you connect, book and trade in the same app.","Sovo 用 AI 打破语言障碍。然后，交友、订房、买卖都在同一个应用里完成。","SovoはAIで言葉の壁を取り除きます。つながる、予約する、売買するも同じアプリで。","Sovo는 AI로 언어 장벽을 없앱니다. 그다음 연결, 예약, 거래를 한 앱에서 하세요."],
+c1h:["Gọi và họp, ai cũng hiểu","Calls and meetings everyone follows","通话开会，人人听得懂","通話も会議も、みんなに伝わる","통화도 회의도 모두가 이해해요"],
+c1p:["Cứ nói như thường. Sovo dịch theo thời gian thực cho cuộc gọi, cuộc họp và hội thoại.","Just talk as usual. Sovo translates calls, meetings and conversations in real time.","像平常一样说话。Sovo 实时翻译通话、会议和对话。","いつも通り話すだけ。Sovoが通話・会議・会話をリアルタイムで翻訳します。","평소처럼 말하세요. Sovo가 통화, 회의, 대화를 실시간 번역합니다."],
+c1e:["Trên điện thoại và máy tính","On phone and computer","手机和电脑都能用","スマホでもパソコンでも","휴대폰과 컴퓨터에서"],
+c2h:["Chia sẻ chuyến đi, nhận thêm thu nhập","Share your trip, earn extra","分享旅程，多一份收入","旅をシェアして、収入アップ","여행을 나누고, 수입을 더하세요"],
+c2p:["Đăng về nơi bạn ở, chỗ bạn ăn, trải nghiệm bạn thích. Người khác đặt phòng qua bài, Sovo chia hoa hồng cho bạn.","Post where you stayed, ate and had fun. When someone books a room through your post, Sovo shares the commission with you.","分享你住过、吃过、玩过的地方。有人通过你的帖子订房，Sovo 把佣金分给你。","泊まった宿、食べた店、楽しんだ体験を投稿。投稿から部屋が予約されると、Sovoが手数料を分配します。","묵은 곳, 먹은 곳, 즐긴 경험을 올리세요. 누군가 게시글로 객실을 예약하면 Sovo가 수수료를 나눕니다."],
+c2e:["Hoa hồng đặt phòng chia lại cho bạn","Booking commission shared with you","订房佣金与你分享","予約手数料をあなたに分配","예약 수수료를 함께 나눠요"],
+c3h:["Mua tận nơi, bán đi xa","Buy local, sell far","买得地道，卖得更远","地元で買い、遠くへ売る","현지에서 사고, 멀리 팔고"],
+c3p:["Tìm hàng của người bán địa phương cùng các sản phẩm, dịch vụ AI. Hỏi giá, hỏi cỡ bằng ngôn ngữ của bạn.","Find goods from local sellers, plus AI products and services. Ask about price and size in your own language.","找本地卖家的好物，还有 AI 产品与服务。问价格、问尺码，用自己的语言就行。","地元の販売者の商品や、AIの製品・サービスを探せます。値段もサイズも自分の言葉で聞けます。","지역 판매자의 상품과 AI 제품·서비스를 찾아보세요. 가격과 사이즈를 내 언어로 물어보세요."],
+c3e:["Cho cả người mua lẫn người bán","For buyers and sellers","买家卖家都适用","買う人にも売る人にも","구매자와 판매자 모두를 위해"],
+rh:["Bạn có một chuyến đi đáng để kể?","Had a trip worth telling about?","有一段值得分享的旅程？","語りたくなる旅がありましたか？","들려주고 싶은 여행이 있나요?"],
+rs:["Chúng tôi có Sovo: bạn kể, người đọc đặt phòng, bạn nhận hoa hồng.","We have Sovo: you share it, readers book, you earn a commission.","我们有 Sovo：你分享，读者订房，你拿佣金。","そんな時はSovo。あなたが投稿し、読者が予約すると、あなたに手数料が入ります。","Sovo가 있어요. 내가 올리고 독자가 예약하면 수수료가 들어와요."],
+r1:["Kể thật về nơi bạn đã đến, bằng ngôn ngữ của bạn.","Write honestly about a place you visited, in your own language.","用自己的语言，真实分享你去过的地方。","訪れた場所を、自分の言葉で正直に書きます。","다녀온 곳을 내 언어로 솔직하게 씁니다."],
+r2:["Người đọc xem bằng ngôn ngữ của họ và đặt phòng ngay từ bài viết.","Readers see it in their language and book a room right from the post.","读者用自己的语言阅读，直接从帖子订房。","読者は自分の言語で読み、投稿からそのまま予約します。","독자는 자기 언어로 읽고 게시글에서 바로 예약합니다."],
+com:["+ Hoa hồng","+ Commission","+ 佣金","+ 手数料","+ 수수료"],
+r3:["Sovo chia sẻ lợi nhuận cho bạn.","Sovo shares the profit with you.","Sovo 与你分享收益。","Sovoがあなたに利益を分配します。","Sovo가 수익을 나눠 드려요."],
+rf:["Tỷ lệ chia và điều kiện áp dụng sẽ được công bố trong điều khoản chương trình.","Share rates and conditions will be published in the programme terms.","分成比例和条件将在计划条款中公布。","分配率と条件はプログラム規約で公開します。","분배 비율과 조건은 프로그램 약관에 공개됩니다."],
+v1:["Bài viết","Post","帖子","投稿","게시글"],
+v2:["Đặt phòng","Booking","订房","予約","예약"],
+v3:["Bạn","You","你","あなた","나"],
+v4:["Nền tảng","Platform","平台","運営","플랫폼"],
+ph:["Cả thế giới vào chung một cuộc trò chuyện","The whole world in one conversation","全世界，同一场对话","世界中が、ひとつの会話に","온 세상이 하나의 대화로"],
+pp:["Đi du lịch thì trò chuyện được với người địa phương. Chia sẻ chuyến đi thì có thêm thu nhập. Bán hàng gần nhà vẫn đón được khách ở xa. Ai cũng dùng ngôn ngữ của mình.","On a trip you can chat with locals. Share the trip and earn extra. Sell from home and still reach faraway buyers. Everyone uses their own language.","旅行时能和当地人聊天。分享旅程，多一份收入。在家门口卖货，也能迎来远方客人。每个人都用自己的语言。","旅先では地元の人と話せます。旅をシェアすれば収入に。地元で売りながら、遠くのお客様にも届きます。みんな自分の言語のままで。","여행지에서는 현지인과 대화해요. 여행을 나누면 수입이 생겨요. 동네에서 팔아도 먼 곳의 손님을 만나요. 모두 자기 언어 그대로."],
+th:["Những câu bạn sẽ cần khi đi xa","Lines you will need abroad","出门在外常用的话","旅先で必要になるひと言","여행지에서 꼭 필요한 말"],
+tp:["Hỏi phòng, tìm quán, gửi báo giá, nhờ giao hàng: bạn cứ dùng ngôn ngữ của mình, người kia đọc bằng ngôn ngữ của họ.","Ask for a room, find food, send a quote, arrange delivery: you use your language, they read in theirs.","问房间、找美食、发报价、约配送：你用自己的语言，对方用他们的语言阅读。","部屋を尋ねる、店を探す、見積もりを送る、配達を頼む。あなたは自分の言語で、相手は相手の言語で読めます。","방 문의, 맛집 찾기, 견적 보내기, 배달 요청: 나는 내 언어로, 상대는 상대의 언어로 읽어요."],
+eh:["Cùng mở lời, cùng đi xa","Speak freely, travel together","一起开口，一起远行","いっしょに話そう、いっしょに旅しよう","함께 말 걸고, 함께 떠나요"],
+ep:["Sovo ở bên bạn, để xa mấy cũng gần và chuyến đi nào cũng nhẹ tênh.","Sovo stays by your side, so far feels near and every trip feels lighter.","Sovo 陪在你身边，再远也亲近，每一程都轻松。","Sovoがそばにいるから、遠くても心は近く、旅はもっと身軽に。","Sovo가 곁에 있어요. 멀어도 가깝게, 여행은 더 가볍게."]
+};
+// [sentence] per language, same order as L
+const P = [
+["Phòng này còn trống tối nay không?","Is this room free tonight?","今晚这间房还有空吗？","今夜この部屋は空いていますか？","오늘 밤 이 방 있나요?"],
+["Quán phở ngon nhất ở đâu?","Where is the best pho?","哪里的河粉最好吃？","一番おいしいフォーはどこ？","제일 맛있는 쌀국수는 어디예요?"],
+["Mình gửi báo giá trong cuộc họp nhé.","I will share the quote in the meeting.","我会在会议中发送报价。","会議で見積もりを共有します。","회의에서 견적을 공유할게요."],
+["Món này giao đến khách sạn được không?","Can this be delivered to my hotel?","可以送到酒店吗？","ホテルに配達できますか？","호텔로 배달되나요?"]
+];
+const NAME = ["Tiếng Việt","English","中文","日本語","한국어"];
+const $ = id => document.getElementById(id);
+let me = 0, turn = 0;
+
+function phrases(){
+  // questions and their answers, one note each
+  const card = (row, i) => { const other = (me + 1 + i % 4) % 5; return `<article class="memo m${i % 6 + 1}"><div class="paper"><p lang="${L[other]}">${row[other]}</p><p lang="${L[me]}">${row[me]}</p></div></article>` };
+  const html = [...P, ...R].map(card).join("");
+  $("marquee").innerHTML = html + html; // doubled so the loop has no seam
+}
+function speak(){
+  const row = P[turn % P.length], other = (me + 1 + turn % 4) % 5;
+  $("fromName").textContent = NAME[other]; $("from").textContent = row[other]; $("from").lang = L[other];
+  $("to").textContent = row[me];
+}
+// cities: language index (order of L), avatar cell, where the pin sits (lon/lat, nudged apart so faces do not collide), colour
+const PLACES = [
+  {k:"hanoi", lang:0, face:0, at:[105.8, 21], c:"#0d9488"},
+  {k:"tokyo", lang:3, face:1, at:[139.7, 35.7], c:"#db2777"},
+  {k:"seoul", lang:4, face:4, at:[127.5, 37], c:"#7c3aed"},
+  {k:"beijing", lang:2, face:3, at:[114, 40], c:"#ea580c"},
+  {k:"singapore", lang:1, face:5, at:[103.8, 1.3], c:"#e11d48"},
+  {k:"manila", lang:1, face:2, at:[121, 14.6], c:"#2563eb"}
+];
+// who talks to whom
+const LINKS = [[0,1],[0,2],[0,3],[0,4],[0,5],[1,5],[2,4],[3,4],[4,5],[1,2]];
+// the answer to each sentence in P, same language order
+const R = [
+["Còn nhé, mình giữ cho bạn.","Yes, I will hold it for you.","有的，我帮你留着。","あります。お取りしておきますね。","네, 잡아 둘게요."],
+["Ngay đầu ngõ, mình dẫn bạn đi.","Right at the corner, I'll take you.","就在巷口，我带你去。","角のお店です。案内しますよ。","골목 입구예요. 데려다 드릴게요."],
+["Tuyệt, hẹn bạn lúc 3 giờ.","Great, see you at 3.","好的，三点见。","いいですね。3時に会いましょう。","좋아요, 3시에 봬요."],
+["Được, chiều nay giao tới.","Sure, it arrives this afternoon.","可以，今天下午送到。","はい、今日の午後に届きます。","네, 오늘 오후에 도착해요."]
+];
+// must match the windows the two map images were drawn with
+const VIEW = {wide:{lon:[72,147], lat:[-11.5,54.5]}, tall:{lon:[72,147], lat:[-11.5,54.5]}};
+const narrow = matchMedia("(max-width:900px)");
+const NS = "http://www.w3.org/2000/svg";
+const merc = a => Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360));
+const make = (tag, attrs, parent) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); parent.append(el); return el };
+// a bow between two points, always lifting upwards
+const arc = (a, b) => { const c = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - Math.hypot(b[0] - a[0], b[1] - a[1]) * .3 - 20]; return {c, d:`M${a}Q${c} ${b}`} };
+let run = 0;
+function layout(){
+  const v = VIEW[narrow.matches ? "tall" : "wide"], span = v.lon[1] - v.lon[0];
+  const h = 1000 * (merc(v.lat[1]) - merc(v.lat[0])) / (span * Math.PI / 180);
+  $("links").setAttribute("viewBox", "0 0 1000 " + h);
+  run++; $("dot").setAttribute("opacity", 0); $("live").setAttribute("d", ""); $("paths").textContent = "";
+  ["sayA", "sayMid", "sayB"].forEach(id => $(id).classList.remove("on"));
+  PLACES.forEach(o => {
+    o.xy = [(o.at[0] - v.lon[0]) / span * 1000, (merc(v.lat[1]) - merc(o.at[1])) / (merc(v.lat[1]) - merc(v.lat[0])) * h];
+    o.el.style.left = o.xy[0] / 10 + "%"; o.el.style.top = o.xy[1] / h * 100 + "%";
+  });
+  LINKS.forEach(([a, b]) => make("path", {class:"link", d:arc(PLACES[a].xy, PLACES[b].xy).d}, $("paths")));
+}
+function build(){
+  PLACES.forEach((o, i) => {
+    o.el = document.createElement("button");
+    o.el.type = "button"; o.el.className = "pin"; o.el.style.setProperty("--c", o.c);
+    o.el.innerHTML = `<span class="body" style="animation-delay:${.25 + i * .2}s"><span class="face" style="background-position:${o.face % 3 * 50}% ${Math.floor(o.face / 3) * 100}%"></span></span><span class="dot"></span><span class="tag" data-t="pl_${o.k}"></span>`;
+    o.el.onclick = () => { $("toPlace").value = i; connect(); hold = Date.now() + 9000 };
+    $("stage").append(o.el);
+  });
+  layout(); addEventListener("resize", layout);
+}
+function options(){
+  $("go").setAttribute("aria-label", T.connect[me]);
+  const put = (sel, html, keep) => { const v = sel.value; sel.innerHTML = html; sel.value = v === "" ? keep : v };
+  put($("fromPlace"), NAME.map((nm, i) => `<option value="${i}">${nm}</option>`).join(""), me);
+  put($("toPlace"), PLACES.map((o, i) => `<option value="${i}">${T["pl_" + o.k][me]}</option>`).join(""), me === 3 ? 0 : 1);
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// puts a bubble next to "anchor" (stage pixels) where it covers the least: faces, names and other bubbles
+const place = (id, anchor, small, text) => {
+  const el = $(id), stage = $("stage").getBoundingClientRect();
+  el.innerHTML = "<small></small><span></span>";
+  el.firstChild.textContent = small; el.lastChild.textContent = text;
+  const w = el.offsetWidth, h = el.offsetHeight, taken = [];
+  const local = r => ({x:r.left - stage.left, y:r.top - stage.top, w:r.width, h:r.height});
+  PLACES.forEach(o => [o.el, o.el.querySelector(".tag")].forEach(n => { const r = n.getBoundingClientRect(); if (r.width) taken.push(local(r)) }));
+  ["sayA", "sayMid", "sayB"].forEach(other => { const n = $(other); if (other !== id && n.classList.contains("on")) taken.push({x:n.offsetLeft, y:n.offsetTop, w:n.offsetWidth, h:n.offsetHeight}) });
+  const low = narrow.matches ? -48 : -90, high = stage.height + (narrow.matches ? 66 : 70);
+  const cx = anchor.x + anchor.w / 2, cy = anchor.y + anchor.h / 2;
+  let best, cost = Infinity;
+  for (const gap of [8, 40, 80, 130, 190]) {
+    for (const [x, y] of [
+      [cx - w / 2, anchor.y - h - gap], [cx - w + 24, anchor.y - h - gap], [cx - 24, anchor.y - h - gap],
+      [anchor.x + anchor.w + gap, cy - h / 2], [anchor.x - w - gap, cy - h / 2],
+      [cx - w / 2, anchor.y + anchor.h + gap], [cx - w + 24, anchor.y + anchor.h + gap], [cx - 24, anchor.y + anchor.h + gap]]) {
+      const bx = Math.min(stage.width - w, Math.max(0, x)), by = Math.min(high - h, Math.max(low, y));
+      const over = taken.reduce((sum, t) => sum + Math.max(0, Math.min(bx + w, t.x + t.w) - Math.max(bx, t.x)) * Math.max(0, Math.min(by + h, t.y + t.h) - Math.max(by, t.y)), 0);
+      // among equally clean spots the one closest to the speaker wins
+      const far = Math.hypot(bx + w / 2 - cx, by + h / 2 - cy), c = over * 1000 + far;
+      if (c < cost) { cost = c; best = [bx, by] }
+    }
+  }
+  el.style.left = best[0] + "px"; el.style.top = best[1] + "px";
+  el.classList.add("on");
+};
+// a person's pin together with the name under it, in stage pixels
+const spot = o => {
+  const s = $("stage").getBoundingClientRect(), r = o.el.getBoundingClientRect();
+  return {x:r.left - s.left, y:r.top - s.top, w:r.width, h:r.height + 30};
+};
+const above = (id, o, text) => {
+  place(id, spot(o), NAME[o.lang], text);
+  o.el.classList.remove("speaking"); void o.el.offsetWidth; o.el.classList.add("speaking");
+};
+// move the dot along the arc, from share p0 to share p1
+const fly = (p0, p1, mine) => new Promise(done => {
+  const path = $("live"), len = path.getTotalLength(), t0 = performance.now(), dot = $("dot");
+  dot.setAttribute("opacity", 1);
+  const step = t => {
+    if (mine !== run) return done();
+    const p = Math.min(1, (t - t0) / 700), at = p0 + (p1 - p0) * p, pt = path.getPointAtLength(len * at);
+    dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y);
+    path.style.strokeDasharray = len; path.style.strokeDashoffset = p0 < p1 ? len * (1 - at) : 0;
+    p < 1 ? requestAnimationFrame(step) : ((p1 === 1 || p1 === 0) && dot.setAttribute("opacity", 0), done());
+  };
+  requestAnimationFrame(step);
+});
+// a short conversation: one asks, Sovo translates on the way, the other reads it in their language and answers
+async function message(from, to, line){
+  const mine = ++run, gone = () => mine !== run;
+  const pause = async ms => { if (!still) await wait(ms); return gone() };
+  ["sayA", "sayMid", "sayB"].forEach(id => $(id).classList.remove("on"));
+  PLACES.forEach(o => o.el.classList.toggle("live", o === from || o === to));
+  const bow = arc(from.xy, to.xy), h = $("links").viewBox.baseVal.height, live = $("live");
+  live.setAttribute("d", bow.d); live.style.strokeDasharray = live.getTotalLength(); live.style.strokeDashoffset = still ? 0 : live.getTotalLength();
+  // the top of the curve is halfway between the chord and the control point
+  const top = [bow.c[0] / 1000, ((from.xy[1] + to.xy[1]) / 4 + bow.c[1] / 2) / h];
+  if (await pause(350)) return;
+  above("sayA", from, P[line][from.lang]);
+  if (await pause(900)) return;
+  if (!still) await fly(0, .5, mine);
+  if (gone()) return;
+  const box = $("stage").getBoundingClientRect();
+  if (from.lang !== to.lang) place("sayMid", {x:top[0] * box.width, y:top[1] * box.height, w:0, h:0}, "AI", T.via[me]);
+  if (await pause(600)) return;
+  if (!still) await fly(.5, 1, mine);
+  if (gone()) return;
+  $("sayMid").classList.remove("on");
+  above("sayB", to, P[line][to.lang]);
+  if (await pause(1900)) return;
+  above("sayB", to, R[line][to.lang]);
+  if (await pause(900)) return;
+  if (!still) await fly(1, 0, mine);
+  if (gone()) return;
+  above("sayA", from, R[line][from.lang]);
+}
+let line = 0;
+function connect(){
+  const speak = +$("fromPlace").value;
+  let to = PLACES[+$("toPlace").value];
+  const from = PLACES.find(o => o.lang === speak && o !== to) || to;
+  if (from === to) to = PLACES[speak ? 0 : 1];
+  message(from, to, line++ % P.length);
+}
+$("finder").onsubmit = e => { e.preventDefault(); connect(); hold = Date.now() + 8000 };
+let hold = 0, seenMap = false, turnMap = 0;
+function wander(){
+  if (!seenMap || Date.now() < hold || document.hidden) return;
+  const pairs = [[0,1],[4,0],[2,5],[3,4],[5,0],[1,4]], [a, b] = pairs[turnMap % pairs.length];
+  message(PLACES[a], PLACES[b], turnMap++ % P.length);
+}
+function setLang(code){
+  me = Math.max(0, L.indexOf(code));
+  document.documentElement.lang = L[me];
+  document.title = T.title[me];
+  document.querySelectorAll("[data-t]").forEach(el => el.textContent = T[el.dataset.t][me]);
+  $("lang").value = L[me];
+  phrases(); speak(); options();
+}
+build();
+$("lang").onchange = e => { localStorage.setItem("sovo-landing-lang", e.target.value); setLang(e.target.value) };
+$("wave").innerHTML = Array.from({length:21}, (_, i) => `<s style="animation-delay:-${(i * 137 % 100) / 100}s"></s>`).join("");
+$("year").textContent = new Date().getFullYear();
+setLang(localStorage.getItem("sovo-landing-lang") || navigator.language.slice(0, 2));
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (!still) setInterval(() => {
+  $("said").classList.add("swap");
+  setTimeout(() => { turn++; speak(); $("said").classList.remove("swap") }, 380);
+}, 3200);
+
+new IntersectionObserver(es => { const now = es[0].isIntersecting; if (now) $("stage").classList.add("on"); if (now && !seenMap) { seenMap = true; setTimeout(wander, still ? 0 : 1500) } seenMap = now }, {threshold:.35}).observe($("stage"));
+if (!still) setInterval(wander, 9000);
+
+const seen = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add("on"), seen.unobserve(e.target))), {threshold:.15});
+document.querySelectorAll(".rv").forEach(el => seen.observe(el));
+
+// ----- journey of one review: post, booking, Sovo, then the commission splits -----
+const STOPS = {post:[[9,56],[28,11]], booking:[[32,30],[72,26]], hub:[[57,56],[46,49]], you:[[86,28],[24,76]], platform:[[86,77],[74,90]]};
+const stops = Object.fromEntries([...document.querySelectorAll(".stop")].map(el => [el.dataset.k, el]));
+const steps = [...document.querySelectorAll(".steps li")];
+const spots = {}; let legs = [], trip = 0, touring = false;
+function layoutJourney(){
+  const box = $("journey"), w = box.clientWidth, h = box.clientHeight, tall = narrow.matches;
+  trip++; touring = false;
+  ["reader", "coinA", "coinB"].forEach(id => $(id).classList.remove("fly"));
+  $("road").setAttribute("viewBox", "0 0 " + w + " " + h); $("roadg").setAttribute("x2", w);
+  for (const k in STOPS){
+    const [x, y] = STOPS[k][tall ? 1 : 0], el = stops[k];
+    el.style.left = x + "%"; el.style.top = y + "%";
+    // centre of the picture, which sits above the label
+    spots[k] = [x / 100 * w, y / 100 * h - el.offsetHeight / 2 + el.offsetWidth / 2];
+  }
+  $("legs").textContent = "";
+  legs = [["post","booking"],["booking","hub"],["hub","you"],["hub","platform"]].map(([a, b]) => {
+    const p = spots[a], q = spots[b], m = tall ? (p[1] + q[1]) / 2 : (p[0] + q[0]) / 2;
+    const d = tall ? `M${p}C${p[0]} ${m} ${q[0]} ${m} ${q}` : `M${p}C${m} ${p[1]} ${m} ${q[1]} ${q}`;
+    make("path", {class:"lane", d}, $("legs"));
+    return make("path", {class:"dash", d}, $("legs"));
+  });
+  $("gain").style.left = spots.you[0] + "px"; $("gain").style.top = spots.you[1] - stops.you.offsetWidth * .52 + "px";
+}
+const ride = (el, leg, ms, mine) => new Promise(done => {
+  const len = leg.getTotalLength(), t0 = performance.now();
+  el.classList.add("fly");
+  const step = t => {
+    if (mine !== trip) return done();
+    const p = Math.min(1, (t - t0) / ms), e = p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2, pt = leg.getPointAtLength(len * e);
+    el.style.left = pt.x + "px"; el.style.top = pt.y + "px";
+    // coins spin as they travel
+    if (el.tagName === "IMG") el.style.transform = "scaleX(" + (.3 + .7 * Math.abs(Math.cos(p * 9))) + ")";
+    p < 1 ? requestAnimationFrame(step) : (el.classList.remove("fly"), done());
+  };
+  requestAnimationFrame(step);
+});
+const arrive = (k, step) => { stops[k].classList.add("lit"); if (step != null) steps.forEach((li, i) => li.classList.toggle("on", i === step)) };
+function sparkle(){
+  for (let i = 0; i < 9; i++){
+    const c = document.createElement("img"), a = i / 9 * Math.PI * 2;
+    c.src = "route-coin.webp"; c.alt = ""; c.className = "spark";
+    c.style.left = spots.you[0] + "px"; c.style.top = spots.you[1] + "px";
+    c.style.setProperty("--x", Math.cos(a) * (70 + i % 3 * 18) + "px"); c.style.setProperty("--y", Math.sin(a) * (70 + i % 3 * 18) + "px");
+    c.onanimationend = () => c.remove();
+    $("journey").append(c);
+  }
+}
+async function tour(){
+  const mine = ++trip, gone = () => mine !== trip;
+  touring = true;
+  while (!gone()){
+    Object.values(stops).forEach(el => el.classList.remove("lit")); $("gain").classList.remove("on");
+    arrive("post", 0); await wait(900); if (gone()) return;
+    await ride($("reader"), legs[0], 1200, mine); if (gone()) return;
+    arrive("booking", 1); await wait(800); if (gone()) return;
+    await ride($("coinA"), legs[1], 1100, mine); if (gone()) return;
+    arrive("hub", 2); await wait(600); if (gone()) return;
+    await Promise.all([ride($("coinA"), legs[2], 1100, mine), ride($("coinB"), legs[3], 1100, mine)]); if (gone()) return;
+    arrive("you"); arrive("platform"); $("gain").classList.add("on"); sparkle();
+    await wait(3000);
+  }
+}
+let onStage = false;
+layoutJourney(); addEventListener("resize", () => { layoutJourney(); if (onStage && !still) tour() });
+if (still) Object.values(stops).forEach(el => el.classList.add("lit"));
+else new IntersectionObserver(es => {
+  onStage = es[0].isIntersecting;
+  if (onStage && !touring) { layoutJourney(); tour() }
+  if (!onStage) { trip++; touring = false }
+}, {threshold:.25}).observe($("journey"));
+
+// ----- one thread that runs through the gutters and joins the sections -----
+const main = document.querySelector("main"), art = document.querySelector(".thread");
+let strands = [], knots = [];
+function weave(){
+  const W = main.clientWidth, H = main.offsetHeight, M = main.getBoundingClientRect();
+  art.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const left = Math.max(10, (W - 1040) / 2 - 36), right = W - left;
+  const [services, route, world, talk] = main.querySelectorAll(":scope > section");
+  const end = el => el.offsetTop + el.offsetHeight;
+  const centre = k => { const r = (stops[k].firstElementChild).getBoundingClientRect(); return [r.left - M.left + r.width / 2, r.top - M.top + r.height / 2] };
+  const post = centre("post"), plat = centre("platform");
+  const curve = pts => pts.map((p, i) => { if (!i) return "M" + p; const o = pts[i - 1], m = (o[1] + p[1]) / 2; return `C${o[0]} ${m} ${p[0]} ${m} ${p}` }).join("");
+  const a = [[W / 2, 0], [right, 64], [right, end(services) - 48], [left, route.offsetTop + 48], [left, post[1] - 60]];
+  const b = [plat, [right, plat[1] + 60], [right, end(route) - 48], [left, world.offsetTop + 48], [left, end(world) - 48],
+    [right, talk.offsetTop + 40], [right, end(talk) - 90], [W / 2, H]];
+  const corner = `C${left} ${post[1]} ${left} ${post[1]} ${post}`;
+  strands = [a, b].map((pts, i) => { const path = $(i ? "threadB" : "threadA"); path.setAttribute("d", curve(pts) + (i ? "" : corner)); const len = path.getTotalLength(); path.style.strokeDasharray = len; return {path, len} });
+  $("knots").textContent = "";
+  knots = [a[2], a[3], b[2], b[3], b[4], b[5], b[6]].map(([x, y]) => ({y, el:make("circle", {cx:x, cy:y, r:6}, $("knots"))}));
+  draw();
+}
+// how far along a strand the given height is (strands only ever go down)
+const reach = ({path, len}, y) => { let lo = 0, hi = len; for (let i = 0; i < 18; i++){ const mid = (lo + hi) / 2; path.getPointAtLength(mid).y > y ? hi = mid : lo = mid } return lo };
+function draw(){
+  const y = still ? main.offsetHeight + 1 : innerHeight * .72 - main.getBoundingClientRect().top;
+  let tip = null;
+  strands.forEach(st => {
+    const at = y >= st.path.getPointAtLength(st.len).y ? st.len : y <= st.path.getPointAtLength(0).y ? 0 : reach(st, y);
+    st.path.style.strokeDashoffset = st.len - at;
+    st.path.style.visibility = at ? "visible" : "hidden";
+    if (at > 0 && at < st.len) tip = st.path.getPointAtLength(at);
+  });
+  knots.forEach(k => k.el.classList.toggle("on", y >= k.y));
+  $("comet").style.display = tip && !still ? "" : "none";
+  if (tip) { $("comet").setAttribute("cx", tip.x); $("comet").setAttribute("cy", tip.y) }
+}
+addEventListener("scroll", draw, {passive:true});
+new ResizeObserver(weave).observe(main);
+</script>
+</body>
+</html>
