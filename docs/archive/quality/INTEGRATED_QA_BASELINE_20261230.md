@@ -107,6 +107,18 @@ The integration includes `2ce0eccd`, which ignores superseded market reads and t
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
 
+## Main integration recheck
+
+The integration includes `52e4315d`. The existing C implementations retain navigation, notification and provider fixes. Marketplace checkout now removes only ordered cart quantities and validates the optional cart signature before creating an order.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go | PASS | `go test ./...` and `go vet ./...` passed. Market checkout and message idempotency integration tests passed with isolated PostgreSQL and Redis containers. |
+| Web | PASS | Lint, localization, architecture, design system and Contacts contract checks passed. 2,015 unit tests passed in 477 files. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+| Flutter | PASS | 1,520 tests passed. Analyze reported 506 info findings and no errors or warnings. Six mobile policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
 ## Market repository integration recheck
 
 The integration includes `6e7b082f`, which separates market snapshot reads from presentation.

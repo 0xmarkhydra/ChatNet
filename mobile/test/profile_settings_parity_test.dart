@@ -46,6 +46,57 @@ void main() {
     expect(find.text('Mọi người'), findsOneWidget);
   });
 
+  testWidgets('a later privacy change keeps what Security just saved', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.privacy['showOnlineStatus'] = true;
+    api.preferences['autoTranslate'] = true;
+    bool on(String row) => tester
+        .widget<Switch>(
+          find.descendant(of: key(row), matching: find.byType(Switch)),
+        )
+        .value;
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-settings-open'));
+    expect(on('profile-settings-online'), isTrue);
+    await tapVisible(tester, key('profile-settings-security'));
+    await tapVisible(tester, key('security-online'));
+    await tapVisible(tester, key('security-autotranslate'));
+    expect(api.privacy['showOnlineStatus'], isFalse);
+    expect(api.preferences['autoTranslate'], isFalse);
+
+    Navigator.of(tester.element(key('security-sessions-screen'))).pop();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(on('profile-settings-online'), isFalse);
+    expect(on('profile-settings-auto-translate'), isFalse);
+
+    await tapVisible(tester, key('profile-settings-privacy'));
+    await tapVisible(tester, key('privacy-whoCanMessage'));
+    await tester.tap(key('who-can-message-everyone'));
+    await tester.pumpAndSettle();
+    expect(api.privacy['whoCanMessage'], 'everyone');
+    expect(api.privacy['showOnlineStatus'], isFalse);
+  });
+
+  testWidgets('settings say that stories are visible to everyone', (
+    tester,
+  ) async {
+    await openProfile(tester, DemoApi());
+    await tapVisible(tester, key('profile-settings-open'));
+    final row = key('profile-settings-story-audience');
+    expect(
+      find.descendant(of: row, matching: find.text('Mọi người')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Bạn bè')),
+      findsNothing,
+    );
+  });
+
   testWidgets('saved posts can be opened from profile settings', (
     tester,
   ) async {

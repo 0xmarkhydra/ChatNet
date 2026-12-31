@@ -26,7 +26,7 @@ API maintainers, client developers and QA engineers. Source reference: [backend/
 | [httpx.Error](../../backend/internal/httpx/httpx.go) | JSON string field error | Treat the message as display text. It is not a stable programmatic code. |
 | [JWT](../../backend/internal/authx/jwt.go) and [session checks](../../backend/internal/authx/session.go) | 401 or 503 may be plain text | Distinguish invalid credentials from an unavailable session service. |
 | [Gateway health](../../backend/cmd/gateway/main.go#L41) | 503 with status, service and components | Use the dedicated health decoder. |
-| [Marketplace](../../backend/cmd/feed/marketplace.go#L91) | 400, 409 or 500 | Keep the original idempotency key for the same checkout. |
+| [Marketplace](../../backend/cmd/feed/marketplace.go#L91) | 400, 409 or 503 | Keep the original idempotency key for the same checkout. An optional `cartSignature` rejects a changed cart before creating an order. |
 | [Realtime](REALTIME_EVENT_CATALOG.md) | Named frames after opening the stream | Treat session-revoked separately from a transport failure. |
 
 ## 3. Observed status codes

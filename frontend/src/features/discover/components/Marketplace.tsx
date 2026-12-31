@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
-import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor } from '../utils/checkoutIntent'
 import { DurableMutationError, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
 import { createMutationEngine } from '../../../shared/lib/mutationEngine'
 import { withCheckoutExecutionLock } from '../../../shared/lib/checkoutExecutionLock'
@@ -305,14 +305,15 @@ function MarketplaceSession({ userId, searchQuery = '', request, initialView = '
       const signature = checkoutCartSignature(sellerId, cart)
       const pending = engine.listPending().filter(item => item.sellerId === sellerId)
       if (pending.length > 1) throw new DurableMutationError('Multiple outstanding checkout operations require review')
-      // Recover the exact same key after a full browser restart, even if the
-      // former tab's sessionStorage has been cleared.
-      if (pending[0] && pending[0].fingerprint !== signature)
-        throw new UnconfirmedCheckoutError()
-      const intent = checkoutIntentFor(userId, sellerId, cart, {
-        storage: intentStore,
-        createKey: () => pending[0]?.idempotencyKey ?? crypto.randomUUID().replaceAll('-', ''),
-      })
+      // An unconfirmed checkout is always settled first, with its own key. The
+      // The server checks the original cart before creating an order, or
+      // returns the existing order if the first response was lost.
+      const intent = pending[0] && pending[0].fingerprint !== signature
+        ? { buyerId: userId, sellerId, signature: pending[0].fingerprint, key: pending[0].idempotencyKey }
+        : checkoutIntentFor(userId, sellerId, cart, {
+            storage: intentStore,
+            createKey: () => pending[0]?.idempotencyKey ?? crypto.randomUUID().replaceAll('-', ''),
+          })
       if (pending[0] && intent.key !== pending[0].idempotencyKey)
         throw new DurableMutationError('Conflicting stored checkout keys need reconciliation')
       engine.queueCheckout(sellerId, intent.key, intent.signature)
@@ -320,7 +321,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, initialView = '
       try {
         order = await engine.submitCheckoutExplicitly(intent.key, row => api<{ id: number }>('/api/marketplace/orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
+          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey, cartSignature: row.fingerprint }),
         }))
       } catch (error) {
         if (error instanceof MutationNotOnlineError)
@@ -336,6 +337,14 @@ function MarketplaceSession({ userId, searchQuery = '', request, initialView = '
       setView('orders')
       setMessage('Đã lưu yêu cầu #' + order.id + ' để kiểm thử. Chưa thu tiền, giữ hàng hoặc gửi đơn cho người bán.')
     }, typeof navigator === 'undefined' ? null : navigator.locks ?? null))
+  }
+  /** The cart can be empty after a lost reply, leaving no checkout button. */
+  function resendPendingCheckout() {
+    try {
+      const { journalStore } = checkoutStores()
+      const [first] = createMutationEngine({ accountId: userId, storage: journalStore }).listPending()
+      if (first) checkout(first.sellerId)
+    } catch (e) { setError(e instanceof Error ? e.message : trUi('discover.checkoutUnconfirmed')) }
   }
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -417,6 +426,10 @@ function MarketplaceSession({ userId, searchQuery = '', request, initialView = '
           <button type="button" disabled={busy || refreshing} onClick={() => { setView('orders'); retryRead() }}
             className="min-h-control-sm cursor-pointer rounded-ui-md border border-amber-300 bg-white px-3 text-ui-label font-medium text-amber-900 hover:bg-amber-100">
             {trUi('discover.reviewPendingOrders')}
+          </button>
+          <button type="button" disabled={busy || refreshing} onClick={resendPendingCheckout}
+            className="min-h-control-sm cursor-pointer rounded-ui-md border border-amber-300 bg-white px-3 text-ui-label font-medium text-amber-900 hover:bg-amber-100">
+            {trUi('discover.resendPendingOrder')}
           </button>
         </div>}
         {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error instanceof IncompleteCartError ? trUi('discover.cartIncomplete') : error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
