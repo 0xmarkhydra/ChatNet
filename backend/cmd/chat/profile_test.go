@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	profiledomain "chatnet/cmd/chat/internal/profile"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/objectstore"
@@ -26,7 +27,7 @@ import (
 )
 
 func TestNormalizeProfileUsername(t *testing.T) {
-	username, err := normalizeProfileUsername(" Mong.LV-36 ")
+	username, err := profiledomain.NormalizeUsername(" Mong.LV-36 ")
 	if err != nil {
 		t.Fatalf("valid username rejected: %v", err)
 	}
@@ -35,14 +36,14 @@ func TestNormalizeProfileUsername(t *testing.T) {
 	}
 
 	for _, value := range []string{"mo", "-mong", "mong_", "mông", "mong lv"} {
-		if _, err := normalizeProfileUsername(value); err == nil {
+		if _, err := profiledomain.NormalizeUsername(value); err == nil {
 			t.Fatalf("invalid username accepted: %q", value)
 		}
 	}
 }
 
 func TestNormalizeProfileDisplayName(t *testing.T) {
-	displayName, err := normalizeProfileDisplayName("  Lê Văn Mong  ")
+	displayName, err := profiledomain.NormalizeDisplayName("  Lê Văn Mong  ")
 	if err != nil {
 		t.Fatalf("valid display name rejected: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestNormalizeProfileDisplayName(t *testing.T) {
 	}
 
 	for _, value := range []string{"", "   ", "Mong\nAdmin"} {
-		if _, err := normalizeProfileDisplayName(value); err == nil {
+		if _, err := profiledomain.NormalizeDisplayName(value); err == nil {
 			t.Fatalf("invalid display name accepted: %q", value)
 		}
 	}
