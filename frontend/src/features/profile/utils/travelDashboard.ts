@@ -2,10 +2,18 @@ import type { TravelTrip } from '../api/travelPassport'
 
 /** The trip marked current or happening today first, then the nearest upcoming one, then the most recently ended. */
 export function featuredTrip(trips: TravelTrip[], today: string) {
-  return trips.find(t => t.current && t.endDate >= today)
+  const active = trips.find(t => t.current && t.endDate >= today)
     ?? trips.find(t => t.startDate <= today && t.endDate >= today)
-    ?? trips.filter(t => t.startDate > today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
-    ?? [...trips].sort((a, b) => b.endDate.localeCompare(a.endDate))[0]
+  if (active) return active
+
+  let upcoming: TravelTrip | undefined
+  let latest: TravelTrip | undefined
+  for (const trip of trips) {
+    if (trip.startDate > today) {
+      if (!upcoming || trip.startDate.localeCompare(upcoming.startDate) < 0) upcoming = trip
+    } else if (!latest || trip.endDate.localeCompare(latest.endDate) > 0) latest = trip
+  }
+  return upcoming ?? latest
 }
 
 export function daysUntil(date: string, today: string) {
