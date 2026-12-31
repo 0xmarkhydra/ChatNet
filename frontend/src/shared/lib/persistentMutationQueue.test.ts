@@ -20,6 +20,36 @@ const receipt = { id: 91 }
 
 describe('persistent mutation engine', () => {
 
+  it.each([201, 401, 1000])('persists a %i-line cart within the journal cap', async count => {
+    const storage = store()
+    const fingerprint = Array.from({ length: count }, (_, i) => `${i + 1}:1`).join('|')
+    expect(fingerprint.length).toBeGreaterThan(500)
+    const first = createPersistentMutationQueue({ accountId: 12, storage })
+    first.enqueueCheckout(9, key, fingerprint)
+    const reopened = createPersistentMutationQueue({ accountId: 12, storage })
+    expect(reopened.list()[0].fingerprint).toBe(fingerprint)
+    const request = vi.fn(async (row: { fingerprint: string; idempotencyKey: string }) => {
+      expect(row.fingerprint).toBe(fingerprint)
+      expect(row.idempotencyKey).toBe(key)
+      return receipt
+    })
+    await expect(reopened.submitExplicitly(key, request)).resolves.toEqual(receipt)
+    expect(request).toHaveBeenCalledOnce()
+    expect(reopened.list()).toEqual([])
+  })
+
+  it('fails closed at the existing total journal size instead of sending an oversized cart', () => {
+    const storage = store()
+    const queue = createPersistentMutationQueue({ accountId: 12, storage })
+    queue.enqueueCheckout(9, key, fingerprint)
+    const before = storage.getItem('chatnet:mutation-queue:v1:12')
+    const oversized = Array.from({ length: 5000 }, (_, i) => `${100000000000000 + i}:99`).join('|')
+    expect(oversized.length).toBeGreaterThan(32_000)
+    expect(() => queue.enqueueCheckout(10, 'large_cart_12345', oversized)).toThrow(DurableMutationError)
+    expect(storage.getItem('chatnet:mutation-queue:v1:12')).toBe(before)
+  })
+
+
   it.each(['cart changed', 'invalid cart or price unit mismatch', 'product unavailable'])(
     'releases only a definitive cart conflict: %s', async message => {
       const queue = createPersistentMutationQueue({ accountId: 12, storage: store() })

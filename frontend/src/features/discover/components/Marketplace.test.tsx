@@ -81,6 +81,50 @@ describe('Marketplace cart pagination', () => {
     expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
   })
 
+
+  it('allows explicit checkout of all 201 paged rows without truncating the journal', async () => {
+    const entries = new Map<string, string>()
+    const fakeLocalStorage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value) },
+      removeItem: (key: string) => { entries.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: fakeLocalStorage })
+    const journalKey = 'chatnet:mutation-queue:v1:1994'
+    const intentKey = 'chatnet.checkout-intent.v1:1994:2'
+    window.sessionStorage.removeItem(intentKey)
+    let submitted = 0
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        submitted++
+        const records = JSON.parse(entries.get(journalKey) ?? '[]')
+        expect(records).toHaveLength(1)
+        expect(records[0].fingerprint.split('|')).toHaveLength(201)
+        expect(records[0].fingerprint.length).toBeGreaterThan(500)
+        expect(JSON.parse(String(init.body)).idempotencyKey).toBe(records[0].idempotencyKey)
+        return Response.json({ id: 191 }, { status: 201 })
+      }
+      if (path === firstPage) return Response.json({ items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
+      if (path === nextPage) return Response.json({ items: lines.slice(200), nextCursor: null, cartVersion: 'stable' })
+      return response(path)
+    })
+    try {
+      await act(async () => root.render(<Marketplace userId={1994} searchQuery="" request={request} />))
+      await act(async () => cartTab()?.click())
+      expect(cartTab()?.textContent).toContain('(201)')
+      expect(submitted).toBe(0)
+      await act(async () => checkout()?.click())
+      expect(submitted).toBe(1)
+      expect(entries.get(journalKey)).toBeUndefined()
+      expect(window.sessionStorage.getItem(intentKey)).toBeNull()
+    } finally {
+      window.sessionStorage.removeItem(intentKey)
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
   it('publishes only the restarted cart when another device changes a quantity during pagination', async () => {
     let attempt = 0
     const latest = [{ ...lines[200], title: 'Updated by another device', quantity: 2, stock: 3 }, ...lines.slice(0, 200)]

@@ -47,8 +47,10 @@ const MAX_BYTES = 32_000
 const validId = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0
 const validKey = (key: unknown): key is string =>
   typeof key === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(key)
+// A paged cart may exceed 500 characters. The serialized journal is still
+// bounded by MAX_BYTES before any request, including all other pending rows.
 const validFingerprint = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 500 &&
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_BYTES &&
   /^[0-9:|]+$/.test(value)
 
 /** Backend checks the operation key before returning these cart conflicts.
