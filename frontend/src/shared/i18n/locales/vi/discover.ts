@@ -285,6 +285,7 @@ export default {
   "discover.reviewPendingOrders": "Kiểm tra đơn hàng",
   "discover.cartIncomplete": "Giỏ hàng chưa tải đầy đủ. Hãy thử tải lại trước khi đặt hàng.",
   "discover.checkoutUnconfirmed": "Chưa xác nhận được yêu cầu đặt hàng. Có thể máy chủ đã nhận yêu cầu. Hãy kiểm tra Đơn hàng; chỉ thử lại bằng cùng giỏ hàng để giữ nguyên mã yêu cầu.",
+  "discover.checkoutRejected": "Đơn bị từ chối. Kiểm tra giỏ hàng trước khi thử lại.",
   "discover.savedPlaces.title": "Địa điểm đã lưu",
   "discover.savedPlaces.namePlaceholder": "Tên địa điểm",
   "discover.savedPlaces.addressPlaceholder": "Địa chỉ",

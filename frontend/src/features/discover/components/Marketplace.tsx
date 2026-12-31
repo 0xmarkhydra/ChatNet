@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
-import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
-import { DurableMutationError, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, releaseRejectedCheckout, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
+import { DurableMutationError, isConfirmedCheckoutRejection, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
 import { createMutationEngine } from '../../../shared/lib/mutationEngine'
+import { ApiRequestError } from '../../../shared/lib/apiErrors'
 import { withCheckoutExecutionLock } from '../../../shared/lib/checkoutExecutionLock'
 import { attachCacheRevalidation, createCacheSynchronizer } from '../../../shared/lib/cacheSynchronization'
 import { loadPublicCatalogCache, savePublicCatalogCache } from '../utils/marketplaceCatalogCache'
@@ -69,7 +70,7 @@ async function callApi<T>(request: Props['request'], path: string, init: Request
   const response = await request(path, init)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(typeof body?.error === 'string' ? body.error : 'Yêu cầu không thành công')
+    throw new ApiRequestError('http', typeof body?.error === 'string' ? body.error : 'Yêu cầu không thành công', response.status)
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
@@ -321,8 +322,12 @@ function MarketplaceSession({ userId, searchQuery = '', request, initialView = '
         order = await engine.submitCheckoutExplicitly(intent.key, row => api<{ id: number }>('/api/marketplace/orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
-        }))
+        }), () => releaseRejectedCheckout(intent, intentStore))
       } catch (error) {
+        if (isConfirmedCheckoutRejection(error)) {
+          if (isCurrent()) await refresh(revision.current)
+          throw new Error(trUi('discover.checkoutRejected'))
+        }
         if (error instanceof MutationNotOnlineError)
           throw new Error(trUi('discover.checkoutQueuedOffline'))
         // The backend may have committed before the HTTP ACK was lost.

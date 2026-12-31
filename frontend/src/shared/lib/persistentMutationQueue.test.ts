@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from './apiErrors'
 import {
   createPersistentMutationQueue, DurableMutationError, MutationInFlightError,
   MutationNotOnlineError, MutationSessionChangedError,
@@ -18,6 +19,51 @@ const fingerprint = '1:2|5:1'
 const receipt = { id: 91 }
 
 describe('persistent mutation engine', () => {
+
+  it.each(['cart changed', 'invalid cart or price unit mismatch', 'product unavailable'])(
+    'releases only a definitive cart conflict: %s', async message => {
+      const queue = createPersistentMutationQueue({ accountId: 12, storage: store() })
+      queue.enqueueCheckout(9, key, fingerprint)
+      queue.enqueueCheckout(10, 'other_checkout_123', '2:1')
+      const rejected = new ApiRequestError('http', message, 409)
+      const clear = vi.fn()
+      await expect(queue.submitExplicitly(key, async () => { throw rejected }, clear)).rejects.toBe(rejected)
+      expect(clear).toHaveBeenCalledOnce()
+      expect(queue.list().map(row => row.sellerId)).toEqual([10])
+      expect(queue.enqueueCheckout(9, 'new_checkout_123', '1:3').idempotencyKey).toBe('new_checkout_123')
+    },
+  )
+
+  it.each([
+    new ApiRequestError('http', 'checkout key already used', 409),
+    new ApiRequestError('http', 'unknown conflict', 409),
+    new ApiRequestError('http', 'product unavailable', 503),
+    new Error('cart changed'),
+  ])('preserves journal on non-authoritative failures: %s', async failure => {
+    const queue = createPersistentMutationQueue({ accountId: 12, storage: store() })
+    queue.enqueueCheckout(9, key, fingerprint)
+    const clear = vi.fn()
+    await expect(queue.submitExplicitly(key, async () => { throw failure }, clear)).rejects.toBe(failure)
+    expect(clear).not.toHaveBeenCalled()
+    expect(queue.list()).toMatchObject([{ id: key, state: 'unconfirmed' }])
+    expect(() => queue.enqueueCheckout(9, 'new_checkout_123', '1:3')).toThrow(DurableMutationError)
+  })
+
+  it('keeps journal if companion intent cannot be cleared or session changes', async () => {
+    const storage = store()
+    let current = true
+    const queue = createPersistentMutationQueue({ accountId: 12, storage, isCurrent: () => current })
+    queue.enqueueCheckout(9, key, fingerprint)
+    const rejected = new ApiRequestError('http', 'cart changed', 409)
+    const clear = vi.fn(() => { throw new Error('storage failure') })
+    await expect(queue.submitExplicitly(key, async () => { throw rejected }, clear)).rejects.toThrow('storage failure')
+    expect(queue.list()).toMatchObject([{ id: key, state: 'unconfirmed' }])
+    const stale = vi.fn()
+    await expect(queue.submitExplicitly(key, async () => { current = false; throw rejected }, stale)).rejects.toBeInstanceOf(MutationSessionChangedError)
+    expect(stale).not.toHaveBeenCalled()
+    expect(queue.list()).toMatchObject([{ id: key, state: 'unconfirmed' }])
+  })
+
   it('queues durable, minimal, account-scoped metadata without network calls', () => {
     const storage = store()
     const first = createPersistentMutationQueue({ accountId: 12, storage, now: () => 100 })

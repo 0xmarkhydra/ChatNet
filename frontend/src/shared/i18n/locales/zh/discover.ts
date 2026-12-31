@@ -285,6 +285,7 @@ export default {
   "discover.reviewPendingOrders": "查看订单",
   "discover.cartIncomplete": "购物车尚未完整加载。请重新加载后再下单。",
   "discover.checkoutUnconfirmed": "结算请求尚未确认，服务器可能已收到。请检查订单；仅使用同一购物车重试以保留原请求密钥。",
+  "discover.checkoutRejected": "结算已被拒绝。请检查购物车再试。",
   "discover.savedPlaces.title": "已保存地点",
   "discover.savedPlaces.namePlaceholder": "地点名称",
   "discover.savedPlaces.addressPlaceholder": "地址",

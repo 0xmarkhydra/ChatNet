@@ -285,6 +285,7 @@ export default {
   "discover.reviewPendingOrders": "Review orders",
   "discover.cartIncomplete": "Your cart is not fully loaded. Reload it before placing an order.",
   "discover.checkoutUnconfirmed": "Checkout could not be confirmed. The server may have received it. Review Orders; retry only with the same cart to keep the original operation key.",
+  "discover.checkoutRejected": "Checkout was rejected. Review the cart before trying again.",
   "discover.savedPlaces.title": "Saved places",
   "discover.savedPlaces.namePlaceholder": "Place name",
   "discover.savedPlaces.addressPlaceholder": "Address",

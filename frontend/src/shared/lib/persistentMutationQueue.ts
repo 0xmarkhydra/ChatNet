@@ -1,4 +1,5 @@
 import { mayReplayMutation } from './mutationPolicy'
+import { ApiRequestError } from './apiErrors'
 
 /**
  * Browser persistence for explicitly submitted, server-idempotent writes.
@@ -7,7 +8,7 @@ import { mayReplayMutation } from './mutationPolicy'
  * - never stores tokens, sensitive checkout/payment details, or arbitrary bodies
  * - never replays automatically on mount, online events, or tab restoration
  * - marks an operation unconfirmed durably BEFORE starting its request
- * - only acknowledges after a validated server response in the same account
+ * - only settles after a validated ACK or authoritative cart rejection in the same account
  * - leaves ambiguous outcomes for an explicit same-key retry
  *
  * Chat/MLS, toggles, story/comment creation and WebRTC are excluded.
@@ -49,6 +50,14 @@ const validKey = (key: unknown): key is string =>
 const validFingerprint = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 500 &&
   /^[0-9:|]+$/.test(value)
+
+/** Backend checks the operation key before returning these cart conflicts.
+ * A key conflict, generic 409, or transport failure does not prove rejection.
+ */
+export function isConfirmedCheckoutRejection(error: unknown): error is ApiRequestError {
+  return error instanceof ApiRequestError && error.kind === 'http' && error.status === 409 &&
+    ['cart changed', 'invalid cart or price unit mismatch', 'product unavailable'].includes(error.message)
+}
 
 export class DurableMutationError extends Error {
   constructor(message: string) { super(message); this.name = 'DurableMutationError' }
@@ -143,6 +152,7 @@ export function createPersistentMutationQueue(options: QueueOptions) {
   async function submitExplicitly(
     key: string,
     request: (intent: CheckoutMutation) => Promise<CheckoutReceipt>,
+    onConfirmedRejection?: (intent: CheckoutMutation) => void,
   ): Promise<CheckoutReceipt> {
     if (!isCurrent()) throw new MutationSessionChangedError()
     if (!isOnline()) throw new MutationNotOnlineError()
@@ -165,15 +175,36 @@ export function createPersistentMutationQueue(options: QueueOptions) {
         ? { ...item, state: 'unconfirmed', attempts: item.attempts + 1 }
         : item))
       inflight.add(key)
-      const response = await request(row)
+      const currentItems = () => {
+        if (!isCurrent()) throw new MutationSessionChangedError()
+        const items = read()
+        const current = items.find(item => item.id === key)
+        if (!current || current.sellerId !== row.sellerId ||
+          current.fingerprint !== row.fingerprint)
+          throw new DurableMutationError('Pending mutation changed during submission')
+        return items
+      }
+      const settle = (beforeRemove?: () => void) => {
+        let items = currentItems()
+        // Clear the companion intent first. If either storage write fails,
+        // retain the journal so recovery can still use the original key.
+        if (beforeRemove) {
+          beforeRemove()
+          items = currentItems()
+        }
+        write(items.filter(item => item.id !== key))
+      }
+
+      let response: CheckoutReceipt
+      try {
+        response = await request(row)
+      } catch (error) {
+        if (isConfirmedCheckoutRejection(error))
+          settle(() => onConfirmedRejection?.(row))
+        throw error
+      }
       if (!validId(response?.id)) throw new DurableMutationError('Server did not confirm an order ID')
-      if (!isCurrent()) throw new MutationSessionChangedError()
-      const current = read().find(item => item.id === key)
-      if (!current || current.sellerId !== row.sellerId ||
-        current.fingerprint !== row.fingerprint)
-        throw new DurableMutationError('Pending mutation changed during submission')
-      // ACK then remove. Failure to persist removal is reported, not hidden.
-      write(read().filter(item => item.id !== key))
+      settle()
       return response
     } finally {
       inflight.delete(key)
