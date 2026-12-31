@@ -63,6 +63,24 @@ func loadContactPage(ctx context.Context, tx pgx.Tx, owner, revision int64, befo
 	return page, rows.Err()
 }
 
+type contactPresenceState struct {
+	ExpiresAt    string `json:"expiresAt"`
+	OfflineSince int64  `json:"offlineSince"`
+	Online       bool   `json:"online"`
+}
+
+// contactPresenceStates only encodes rows that have already been filtered
+// and projected for the requesting viewer.
+func contactPresenceStates(friends []friendConnection, expires string) map[string]contactPresenceState {
+	state := make(map[string]contactPresenceState, len(friends))
+	for _, friend := range friends {
+		state["presence:"+strconv.FormatInt(friend.ID, 10)] = contactPresenceState{
+			ExpiresAt: expires, OfflineSince: friend.OfflineSince, Online: friend.Online,
+		}
+	}
+	return state
+}
+
 func (s *server) contactEnvelope(ctx context.Context, page contactPage, revision int64, more bool) map[string]any {
 	envelope := map[string]any{
 		"schema": "chatnet.entities.v1",
@@ -79,12 +97,8 @@ func (s *server) contactEnvelope(ctx context.Context, page contactPage, revision
 			}
 		}
 		s.fillListedFriendPresence(ctx, friends, eligible)
-		state := map[string]any{}
 		expires := time.Now().UTC().Truncate(time.Minute).Add(time.Minute).Format(time.RFC3339)
-		for _, friend := range friends {
-			state[fmt.Sprintf("presence:%d", friend.ID)] = map[string]any{"online": friend.Online, "offlineSince": friend.OfflineSince, "expiresAt": expires}
-		}
-		envelope["state"] = state
+		envelope["state"] = contactPresenceStates(friends, expires)
 	}
 	return envelope
 }
