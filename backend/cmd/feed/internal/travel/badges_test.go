@@ -187,3 +187,27 @@ func TestLegacyBadgeJSONContract(t *testing.T) {
 		})
 	}
 }
+func TestLegacyPassportBadgeThresholds(t *testing.T) {
+	for _, tc := range []struct {
+		name                                       string
+		provinces, countries, trips, provinceTotal int
+		want                                       []string
+	}{
+		{"empty", 0, 0, 0, 34, []string{}},
+		{"first province", 1, 0, 0, 34, []string{"first_checkin"}},
+		{"first country", 0, 1, 0, 34, []string{"first_checkin"}},
+		{"below thresholds", 9, 2, 4, 34, []string{"first_checkin"}},
+		{"at thresholds", 10, 3, 5, 34, []string{"first_checkin", "ten_provinces", "three_countries", "five_shared_trips"}},
+		{"province total minus one", 33, 0, 0, 34, []string{"first_checkin", "ten_provinces"}},
+		{"all provinces", 34, 3, 5, 34, []string{"first_checkin", "ten_provinces", "all_vietnam", "three_countries", "five_shared_trips"}},
+		{"catalog expanded", 34, 0, 0, 35, []string{"first_checkin", "ten_provinces"}},
+		{"trips only", 0, 0, 5, 34, []string{"five_shared_trips"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := LegacyBadgeIDs(tc.provinces, tc.countries, tc.trips, tc.provinceTotal)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("legacy badge ids = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -59,46 +58,6 @@ type travelPassport struct {
 
 func travelInt(n int) *int { return &n }
 
-func travelBadges(provinces, countries, trips int) []string {
-	out := []string{}
-	if provinces > 0 || countries > 0 {
-		out = append(out, "first_checkin")
-	}
-	if provinces >= 10 {
-		out = append(out, "ten_provinces")
-	}
-	if provinces >= len(travelProvinces) {
-		out = append(out, "all_vietnam")
-	}
-	if countries >= 3 {
-		out = append(out, "three_countries")
-	}
-	if trips >= 5 {
-		out = append(out, "five_shared_trips")
-	}
-	return out
-}
-func travelVisitList(m map[string]time.Time) []traveldomain.Visit {
-	out := make([]traveldomain.Visit, 0, len(m))
-	for code, t := range m {
-		out = append(out, traveldomain.Visit{Code: code, FirstVisitedAt: t})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].FirstVisitedAt.Equal(out[j].FirstVisitedAt) {
-			return out[i].Code < out[j].Code
-		}
-		return out[i].FirstVisitedAt.Before(out[j].FirstVisitedAt)
-	})
-	return out
-}
-func travelRemember(m map[string]time.Time, code string, t time.Time) {
-	if code == "" {
-		return
-	}
-	if old, ok := m[code]; !ok || t.Before(old) {
-		m[code] = t
-	}
-}
 func validTravelCheckin(location *postLocation, created time.Time) bool {
 	return validPostLocation(location, created) && *location.Accuracy <= 1000
 }
@@ -257,8 +216,8 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			if country == "" || (country == "VN" && province == "") {
 				unresolved++
 			}
-			travelRemember(countries, country, evidenceAt)
-			travelRemember(provinces, province, evidenceAt)
+			traveldomain.RememberVisit(countries, country, evidenceAt)
+			traveldomain.RememberVisit(provinces, province, evidenceAt)
 			if details {
 				checkin.point, checkin.at, checkin.country, checkin.province = key, evidenceAt, country, province
 				tally.add(checkin)
@@ -278,9 +237,9 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			out.ProvincesVisited = travelInt(len(provinces))
 			out.CountriesCount = travelInt(len(countries))
 			if details {
-				out.Provinces = travelVisitList(provinces)
-				out.Countries = travelVisitList(countries)
-				out.Badges = travelBadges(len(provinces), len(countries), trips)
+				out.Provinces = traveldomain.VisitList(provinces)
+				out.Countries = traveldomain.VisitList(countries)
+				out.Badges = traveldomain.LegacyBadgeIDs(len(provinces), len(countries), trips, len(travelProvinces))
 				companions, err := travelCompanions(ctx, tx, userID)
 				if err != nil {
 					httpx.Error(w, 503, "travel passport unavailable")
@@ -293,7 +252,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if details && out.Badges == nil {
-		out.Badges = travelBadges(0, 0, trips)
+		out.Badges = traveldomain.LegacyBadgeIDs(0, 0, trips, len(travelProvinces))
 	}
 	if details {
 		// Food check-ins need no geography, so the badge counts even when

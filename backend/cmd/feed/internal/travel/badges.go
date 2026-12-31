@@ -5,12 +5,6 @@ import (
 	"time"
 )
 
-// Visit records the first verified visit to a distinct place.
-type Visit struct {
-	Code           string    `json:"code"`
-	FirstVisitedAt time.Time `json:"firstVisitedAt"`
-}
-
 // Badge represents an XP reward from verified visits. Sovo design page 07b: six travel badges, each worth XP by rarity. Progress
 // is derived from the same verified check-ins as the passport counts, so no
 // badge state is stored except the owner's pinned choice.
@@ -131,6 +125,28 @@ func LevelFor(badges []Badge) Level {
 			out.NextLevel = at
 			break
 		}
+	}
+	return out
+}
+
+// LegacyBadgeIDs preserves the original passport badge identifiers and order.
+// The caller supplies the current province catalog size rather than duplicating it.
+func LegacyBadgeIDs(provinces, countries, trips, provinceTotal int) []string {
+	out := []string{}
+	if provinces > 0 || countries > 0 {
+		out = append(out, "first_checkin")
+	}
+	if provinces >= 10 {
+		out = append(out, "ten_provinces")
+	}
+	if provinces >= provinceTotal {
+		out = append(out, "all_vietnam")
+	}
+	if countries >= 3 {
+		out = append(out, "three_countries")
+	}
+	if trips >= 5 {
+		out = append(out, "five_shared_trips")
 	}
 	return out
 }
