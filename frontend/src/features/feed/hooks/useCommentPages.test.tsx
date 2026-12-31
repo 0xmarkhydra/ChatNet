@@ -101,3 +101,37 @@ it('reuses a complete union for all sorts and synchronizes engagement after muta
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps normalized projections stable on unrelated renders and refreshes them on data changes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(document.createElement('div'))
+  const first: FeedComment = { id: 1, author: 'user', content: 'initial', createdAt: '2026-01-01T00:00:00Z' }
+  const request = vi.fn(async () => Response.json({ items: [first], totalCount: 1, rootCount: 1, hasMore: false }))
+  let view!: ReturnType<typeof useCommentPages>
+  function Probe({ draft, session = 'A' }: { draft: string; session?: string }) {
+    view = useCommentPages(request, 15, session, 'oldest')
+    return <div>{draft}</div>
+  }
+  try {
+    await act(async () => root.render(<Probe draft="" />))
+    expect(view.comments).toEqual([first])
+    const snapshot = view
+    for (let i = 0; i < 20; i++) {
+      await act(async () => root.render(<Probe draft={String(i)} />))
+      expect(view.roots).toBe(snapshot.roots)
+      expect(view.replies).toBe(snapshot.replies)
+      expect(view.comments).toBe(snapshot.comments)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+    await act(async () => view.reconcile([{ ...first, content: 'updated' }]))
+    expect(view.comments).not.toBe(snapshot.comments)
+    expect(view.comments[0].content).toBe('updated')
+    expect(snapshot.comments[0].content).toBe('initial')
+    await act(async () => root.render(<Probe draft="" session="B" />))
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(view.comments[0].content).toBe('initial')
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
