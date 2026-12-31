@@ -1,10 +1,10 @@
 ---
 document_id: QA-CI-001
 title: Continuous Integration Quality Gates
-version: 1.3.0
+version: 1.4.0
 status: Draft
 owner: Build and Quality Engineering
-baseline_commit: 96ac51e748e4aa3b1a20e88129e68fb9ce75d51f
+baseline_commit: 399eb8e0ff2528d1f47f8220e3129d9d19dacfe0
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
@@ -32,7 +32,7 @@ Triggers:
 - pull request to main or dev;
 - manual workflow dispatch.
 
-The workflow includes frontend lint/architecture checks, baseline ratchet checks, Vitest, TypeScript/Vite build, PWA/session/notification/chat/media/call checks, plus a backend job using PostgreSQL and Redis services for Go integration testing. The backend job pins Node 24, tests the static check scripts, checks the shared public operation inventory and client paths, then verifies the documented source inventory before running Go integration. The static inventory checks require no database access and do not establish runtime behavior.
+The workflow includes frontend lint/architecture checks, baseline ratchet checks, Vitest, TypeScript/Vite build, PWA/session/notification/chat/media/call checks, plus a backend job using PostgreSQL and Redis services for Go integration testing. The backend job pins Node 24, tests the static check scripts, checks the shared public operation inventory and client paths, then verifies the documented source inventory before running Go integration. The static inventory checks require no database access and do not establish runtime behavior. After the Web build, `check:pwa-cache-browser` runs the built service worker in a loopback Chromium fixture to verify cache policy, offline availability limits and explicit update activation.
 
 ### Desktop foundation CI
 
@@ -108,6 +108,8 @@ When workflow files or package scripts change, update this document and TEST_CAT
 Record the head and base revisions and each job result. Do not raise baselines to hide failures. Runtime checks: NOT RUN.
 
 ## Change history
+
+- 1.4.0 (2026-12-31) — Added the built-worker browser cache check to the existing frontend job; no hosted execution status assigned.
 
 - 1.3.0 (2026-12-31) — Documented the Node 24 backend script checks and source-inventory gate added to the existing workflow in this change. Hosted workflow execution is separate.
 

@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.23
+version: 1.1.24
 status: Draft
 owner: Engineering Governance
 baseline_commit: a4d8a94e1c583b7a14ffa3b5d0e1666eb9455af8
@@ -88,6 +88,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.21 | Engineering Governance | | | Draft; document policy revision registered |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.22 | Engineering Governance | | | Draft; API governance and archive register revisions listed |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.23 | Engineering Governance | | | Draft; current CI and test catalog revisions listed |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.24 | Engineering Governance | | | Draft; Web/PWA and test documentation revisions |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -138,6 +139,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | MOB-ARC-001 | [ChatNet Flutter Client](../05-clients/MOBILE_FLUTTER.md) | 1.1.2 | Mobile Engineering | | | |
 | MOB-ARC-001 | [ChatNet Flutter Client](../05-clients/MOBILE_FLUTTER.md) | 1.1.1 | Mobile Engineering | | | |
 | WEB-PWA-001 | [ChatNet Web and PWA](../05-clients/WEB_PWA.md) | 1.1.0 | Web Engineering | | | |
+| WEB-PWA-001 | [ChatNet Web and PWA](../05-clients/WEB_PWA.md) | 1.2.0 | Web Engineering | | | Draft; explicit cache policy and first-use offline compatibility |
 | PRIV-AI-001 | [AI and Call Translation Privacy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md) | 1.1.0 | Privacy and Realtime Engineering | | | |
 | SEC-E2EE-001 | [ChatNet E2EE and MLS Status](../06-security/E2EE_MLS_STATUS.md) | 1.1.0 | Cryptography and Security Engineering | | | |
 | SEC-ID-001 | [Identity, Privacy and Blocking Security Policy](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md) | 1.1.0 | Security and Identity Engineering | | | |
@@ -148,11 +150,13 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-ACC-001 | [Acceptance Cases by Requirement](../07-quality/ACCEPTANCE_CASES.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.2.0 | Build and Quality Engineering | | | |
 | QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.3.0 | Build and Quality Engineering | | | Draft; existing backend CI inventory gate documented |
+| QA-CI-001 | [ChatNet CI and Quality Gates](../07-quality/CI_QUALITY_GATES.md) | 1.4.0 | Build and Quality Engineering | | | Draft; built-worker loopback browser gate |
 | QA-DESK-SMOKE-001 | [Windows Desktop Smoke Test](../07-quality/DESKTOP-WINDOWS-SMOKE.md) | 1.0.0 | Quality Engineering | | | |
 | QA-DOC-BASE-001 | [Historical Documentation Audit at 16071abb](../archive/quality/DOCS_BASELINE_AUDIT.md) | 1.0.1 | Build and Quality Engineering | | | |
 | QA-PLAN-001 | [ChatNet Quality Assurance Plan](../07-quality/QUALITY_ASSURANCE_PLAN.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.1.0 | Quality Engineering | | | |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.2.0 | Quality Engineering | | | Draft; static checks and full Go job command inventory |
+| QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.3.0 | Quality Engineering | | | Draft; PWA browser smoke command and scope |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |
@@ -196,6 +200,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.24 (2026-12-31) — Registered draft Web/PWA, CI and test catalog revisions; prior approval records unchanged.
 
 - 1.1.23 (2026-12-31) — Registered draft CI and test catalog revisions; prior approval records unchanged.
 

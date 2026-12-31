@@ -1,10 +1,10 @@
 ---
 document_id: QA-CAT-001
 title: Test and Check Catalog
-version: 1.2.0
+version: 1.3.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: 96ac51e748e4aa3b1a20e88129e68fb9ce75d51f
+baseline_commit: 399eb8e0ff2528d1f47f8220e3129d9d19dacfe0
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
@@ -37,7 +37,8 @@ Run from frontend/. The scripts below are defined in frontend/package.json at th
 
 - check:session
 - check:cache
-- check:pwa
+- check:pwa — simulated worker lifecycle and cache-policy cases.
+- check:pwa-cache-browser — built service worker in loopback Chromium with synthetic public/private responses; requires a prior Web build and installed Chrome.
 - check:offline-browser
 - check:onesignal
 - check:push-deeplink
@@ -151,6 +152,8 @@ When package scripts or workflow commands change, update this catalog from packa
 Verify command availability and tool versions. Report skipped tests separately from passing tests. Runtime checks: NOT RUN.
 
 ## Change history
+
+- 1.3.0 (2026-12-31) — Distinguished the PWA fixture check and built-worker browser smoke; no execution status assigned.
 
 - 1.2.0 (2026-12-31) — Reconciled the full Go job and static inventory commands with the workflow; no execution or release status assigned.
 

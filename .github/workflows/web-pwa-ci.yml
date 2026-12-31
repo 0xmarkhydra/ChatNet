@@ -73,6 +73,7 @@ jobs:
         run: npm run test:unit
       - run: npm run build
       - run: npm run check:pwa
+      - run: npm run check:pwa-cache-browser
       - run: npm run check:incoming-sound
       - run: npm run check:onesignal
       - run: npm run check:session
