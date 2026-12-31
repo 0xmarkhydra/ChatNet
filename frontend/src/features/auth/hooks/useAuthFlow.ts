@@ -4,7 +4,6 @@ import { parseSession, type Session } from '../lib/session'
 import { desktopBridge, isDesktopBuild } from '../../../platform/desktop'
 
 type AuthMode = 'login' | 'register'
-type LoginMethod = 'password' | 'otp'
 type RegisterStep = 'details' | 'otp' | 'setup'
 
 type OtpPayload = { verificationToken: string; emailMasked: string; expiresInSeconds: number }
@@ -43,10 +42,8 @@ function rememberedEmail() {
 
 export function useAuthFlow(saveSession: (next: Session) => void) {
   const [authMode, setAuthMode] = useState<AuthMode>('login')
-  const [loginMethod, setLoginMethod] = useState<LoginMethod>(isDesktopBuild ? 'otp' : 'password')
   const [registerStep, setRegisterStep] = useState<RegisterStep>('details')
   const [authEmail, setAuthEmail] = useState(rememberedEmail)
-  const [authPassword, setAuthPassword] = useState('')
   const [rememberEmail, setRememberEmail] = useState(() => Boolean(rememberedEmail()))
   const [verificationToken, setVerificationToken] = useState('')
   const [verificationEmail, setVerificationEmail] = useState('')
@@ -70,25 +67,6 @@ export function useAuthFlow(saveSession: (next: Session) => void) {
     setAuthLoading(true)
     setAuthError('')
     try {
-      if (authMode === 'login' && loginMethod === 'password' && !isDesktopBuild) {
-        const response = await fetch(`${API}/api/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: authEmail.trim(), password: authPassword }),
-        })
-        const result = await response.json()
-        if (!response.ok) {
-          setAuthError(response.status === 401 ? 'Email hoặc mật khẩu không đúng. Bạn cũng có thể đăng nhập bằng OTP.' : result.error || 'Không thể đăng nhập.')
-          return
-        }
-        const next = parseSession(result)
-        if (!next) throw new Error('invalid session response')
-        rememberAddress()
-        setAuthPassword('')
-        saveSession(next)
-        return
-      }
-
       const response = await fetch(`${API}/api/auth/email/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -225,8 +203,8 @@ export function useAuthFlow(saveSession: (next: Session) => void) {
   }, [registerStep, otpExpiresAt])
 
   return {
-    authMode, setAuthMode, loginMethod, setLoginMethod, registerStep,
-    authEmail, setAuthEmail, authPassword, setAuthPassword, rememberEmail, setRememberEmail,
+    authMode, setAuthMode, registerStep,
+    authEmail, setAuthEmail, rememberEmail, setRememberEmail,
     verificationEmail, otpCode, setOtpCode, otpSecondsLeft, authError, authLoading,
     submitAuth, verifyOTP, resendOTP, resetRegistration, finishSetup,
   }

@@ -7,9 +7,13 @@ import { createServer } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const output = resolve(root, 'output')
+// The browser gate uses only its local fixture, even on a configured workstation.
+process.env.VITE_API_URL = 'http://localhost:8080'
+process.env.VITE_API_PROXY = '0'
+process.env.CHATNET_API_PROXY_TARGET = ''
 const server = await createServer({
   root, configFile: resolve(root, 'vite.config.ts'), logLevel: 'error',
-  server: { host: '127.0.0.1', port: 0 },
+  server: { host: '127.0.0.1', port: 0, strictPort: false },
 })
 let browser
 try {
@@ -17,7 +21,16 @@ try {
   await server.listen()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   browser = await chromium.launch({ channel: 'chrome', headless: true })
-  const context = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
+  const newFixtureContext = async (options) => {
+    const fixture = await browser.newContext(options)
+    // Specific mocked API routes are installed after this catch-all.
+    await fixture.route('**/*', route =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort('blockedbyclient'))
+    return fixture
+  }
+  const context = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   const requests = []
   const session = {
     token: 'test.' + Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64url') + '.signed',
@@ -34,11 +47,6 @@ try {
       body: JSON.stringify(data),
     })
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
-    if (path === '/api/auth/login') {
-      requests.push({ path, data: request.postDataJSON() })
-      return request.postDataJSON().password === 'a-strong-password'
-        ? json(session) : json({ error: 'invalid email or password' }, 401)
-    }
     if (path === '/api/auth/email/start') {
       requests.push({ path, data: request.postDataJSON() })
       return json({ verificationToken: 'mock-token-1234567890', emailMasked: 'h***@example.com', expiresInSeconds: 600 }, 202)
@@ -57,7 +65,7 @@ try {
   const jsErrors = []
   page.on('pageerror', error => jsErrors.push(error.message))
   await page.setViewportSize({ width: 1124, height: 704 })
-  await page.goto(origin)
+  await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 120000 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.getByRole('heading', { name: /Chào mừng trở lại/ }).waitFor()
   const aurora = page.locator('.auth-layout--login .auth-orb--blue')
@@ -67,21 +75,24 @@ try {
   assert.equal(await aurora.evaluate(el => getComputedStyle(el).animationName), 'none')
   console.log('PASS aurora: one pass, disabled by reduced motion')
   assert.ok(await page.locator('.auth-hero').isVisible())
-  assert.ok(await page.getByLabel('Mật khẩu', { exact: true }).isVisible())
-  await page.getByLabel('Email', { exact: true }).fill('hello@example.com')
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong')
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).last().click()
-  await page.getByRole('alert').getByText(/mật khẩu không đúng/).waitFor()
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('a-strong-password')
-  await page.getByRole('button', { name: 'Hiện mật khẩu' }).click()
-  assert.equal(await page.getByLabel('Mật khẩu', { exact: true }).getAttribute('type'), 'text')
+  assert.ok(await page.getByRole('dialog', { name: 'Đăng nhập' }).isVisible())
+  assert.equal(await page.locator('input[type="password"], .auth-google-btn').count(), 0)
+  assert.equal(await page.locator('meta[property="og:site_name"]').getAttribute('content'), 'Sovo')
   await page.screenshot({ path: resolve(output, 'auth-login-desktop.png') })
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).last().click()
+  await page.getByLabel('Email', { exact: true }).fill('hello@example.com')
+  await page.getByRole('button', { name: 'Gửi mã OTP' }).click()
+  await page.getByRole('heading', { name: 'Xác thực email' }).waitFor()
+  await page.getByLabel('Nhập mã xác minh 6 chữ số').fill('123456')
+  await page.getByRole('button', { name: 'Xác minh và tiếp tục' }).click()
+  await page.getByRole('alert').getByText('Mã xác minh không đúng').waitFor()
+  await page.getByLabel('Nhập mã xác minh 6 chữ số').fill('654321')
+  await page.getByRole('button', { name: 'Xác minh và tiếp tục' }).click()
   await page.locator('.auth-layout').waitFor({ state: 'detached' })
-  assert.ok(requests.some(request => request.path === '/api/auth/login' && request.data.password === 'a-strong-password'))
-  console.log('PASS đăng nhập mật khẩu: hiển thị/ẩn, lỗi, phiên đăng nhập')
+  assert.ok(requests.some(request => request.path === '/api/auth/email/start' && request.data.email === 'hello@example.com'))
+  assert.ok(requests.some(request => request.path === '/api/auth/email/verify' && request.data.code === '654321'))
+  console.log('PASS đăng nhập bằng mã: lỗi, xác minh, phiên đăng nhập')
 
-  const contextSignup = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
+  const contextSignup = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
   await contextSignup.route('http://localhost:8080/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -109,7 +120,7 @@ try {
   })
   const signup = await contextSignup.newPage()
   signup.on('pageerror', error => jsErrors.push(error.message))
-  await signup.goto(origin)
+  await signup.goto(origin, { waitUntil: 'domcontentloaded', timeout: 120000 })
   await signup.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click()
   await signup.getByLabel('Email', { exact: true }).fill('hello@example.com')
   await signup.getByRole('button', { name: 'Gửi mã xác minh' }).click()
@@ -140,7 +151,7 @@ try {
   assert.equal(await signup.evaluate(() => localStorage.getItem('chatnet-app-locale')), 'vi')
   console.log('PASS OTP: lỗi, gửi lại, xác minh, thiết lập ba bước, đồng bộ ngôn ngữ')
 
-  const mobileContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
+  const mobileContext = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
   // Mobile previews opened via http://192.168.x.x are not secure contexts:
   // randomUUID is absent, but getRandomValues is still available.
   await mobileContext.addInitScript(() => {
@@ -169,14 +180,19 @@ try {
   })
   const mobile = await mobileContext.newPage()
   mobile.on('pageerror', error => jsErrors.push(error.message))
-  await mobile.goto(origin)
-  await mobile.getByRole('button', { name: 'Đăng nhập', exact: true }).last().waitFor({ state: 'visible' })
+  await mobile.goto(origin, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  await mobile.getByRole('dialog', { name: 'Đăng nhập' }).waitFor({ state: 'visible' })
+  await mobile.getByRole('heading', { name: 'Chào mừng trở lại' }).waitFor({ state: 'visible' })
+  assert.ok(await mobile.locator('dialog').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    'The initial 320px login dialog should fit without scrolling')
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await mobile.screenshot({ path: resolve(output, 'auth-login-mobile.png'), fullPage: true })
   console.log('PASS responsive 320px; no horizontal overflow')
   assert.equal(await mobile.evaluate(() => typeof crypto.randomUUID), 'undefined', 'The mobile HTTP/LAN regression must disable secure-context UUID')
   assert.equal(await mobile.evaluate(() => typeof crypto.getRandomValues), 'function', 'Secure random bytes remain supported on HTTP/LAN')
-  await mobile.getByRole('button', { name: 'Đăng nhập bằng mã OTP qua email' }).click()
+  await mobile.getByRole('button', { name: 'Đóng hộp thoại' }).click()
+  await mobile.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await mobile.getByRole('dialog', { name: 'Đăng nhập' }).waitFor()
   await mobile.getByLabel('Email', { exact: true }).fill('hello@example.com')
   await mobile.getByRole('button', { name: 'Gửi mã OTP' }).click()
   await mobile.getByRole('heading', { name: 'Xác thực email' }).waitFor()
@@ -188,7 +204,7 @@ try {
   assert.ok(mobileSession.sessionId && mobileSession.sessionId !== session.sessionId,
     'HTTP/LAN OTP login must create a fresh session ID without randomUUID')
   console.log('PASS mobile HTTP/LAN OTP verification without crypto.randomUUID')
-  const failingContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
+  const failingContext = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   await failingContext.route('http://localhost:8080/**', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       return route.fulfill({ status: 204, headers: {
@@ -200,8 +216,7 @@ try {
   })
   const failing = await failingContext.newPage()
   failing.on('pageerror', (error) => jsErrors.push(error.message))
-  await failing.goto(origin)
-  await failing.getByRole('button', { name: 'Đăng nhập bằng mã OTP qua email' }).click()
+  await failing.goto(origin, { waitUntil: 'domcontentloaded', timeout: 120000 })
   await failing.getByLabel('Email', { exact: true }).fill('hello@example.com')
   await failing.getByRole('button', { name: 'Gửi mã OTP' }).click()
   await failing.getByRole('alert').getByText(/Dịch vụ gửi mã OTP chưa được cấu hình/).waitFor()

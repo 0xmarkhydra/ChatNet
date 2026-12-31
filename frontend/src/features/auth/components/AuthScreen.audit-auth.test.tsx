@@ -10,6 +10,11 @@ vi.mock('../../i18n', () => ({
   loadAppLocalePreference: () => 'vi', saveAppLocalePreference: vi.fn(),
 }))
 
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+}
+
 const validOtp = { verificationToken: 'initial-otp', emailMasked: 'q***@example.test', expiresInSeconds: 30 }
 const json = (value: object, status = 200) => new Response(JSON.stringify(value), { status })
 
@@ -37,7 +42,6 @@ async function mount() {
   return {
     host, save, button, click, fill,
     async beginOtp() {
-      await click('Đăng nhập bằng mã OTP qua email')
       await fill('auth-email', 'qa@example.test')
       await click('Gửi mã OTP')
       expect(host.querySelector('h2')?.textContent).toBe('Xác thực email')
@@ -61,14 +65,13 @@ describe('auth screen edge cases', () => {
       const submit = ui.host.querySelector<HTMLButtonElement>('.auth-login-card button[type="submit"]')!
       await act(async () => submit.click())
       expect(ui.host.querySelector('#auth-email')?.getAttribute('aria-describedby')).toBe('auth-email-error')
-      expect(ui.host.querySelector('#auth-password')?.getAttribute('aria-invalid')).toBe('true')
+      expect(ui.host.querySelector('#auth-password')).toBeNull()
       expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Email là bắt buộc.')
       await ui.fill('auth-email', 'invalid')
       expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Nhập email hợp lệ.')
       const select = ui.host.querySelector<HTMLSelectElement>('#auth-mobile-language')!
       await act(async () => { select.value = 'en'; select.dispatchEvent(new Event('change', { bubbles: true })) })
       expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Enter a valid email address.')
-      expect(ui.host.querySelector('#auth-password-error')?.textContent).toBe('Password is required.')
       await ui.fill('auth-email', 'qa@example.test')
       expect(ui.host.querySelector('#auth-email-error')).toBeNull()
       expect(load).not.toHaveBeenCalled()
@@ -143,18 +146,63 @@ describe('auth screen edge cases', () => {
     } finally { await ui.close() }
   })
 
-  it('keeps the unsupported Google action out of the email/password form submission path', async () => {
-    const load = vi.fn().mockResolvedValue(json({ error: 'invalid email or password' }, 401))
+  it('offers email codes as the only sign-in method', async () => {
+    const load = vi.fn().mockResolvedValue(json(validOtp, 202))
     vi.stubGlobal('fetch', load)
     const ui = await mount()
     try {
       await ui.fill('auth-email', 'qa@example.test')
-      await ui.fill('auth-password', 'fake-test-password')
-      const google = ui.button('Đăng nhập bằng Google')
-      expect(google.type).toBe('button')
-      expect(google.disabled).toBe(true)
-      expect(google.title).toContain('chưa được hỗ trợ')
+      expect(ui.host.querySelector('input[type="password"]')).toBeNull()
+      expect(ui.host.querySelector('.auth-secondary-actions')).toBeNull()
+      expect(ui.host.textContent).not.toMatch(/Google|mật khẩu|ChatNet/i)
       expect(load).not.toHaveBeenCalled()
+      await ui.click('Gửi mã OTP')
+      expect(load.mock.calls[0][0]).toMatch(/\/api\/auth\/email\/start$/)
+      expect(JSON.parse(load.mock.calls[0][1].body)).toEqual({ email: 'qa@example.test' })
+      expect(ui.save).not.toHaveBeenCalled()
+    } finally { await ui.close() }
+  })
+
+  it('closes and reopens the accessible dialog without submitting', async () => {
+    const load = vi.fn()
+    vi.stubGlobal('fetch', load)
+    const ui = await mount()
+    try {
+      const dialog = ui.host.querySelector('dialog')!
+      expect(dialog.open).toBe(true)
+      expect(ui.host.querySelector('#' + dialog.getAttribute('aria-labelledby'))?.textContent).toBe('Đăng nhập')
+      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })) })
+      expect(dialog.open).toBe(false)
+      const reopen = ui.host.querySelector<HTMLButtonElement>('.auth-content > button')!
+      expect(document.activeElement).toBe(reopen)
+      await act(async () => reopen.click())
+      expect(dialog.open).toBe(true)
+      expect(load).not.toHaveBeenCalled()
+    } finally { await ui.close() }
+  })
+
+  it('keeps the dialog stable during a pending code request, then resets on close', async () => {
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const load = vi.fn().mockReturnValue(pending)
+    vi.stubGlobal('fetch', load)
+    const ui = await mount()
+    try {
+      await ui.fill('auth-email', 'qa@example.test')
+      await ui.click('Gửi mã OTP')
+      const dialog = ui.host.querySelector('dialog')!
+      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })) })
+      expect(dialog.open).toBe(true)
+      expect(load).toHaveBeenCalledOnce()
+      await act(async () => { finish(json(validOtp, 202)) })
+      expect(ui.host.querySelector('h2')?.textContent).toBe('Xác thực email')
+      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })) })
+      expect(dialog.open).toBe(false)
+      await act(async () => { ui.host.querySelector<HTMLButtonElement>('.auth-content > button')!.click() })
+      expect(dialog.open).toBe(true)
+      expect(ui.host.querySelector<HTMLInputElement>('#auth-email')?.value).toBe('qa@example.test')
+      expect(ui.host.querySelector('#auth-otp-code')).toBeNull()
+      expect(load).toHaveBeenCalledOnce()
       expect(ui.save).not.toHaveBeenCalled()
     } finally { await ui.close() }
   })
@@ -169,7 +217,8 @@ describe('auth screen edge cases', () => {
         await act(async () => { select.value = locale; select.dispatchEvent(new Event('change', { bubbles: true })) })
         expect(ui.host.querySelector('h2')?.textContent).toBe(heading)
       }
-      expect(ui.button('Sign in with Google').disabled).toBe(true)
+      expect(ui.button('Send OTP code').type).toBe('submit')
+      expect(ui.host.textContent).not.toMatch(/Google|password|ChatNet/i)
       expect(ui.host.querySelector<HTMLInputElement>('#auth-email')?.value).toBe('qa@example.test')
       expect(ui.save).not.toHaveBeenCalled()
     } finally { await ui.close() }
