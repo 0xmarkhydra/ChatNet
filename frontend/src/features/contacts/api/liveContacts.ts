@@ -116,10 +116,31 @@ export class LiveContacts {
   }
 
   updatePresence(friends: Row[]) {
+    let changed = false
     for (const friend of friends) {
-      if (Number.isSafeInteger(friend.id) && typeof friend.online === 'boolean')
-        this.presence.set(friend.id as number, { online: friend.online, offlineSince: friend.offlineSince as number | undefined })
+      if (!Number.isSafeInteger(friend.id) || typeof friend.online !== 'boolean') continue
+      const id = friend.id as number
+      const offlineSince = friend.offlineSince as number | undefined
+      const previous = this.presence.get(id)
+      if (previous?.online === friend.online && previous.offlineSince === offlineSince) continue
+      this.presence.set(id, { online: friend.online, offlineSince })
+      changed = true
     }
+    return changed
+  }
+
+  // Presence does not modify list membership or durable contact metadata.
+  projectPresence(friends: FriendConnection[]) {
+    let next: FriendConnection[] | undefined
+    for (let index = 0; index < friends.length; index++) {
+      const friend = friends[index]
+      const online = this.presence.get(friend.id)?.online ?? false
+      if (friend.online !== online) {
+        next ??= friends.slice()
+        next[index] = { ...friend, online }
+      }
+    }
+    return next ?? friends
   }
 
   project() {
