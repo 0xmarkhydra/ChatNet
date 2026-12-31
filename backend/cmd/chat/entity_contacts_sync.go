@@ -37,6 +37,21 @@ type contactPage struct {
 	showOnline map[int64]bool
 }
 
+// trimLookahead removes the single extra row fetched with limit+1.
+// The caller supplies a validated positive limit; times and ids are aligned.
+func (page *contactPage) trimLookahead(limit int) bool {
+	if len(page.ids) <= limit {
+		return false
+	}
+	extra := page.ids[limit]
+	delete(page.users, extra)
+	delete(page.contacts, extra)
+	delete(page.showOnline, extra)
+	page.ids = page.ids[:limit]
+	page.lastTime = page.times[limit-1]
+	return true
+}
+
 func loadContactPage(ctx context.Context, tx pgx.Tx, owner, revision int64, before *time.Time, lastID int64, limit int, filter []int64) (contactPage, error) {
 	page := contactPage{ids: []int64{}, users: map[int64]entityUser{}, contacts: map[int64]entityContact{}, showOnline: map[int64]bool{}}
 	rows, err := tx.Query(ctx, contactRowsSQL, owner, before, lastID, limit, filter)
@@ -222,26 +237,16 @@ func (s *server) listLiveContacts(w http.ResponseWriter, r *http.Request, owner 
 		page, loadErr := loadContactPage(r.Context(), tx, owner, revision, before, lastID, limit+1, nil)
 		err = loadErr
 		if err == nil {
-			more := len(page.ids) > limit
+			more := page.trimLookahead(limit)
+			envelope = s.contactEnvelope(r.Context(), page, revision, more)
+			meta := envelope["meta"].(map[string]any)
 			if more {
-				extra := page.ids[limit]
-				delete(page.users, extra)
-				delete(page.contacts, extra)
-				delete(page.showOnline, extra)
-				page.ids = page.ids[:limit]
-				page.lastTime = page.times[limit-1]
+				meta["nextCursor"] = (httpx.Cursor{Scope: scope, SortTime: page.lastTime.UTC(), ID: page.ids[len(page.ids)-1], IssuedAt: issued}).Encode()
 			}
-			if err == nil {
-				envelope = s.contactEnvelope(r.Context(), page, revision, more)
-				meta := envelope["meta"].(map[string]any)
-				if more {
-					meta["nextCursor"] = (httpx.Cursor{Scope: scope, SortTime: page.lastTime.UTC(), ID: page.ids[len(page.ids)-1], IssuedAt: issued}).Encode()
-				}
-				if before == nil {
-					envelope["has"] = map[string][]int64{"contact:all": page.ids}
-				} else {
-					envelope["changes"] = map[string]any{"contact:all": map[string]any{"append": page.ids}}
-				}
+			if before == nil {
+				envelope["has"] = map[string][]int64{"contact:all": page.ids}
+			} else {
+				envelope["changes"] = map[string]any{"contact:all": map[string]any{"append": page.ids}}
 			}
 		}
 	}
