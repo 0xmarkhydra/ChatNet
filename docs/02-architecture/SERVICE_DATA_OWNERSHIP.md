@@ -1,10 +1,10 @@
 ---
 document_id: ARC-OWN-001
 title: Table ownership by service
-version: 1.3.0
+version: 1.4.0
 status: Draft
 owner: System Architecture
-baseline_commit: 359041c5f208531a49d313a0d71fa5af271d970c
+baseline_commit: ae48682bbdd1ef0255e5c082165b355dd48cfde5
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -32,13 +32,17 @@ The [historical source inventory](../archive/engineering/SERVICE_OWNERSHIP_BASEL
 
 ### Legacy write families to resolve
 
-| Operation family | Existing logical owner | Transitional write debt |
-| --- | --- | --- |
-| Group and message moderation | Chat owns conversations, messages, attachments, pins and reports; Translate owns message translations | Feed writes those tables in a shared moderation transaction. Move the whole operation behind the owner contract; preserve report decisions and cleanup consistency. |
-| User profile, privacy and storefront fields | Auth owns `users` | Chat and Feed update columns on the identity row. Specify field-level ownership and an owner-controlled update boundary before separating Profile, Privacy and Marketplace. |
-| Activity and recipient state | Feed owns activity notifications; Chat owns safety recipients and follow notifications | Chat creates activity notices; Feed updates read/hidden state on Chat-owned recipients. Use a notification contract or transactional event once recovery is verified. |
-| Call lifecycle | Call owns `call_revocations` | Chat records membership/block revocations atomically. Keep revocation correctness and failure behavior; do not introduce asynchronous permission windows. |
-| Translation lifecycle | Translate owns `message_translations` | Chat and Feed currently invalidate message translations. Move the invalidation to the owner without exposing stale content. |
+The proposed owner contract is an internal boundary first, not a new network endpoint. Complete each family's acceptance checks against the existing behavior before removing its legacy write declaration.
+
+| Operation family | Existing logical owner | Transitional write debt and proposed boundary | Required acceptance checks |
+| --- | --- | --- | --- |
+| Group and message moderation | Chat owns conversations, messages, attachments, pins and reports; Translate owns message translations | Feed coordinates a group or message report decision. Move Chat's state and cleanup behind its owner contract; coordinate Translate invalidation without splitting the current atomic decision. | Decision, affected content, attachments, pins and translation state remain consistent; rejected, repeated and interrupted decisions preserve the expected state; group visibility and authorization retain existing behavior. |
+| User profile, privacy and storefront fields | Auth owns `users` | Chat updates profile, media and privacy; Feed updates storefront introduction. Define field-level ownership and an Identity-controlled update boundary without mixing these independent changes. | Omitted fields remain unchanged; concurrent updates to independent fields are preserved; media and privacy updates retain authorization, error and response semantics; old clients remain compatible. |
+| Activity and recipient state | Feed owns activity notifications; Chat owns safety recipients and follow notifications | Chat creates group activity/reminder notices; Feed marks activity read or hidden across these sources. Define owner-mediated state transitions and a stable notification identity. | Retries, cancellation, worker restart and concurrent read/hide operations preserve the intended recipient set, unread counts and ordering; no duplicate or lost notice; existing response and privacy behavior preserved. |
+| Call lifecycle | Call owns `call_revocations` | Chat records membership removal and blocking revocations atomically. Keep the owner boundary coordinated with the membership/block operation. | Confirmed state changes and revocation remain consistent; duplicate and concurrent requests are safe; failure leaves the existing authorization guarantee intact; no asynchronous permission window. |
+| Translation lifecycle | Translate owns `message_translations` | Chat edits, deletes or expires messages; Feed handles moderation cleanup. Define owner-controlled invalidation covering each lifecycle, including expiry workers. | Latest permitted content and translation state agree after edits, deletion, expiry, retry and worker restart; stale or removed content is not returned; existing message transaction guarantees preserved. |
+
+For every family, run paired integration evidence on an isolated test database: success, retries, concurrent transitions, failure and rollback, and old-client compatibility. Compare committed data and intended events against the baseline. Do not add runtime endpoints, grants, asynchronous handoffs or new infrastructure merely to remove an entry from the static registry. A passing source scan alone is not acceptance.
 
 ## 3. Proposed refactor sequence
 
@@ -55,6 +59,8 @@ The [historical source inventory](../archive/engineering/SERVICE_OWNERSHIP_BASEL
 The source guard at this baseline was audited with the existing and recursive scanners. The recognized table, owner and cross-access inventory matched exactly; new tests cover runtime module traversal and separate read/write registries. No PostgreSQL grants, migration run, production topology or actual service isolation were verified. The earlier baseline citations remain historical; see the optional archive for counts and source-scan limitations.
 
 ## Change history
+
+- 1.4.0 (2026-12-31) — Established proposed owner contract acceptance criteria for each legacy write family; implementation approval and integration evidence remain pending.
 
 - 1.3.0 (2026-12-31) — Recorded the pure domain dependency boundary and shared-source guard. No deployment or approval change.
 
