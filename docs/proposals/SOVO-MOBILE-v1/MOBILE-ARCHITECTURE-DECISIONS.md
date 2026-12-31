@@ -52,7 +52,7 @@ Các quyết định mới về SDK, E2EE, quyền riêng tư và rollout cần 
 
 ## Mã nguồn và bằng chứng kiểm thử
 
-Các liên kết chỉ xác định bằng chứng theo phạm vi ghi ở từng dòng. Hồi quy local và giới hạn nằm trong [baseline QA](../../07-quality/INTEGRATED_QA_BASELINE_20261230.md). Bảng chưa xác nhận toàn bộ ARC hoặc phê duyệt S09.
+Các liên kết chỉ xác định bằng chứng theo phạm vi ghi ở từng dòng. Hồi quy local và giới hạn nằm trong [baseline QA](../../archive/quality/INTEGRATED_QA_BASELINE_20261230.md). Bảng chưa xác nhận toàn bộ ARC hoặc phê duyệt S09.
 
 | Mã | Nguồn | Kiểm thử | Giới hạn |
 | --- | --- | --- | --- |

@@ -57,3 +57,63 @@ The full Flutter suite ran after the chat recovery tests in `57759311`. Later co
 | Mobile policy | PASS | Six policy tests passed. `node scripts/mobile-policy-check.mjs origin/main` found zero new findings. |
 
 These checks do not verify hosted CI, physical devices, release signing or deployment.
+
+## Solid integration recheck
+
+The merge combines C at `715f32ce` with `refactor/solid` at `12c77653`. The incoming backend change adds the current user's travel hub memberships to the draft export inventory. Mobile source did not change in this merge.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go tests | PASS | `go test ./...` passed. External-service integration tests require their separate test environment. |
+| Go vet | PASS | `go vet ./...` passed. |
+| Design trace links | PASS | All 140 requirement rows have the expected columns. Local links in the active matrix resolved. Linked tests cover only the stated partial scope. |
+
+## Passport navigation integration recheck
+
+The integrated source includes `41da9624`, which passes the travel hub builder through the profile screens. Formatting changed two affected files after the merge.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Passport and group screen tests | PASS | Four Flutter test files passed 39 tests, including navigation to the travel hub. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,499 tests. |
+| Flutter analyze | PASS with existing info | `flutter analyze --no-pub --no-fatal-infos` reported 506 info findings and no errors or warnings. |
+| Mobile policy | PASS | Six policy tests passed. The policy check found zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` produced the APK. Gradle reported existing Kotlin plugin migration warnings. |
+| Web localization | PASS | `npm --prefix frontend run check:i18n` passed for all five catalogs. |
+
+IA-001 navigation tests cover the five tabs, the market entry and return to Explore. Device and release acceptance remain unverified.
+
+The subsequent Contacts contract check passed with `node frontend/scripts/contacts-api-check.mjs`. It covered current entity reads, legacy fallback, cancellation, request paths and response bodies.
+
+## Contacts presence refresh integration recheck
+
+The integration includes `ffe61a4d`, which coalesces presence refreshes within a session and cancels pending reads when the session ends.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web lint, localization, architecture and design system | PASS | The frontend checks passed. All five locale catalogs matched. |
+| Contacts API contract | PASS | `npm --prefix frontend run check:contacts-api` passed. |
+| Web unit tests | PASS | `npm --prefix frontend run test:unit -- --maxWorkers=3` passed 2,014 tests in 477 files. |
+| Web build | PASS with local workaround | The standard build hit a Windows esbuild temporary-file removal error. A process-local preload kept transform inputs in memory and the build passed. Large-chunk warnings remain. |
+
+## Market read ordering integration recheck
+
+The integration includes `2ce0eccd`, which ignores superseded market reads and tests session changes and failed reads.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Market seller tests | PASS | 22 Flutter tests passed. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,503 tests. |
+| Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
+## Market repository integration recheck
+
+The integration includes `6e7b082f`, which separates market snapshot reads from presentation.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Market repository and seller tests | PASS | Both focused Flutter test files passed. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,515 tests. |
+| Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |

@@ -17,9 +17,9 @@
 | REL-011 | NOT RUN | [66aff022](https://github.com/0xmarkhydra/ChatNet/commit/66aff022): bảng parity; chưa xác nhận giữ đủ chức năng qua kiểm thử tích hợp. |
 | REL-012 | NOT RUN | [50f9b574](https://github.com/0xmarkhydra/ChatNet/commit/50f9b574): đối chiếu token; golden, responsive và accessibility toàn bộ chưa chạy. |
 | REL-013 | BLOCKED | [dd5e06b5](https://github.com/0xmarkhydra/ChatNet/commit/dd5e06b5): test plan và ngân sách đề xuất; SOCCO-268 chưa chốt và đo thiết bị. |
-| REL-014 | NOT RUN | Kiểm thử Flutter và kiểm tra năm danh mục Web đạt tại [baseline tích hợp](../../07-quality/INTEGRATED_QA_BASELINE_20261230.md). Chưa kiểm đủ locale, scaling và RTL trên thiết bị. |
+| REL-014 | NOT RUN | Kiểm thử Flutter và kiểm tra năm danh mục Web đạt tại [baseline tích hợp](../../archive/quality/INTEGRATED_QA_BASELINE_20261230.md). Chưa kiểm đủ locale, scaling và RTL trên thiết bị. |
 | REL-015 | NOT RUN | Chưa có bằng chứng usability, beta hoặc feedback. |
-| REL-016 | NOT RUN | [Baseline tích hợp](../../07-quality/INTEGRATED_QA_BASELINE_20261230.md) có kiểm thử PostgreSQL và Redis cô lập. Chưa diễn tập backup, rollback và forward recovery của bản phát hành. |
+| REL-016 | NOT RUN | [Baseline tích hợp](../../archive/quality/INTEGRATED_QA_BASELINE_20261230.md) có kiểm thử PostgreSQL và Redis cô lập. Chưa diễn tập backup, rollback và forward recovery của bản phát hành. |
 | REL-017 | BLOCKED | [37d27bbf](https://github.com/0xmarkhydra/ChatNet/commit/37d27bbf): đã lập bảng môi trường; QA, alpha, beta, RC và ký release chưa đủ bằng chứng. |
 | REL-018 | NOT RUN | [Ma trận thiết kế](DESIGN-TRACE-MATRIX.md) có đủ 140 mã. [Ranh giới kiến trúc](MOBILE-ARCHITECTURE-DECISIONS.md) đối chiếu 22 mã ARC. Node thiết kế và test riêng từng mã chưa xác minh đủ. |
 | REL-019 | BLOCKED | Bảng DoD dưới đây còn mục cần nghiệm thu. |
@@ -34,7 +34,7 @@
 | Parity | NOT RUN | Kiểm chứng mọi tính năng được duyệt giữ lại. |
 | Design và tokens | BLOCKED | Duyệt từng module, các state, token sáng/tối và thiết kế tích hợp. |
 | Code | BLOCKED | Triển khai module theo contract đã duyệt và đúng phạm vi. |
-| Test | NOT RUN | [Baseline tích hợp](../../07-quality/INTEGRATED_QA_BASELINE_20261230.md) ghi hồi quy Web, Flutter và Go. Bản phát hành vẫn cần chạy lại trên SHA được duyệt. |
+| Test | NOT RUN | [Baseline tích hợp](../../archive/quality/INTEGRATED_QA_BASELINE_20261230.md) ghi hồi quy Web, Flutter và Go. Bản phát hành vẫn cần chạy lại trên SHA được duyệt. |
 | Security | BLOCKED | Duyệt E2EE, quyền và quy tắc dữ liệu; có kết quả kiểm tra. |
 | Performance | BLOCKED | Duyệt ngân sách, đo baseline và hồi quy. |
 | Accessibility và localization | NOT RUN | Kiểm tra công cụ hỗ trợ, scaling và các locale đã duyệt. |
