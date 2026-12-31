@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/httpx"
 	"github.com/jackc/pgx/v5"
 )
@@ -84,24 +85,6 @@ func loadContactPage(ctx context.Context, tx pgx.Tx, owner, revision int64, befo
 	return page, rows.Err()
 }
 
-type contactPresenceState struct {
-	ExpiresAt    string `json:"expiresAt"`
-	OfflineSince int64  `json:"offlineSince"`
-	Online       bool   `json:"online"`
-}
-
-// contactPresenceStates only encodes rows that have already been filtered
-// and projected for the requesting viewer.
-func contactPresenceStates(friends []friendConnection, expires string) map[string]contactPresenceState {
-	state := make(map[string]contactPresenceState, len(friends))
-	for _, friend := range friends {
-		state["presence:"+strconv.FormatInt(friend.ID, 10)] = contactPresenceState{
-			ExpiresAt: expires, OfflineSince: friend.OfflineSince, Online: friend.Online,
-		}
-	}
-	return state
-}
-
 func (s *server) contactEnvelope(ctx context.Context, page contactPage, revision int64, more bool) map[string]any {
 	envelope := map[string]any{
 		"schema": "chatnet.entities.v1",
@@ -109,7 +92,7 @@ func (s *server) contactEnvelope(ctx context.Context, page contactPage, revision
 		"meta":   map[string]any{"hasMore": more, "revisions": map[string]int64{"contact:all": revision}, "syncCursor": strconv.FormatInt(revision, 10)},
 	}
 	if s.redis != nil && len(page.ids) > 0 {
-		friends := make([]friendConnection, len(page.ids))
+		friends := make([]contactsdomain.FriendConnection, len(page.ids))
 		eligible := make([]int, 0, len(page.ids))
 		for i, id := range page.ids {
 			friends[i].ID = id
@@ -119,7 +102,7 @@ func (s *server) contactEnvelope(ctx context.Context, page contactPage, revision
 		}
 		s.fillListedFriendPresence(ctx, friends, eligible)
 		expires := time.Now().UTC().Truncate(time.Minute).Add(time.Minute).Format(time.RFC3339)
-		envelope["state"] = contactPresenceStates(friends, expires)
+		envelope["state"] = contactsdomain.PresenceStates(friends, expires)
 	}
 	return envelope
 }

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/httpx"
@@ -15,20 +15,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-type friendConnection struct {
-	ID                 int64     `json:"id"`
-	Username           string    `json:"username"`
-	DisplayName        string    `json:"displayName"`
-	Online             bool      `json:"online"`
-	OfflineSince       int64     `json:"offlineSince,omitempty"`
-	Status             string    `json:"status"`
-	Direction          string    `json:"direction,omitempty"`
-	BlockedByMe        bool      `json:"blockedByMe,omitempty"`
-	BlockedByOther     bool      `json:"blockedByOther,omitempty"`
-	UpdatedAt          time.Time `json:"updatedAt"`
-	MutualFriendsCount *int64    `json:"mutualFriendsCount,omitempty"`
-}
-
 func orderedUserPair(a, b int64) (int64, int64) {
 	if a < b {
 		return a, b
@@ -36,12 +22,12 @@ func orderedUserPair(a, b int64) (int64, int64) {
 	return b, a
 }
 
-func (s *server) friendConnectionFor(ctx context.Context, userID, otherID int64) (friendConnection, error) {
+func (s *server) friendConnectionFor(ctx context.Context, userID, otherID int64) (contactsdomain.FriendConnection, error) {
 	row, err := s.friends().connection(ctx, userID, otherID)
 	if err != nil {
-		return friendConnection{}, err
+		return contactsdomain.FriendConnection{}, err
 	}
-	item := row.friendConnection
+	item := row.FriendConnection
 	item.Online = row.ShowOnline && s.redis.Exists(ctx, presenceKey(otherID)).Val() > 0
 	item.Direction = row.directionFor(userID)
 	return item, nil
@@ -49,7 +35,7 @@ func (s *server) friendConnectionFor(ctx context.Context, userID, otherID int64)
 
 const friendPresenceBatchSize = 128
 
-func (s *server) fillListedFriendPresence(ctx context.Context, items []friendConnection, eligible []int) {
+func (s *server) fillListedFriendPresence(ctx context.Context, items []contactsdomain.FriendConnection, eligible []int) {
 	for start := 0; start < len(eligible) && ctx.Err() == nil; start += friendPresenceBatchSize {
 		indices := eligible[start:min(start+friendPresenceBatchSize, len(eligible))]
 		// One round trip per batch keeps each friend's online flag and last
@@ -136,13 +122,13 @@ func (s *server) listFriendRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, rows []friendRow, list string, showPresence func(friendRow) bool, userID int64) {
-	items := make([]friendConnection, 0, len(rows))
+	items := make([]contactsdomain.FriendConnection, 0, len(rows))
 	var eligible []int
 	for _, row := range rows {
 		if showPresence(row) {
 			eligible = append(eligible, len(items))
 		}
-		item := row.friendConnection
+		item := row.FriendConnection
 		item.Direction = row.directionFor(userID)
 		items = append(items, item)
 	}
@@ -160,7 +146,7 @@ func (s *server) respondWithPresence(w http.ResponseWriter, r *http.Request, row
 		items[i].MutualFriendsCount = counts[items[i].ID]
 	}
 	if r.Pattern == "GET /api/v1/entities/friends" || r.Pattern == "GET /api/v1/entities/friends/requests" {
-		httpx.EntityList(w, "friendConnections", list, items, func(item friendConnection) int64 { return item.ID })
+		httpx.EntityList(w, "friendConnections", list, items, func(item contactsdomain.FriendConnection) int64 { return item.ID })
 		return
 	}
 	httpx.JSON(w, http.StatusOK, items)

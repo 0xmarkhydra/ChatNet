@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ type friendListVolumeFixture struct {
 	rt                                  *conversationRedisTrace
 	owner                               int64
 	token                               string
-	wantAccepted, wantPending           []friendConnection
+	wantAccepted, wantPending           []contactsdomain.FriendConnection
 	wantAcceptedStore, wantPendingStore []friendRow
 }
 
@@ -201,7 +202,7 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 		if status == "accepted" {
 			stamp = base.Add(-time.Duration(i/4) * time.Second)
 		}
-		row := friendRow{friendConnection: friendConnection{ID: u.id, Username: u.name, DisplayName: u.display, Status: status, UpdatedAt: stamp}, ShowOnline: u.show, RequestedBy: req}
+		row := friendRow{FriendConnection: contactsdomain.FriendConnection{ID: u.id, Username: u.name, DisplayName: u.display, Status: status, UpdatedAt: stamp}, ShowOnline: u.show, RequestedBy: req}
 		if i%13 == 0 {
 			row.BlockedByMe = true
 			blockers = append(blockers, owner.id)
@@ -276,7 +277,7 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 		if row.Status == "pending" && blocked {
 			continue
 		}
-		item := row.friendConnection
+		item := row.FriendConnection
 		if row.Status == "accepted" {
 			row.RequestedBy = 0
 			f.wantAcceptedStore = append(f.wantAcceptedStore, row)
@@ -303,7 +304,7 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 			f.wantPending = append(f.wantPending, item)
 		}
 	}
-	cmp := func(a, b friendConnection) int {
+	cmp := func(a, b contactsdomain.FriendConnection) int {
 		if a.UpdatedAt.After(b.UpdatedAt) {
 			return -1
 		}
@@ -314,8 +315,8 @@ func newFriendListVolumeFixture(t testing.TB, n, unrelated int) *friendListVolum
 	}
 	slices.SortFunc(f.wantAccepted, cmp)
 	slices.SortFunc(f.wantPending, cmp)
-	slices.SortFunc(f.wantAcceptedStore, func(a, b friendRow) int { return cmp(a.friendConnection, b.friendConnection) })
-	slices.SortFunc(f.wantPendingStore, func(a, b friendRow) int { return cmp(a.friendConnection, b.friendConnection) })
+	slices.SortFunc(f.wantAcceptedStore, func(a, b friendRow) int { return cmp(a.FriendConnection, b.FriendConnection) })
+	slices.SortFunc(f.wantPendingStore, func(a, b friendRow) int { return cmp(a.FriendConnection, b.FriendConnection) })
 	exec("ANALYZE users; ANALYZE friend_connections; ANALYZE user_blocks")
 	return f
 }
@@ -338,7 +339,7 @@ func (f *friendListVolumeFixture) check(t testing.TB, pending bool) {
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	var got []friendConnection
+	var got []contactsdomain.FriendConnection
 	if e := json.Unmarshal(w.Body.Bytes(), &got); e != nil {
 		t.Fatal(e)
 	}

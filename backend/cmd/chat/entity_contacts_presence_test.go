@@ -4,14 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 )
 
 const presenceFixtureExpiry = "2026-01-01T00:01:00Z"
 
-func presenceFixtureFriends(count int) []friendConnection {
-	rows := make([]friendConnection, count)
+func presenceFixtureFriends(count int) []contactsdomain.FriendConnection {
+	rows := make([]contactsdomain.FriendConnection, count)
 	for i := range rows {
-		rows[i] = friendConnection{ID: int64(count - i)}
+		rows[i] = contactsdomain.FriendConnection{ID: int64(count - i)}
 		switch i % 3 {
 		case 0:
 			rows[i].Online = true
@@ -23,7 +25,7 @@ func presenceFixtureFriends(count int) []friendConnection {
 	return rows
 }
 
-func legacyContactPresenceStates(friends []friendConnection, expires string) map[string]any {
+func legacyContactPresenceStates(friends []contactsdomain.FriendConnection, expires string) map[string]any {
 	state := map[string]any{}
 	for _, friend := range friends {
 		state[fmt.Sprintf("presence:%d", friend.ID)] = map[string]any{
@@ -44,7 +46,7 @@ func TestContactPresenceStateWireCompatibility(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := json.Marshal(contactPresenceStates(friends, presenceFixtureExpiry))
+			got, err := json.Marshal(contactsdomain.PresenceStates(friends, presenceFixtureExpiry))
 			if err != nil || string(got) != string(want) {
 				t.Fatalf("presence state differs for %d already projected rows: %v", n, err)
 			}
@@ -67,7 +69,7 @@ func BenchmarkContactPresenceState(b *testing.B) {
 		b.Run(fmt.Sprintf("typed/%d", n), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				data, err := json.Marshal(contactPresenceStates(friends, presenceFixtureExpiry))
+				data, err := json.Marshal(contactsdomain.PresenceStates(friends, presenceFixtureExpiry))
 				if err != nil || len(data) == 0 {
 					b.Fatal("typed encode failed", err)
 				}
