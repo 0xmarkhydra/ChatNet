@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { libraryGraphFindings } from './mobile-dependency-graph.mjs';
 
-// This intentionally checks new debt, not every historical violation.
+// Text checks intentionally check new debt; dependency cycles are a full-graph invariant.
 // Text patterns are a guardrail, not a substitute for Dart analysis or review.
 export function findings(file, source) {
   const result = [];
@@ -134,7 +135,14 @@ function run() {
       count++;
     }
   }
+  const sourceFiles = new Set(git('ls-files', '-c', '-o', '--exclude-standard', '-z', '--', 'mobile/lib').split('\0').filter(file => file.endsWith('.dart') && existsSync(file)));
+  const sources = Object.fromEntries([...sourceFiles].map(file => [file, readFileSync(file, 'utf8')]));
+  const graphIssues = libraryGraphFindings(sources);
+  for (const item of graphIssues) {
+    console.error(item.file + ':' + item.line + ' [' + item.rule + '] ' + item.detail);
+  }
+  console.log('Mobile dependency graph: ' + sourceFiles.size + ' Dart files, ' + graphIssues.length + ' findings.');
   console.log('Mobile policy: ' + changed.size + ' changed Dart files, ' + count + ' new findings (base ' + base.slice(0, 8) + ').');
-  if (count) process.exitCode = 1;
+  if (count || graphIssues.length) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

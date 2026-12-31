@@ -1,8 +1,6 @@
-// @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Story } from '../types'
 import { groupStories } from './storyGroups'
-import { markStorySeen, resetStorySeenCache } from './storySeen'
 
 const story = (id: number, author: string, createdAt: string): Story => ({
   id, author, authorDisplayName: author.toUpperCase(), createdAt, expiresAt: '2099-01-01T00:00:00Z', text: 'x', background: 'berry',

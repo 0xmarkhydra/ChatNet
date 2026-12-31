@@ -107,6 +107,15 @@ The integration includes `2ce0eccd`, which ignores superseded market reads and t
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
 
+## Dependency graph and Story test recheck
+
+The integration includes `be746cab` and `a4d8a94e`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Mobile policy | PASS | 13 policy tests passed. The dependency graph scanned 377 Dart files with zero findings. The policy reported zero new findings against `origin/main`. |
+| Web unit tests | PASS | 2,026 tests passed in 478 files. The Story grouping tests also passed without jsdom. |
+
 ## Contacts presence projection recheck
 
 The integration includes `f9bc3a2b`. Presence updates preserve unchanged contact rows and avoid rebuilding contact metadata.
