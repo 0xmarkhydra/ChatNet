@@ -29,16 +29,22 @@ func contactHead(ctx context.Context, tx pgx.Tx, owner int64) (int64, error) {
 }
 
 type contactPage struct {
-	ids        []int64
-	users      map[int64]entityUser
-	contacts   map[int64]entityContact
-	lastTime   time.Time
-	times      []time.Time
-	showOnline map[int64]bool
+	ids          []int64
+	users        map[int64]entityUser
+	contacts     map[int64]entityContact
+	lastTime     time.Time
+	previousTime time.Time
+	showOnline   map[int64]bool
+}
+
+// recordSortTime retains the last two row timestamps, the only ones needed
+// to select the cursor after the optional lookahead row is removed.
+func (page *contactPage) recordSortTime(created time.Time) {
+	page.previousTime, page.lastTime = page.lastTime, created
 }
 
 // trimLookahead removes the single extra row fetched with limit+1.
-// The caller supplies a validated positive limit; times and ids are aligned.
+// The caller supplies a validated positive limit and at most one lookahead row.
 func (page *contactPage) trimLookahead(limit int) bool {
 	if len(page.ids) <= limit {
 		return false
@@ -48,7 +54,7 @@ func (page *contactPage) trimLookahead(limit int) bool {
 	delete(page.contacts, extra)
 	delete(page.showOnline, extra)
 	page.ids = page.ids[:limit]
-	page.lastTime = page.times[limit-1]
+	page.lastTime = page.previousTime
 	return true
 }
 
@@ -71,8 +77,8 @@ func loadContactPage(ctx context.Context, tx pgx.Tx, owner, revision int64, befo
 		c.ID, c.Version = u.ID, revision+1
 		c.UpdatedAt = updated.UTC().Format(time.RFC3339Nano)
 		page.ids = append(page.ids, u.ID)
-		page.times = append(page.times, created)
-		page.users[u.ID], page.contacts[u.ID], page.lastTime = u, c, created
+		page.recordSortTime(created)
+		page.users[u.ID], page.contacts[u.ID] = u, c
 		page.showOnline[u.ID] = showOnline
 	}
 	return page, rows.Err()
