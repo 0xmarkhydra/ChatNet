@@ -3,29 +3,26 @@
 // call matches a route a backend service registers.
 //
 // Usage: node scripts/api-contract-check.mjs [--json]
-// Needs Go (reads backend routes with backend/internal/routecontract/routelist).
-// Checks paths only, not HTTP methods.
-// Exit 0 when every client path matches, 1 when some do not, 2 when blocked.
+// Uses the same source inventory as the OpenAPI route check (including loops).
+// Checks client paths only, not HTTP methods or runtime behavior.
+// Exit 0 when inventory and client paths match, 1 on mismatch, 2 when blocked.
 //
 // Client paths come from string and template literals that start with /api/.
 // Template expressions (${...}) count as one path segment, and query strings
 // are ignored. A literal that is only the start of real routes (a base URL
 // the code extends) is listed under basePaths rather than failed.
 
-import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectRoutes, compareRoutes } from './check-openapi-routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SERVICES = ['auth', 'chat', 'call', 'feed', 'translate'];
 export const CLIENTS = {
   web: { dir: 'frontend/src', ext: ['.ts', '.tsx'] },
   flutter: { dir: 'mobile/lib', ext: ['.dart'] },
   desktop: { dir: 'desktop', ext: ['.cjs', '.js', '.mjs'], skip: ['node_modules', 'dist', 'release'] },
 };
-// Gateway-level routes that are not owned by a backend service.
-const GATEWAY = ['GET /api/health'];
 
 function walk(dir, ext, skip = []) {
   const out = [];
@@ -121,26 +118,31 @@ export function matchPrefix(routes, clientPath) {
   });
 }
 
-function backendRoutes() {
-  const out = execFileSync('go', ['run', './internal/routecontract/routelist', ...SERVICES.map((s) => `./cmd/${s}`)],
-    { cwd: path.join(ROOT, 'backend'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  return [...Object.values(JSON.parse(out)).flat(), ...GATEWAY];
+export function backendRouteInventory(root = ROOT) {
+  const operations = collectRoutes(path.join(root, 'backend/cmd'));
+  if (operations.size === 0) throw new Error('no public route registrations found');
+  const { paths } = JSON.parse(readFileSync(path.join(root, 'docs/03-interfaces/openapi.json'), 'utf8'));
+  return { routes: [...operations.keys()].sort(), ...compareRoutes(operations, paths) };
 }
 
-function main() {
-  let routes;
+export function main(root = ROOT) {
+  let inventory;
   try {
-    routes = backendRoutes();
+    inventory = backendRouteInventory(root);
   } catch {
-    return { report: { status: 'BLOCKED', reason: 'cannot read backend routes (Go required)' }, code: 2 };
+    return { report: { status: 'BLOCKED', reason: 'cannot read backend route inventory or OpenAPI' }, code: 2 };
+  }
+  const { routes, missing, extra } = inventory;
+  if (missing.length || extra.length) {
+    return { report: { status: 'FAIL', backendRoutes: routes.length, inventory: { missing, extra } }, code: 1 };
   }
   const clients = {};
   let unmatched = 0;
   for (const [name, cfg] of Object.entries(CLIENTS)) {
     const paths = new Map();
-    for (const file of walk(path.join(ROOT, cfg.dir), cfg.ext, cfg.skip)) {
+    for (const file of walk(path.join(root, cfg.dir), cfg.ext, cfg.skip)) {
       for (const p of extractClientPaths(readFileSync(file, 'utf8'), { dart: file.endsWith('.dart') })) {
-        if (!paths.has(p)) paths.set(p, path.relative(ROOT, file));
+        if (!paths.has(p)) paths.set(p, path.relative(root, file));
       }
     }
     const missing = [];
