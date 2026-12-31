@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:soco/core/widgets/soco_nav_clearance.dart';
 import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,8 +39,8 @@ import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
 import 'feed_visitor_profile.dart';
-import 'theme.dart';
 import 'localization.dart';
+import 'core/utils/locale_number.dart';
 import 'widgets.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
@@ -98,8 +99,7 @@ class _StatusBarSkyClip extends CustomClipper<Rect> {
 
   @override
   Rect getClip(Size size) {
-    // When the page layout changes, the outgoing timeline stays attached until
-    // the frame ends; the last position is the one on screen.
+    // A second timeline can be attached for a frame while views swap.
     final position = controller.positions.lastOrNull;
     final offset = position != null && position.hasPixels
         ? position.pixels
@@ -290,7 +290,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: _filter == key ? socoBlue : Colors.transparent,
+                color: _filter == key
+                    ? context.sovo.accent
+                    : Colors.transparent,
                 width: _filter == key ? 2 : 0,
               ),
             ),
@@ -2834,7 +2836,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SocialEventsScreen(api: widget.api),
+                builder: (context) => SocialEventsScreen(
+                  api: widget.api,
+                  onOpenConversation: (room) {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    widget.onOpenConversation?.call(room);
+                  },
+                ),
               ),
             ),
             icon: const AppIcon(LucideIcons.calendar, size: 18),
@@ -3112,7 +3120,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                     ),
                 ],
-                const SliverToBoxAdapter(child: SizedBox(height: 30)),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: SocoNavClearance.of(context)),
+                ),
               ],
             ),
           ),
@@ -3129,12 +3139,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Semantics(label: name, child: button),
     ),
   );
-
-  String _compactCount(int count) {
-    if (count < 1000) return '$count';
-    final scaled = (count / 1000).toStringAsFixed(1);
-    return '${scaled.endsWith('.0') ? scaled.substring(0, scaled.length - 2) : scaled}K';
-  }
 
   Widget _post(Json post) {
     final theme = Theme.of(context);
@@ -3519,7 +3523,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     : muted,
                               ),
                             ),
-                            label: Text(likes > 0 ? _compactCount(likes) : ''),
+                            label: Text(
+                              likes > 0 ? compactCount(context, likes) : '',
+                            ),
                           ),
                         ),
                       ),
@@ -3531,7 +3537,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           style: engagementStyle,
                           icon: const AppIcon(LucideIcons.messageCircle),
                           label: Text(
-                            commentCount > 0 ? _compactCount(commentCount) : '',
+                            commentCount > 0
+                                ? compactCount(context, commentCount)
+                                : '',
                           ),
                         ),
                       ),
@@ -3545,7 +3553,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         icon: const AppIcon(LucideIcons.repeat2),
                         label: Text(
                           ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
-                              ? _compactCount(
+                              ? compactCount(
+                                  context,
                                   (post['repostCount'] as num).toInt(),
                                 )
                               : '',
@@ -3627,6 +3636,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         context,
         'feedx.daysAgo',
       ).replaceFirst('{n}', '${elapsed.inDays}');
-    return displayDateTime(value);
+    return displayDateTime(context, value);
   }
 }

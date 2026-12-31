@@ -16,10 +16,10 @@ import (
 type revocationStore interface {
 	queueStats(ctx context.Context) (depth int, oldest time.Time, err error)
 	claim(ctx context.Context, limit int) ([]callRevocation, error)
-	complete(ctx context.Context, id int64) error
-	retry(ctx context.Context, id int64, availableAt time.Time, code string) error
-	deadLetter(ctx context.Context, id int64, code string) error
-	deferUntil(ctx context.Context, id int64, retryAt, windowStartedAt time.Time) error
+	complete(ctx context.Context, job callRevocation) error
+	retry(ctx context.Context, job callRevocation, availableAt time.Time, code string) error
+	deadLetter(ctx context.Context, job callRevocation, code string) error
+	deferUntil(ctx context.Context, job callRevocation, retryAt, windowStartedAt time.Time) error
 	enqueueCallFinished(ctx context.Context, call callSession) error
 	markLeftAndEnqueue(ctx context.Context, call callSession, userID int64, declined bool) error
 
@@ -68,7 +68,7 @@ func (p postgresRevocationStore) claim(ctx context.Context, limit int) ([]callRe
 		WHERE r.id=pending.id
 		RETURNING r.id,r.reason,COALESCE(r.conversation_id,0),COALESCE(r.call_id,''),r.actor_user_id,
 		          r.target_user_id,r.attempts,r.created_at,r.available_at,
-		          r.revocation_window_started_at`, limit))
+		          r.revocation_window_started_at,r.locked_until`, limit))
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (p postgresRevocationStore) claim(ctx context.Context, limit int) ([]callRe
 		var job callRevocation
 		if err := rows.Scan(&job.ID, &job.Reason, &job.ConversationID, &job.CallID, &job.ActorUserID,
 			&job.TargetUserID, &job.Attempts, &job.CreatedAt, &job.AvailableAt,
-			&job.RevocationWindowStartedAt); err != nil {
+			&job.RevocationWindowStartedAt, &job.LockedUntil); err != nil {
 			return nil, err
 		}
 		jobs = append(jobs, job)
@@ -86,36 +86,37 @@ func (p postgresRevocationStore) claim(ctx context.Context, limit int) ([]callRe
 	return jobs, rows.Err()
 }
 
-func (p postgresRevocationStore) complete(ctx context.Context, id int64) error {
+// Match the lease returned by claim so an expired worker cannot overwrite a reclaimed job.
+func (p postgresRevocationStore) complete(ctx context.Context, job callRevocation) error {
 	_, err := p.db.Exec(ctx, `
 		UPDATE call_revocations
 		SET processed_at=NOW(),locked_until=NULL,last_error=NULL
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, id)
+		WHERE id=$1 AND locked_until=$2 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, job.LockedUntil)
 	return err
 }
 
-func (p postgresRevocationStore) retry(ctx context.Context, id int64, availableAt time.Time, code string) error {
+func (p postgresRevocationStore) retry(ctx context.Context, job callRevocation, availableAt time.Time, code string) error {
 	_, err := p.db.Exec(ctx, `
 		UPDATE call_revocations
 		SET locked_until=NULL,available_at=$2,last_error=$3,attempts=attempts+1,
 		    revocation_window_started_at=NULL
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, id, availableAt, code)
+		WHERE id=$1 AND locked_until=$4 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, availableAt, code, job.LockedUntil)
 	return err
 }
 
-func (p postgresRevocationStore) deadLetter(ctx context.Context, id int64, code string) error {
+func (p postgresRevocationStore) deadLetter(ctx context.Context, job callRevocation, code string) error {
 	_, err := p.db.Exec(ctx, `
 		UPDATE call_revocations
 		SET locked_until=NULL,last_error=$2,attempts=attempts+1,dead_lettered_at=NOW()
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, id, code)
+		WHERE id=$1 AND locked_until=$3 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, code, job.LockedUntil)
 	return err
 }
 
-func (p postgresRevocationStore) deferUntil(ctx context.Context, id int64, retryAt, windowStartedAt time.Time) error {
+func (p postgresRevocationStore) deferUntil(ctx context.Context, job callRevocation, retryAt, windowStartedAt time.Time) error {
 	_, err := p.db.Exec(ctx, `
 		UPDATE call_revocations
 		SET locked_until=NULL,available_at=$2,last_error=NULL,revocation_window_started_at=$3
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, id, retryAt, windowStartedAt)
+		WHERE id=$1 AND locked_until=$4 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, retryAt, windowStartedAt, job.LockedUntil)
 	return err
 }
 

@@ -1,303 +1,333 @@
 ---
 document_id: REQ-SRS-001
-title: Đặc tả yêu cầu phần mềm ChatNet
-version: 1.1.0
+title: ChatNet software requirements specification
+version: 1.2.3
 status: Draft
 owner: Product and Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 29148:2018"
 ---
 
-# Đặc tả yêu cầu phần mềm ChatNet
+# ChatNet software requirements specification
 
-## 1. Giới thiệu
+## 1. Introduction
 
-### 1.1 Mục đích
+### 1.1 Purpose
 
-Tài liệu này nêu yêu cầu phần mềm của ChatNet tại commit ghi trong metadata. Product, Engineering, QA và Security dùng tài liệu làm cơ sở thiết kế, kiểm thử và nghiệm thu. Cấu trúc theo các mục của SRS trong ISO/IEC/IEEE 29148:2018, rút gọn theo [hồ sơ áp dụng tiêu chuẩn](../00-governance/STANDARDS_REGISTER.md). Việc dùng cấu trúc này không phải là tuyên bố chứng nhận hay conformance.
+This document states the software requirements of ChatNet at the commit recorded in the metadata. Product, Engineering, QA and Security use it as the basis for design, testing and acceptance. Its structure follows the SRS sections of ISO/IEC/IEEE 29148:2018, tailored per the [standards register](../00-governance/STANDARDS_REGISTER.md). Using this structure is not a certification or conformance claim.
 
-### 1.2 Phạm vi
+### 1.2 Scope
 
-**Trong phạm vi:** Web/PWA là phạm vi chính. Backend Go gồm Gateway, Auth, Chat, Feed, Call và Translation. Renderer dùng chung với Electron Desktop. Flutter chỉ được đề cập ở mức tương thích, chưa có yêu cầu riêng.
+**In scope:** Web/PWA is the primary scope. The Go backend comprises Gateway, Auth, Chat, Feed, Call and Translation. The renderer is shared with Electron Desktop. The Flutter app (iOS, Android) is being built to a release candidate under the owner's approval of 2026-12-22. The data sync requirements in section 7 apply to both Web/PWA and Flutter. Flutter-specific functional requirements have not been written yet; the UI design comes from `docs/design/ChatNet-Mobile.figcraft`.
 
-**Ngoài phạm vi baseline:** E2EE production và rekey nhóm/thiết bị, lưu trữ ngang hàng phân tán, AI hỗ trợ người bán, thanh toán thật, ledger Point/Coin, kênh cập nhật Desktop có ký. Các mục này chỉ xuất hiện dưới dạng đề xuất hoặc giới hạn phát hành. Xem [tổng quan sản phẩm](PRODUCT_OVERVIEW.md#5-product-scope-boundaries) và [bảng trạng thái tính năng](FEATURE_STATUS_REGISTER.md).
+**Out of baseline scope:** production E2EE and group/device rekey, distributed peer storage, AI seller assistance, real payments, a Point/Coin ledger, a signed Desktop update channel. These appear only as proposals or release limits. See the [product overview](PRODUCT_OVERVIEW.md#6-ngoài-phạm-vi-baseline) and the [feature status register](FEATURE_STATUS_REGISTER.md).
 
-### 1.3 Tài liệu tham chiếu
+### 1.3 References
 
-- [Tổng quan sản phẩm](PRODUCT_OVERVIEW.md), [use case](USE_CASES.md), [bảng trạng thái tính năng](FEATURE_STATUS_REGISTER.md)
-- [Bối cảnh hệ thống](../02-architecture/SYSTEM_CONTEXT.md), [kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md)
-- [Danh mục API](../03-interfaces/API_CATALOG.md), [danh mục sự kiện realtime](../03-interfaces/REALTIME_EVENT_CATALOG.md), [danh mục lỗi](../03-interfaces/ERROR_CATALOG.md)
-- [Hồ sơ áp dụng tiêu chuẩn](../00-governance/STANDARDS_REGISTER.md), [bảng thuật ngữ](../00-governance/TERMS_GLOSSARY.md)
-- [Ma trận truy vết](../07-quality/TRACEABILITY_MATRIX.md), [ca nghiệm thu](../07-quality/ACCEPTANCE_CASES.md), [kế hoạch V&V](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md)
+- [Product overview](PRODUCT_OVERVIEW.md), [use cases](USE_CASES.md), [feature status register](FEATURE_STATUS_REGISTER.md)
+- [System context](../02-architecture/SYSTEM_CONTEXT.md), [system architecture](../02-architecture/SYSTEM_ARCHITECTURE.md)
+- [API catalog](../03-interfaces/API_CATALOG.md), [realtime event catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md), [error catalog](../03-interfaces/ERROR_CATALOG.md)
+- [Standards register](../00-governance/STANDARDS_REGISTER.md), [glossary](../00-governance/TERMS_GLOSSARY.md)
+- [Traceability matrix](../07-quality/TRACEABILITY_MATRIX.md), [acceptance cases](../07-quality/ACCEPTANCE_CASES.md), [V&V plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md)
 
-### 1.4 Định nghĩa dùng trong SRS
+### 1.4 Definitions used in this SRS
 
-Thuật ngữ chung nằm ở [bảng thuật ngữ](../00-governance/TERMS_GLOSSARY.md). Bảng dưới định nghĩa các cụm xuất hiện lặp lại ở cột yêu cầu, để mỗi yêu cầu kiểm được theo cùng một nghĩa.
+General terms are in the [glossary](../00-governance/TERMS_GLOSSARY.md). The table below defines phrases that recur in the requirement column, so that every requirement is tested with the same meaning.
 
-| Cụm trong yêu cầu | Nghĩa trong SRS |
+| Phrase in a requirement | Meaning in this SRS |
 |---|---|
-| Người dùng đủ quyền, người gọi được phép | Tài khoản đã xác thực, có phiên chưa thu hồi và thỏa mọi điều kiện sau mà thao tác đó áp dụng: quan hệ chặn không áp dụng cho cặp tài khoản liên quan; vai trò hoặc tư cách thành viên mà mục thiết kế ở cột **Nguồn / thẩm quyền** quy định cho thao tác; thiết lập riêng tư của tài nguyên đích cho phép. Nếu mục thiết kế không nêu điều kiện cho một thao tác, yêu cầu đó chưa kiểm được và phải được bổ sung điều kiện trước nghiệm thu. |
-| Hợp lệ (thông tin, yêu cầu, tệp, OTP, bearer) | Vượt qua các kiểm tra định dạng, kích thước, thời hạn và trạng thái mà server thực hiện tại điểm xử lý nêu ở [ma trận truy vết](../07-quality/TRACEABILITY_MATRIX.md). |
-| Từ chối | Server trả phản hồi lỗi HTTP hoặc đóng luồng, và không thay đổi dữ liệu được bảo vệ. Mã lỗi cụ thể theo [danh mục lỗi](../03-interfaces/ERROR_CATALOG.md). Danh mục này chưa quy định mã lỗi ổn định cho mọi endpoint. |
-| Trạng thái phù hợp, quan hệ phù hợp | Trạng thái mà máy trạng thái hoặc quy tắc nghiệp vụ ở mục thiết kế tương ứng cho phép chuyển tiếp. |
-| Có đối chiếu source | Đã tìm thấy điểm xử lý trong mã nguồn tại baseline. Không có nghĩa là đã chạy, nghiệm thu, triển khai hay được Product phê duyệt. |
-| Chưa nghiệm thu / NOT RUN | Chưa có bản ghi thực thi xác định commit/build, môi trường, lệnh, kết quả và bằng chứng. |
+| Authorized user, permitted caller | An authenticated account with an unrevoked session that meets every condition the operation applies: no block applies to the account pair involved; the role or membership required by the design section in the **Source / authority** column; the privacy settings of the target resource allow it. If the design section states no condition for an operation, that requirement is not yet testable and needs a condition before acceptance. |
+| Valid (credentials, request, file, OTP, bearer) | Passes the format, size, expiry and state checks the server performs at the handling point listed in the [traceability matrix](../07-quality/TRACEABILITY_MATRIX.md). |
+| Rejected | The server returns an HTTP error or closes the stream and does not change protected data. Specific codes follow the [error catalog](../03-interfaces/ERROR_CATALOG.md), which does not yet define stable codes for every endpoint. |
+| Appropriate state, appropriate relationship | A state the state machine or business rule in the corresponding design section allows as a transition. |
+| Source reconciled | The handling point was found in the source at the baseline. It does not mean run, accepted, deployed or approved by Product. |
+| Not accepted / NOT RUN | No execution record exists that identifies commit/build, environment, command, result and evidence. |
 
-### 1.5 Quy ước yêu cầu
+### 1.5 Requirement conventions
 
-- Mỗi hàng ở mục 6 và 7 là một yêu cầu bắt buộc theo nghĩa "hệ thống phải". Câu trong cột **Yêu cầu kiểm được** mô tả hành vi quan sát được.
-- ID ổn định, không dùng lại sau khi bỏ. Tiền tố REQ cho chức năng, NFR cho chất lượng.
-- Cột **Nguồn / thẩm quyền** phân biệt quy tắc suy từ source, quy tắc lấy từ chính sách và đề xuất chờ quyết định. Product và Engineering chịu trách nhiệm trình các yêu cầu chức năng ra review. Với yêu cầu chất lượng, chủ chuyên môn được nêu ở tài liệu dẫn chiếu.
-- Cột **Tình trạng tại baseline** ghi kết quả đối chiếu source, không phải kết quả nghiệm thu.
-- Mỗi mã dẫn tới hàng tương ứng trong [ma trận truy vết](../07-quality/TRACEABILITY_MATRIX.md) để xem mã nguồn, ký hiệu, cách xác minh và checkpoint.
+- Each row in sections 6 and 7 is a mandatory requirement in the sense of "the system shall". The sentence in the **Testable requirement** column describes observable behavior.
+- IDs are stable and never reused after removal. REQ prefixes functional requirements, NFR quality requirements.
+- The **Source / authority** column separates rules derived from source, rules taken from policy, and proposals awaiting decision. Product and Engineering present functional requirements for review. For quality requirements, the discipline owner is named in the referenced document.
+- The **Status at baseline** column records source reconciliation, not acceptance.
+- Each ID links to its row in the [traceability matrix](../07-quality/TRACEABILITY_MATRIX.md) for source, symbols, verification method and checkpoint.
 
-| Ưu tiên | Tiêu chí áp dụng trong bản nháp |
+| Priority | Criterion in this draft |
 |---|---|
-| P0 | Không đề xuất phát hành phạm vi bị ảnh hưởng khi yêu cầu không đạt, chưa có bằng chứng hoặc còn quyết định chặn phát hành. |
-| P1 | Cần nghiệm thu nếu thuộc phạm vi phát hành. Nếu hoãn, ghi giới hạn, phạm vi bị ảnh hưởng và quyết định của owner. |
-| P2 | Cải tiến hoặc đề xuất chưa bắt buộc cho baseline. Chỉ nghiệm thu khi được đưa vào phạm vi. |
+| P0 | Do not recommend releasing the affected scope while the requirement fails, lacks evidence or has a release-blocking open decision. |
+| P1 | Must be accepted if in release scope. If deferred, record the limit, affected scope and owner decision. |
+| P2 | Improvement or proposal not mandatory for the baseline. Accepted only when brought into scope. |
 
-Giữ 36 mã đã dùng để không gãy tham chiếu. Mã cũ giữ một nghĩa chính duy nhất. Các nghĩa đi kèm được cấp mã mới trong cùng nhóm. Cụ thể, AUTH-001/002/003/004 được tách với AUTH-005–009, CHAT-002–007 với CHAT-008–016, ID-002/003 với ID-005–008, FEED-001/002/003 với FEED-005–009, CALL-003 với CALL-004, AI-001 với AI-002, MKT-001/002 với MKT-005/006, và REL-001, DATA-001, ACC-001, OBS-001 với các mã bổ sung của từng nhóm. Xem checkpoint tương ứng để đối chiếu hành vi cụ thể.
+The 36 IDs already in use are kept so references do not break. Each old ID keeps one primary meaning. Attached meanings received new IDs in the same group: AUTH-001/002/003/004 were split from AUTH-005–009, CHAT-002–007 from CHAT-008–016, ID-002/003 from ID-005–008, FEED-001/002/003 from FEED-005–009, CALL-003 from CALL-004, AI-001 from AI-002, MKT-001/002 from MKT-005/006, and REL-001, DATA-001, ACC-001, OBS-001 from the additional IDs of their groups. See the corresponding checkpoint for the specific behavior.
 
-## 2. Mô tả tổng quát
+## 2. Overall description
 
-### 2.1 Bối cảnh sản phẩm
+### 2.1 Product perspective
 
-ChatNet là nền tảng nhắn tin đa ngôn ngữ kết hợp mạng xã hội. Client gọi API Gateway qua HTTPS. Gateway chuyển yêu cầu tới Auth, Chat, Feed, Call và Translation. Các service dùng PostgreSQL cho dữ liệu bền, Redis cho trạng thái tạm và realtime, kho đối tượng tương thích S3 cho media, LiveKit cho cuộc gọi. Ranh giới hệ thống, tác nhân ngoài và luồng dữ liệu nằm ở [bối cảnh hệ thống](../02-architecture/SYSTEM_CONTEXT.md).
+ChatNet is a multilingual messaging platform combined with a social network. Clients call the API Gateway over HTTPS. The Gateway forwards requests to Auth, Chat, Feed, Call and Translation. The services use PostgreSQL for durable data, Redis for short-lived state and realtime, S3-compatible object storage for media and LiveKit for calls. System boundaries, external actors and data flows are in the [system context](../02-architecture/SYSTEM_CONTEXT.md).
 
-### 2.2 Chức năng chính
+### 2.2 Main functions
 
-| Nhóm | Vị trí trong SRS |
+| Group | Location in this SRS |
 |---|---|
-| Xác thực và phiên | Mục 6, nhóm "Xác thực và phiên" |
-| Hội thoại, nhóm, kênh, đọc và realtime | Mục 6, nhóm "Hội thoại và nhóm" |
-| Danh tính, liên hệ, chặn, riêng tư | Mục 6, nhóm "Danh tính và quyền riêng tư" |
-| Feed, bình luận, Story, báo cáo | Mục 6, nhóm "Feed và Story" |
-| Cuộc gọi và đồng ý dịch | Mục 6, nhóm "Cuộc gọi và đồng ý dịch" |
-| Bảo vệ khóa nhà cung cấp AI | Mục 6, nhóm "Khóa nhà cung cấp AI" |
-| Marketplace | Mục 6, nhóm "Marketplace" |
-| Point và Coin | Mục 6, nhóm "Point và Coin" (chỉ giới hạn phát hành) |
+| Authentication and sessions | Section 6, "Authentication and sessions" |
+| Conversations, groups, channels, read state and realtime | Section 6, "Conversations and groups" |
+| Identity, contacts, blocking, privacy | Section 6, "Identity and privacy" |
+| Feed, comments, Stories, reports | Section 6, "Feed and Stories" |
+| Calls and translation consent | Section 6, "Calls and translation consent" |
+| AI provider key protection | Section 6, "AI provider keys" |
+| Marketplace | Section 6, "Marketplace" |
+| Point and Coin | Section 6, "Point and Coin" (release limit only) |
 
-### 2.3 Người dùng và nhu cầu của stakeholder
+### 2.3 Users and stakeholder needs
 
-Bảng dưới suy từ danh sách stakeholder ở [tổng quan sản phẩm](PRODUCT_OVERVIEW.md#3-stakeholders). Các nhu cầu này **chưa được từng stakeholder xác nhận**. Mục đích là cho phép truy vết từ nhu cầu tới yêu cầu.
+The table below is derived from the stakeholder list in the [product overview](PRODUCT_OVERVIEW.md#4-stakeholder). These needs are **not yet confirmed by each stakeholder**. Their purpose is traceability from need to requirement.
 
-| Stakeholder | Nhu cầu | Yêu cầu liên quan |
+| Stakeholder | Need | Related requirements |
 |---|---|---|
-| Người dùng cuối | Nhắn tin không mất, không trùng. Tài khoản và dữ liệu riêng tư được bảo vệ. Giao diện dùng được bằng bàn phím và trình đọc màn hình. | REQ-AUTH-*, REQ-CHAT-*, REQ-ID-*, NFR-REL-*, NFR-PRIV-001, NFR-ACC-* |
-| Chủ nhóm, moderator | Quản lý thành viên, kênh, lời mời, yêu cầu gia nhập, báo cáo. | REQ-CHAT-007/008/015/016, REQ-FEED-004 |
-| Product owner | Phạm vi, chính sách, quyết định phát hành rõ ràng và có thể kiểm. | Mục 8 (quyết định mở), REQ-MKT-003/004, REQ-ECON-001 |
-| Kỹ sư backend | Phân quyền phía server, hợp đồng API, toàn vẹn dữ liệu. | REQ-AUTH-003/008, NFR-SEC-001, NFR-DATA-* |
-| Kỹ sư client | Tách UI khỏi chính sách, hành vi offline, năng lực nền tảng. | NFR-REL-002, NFR-PLAT-001, NFR-MAINT-001 |
-| QA | Mỗi yêu cầu có điểm kiểm và bằng chứng tái lập được. | Mục 8, [ma trận truy vết](../07-quality/TRACEABILITY_MATRIX.md) |
-| Security reviewer | Ranh giới tin cậy, bí mật, thu hồi quyền, lạm dụng. | REQ-AI-*, REQ-CALL-003/004, NFR-SEC-001, NFR-PRIV-001 |
-| Operator | Cấu hình, triển khai, quan sát, khôi phục. | NFR-OBS-*, NFR-DATA-* |
+| End user | Messages are neither lost nor duplicated. Account and private data are protected. The UI works with keyboard and screen reader. | REQ-AUTH-*, REQ-CHAT-*, REQ-ID-*, NFR-REL-*, NFR-PRIV-001, NFR-ACC-* |
+| Group owner, moderator | Manage members, channels, invites, join requests, reports. | REQ-CHAT-007/008/015/016, REQ-FEED-004 |
+| Product owner | Clear, testable scope, policy and release decisions. | Section 8 (open decisions), REQ-MKT-003/004, REQ-ECON-001 |
+| Backend engineer | Server-side authorization, API contracts, data integrity. | REQ-AUTH-003/008, NFR-SEC-001, NFR-DATA-* |
+| Client engineer | UI separated from policy, offline behavior, platform capabilities. | NFR-REL-002, NFR-PLAT-001, NFR-MAINT-001 |
+| QA | Every requirement has a check point and reproducible evidence. | Section 8, [traceability matrix](../07-quality/TRACEABILITY_MATRIX.md) |
+| Security reviewer | Trust boundaries, secrets, access revocation, abuse. | REQ-AI-*, REQ-CALL-003/004, NFR-SEC-001, NFR-PRIV-001 |
+| Operator | Configuration, deployment, observability, recovery. | NFR-OBS-*, NFR-DATA-* |
 
-### 2.4 Ràng buộc thiết kế
+### 2.4 Design constraints
 
-- Phân quyền do server quyết định. Trạng thái UI không thay cho chính sách server ([nguyên tắc sản phẩm 1–3](PRODUCT_OVERVIEW.md#4-product-principles)).
-- Khóa nhà cung cấp AI chỉ nằm phía server. Bundle Web và Desktop không chứa khóa (REQ-AI-001/002).
-- Dữ liệu bền ở PostgreSQL, trạng thái tạm ở Redis. Redis TTL không phải nguồn phân quyền bền.
-- Web và PWA tiếp tục được phát hành và bảo trì. Từ 22/12/2026, chủ dự án duyệt làm lại ứng dụng Flutter cho iOS và Android đến bản RC. Phát hành store và deploy production vẫn cần chủ dự án duyệt riêng.
-- Stack hiện tại: React 19, TypeScript, Vite cho frontend. Go, PostgreSQL, Redis cho backend. Chi tiết ở [kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md#6-architecture-constraints).
+- The server decides authorization. UI state does not replace server policy ([product principles 1–3](PRODUCT_OVERVIEW.md#5-nguyên-tắc-sản-phẩm)).
+- AI provider keys live only on the server. Web and Desktop bundles contain no keys (REQ-AI-001/002).
+- Durable data in PostgreSQL, short-lived state in Redis. Redis TTLs are not a durable authorization source.
+- Web and PWA continue to ship and be maintained. Since 2026-12-22 the project owner has approved rebuilding the Flutter app for iOS and Android up to an RC. Store release and production deployment still need separate owner approval.
+- Current stack: React 19, TypeScript, Vite on the frontend. Go, PostgreSQL, Redis on the backend. Details in the [system architecture](../02-architecture/SYSTEM_ARCHITECTURE.md#8-ràng-buộc-kiến-trúc).
 
-### 2.5 Giả định và phụ thuộc
+### 2.5 Assumptions and dependencies
 
-- Dịch vụ ngoài (LiveKit, kho đối tượng, OneSignal, email, nhà cung cấp AI) không thuộc kho mã nguồn. Hợp đồng, sẵn sàng và cấu hình của chúng phải được xác minh theo từng môi trường.
-- Yêu cầu có trạng thái "Có đối chiếu source" giả định source tại baseline là hành vi dự kiến. Source không phải chứng cứ thay cho chạy thử.
-- Các quyết định ở mục 8 là phụ thuộc chặn phát hành của những yêu cầu được liệt kê.
+- External services (LiveKit, object storage, OneSignal, email, AI provider) are not in the source repository. Their contracts, availability and configuration must be verified per environment.
+- Requirements marked "Source reconciled" assume the source at the baseline is the intended behavior. Source is no substitute for execution.
+- The decisions in section 8 are release-blocking dependencies of the requirements listed with them.
 
-## 3. Yêu cầu giao diện bên ngoài
+## 3. External interface requirements
 
-SRS này không thêm yêu cầu mới ở mục này. Bảng chỉ chỉ ra tài liệu hợp đồng và mã yêu cầu áp dụng.
+This SRS adds no new requirements in this section. The table only points to the contract documents and the applicable requirement IDs.
 
-| Loại giao diện | Tài liệu hợp đồng | Yêu cầu áp dụng |
+| Interface | Contract document | Applicable requirements |
 |---|---|---|
-| Giao diện người dùng Web/PWA | [Thiết kế và trợ năng](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md), [Web/PWA](../05-clients/WEB_PWA.md) | NFR-ACC-001/002/003, NFR-REL-002 |
-| HTTP API | [Danh mục API](../03-interfaces/API_CATALOG.md) (dẫn xuất từ source). [OpenAPI](../03-interfaces/openapi.json) có ba thao tác đối chiếu tới handler và 177 thao tác kiểm kê chưa có schema, không thay thế danh mục | REQ-AUTH-*, REQ-CHAT-*, REQ-ID-*, REQ-FEED-*, REQ-MKT-* |
-| Sự kiện realtime (SSE) | [Danh mục sự kiện](../03-interfaces/REALTIME_EVENT_CATALOG.md), [AsyncAPI](../03-interfaces/realtime.asyncapi.json) giới hạn | REQ-CHAT-006, REQ-CHAT-014 |
-| Lỗi | [Danh mục lỗi](../03-interfaces/ERROR_CATALOG.md) | Định nghĩa "Từ chối" ở mục 1.4 |
-| Hệ thống ngoài | [Bối cảnh hệ thống](../02-architecture/SYSTEM_CONTEXT.md#4-external-actors-and-systems) | REQ-CALL-002/003/004, REQ-AI-001/002, REQ-MKT-003 |
-| Cầu nối Desktop (IPC) | [Desktop Electron](../05-clients/DESKTOP_ELECTRON.md#3-trusted-renderer-boundary) | NFR-PLAT-001 |
+| Web/PWA user interface | [Design and accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md), [Web/PWA](../05-clients/WEB_PWA.md) | NFR-ACC-001/002/003, NFR-REL-002 |
+| HTTP API | [API catalog](../03-interfaces/API_CATALOG.md) (derived from source) and [OpenAPI](../03-interfaces/openapi.json). Coverage levels are recorded in those files. | REQ-AUTH-*, REQ-CHAT-*, REQ-ID-*, REQ-FEED-*, REQ-MKT-* |
+| Realtime events (SSE) | [Event catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md), scoped [AsyncAPI](../03-interfaces/realtime.asyncapi.json) | REQ-CHAT-006, REQ-CHAT-014 |
+| Normalized data contract | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md) | NFR-SYNC-*, NFR-SCALE-001, NFR-NET-001 |
+| Errors | [Error catalog](../03-interfaces/ERROR_CATALOG.md) | Definition of "Rejected" in section 1.4 |
+| External systems | [System context](../02-architecture/SYSTEM_CONTEXT.md#4-external-actors-and-systems) | REQ-CALL-002/003/004, REQ-AI-001/002, REQ-MKT-003 |
+| Desktop bridge (IPC) | [Desktop Electron](../05-clients/DESKTOP_ELECTRON.md#3-trusted-renderer-boundary) | NFR-PLAT-001 |
 
-## 4. Yêu cầu hiệu năng và mức dịch vụ
+## 4. Performance and service-level requirements
 
-Baseline **chưa có yêu cầu định lượng** về độ trễ, thông lượng, khả dụng, RPO hay RTO. Chủ sở hữu chưa chốt SLO và retention (TBD-01 ở mục 8). Không công bố con số khi chưa có số đo và quyết định của owner. Yêu cầu chất lượng ở mục 7 là định tính và kiểm được bằng quan sát hành vi.
+The baseline has **no quantitative requirements** for latency, throughput, availability, bandwidth, RPO or RTO. Qualitative scalability and sync requirements are in groups NFR-SYNC, NFR-SCALE and NFR-NET (section 7). Quantitative budgets are set only after the before/after measurement of the Contacts pilot (TBD-06). The owner has not set SLOs or retention (TBD-01 in section 8). No figures are published without measurement and an owner decision. The quality requirements in section 7 are qualitative and testable by observing behavior.
 
-## 5. Tiêu chuẩn và ràng buộc tuân thủ
+## 5. Standards and compliance constraints
 
-[Hồ sơ áp dụng tiêu chuẩn](../00-governance/STANDARDS_REGISTER.md) liệt kê tiêu chuẩn tham chiếu. WCAG 2.2 và OWASP ASVS là tham chiếu đích, không phải tuyên bố conformance. NFR-ACC-003 yêu cầu ghi pass/fail riêng theo từng tiêu chí WCAG đã chọn.
+The [standards register](../00-governance/STANDARDS_REGISTER.md) lists the reference standards. WCAG 2.2 and OWASP ASVS are target references, not conformance claims. NFR-ACC-003 requires a separate pass/fail per selected WCAG criterion.
 
-## 6. Yêu cầu chức năng
+## 6. Functional requirements
 
-### Xác thực và phiên
+### Authentication and sessions
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-auth-001"></a>[REQ-AUTH-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-001) | P0 | Auth chỉ hoàn tất xác minh email đăng ký bằng OTP hợp lệ. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-005"></a>[REQ-AUTH-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-005) | P0 | Auth không cấp phiên khi OTP sai hoặc hết hạn. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-002"></a>[REQ-AUTH-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-002) | P0 | Auth cấp phiên khi người dùng đã xác minh đăng nhập bằng thông tin hợp lệ. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-006"></a>[REQ-AUTH-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-006) | P0 | Auth chỉ làm mới phiên khi refresh credential còn hiệu lực. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-007"></a>[REQ-AUTH-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-007) | P0 | Auth thu hồi phiên được chỉ định bởi yêu cầu đăng xuất hợp lệ. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-003"></a>[REQ-AUTH-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-003) | P0 | Route bảo vệ từ chối yêu cầu thiếu hoặc có bearer không hợp lệ. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#5-security-requirements) | Có middleware, phải phân loại từng route |
-| <a name="req-auth-008"></a>[REQ-AUTH-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-008) | P0 | Route có kiểm phiên phía server từ chối bearer của phiên đã thu hồi. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#5-security-requirements) | Có kiểm phiên, không áp cho route chỉ kiểm JWT |
-| <a name="req-auth-004"></a>[REQ-AUTH-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-004) | P1 | Danh sách phiên chỉ trả phiên của tài khoản đang xác thực. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-auth-009"></a>[REQ-AUTH-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-009) | P1 | API thu hồi phiên từ chối thao tác lên phiên thuộc tài khoản khác. | [Suy từ source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="req-auth-001"></a>[REQ-AUTH-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-001) | P0 | Auth completes registration email verification only with a valid OTP. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | Source reconciled, not accepted |
+| <a name="req-auth-005"></a>[REQ-AUTH-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-005) | P0 | Auth issues no session when the OTP is wrong or expired. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | Source reconciled, not accepted |
+| <a name="req-auth-002"></a>[REQ-AUTH-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-002) | P0 | Auth issues a session when a verified user logs in with valid credentials. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Source reconciled, not accepted |
+| <a name="req-auth-006"></a>[REQ-AUTH-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-006) | P0 | Auth refreshes a session only while the refresh credential is valid. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Source reconciled, not accepted |
+| <a name="req-auth-007"></a>[REQ-AUTH-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-007) | P0 | Auth revokes the session named by a valid logout request. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Source reconciled, not accepted |
+| <a name="req-auth-003"></a>[REQ-AUTH-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-003) | P0 | Protected routes reject requests with a missing or invalid bearer. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#5-security-requirements) | Middleware present; each route must be classified |
+| <a name="req-auth-008"></a>[REQ-AUTH-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-008) | P0 | Routes with server-side session checks reject the bearer of a revoked session. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#5-security-requirements) | Session check present; not applied to JWT-only routes |
+| <a name="req-auth-004"></a>[REQ-AUTH-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-004) | P1 | The session list returns only sessions of the authenticated account. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Source reconciled, not accepted |
+| <a name="req-auth-009"></a>[REQ-AUTH-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-auth-009) | P1 | The session revocation API rejects operations on sessions of another account. | [Derived from source](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | Source reconciled, not accepted |
 
-### Hội thoại và nhóm
+### Conversations and groups
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-chat-001"></a>[REQ-CHAT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-001) | P0 | Server tạo tối đa một hội thoại trực tiếp cho một cặp đủ quyền. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-002"></a>[REQ-CHAT-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-002) | P0 | Người dùng đủ quyền tạo được hội thoại nhóm. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-008"></a>[REQ-CHAT-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-008) | P0 | Thao tác quản lý thành viên nhóm chỉ thành công với vai trò có quyền tương ứng. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-003"></a>[REQ-CHAT-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-003) | P0 | Server chỉ nhận tin mới từ người dùng có quyền gửi vào hội thoại hoặc kênh tương ứng. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-009"></a>[REQ-CHAT-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-009) | P0 | API lịch sử tin chỉ trả nội dung hội thoại hoặc kênh người gọi được phép đọc. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-010"></a>[REQ-CHAT-010](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-010) | P0 | API sửa tin từ chối người dùng không có quyền sửa tin đó. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-011"></a>[REQ-CHAT-011](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-011) | P0 | API thu hồi tin từ chối người gọi không có quyền thu hồi tin đó. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-004"></a>[REQ-CHAT-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-004) | P0 | API trả tổng tin chưa đọc theo tài khoản đang xác thực. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#3-read-state-and-unread-summaries) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-012"></a>[REQ-CHAT-012](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-012) | P0 | API cập nhật con trỏ đọc trong đúng hội thoại hoặc kênh của người đọc. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#3-read-state-and-unread-summaries) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-005"></a>[REQ-CHAT-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-005) | P1 | Thao tác reaction tin chỉ thành công khi người gọi được phép tương tác với tin đó. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#4-reactions-pins-and-shared-content) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-013"></a>[REQ-CHAT-013](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-013) | P1 | Thao tác ghim tin thực thi quy tắc ghim của loại hội thoại và quyền người gọi. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#4-reactions-pins-and-shared-content) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-006"></a>[REQ-CHAT-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-006) | P0 | Server chỉ gửi sự kiện SSE tới phiên được phép nhận nội dung sự kiện. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#7-realtime) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-014"></a>[REQ-CHAT-014](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-014) | P0 | Sau gián đoạn SSE, client đồng bộ lại trạng thái từ server thay vì giả định có replay đầy đủ. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#7-realtime) | Có luồng SSE, chưa xác nhận hội tụ trên build |
-| <a name="req-chat-007"></a>[REQ-CHAT-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-007) | P1 | Chỉ vai trò được phép mới quản lý được kênh trong nhóm. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-015"></a>[REQ-CHAT-015](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-015) | P1 | Chỉ vai trò được phép mới quản lý được lời mời nhóm. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-chat-016"></a>[REQ-CHAT-016](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-016) | P1 | Chỉ vai trò được phép mới xét được yêu cầu gia nhập nhóm. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="req-chat-001"></a>[REQ-CHAT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-001) | P0 | The server creates at most one direct conversation per authorized pair. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="req-chat-002"></a>[REQ-CHAT-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-002) | P0 | An authorized user can create a group conversation. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Source reconciled, not accepted |
+| <a name="req-chat-008"></a>[REQ-CHAT-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-008) | P0 | Group membership management succeeds only for a role with the matching permission. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Source reconciled, not accepted |
+| <a name="req-chat-003"></a>[REQ-CHAT-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-003) | P0 | The server accepts new messages only from users allowed to send to that conversation or channel. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="req-chat-009"></a>[REQ-CHAT-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-009) | P0 | The message history API returns only content of conversations or channels the caller may read. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="req-chat-010"></a>[REQ-CHAT-010](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-010) | P0 | The message edit API rejects users not allowed to edit that message. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="req-chat-011"></a>[REQ-CHAT-011](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-011) | P0 | The message recall API rejects callers not allowed to recall that message. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="req-chat-004"></a>[REQ-CHAT-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-004) | P0 | The API returns the unread total for the authenticated account. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#3-read-state-and-unread-summaries) | Source reconciled, not accepted |
+| <a name="req-chat-012"></a>[REQ-CHAT-012](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-012) | P0 | The API updates the read pointer in the reader's own conversation or channel. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#3-read-state-and-unread-summaries) | Source reconciled, not accepted |
+| <a name="req-chat-005"></a>[REQ-CHAT-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-005) | P1 | A message reaction succeeds only when the caller may interact with that message. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#4-reactions-pins-and-shared-content) | Source reconciled, not accepted |
+| <a name="req-chat-013"></a>[REQ-CHAT-013](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-013) | P1 | Pinning enforces the pin rules of the conversation type and the caller's permission. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#4-reactions-pins-and-shared-content) | Source reconciled, not accepted |
+| <a name="req-chat-006"></a>[REQ-CHAT-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-006) | P0 | The server sends an SSE event only to sessions allowed to receive its content. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#7-realtime) | Source reconciled, not accepted |
+| <a name="req-chat-014"></a>[REQ-CHAT-014](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-014) | P0 | After an SSE interruption, the client resynchronizes state from the server instead of assuming full replay. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#7-realtime) | SSE flow present; convergence not confirmed on a build |
+| <a name="req-chat-007"></a>[REQ-CHAT-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-007) | P1 | Only permitted roles can manage channels in a group. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Source reconciled, not accepted |
+| <a name="req-chat-015"></a>[REQ-CHAT-015](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-015) | P1 | Only permitted roles can manage group invites. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Source reconciled, not accepted |
+| <a name="req-chat-016"></a>[REQ-CHAT-016](../07-quality/TRACEABILITY_MATRIX.md#trace-req-chat-016) | P1 | Only permitted roles can review group join requests. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#5-group-governance-and-channels) | Source reconciled, not accepted |
 
-### Danh tính và quyền riêng tư
+### Identity and privacy
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-id-001"></a>[REQ-ID-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-001) | P1 | Tìm người chỉ trả tài khoản cho người tìm được phép theo thiết lập tài khoản đích. | [Suy từ source](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#2-identity-and-authorization-principles) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-002"></a>[REQ-ID-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-002) | P1 | Người gửi đủ quyền tạo được yêu cầu kết bạn ở trạng thái quan hệ phù hợp. | [Suy từ source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-005"></a>[REQ-ID-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-005) | P1 | Chỉ người nhận yêu cầu đang chờ mới chấp nhận được yêu cầu kết bạn. | [Suy từ source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-006"></a>[REQ-ID-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-006) | P1 | Thao tác hủy hoặc gỡ kết nối chỉ làm thay đổi quan hệ của người dùng đang gọi. | [Suy từ source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-003"></a>[REQ-ID-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-003) | P0 | Yêu cầu chặn hợp lệ tạo quan hệ chặn cho đúng cặp tài khoản. | [Suy từ source](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#3-block-semantics) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-007"></a>[REQ-ID-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-007) | P0 | Người dùng gửi được báo cáo tài khoản hợp lệ qua API báo cáo. | [Suy từ source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-id-008"></a>[REQ-ID-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-008) | P0 | Mỗi bề mặt thuộc chính sách chặn áp dụng hạn chế cho thao tác mới của cặp bị chặn. | [Chính sách chặn giữ lại](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#3-block-semantics) | Có guard, chưa xác nhận liên dịch vụ |
-| <a name="req-id-004"></a>[REQ-ID-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-004) | P0 | Server thực thi thiết lập riêng tư khi trả dữ liệu, kể cả khi gọi API trực tiếp. | [Chính sách riêng tư](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#2-identity-and-authorization-principles) | Có cấu hình và lọc, chưa xác nhận từng bề mặt |
+| <a name="req-id-001"></a>[REQ-ID-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-001) | P1 | People search returns an account only to searchers allowed by the target account's settings. | [Derived from source](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#2-identity-and-authorization-principles) | Source reconciled, not accepted |
+| <a name="req-id-002"></a>[REQ-ID-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-002) | P1 | An authorized sender can create a friend request when the relationship state allows it. | [Derived from source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Source reconciled, not accepted |
+| <a name="req-id-005"></a>[REQ-ID-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-005) | P1 | Only the recipient of a pending request can accept a friend request. | [Derived from source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Source reconciled, not accepted |
+| <a name="req-id-006"></a>[REQ-ID-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-006) | P1 | Cancelling or removing a connection changes only the calling user's relationship. | [Derived from source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Source reconciled, not accepted |
+| <a name="req-id-003"></a>[REQ-ID-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-003) | P0 | A valid block request creates a block for exactly that account pair. | [Derived from source](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#3-block-semantics) | Source reconciled, not accepted |
+| <a name="req-id-007"></a>[REQ-ID-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-007) | P0 | A user can submit a valid account report through the report API. | [Derived from source](../04-backend/IDENTITY_AND_CONTACTS.md#2-data-and-api-surface) | Source reconciled, not accepted |
+| <a name="req-id-008"></a>[REQ-ID-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-008) | P0 | Every surface covered by the block policy restricts new operations between the blocked pair. | [Retained block policy](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#3-block-semantics) | Guards present; cross-service not confirmed |
+| <a name="req-id-004"></a>[REQ-ID-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-id-004) | P0 | The server enforces privacy settings when returning data, including direct API calls. | [Privacy policy](../06-security/IDENTITY_PRIVACY_AND_BLOCKING.md#2-identity-and-authorization-principles) | Settings and filtering present; not confirmed per surface |
 
-### Feed và Story
+### Feed and Stories
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-feed-001"></a>[REQ-FEED-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-001) | P1 | API Feed áp dụng audience khi trả bài cho người xem. | [Suy từ source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-005"></a>[REQ-FEED-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-005) | P1 | Người dùng đủ quyền tạo bài với audience được hỗ trợ. | [Suy từ source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-006"></a>[REQ-FEED-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-006) | P1 | API cập nhật bài chỉ cho phép người có quyền sửa bài đó. | [Suy từ source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-007"></a>[REQ-FEED-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-007) | P1 | API xóa bài chỉ cho phép người có quyền xóa bài đó. | [Suy từ source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-002"></a>[REQ-FEED-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-002) | P1 | Người xem đủ quyền có thể thay reaction của chính mình trên bài viết. | [Suy từ source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-008"></a>[REQ-FEED-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-008) | P1 | Người xem đủ quyền có thể đăng bình luận vào bài viết. | [Suy từ source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-003"></a>[REQ-FEED-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-003) | P1 | API tạo Story tại baseline yêu cầu đúng một ảnh hoặc video hợp lệ. | [Suy từ source](../04-backend/SOCIAL_FEED.md#5-stories) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-009"></a>[REQ-FEED-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-009) | P1 | Danh sách Story chỉ trả Story còn hiệu lực và có quyền xem. | [Suy từ source](../04-backend/SOCIAL_FEED.md#5-stories) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-feed-004"></a>[REQ-FEED-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-004) | P0 | Quyền gửi báo cáo Feed không cấp quyền xét duyệt báo cáo. | [Suy từ source](../04-backend/SOCIAL_FEED.md#6-moderation) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="req-feed-001"></a>[REQ-FEED-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-001) | P1 | The Feed API applies the audience when returning posts to a viewer. | [Derived from source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Source reconciled, not accepted |
+| <a name="req-feed-005"></a>[REQ-FEED-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-005) | P1 | An authorized user can create a post with a supported audience. | [Derived from source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Source reconciled, not accepted |
+| <a name="req-feed-006"></a>[REQ-FEED-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-006) | P1 | The post update API allows only users permitted to edit that post. | [Derived from source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Source reconciled, not accepted |
+| <a name="req-feed-007"></a>[REQ-FEED-007](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-007) | P1 | The post delete API allows only users permitted to delete that post. | [Derived from source](../04-backend/SOCIAL_FEED.md#4-visibility-and-authorization) | Source reconciled, not accepted |
+| <a name="req-feed-002"></a>[REQ-FEED-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-002) | P1 | An authorized viewer can change their own reaction on a post. | [Derived from source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Source reconciled, not accepted |
+| <a name="req-feed-008"></a>[REQ-FEED-008](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-008) | P1 | An authorized viewer can comment on a post. | [Derived from source](../04-backend/SOCIAL_FEED.md#3-http-operations) | Source reconciled, not accepted |
+| <a name="req-feed-003"></a>[REQ-FEED-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-003) | P1 | The Story create API at the baseline requires exactly one valid image or video. | [Derived from source](../04-backend/SOCIAL_FEED.md#5-stories) | Source reconciled, not accepted |
+| <a name="req-feed-009"></a>[REQ-FEED-009](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-009) | P1 | The Story list returns only active Stories the viewer may see. | [Derived from source](../04-backend/SOCIAL_FEED.md#5-stories) | Source reconciled, not accepted |
+| <a name="req-feed-004"></a>[REQ-FEED-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-feed-004) | P0 | Permission to submit a Feed report does not grant permission to review reports. | [Derived from source](../04-backend/SOCIAL_FEED.md#6-moderation) | Source reconciled, not accepted |
 
-### Cuộc gọi và đồng ý dịch
+### Calls and translation consent
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-call-001"></a>[REQ-CALL-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-001) | P0 | Mỗi thao tác vòng đời cuộc gọi chỉ thực hiện chuyển trạng thái được phép cho vai trò hiện tại. | [Suy từ source](../04-backend/CALLS_AND_TRANSLATION.md#2-call-lifecycle) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-call-002"></a>[REQ-CALL-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-002) | P0 | Server chỉ cấp credential LiveKit cho người có quyền tham gia cuộc gọi tương ứng. | [Suy từ source](../04-backend/CALLS_AND_TRANSLATION.md#3-livekit-integration) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-call-003"></a>[REQ-CALL-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-003) | P0 | Server không chuyển âm thanh của người nói sang provider khi chưa có consent hợp lệ cho cuộc gọi tương ứng. | [Chính sách consent](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-call-004"></a>[REQ-CALL-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-004) | P0 | Sau khi consent bị thu hồi, luồng dịch không tiếp tục gửi âm thanh mới của người nói đó tới provider. | [Chính sách consent](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements) | Khoảng hở thiết kế: kiểm consent theo tick, không theo từng frame. Nghiệm thu NOT RUN |
+| <a name="req-call-001"></a>[REQ-CALL-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-001) | P0 | Each call lifecycle operation performs only the state transitions allowed for the current role. | [Derived from source](../04-backend/CALLS_AND_TRANSLATION.md#2-call-lifecycle) | Source reconciled, not accepted |
+| <a name="req-call-002"></a>[REQ-CALL-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-002) | P0 | The server issues LiveKit credentials only to users allowed to join that call. | [Derived from source](../04-backend/CALLS_AND_TRANSLATION.md#3-livekit-integration) | Source reconciled, not accepted |
+| <a name="req-call-003"></a>[REQ-CALL-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-003) | P0 | The server does not send a speaker's audio to the provider without valid consent for that call. | [Consent policy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements) | Source reconciled, not accepted |
+| <a name="req-call-004"></a>[REQ-CALL-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-call-004) | P0 | After consent is revoked, the translation stream stops sending that speaker's new audio to the provider. | [Consent policy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements) | Design gap: consent is checked per tick, not per frame. Acceptance NOT RUN |
 
-### Khóa nhà cung cấp AI
+### AI provider keys
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-ai-001"></a>[REQ-AI-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-ai-001) | P0 | Bundle Web và Desktop không chứa khóa nhà cung cấp AI. | [Chính sách Secrets](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#2-text-and-ui-translation) | Có cấu hình server, chưa quét artifact |
-| <a name="req-ai-002"></a>[REQ-AI-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-ai-002) | P0 | Phản hồi gửi cho client không chứa khóa nhà cung cấp AI. | [Chính sách Secrets](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#2-text-and-ui-translation) | Có xử lý server, chưa kiểm toàn bộ response |
+| <a name="req-ai-001"></a>[REQ-AI-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-ai-001) | P0 | Web and Desktop bundles contain no AI provider key. | [Secrets policy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#2-text-and-ui-translation) | Server configuration present; artifacts not scanned |
+| <a name="req-ai-002"></a>[REQ-AI-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-ai-002) | P0 | Responses sent to the client contain no AI provider key. | [Secrets policy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md#2-text-and-ui-translation) | Server handling present; not all responses checked |
 
 ### Marketplace
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-mkt-001"></a>[REQ-MKT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-001) | P1 | Người bán tạo được bản nháp sản phẩm thuộc tài khoản mình. | [Suy từ source](../04-backend/MARKETPLACE.md#3-http-operations) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-mkt-005"></a>[REQ-MKT-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-005) | P1 | Chỉ chủ bản nháp đủ điều kiện mới công bố được sản phẩm đó. | [Suy từ source](../04-backend/MARKETPLACE.md#3-http-operations) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-mkt-002"></a>[REQ-MKT-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-002) | P1 | API cho phép người mua thay đổi dòng giỏ của chính mình. | [Suy từ source](../04-backend/MARKETPLACE.md#4-transaction-and-validation-behavior) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-mkt-006"></a>[REQ-MKT-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-006) | P1 | Checkout hợp lệ tạo đơn ở trạng thái chờ khi chưa có cấu hình thanh toán. | [Suy từ source](../04-backend/MARKETPLACE.md#5-payment-and-order-state-boundary) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="req-mkt-003"></a>[REQ-MKT-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-003) | P0 | Trạng thái đã thanh toán chỉ được xác nhận bởi tích hợp thanh toán được phê duyệt, không lấy từ client. | [Quyết định thanh toán chưa duyệt](../04-backend/MARKETPLACE.md#5-payment-and-order-state-boundary) | Chưa tích hợp thanh toán thật |
-| <a name="req-mkt-004"></a>[REQ-MKT-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-004) | P2 | Nếu triển khai trợ lý AI đăng bán, trợ lý chỉ được thực hiện thao tác nằm trong danh sách cho phép. | [Đề xuất Product](../04-backend/MARKETPLACE.md#6-ai-first-seller-workflow) | Đề xuất, chưa có source |
+| <a name="req-mkt-001"></a>[REQ-MKT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-001) | P1 | A seller can create a product draft owned by their account. | [Derived from source](../04-backend/MARKETPLACE.md#3-http-operations) | Source reconciled, not accepted |
+| <a name="req-mkt-005"></a>[REQ-MKT-005](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-005) | P1 | Only the owner of an eligible draft can publish that product. | [Derived from source](../04-backend/MARKETPLACE.md#3-http-operations) | Source reconciled, not accepted |
+| <a name="req-mkt-002"></a>[REQ-MKT-002](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-002) | P1 | The API lets buyers change their own cart lines. | [Derived from source](../04-backend/MARKETPLACE.md#4-transaction-and-validation-behavior) | Source reconciled, not accepted |
+| <a name="req-mkt-006"></a>[REQ-MKT-006](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-006) | P1 | A valid checkout creates a pending order when no payment configuration exists. | [Derived from source](../04-backend/MARKETPLACE.md#5-payment-and-order-state-boundary) | Source reconciled, not accepted |
+| <a name="req-mkt-003"></a>[REQ-MKT-003](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-003) | P0 | Paid status is confirmed only by an approved payment integration, never by the client. | [Payment decision not approved](../04-backend/MARKETPLACE.md#5-payment-and-order-state-boundary) | No real payment integration |
+| <a name="req-mkt-004"></a>[REQ-MKT-004](../07-quality/TRACEABILITY_MATRIX.md#trace-req-mkt-004) | P2 | If an AI listing assistant is built, it performs only allowlisted operations. | [Product proposal](../04-backend/MARKETPLACE.md#6-ai-first-seller-workflow) | Proposal, no source |
 
-### Point và Coin
+### Point and Coin
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="req-econ-001"></a>[REQ-ECON-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-econ-001) | P0 | Không bật luồng giao dịch Point/Coin trước khi ledger và đối soát được phê duyệt và kiểm chứng. | [Quyết định Product/Security còn mở](../04-backend/POINT_COIN_PRODUCT_SPEC.md#7-implementation-boundary) | Giới hạn phát hành, chưa có ledger |
+| <a name="req-econ-001"></a>[REQ-ECON-001](../07-quality/TRACEABILITY_MATRIX.md#trace-req-econ-001) | P0 | No Point/Coin transaction flow is enabled before a ledger and reconciliation are approved and verified. | [Open Product/Security decision](../04-backend/POINT_COIN_PRODUCT_SPEC.md#7-implementation-boundary) | Release limit, no ledger |
 
-## 7. Yêu cầu chất lượng
+## 7. Quality requirements
 
-### An toàn truy cập
+### Access safety
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-sec-001"></a>[NFR-SEC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sec-001) | P0 | Biết ID tài nguyên không đủ để đọc dữ liệu bảo vệ của tài nguyên đó. | [Chính sách Security](../06-security/THREAT_MODEL.md#4-trust-boundaries-and-threats) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="nfr-sec-001"></a>[NFR-SEC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sec-001) | P0 | Knowing a resource ID is not enough to read that resource's protected data. | [Security policy](../06-security/THREAT_MODEL.md#4-trust-boundaries-and-threats) | Source reconciled, not accepted |
 
-### Thu hồi quyền truy cập
+### Access revocation
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-priv-001"></a>[NFR-PRIV-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-priv-001) | P0 | Yêu cầu mới qua ứng dụng phải từ chối dữ liệu khi quyền truy cập tương ứng đã bị thu hồi. | [Chính sách Security](../06-security/MEDIA_ACCESS_CONTROL.md#3-revocation-model) | Có recheck, chưa nghiệm thu mọi bề mặt |
+| <a name="nfr-priv-001"></a>[NFR-PRIV-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-priv-001) | P0 | New requests through the app must be refused data once the corresponding access has been revoked. | [Security policy](../06-security/MEDIA_ACCESS_CONTROL.md#3-revocation-model) | Recheck present; not accepted on every surface |
 
-### Độ tin cậy gửi tin
+### Message delivery reliability
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-rel-001"></a>[NFR-REL-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-rel-001) | P0 | Retry gửi tin cùng định danh và cùng nội dung sau mất ACK không tạo bản ghi tin thứ hai. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="nfr-rel-002"></a>[NFR-REL-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-rel-002) | P0 | UI không báo tin đã gửi thành công nếu chưa có xác nhận thành công từ server. | [Suy từ source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Có luồng gửi phía client, chưa nghiệm thu mất ACK |
+| <a name="nfr-rel-001"></a>[NFR-REL-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-rel-001) | P0 | Retrying a send with the same identifier and content after a lost ACK does not create a second message record. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Source reconciled, not accepted |
+| <a name="nfr-rel-002"></a>[NFR-REL-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-rel-002) | P0 | The UI does not report a message as sent before the server confirms success. | [Derived from source](../04-backend/CHAT_AND_GROUPS.md#2-conversation-and-message-model) | Client send flow present; lost-ACK not accepted |
 
-### Toàn vẹn migration
+### Migration integrity
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-data-001"></a>[NFR-DATA-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-data-001) | P0 | Ứng dụng chạy migration đúng trình tự khai báo của baseline. | [Suy từ source](../04-backend/DATABASE_MIGRATIONS.md#2-embedded-migration-sequence) | Có đối chiếu source, chưa nghiệm thu |
-| <a name="nfr-data-002"></a>[NFR-DATA-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-data-002) | P0 | Lỗi migration không để lại các thay đổi dở của transaction. | [Suy từ source](../04-backend/DATABASE_MIGRATIONS.md#1-mechanism) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="nfr-data-001"></a>[NFR-DATA-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-data-001) | P0 | The application runs migrations in the order declared by the baseline. | [Derived from source](../04-backend/DATABASE_MIGRATIONS.md#2-trình-tự-triển-khai-implemented) | Source reconciled, not accepted |
+| <a name="nfr-data-002"></a>[NFR-DATA-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-data-002) | P0 | A failed migration leaves no partial transaction changes. | [Derived from source](../04-backend/DATABASE_MIGRATIONS.md#hiện-trạng-implemented) | Source reconciled, not accepted |
 
-### Khả năng tiếp cận Web và PWA
+### Web and PWA accessibility
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-acc-001"></a>[NFR-ACC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-001) | P1 | Nút Tin nhắn của Web/PWA phải có thể nhận focus bằng bàn phím và có dấu focus nhìn thấy được. | [Tiêu chí WCAG 2.2 (2.1.1, 2.4.7)](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Có nút điều hướng, chưa kiểm focus trên build |
-| <a name="nfr-acc-002"></a>[NFR-ACC-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-002) | P1 | Tên hoặc mô tả truy cập của nút Tin nhắn phải biểu đạt trạng thái chưa đọc hiện tại mà vẫn giữ nhãn Tin nhắn. | [Tiêu chí WCAG 2.2 (4.1.2)](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Khoảng hở tĩnh: tên nút tách khỏi badge, không có mô tả trợ năng cho số chưa đọc |
-| <a name="nfr-acc-003"></a>[NFR-ACC-003](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-003) | P1 | Ca kiểm truy cập Web/PWA cho luồng chính phải ghi pass/fail riêng theo từng tiêu chí WCAG đã chọn. | [Kế hoạch QA/WCAG](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Chưa kiểm theo ma trận |
+| <a name="nfr-acc-001"></a>[NFR-ACC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-001) | P1 | The Web/PWA Messages button must be keyboard-focusable with a visible focus indicator. | [WCAG 2.2 criteria (2.1.1, 2.4.7)](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Navigation button present; focus not checked on a build |
+| <a name="nfr-acc-002"></a>[NFR-ACC-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-002) | P1 | The accessible name or description of the Messages button must convey the current unread state while keeping the Messages label. | [WCAG 2.2 criterion (4.1.2)](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Static gap: button name separate from badge, no accessible description of the unread count |
+| <a name="nfr-acc-003"></a>[NFR-ACC-003](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-acc-003) | P1 | Web/PWA accessibility checks for main flows must record pass/fail per selected WCAG criterion. | [QA/WCAG plan](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md#4-accessibility-baseline) | Not checked against the matrix |
 
-### An toàn Electron
+### Electron safety
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-plat-001"></a>[NFR-PLAT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-plat-001) | P0 | Electron từ chối yêu cầu bridge IPC cấp năng lực native từ frame không tin cậy. | [Chính sách Desktop](../05-clients/DESKTOP_ELECTRON.md#3-trusted-renderer-boundary) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="nfr-plat-001"></a>[NFR-PLAT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-plat-001) | P0 | Electron rejects IPC bridge requests for native capabilities from untrusted frames. | [Desktop policy](../05-clients/DESKTOP_ELECTRON.md#3-trusted-renderer-boundary) | Source reconciled, not accepted |
 
-### Bằng chứng vận hành
+### Operational evidence
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-obs-001"></a>[NFR-OBS-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-obs-001) | P1 | Bằng chứng vận hành liên kết được sự cố thử với build và thành phần liên quan. | [Tiêu chí Operations](../08-operations/DEPLOYMENT_AND_OPERATIONS.md#runbook) | Chờ bằng chứng staging |
-| <a name="nfr-obs-002"></a>[NFR-OBS-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-obs-002) | P1 | Bằng chứng vận hành đính kèm không tiết lộ khóa, token hoặc nội dung riêng tư. | [Chính sách lọc bằng chứng](../08-operations/DEPLOYMENT_AND_OPERATIONS.md#runbook) | Chờ bằng chứng đã lọc |
+| <a name="nfr-obs-001"></a>[NFR-OBS-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-obs-001) | P1 | Operational evidence links a test incident to the build and component involved. | [Operations criteria](../08-operations/DEPLOYMENT_AND_OPERATIONS.md#runbook) | Awaiting staging evidence |
+| <a name="nfr-obs-002"></a>[NFR-OBS-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-obs-002) | P1 | Attached operational evidence discloses no keys, tokens or private content. | [Evidence redaction policy](../08-operations/DEPLOYMENT_AND_OPERATIONS.md#runbook) | Awaiting redacted evidence |
 
-### Khả năng bảo trì
+### Client data sync and consistency
 
-| ID | Ưu tiên | Yêu cầu kiểm được | Nguồn / thẩm quyền | Tình trạng tại baseline |
+Shared design sources: [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md), [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). Applies to Web, PWA and Flutter.
+
+ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The requirements below remain unaccepted at runtime. The Contacts pilot on D uses full unversioned snapshots and a scoped Web adapter, not a versioned shared store: see [Identity and Contacts](../04-backend/IDENTITY_AND_CONTACTS.md) and [Web Client Architecture](../05-clients/FRONTEND_ARCHITECTURE.md). Conditional reads, delta sync, cursor pagination and stream replay are not implemented by these pilot routes. AGENT-188 (shared Go/TS/Dart fixtures) and AGENT-189 (measurements) are still open; no quantitative budgets or full acceptance results are inferred.
+
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-maint-001"></a>[NFR-MAINT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-maint-001) | P1 | Thay đổi frontend không làm tăng vi phạm ranh giới module ngoài baseline đã duyệt. | [Chính sách kiến trúc](../05-clients/FRONTEND_ARCHITECTURE.md#8-quality-controls) | Có đối chiếu source, chưa nghiệm thu |
+| <a name="nfr-sync-001"></a>[NFR-SYNC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-001) | P0 | After logout or account switch, the client shows no data from the previous session, even when that session's responses arrive late. | Proposed, ADR-0007 item 6 | No shared store yet. Web has a central logout (`frontend/src/app/lifecycle/createAppLogout.ts`). Not accepted. |
+| <a name="nfr-sync-002"></a>[NFR-SYNC-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-002) | P0 | When the server reports revoked access to an object, the client removes that object from every list and cache, including on disk. A late content event does not bring it back. | Proposed, data contract standard section 3 | Not implemented |
+| <a name="nfr-sync-003"></a>[NFR-SYNC-003](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-003) | P1 | Data with an older version or revision does not overwrite newer data already shown. | Proposed, ADR-0007 item 4 | The `EntityStore` SDK (Pilot, from PR #633) checks object versions, not list revisions. |
+| <a name="nfr-sync-004"></a>[NFR-SYNC-004](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-004) | P1 | After a realtime interruption, the client converges to server state and reloads only the affected scope. | Proposed, ADR-0008 | SSE has no `id:` and no resume (`backend/cmd/chat/realtime.go:102`). The client reloads. |
+| <a name="nfr-sync-005"></a>[NFR-SYNC-005](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-005) | P0 | Events in the must-deliver class (messages, group membership, friendships, blocks, access revocation) are not lost when the process stops between commit and publish. | Proposed, ADR-0008 | Gap between commit and publish (`backend/cmd/chat/message_send.go:383`, `:403`) |
 
-## 8. Xác minh và quyết định mở
+### Scalability and bandwidth
 
-[Mỗi ID có thiết kế, nguồn đối chiếu, phương pháp xác minh và checkpoint](../07-quality/TRACEABILITY_MATRIX.md). Phương pháp (kiểm thử, kiểm tra mã, phân tích, trình diễn) được ghi theo từng hàng của ma trận. Tất cả ca và checkpoint ở trạng thái **NOT RUN** cho tài liệu này. [Danh mục API](../03-interfaces/API_CATALOG.md) và [V&V](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) cung cấp chi tiết tương ứng.
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
+|---|---|---|---|---|
+| <a name="nfr-scale-001"></a>[NFR-SCALE-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-scale-001) | P1 | New list routes return at most a server-defined number of items per page, with a cursor for the next page. | Proposed, [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) | Existing routes have unbounded lists (`backend/cmd/chat/conversations.go:234`) |
+| <a name="nfr-net-001"></a>[NFR-NET-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-net-001) | P2 | Rereading unchanged data on an entity route does not resend objects the client already holds at the latest version. | Proposed, data contract standard section 5 | Only Travel offline uses `ETag` (`backend/cmd/feed/travel_offline.go:265`) |
 
-### 8.1 Quyết định mở (TBD)
+### Maintainability
 
-Owner ở cột 3 là đề xuất, chưa được xác nhận. Không công bố cam kết định lượng, tương thích hoặc phát hành khi chưa có số đo và quyết định của owner.
+| ID | Priority | Testable requirement | Source / authority | Status at baseline |
+|---|---|---|---|---|
+| <a name="nfr-maint-001"></a>[NFR-MAINT-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-maint-001) | P1 | Frontend changes do not increase module boundary violations beyond the approved baseline. | [Architecture policy](../05-clients/FRONTEND_ARCHITECTURE.md#8-quality-controls) | Source reconciled, not accepted |
 
-| ID | Quyết định còn mở | Owner đề xuất | Yêu cầu bị ảnh hưởng |
+## 8. Verification and open decisions
+
+[Each ID has a design, reconciled source, verification method and checkpoint](../07-quality/TRACEABILITY_MATRIX.md). The method (test, inspection, analysis, demonstration) is recorded per matrix row. All cases and checkpoints are **NOT RUN** for this document. The [API catalog](../03-interfaces/API_CATALOG.md) and [V&V plan](../07-quality/VERIFICATION_AND_VALIDATION_PLAN.md) give the corresponding details.
+
+<a id="81-quyết-định-mở-tbd"></a>
+### 8.1 Open decisions (TBD)
+
+Owners in column 3 are proposals and not yet confirmed. No quantitative, compatibility or release commitment is published without measurements and an owner decision.
+
+| ID | Open decision | Proposed owner | Affected requirements |
 |---|---|---|---|
-| TBD-01 | SLO và retention (độ trễ, khả dụng, RPO, RTO, thời hạn lưu) | Platform Engineering, Product | Mục 4, NFR-OBS-001/002 |
-| TBD-02 | Nền tảng phát hành và phạm vi kiểm từng nền tảng | Product, Release owner | NFR-PLAT-001, NFR-ACC-003 |
-| TBD-03 | Phạm vi E2EE production | Product, Security | [E2EE/MLS](../06-security/E2EE_MLS_STATUS.md). Chưa có REQ |
-| TBD-04 | Điều khoản nhà cung cấp dịch thoại | Product, Security | REQ-CALL-003, REQ-CALL-004 |
-| TBD-05 | Mô hình thanh toán | Product, Security | REQ-MKT-003, REQ-ECON-001 |
+| TBD-01 | SLOs and retention (latency, availability, RPO, RTO, retention period) | Platform Engineering, Product | Section 4, NFR-OBS-001/002 |
+| TBD-02 | Release platforms and per-platform test scope | Product, Release owner | NFR-PLAT-001, NFR-ACC-003 |
+| TBD-03 | Production E2EE scope | Product, Security | [E2EE/MLS](../06-security/E2EE_MLS_STATUS.md). No REQ yet |
+| TBD-04 | Speech translation provider terms | Product, Security | REQ-CALL-003, REQ-CALL-004 |
+| TBD-05 | Payment model | Product, Security | REQ-MKT-003, REQ-ECON-001 |
+| TBD-06 | p95, bytes-transferred and client RAM budgets after the Contacts measurement | Platform Engineering, Product | NFR-SCALE-001, NFR-NET-001 |
+| TBD-07 | Resolved 2026-12-30 (ADR-0007, ADR-0008): official envelope; replay window 1,000 events or 24 hours per user; outbox for messages, group membership, friendships, blocks and access revocation | System Architecture | NFR-SYNC-003/004/005 |
+| TBD-08 | Resolved 2026-12-30: durable offline storage only for Travel packs the user downloads; Contacts, conversations and messages are session-only cache; wider storage is reconsidered in phase C after measurement and a security review | Product, Security | NFR-SYNC-001/002 |
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.1.0 (2026-11-19) — Bổ sung các mục SRS theo 29148: giới thiệu, mô tả tổng quát, giao diện ngoài, hiệu năng, tiêu chuẩn. Thêm định nghĩa cụm "đủ quyền", "hợp lệ", "từ chối". Đánh số mục và lập bảng quyết định mở TBD. Không đổi ID và nội dung yêu cầu.
-- 1.0.0 (2026-11-19) — Bản nháp. Tách yêu cầu ghép, giữ mã cũ, bổ sung nguồn thẩm quyền, tiêu chí ưu tiên và checkpoint riêng.
+- 1.2.3 (2026-12-30) — Reconciled the approved ADR authority and Contacts pilot limitations; AGENT-188/189 evidence remains pending.
+- 1.2.2 (2026-12-30) — Resolved TBD-07 and TBD-08 by delegation of the project owner.
+- 1.2.1 (2026-12-30) — Translated to English. HTTP API row now points to the catalog and OpenAPI for coverage instead of a fixed count. Added the data contract row to section 3.
+- 1.2.0 (2026-12-30) — Updated baseline to `5e23db61`. Brought Flutter RC into scope. Added NFR-SYNC-001…005, NFR-SCALE-001, NFR-NET-001 and TBD-06…08 per ADR-0007 to ADR-0009.
+- 1.1.0 (2026-11-19) — Added the 29148 SRS sections: introduction, overall description, external interfaces, performance, standards. Defined "authorized", "valid", "rejected". Numbered sections and added the TBD table. No requirement IDs or content changed.
+- 1.0.0 (2026-11-19) — Draft. Split compound requirements, kept old IDs, added source authority, priority criteria and separate checkpoints.

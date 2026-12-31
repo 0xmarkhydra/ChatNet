@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,13 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	var ids [2]int64
 	var trip [2]string
 	var refs, journalRefs [2]string
+	// Cascading user deletion queues each fixture document for cleanup.
+	// Remove only those jobs after the deferred user deletions have run.
+	defer func() {
+		if _, err := db.Exec(context.Background(), `DELETE FROM travel_document_file_cleanup WHERE storage_ref<>'' AND storage_ref=ANY($1::text[])`, refs[:]); err != nil {
+			t.Errorf("cleanup fixture document jobs: %v", err)
+		}
+	}()
 	marks := [2]string{"owner-zero-fixture", "owner-one-fixture"}
 	// Runs after the user deletes below, whose cascade queues each document file.
 	defer db.Exec(context.Background(), "DELETE FROM travel_document_file_cleanup WHERE creator_id=ANY($1::bigint[])", ids[:])
@@ -71,7 +79,11 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 	}
 	defer db.Exec(context.Background(), "DELETE FROM market_orders WHERE buyer_id=ANY($1::bigint[]) OR seller_id=ANY($1::bigint[])", ids[:])
 	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')", ids[0], ids[1])
+	favorites := []string{"sovi-hi", "cat-01-curious"}
 	for i, id := range ids {
+		exec("INSERT INTO user_sticker_favorites(user_id,sticker_id) SELECT $1,id FROM stickers WHERE slug=$2", id, favorites[i])
+		exec(`INSERT INTO travel_passport_settings(user_id,visibility,pinned_badge,appearance_json)
+			VALUES($1,'private',$2,jsonb_build_object('tagline',$2::text))`, id, marks[i])
 		var post, order int64
 		if err = db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,$2,'private') RETURNING id", id, marks[i]).Scan(&post); err != nil {
 			t.Fatal(err)
@@ -168,6 +180,21 @@ func TestExpandedDataExportPrivacyIntegration(t *testing.T) {
 				t.Fatalf("foreign or secret data in %s", f.Name)
 			}
 			switch f.Name {
+			case "travel_passport_settings.json":
+				var settings []struct {
+					Visibility string
+					Badge      string `json:"pinned_badge"`
+					Appearance struct{ Tagline string }
+				}
+				if err := json.Unmarshal(b, &settings); err != nil || len(settings) != 1 ||
+					settings[0].Visibility != "private" || settings[0].Badge != marks[i] || settings[0].Appearance.Tagline != marks[i] {
+					t.Fatal("missing or foreign passport preferences", err)
+				}
+			case "sticker_favorites.json":
+				var rows []struct{ Slug string }
+				if err := json.Unmarshal(b, &rows); err != nil || len(rows) != 1 || rows[0].Slug != favorites[i] {
+					t.Fatal("expected only the owner's favorite sticker", rows, err)
+				}
 			case "comments.json", "stories.json", "trip_packing.json", "trip_documents.json", "saved_custom_places.json", "market_products.json", "market_reviews.json", "place_reviews.json", "events.json", "translation_history.json", "security_history.json", "trip_stages.json":
 				if !bytes.Contains(b, []byte(marks[i])) {
 					t.Fatalf("own data absent in %s", f.Name)
@@ -238,6 +265,21 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	}
 	var ids [2]int64
 	var tokens [2]string
+	var sessionKeys []string
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if len(sessionKeys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, sessionKeys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, sessionKeys...).Result(); err != nil || n != 0 {
+			t.Error("export fixture session keys remain", err)
+		}
+	}()
 	exec := func(q string, a ...any) {
 		t.Helper()
 		if _, e := db.Exec(ctx, q, a...); e != nil {
@@ -254,11 +296,50 @@ func TestAccountDataExportIntegration(t *testing.T) {
 		if err = db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour') RETURNING session_id::text", name+"-private-session", ids[i]).Scan(&sid); err != nil {
 			t.Fatal(err)
 		}
+		keys := []string{
+			fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[i], sid),
+			fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[i], sid),
+		}
+		if n, e := rdb.Exists(ctx, keys...).Result(); e != nil || n != 0 {
+			t.Fatal("export fixture session keys occupied", e)
+		}
+		sessionKeys = append(sessionKeys, keys...)
 		tokens[i], err = authx.Sign("export-test", ids[i], name, name, sid)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	stamp := uint64(time.Now().UnixNano())
+	remote := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stamp>>48, stamp>>32&65535, stamp>>16&65535, stamp&65535)
+	ip := clientIP(&http.Request{RemoteAddr: remote}, nil)
+	rateKeys := func(start, end int64) []string {
+		var keys []string
+		for bucket := start; bucket <= end; bucket++ {
+			keys = append(keys, fmt.Sprintf("chatnet:rate:data-export-ip:%d:%s", bucket, ip))
+			for _, uid := range ids {
+				for _, scope := range []string{"data-export-account", "data-export-status", "2fa-account"} {
+					keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%d", scope, bucket, uid))
+				}
+			}
+		}
+		return keys
+	}
+	start := time.Now().Unix() / 600
+	if n, err := rdb.Exists(ctx, rateKeys(start, start)...).Result(); err != nil || n != 0 {
+		t.Fatal("export fixture rate keys occupied", err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		keys := rateKeys(start, time.Now().Unix()/600)
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("export fixture rate keys remain", err)
+		}
+	}()
 	s := &server{db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, jwtSecret: "export-test", totpKey: bytes.Repeat([]byte{7}, 32)}
 	plain, _, err := newTwoFactorSecret()
 	if err != nil {
@@ -308,6 +389,7 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	call := func(actor int, method, path, body string, code int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.RemoteAddr = remote
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
@@ -448,4 +530,207 @@ func TestAccountDataExportIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM account_data_export_chunks WHERE export_id=$1", created.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatal("expired archive retained", n, err)
 	}
+
+	t.Run("request and download commit faults preserve recovery proofs", func(t *testing.T) {
+		// Reuse the second actor after the first archive expired, without
+		// consuming any of the first actor's rate budget or credentials.
+		codes, hashes, err := newRecoveryCodes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		secret, _, err := newTwoFactorSecret()
+		if err != nil {
+			t.Fatal(err)
+		}
+		encrypted, err := encryptTwoFactorSecret(s.totpKey, secret, ids[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO user_two_factor(user_id,secret_encrypted,enabled,recovery_hashes) VALUES($1,$2,TRUE,$3)", ids[1], encrypted, hashes)
+		snapshot := func(uid int64, excludedSession ...string) string {
+			t.Helper()
+			excluded := ""
+			if len(excludedSession) > 0 {
+				excluded = excludedSession[0]
+			}
+			var v string
+			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+				'factor',(SELECT to_jsonb(f) FROM user_two_factor f WHERE user_id=$1),
+				'exports',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_data_exports e WHERE user_id=$1),
+				'chunks',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.export_id,c.part),'[]') FROM account_data_export_chunks c JOIN account_data_exports e ON e.id=c.export_id WHERE e.user_id=$1),
+				'events',(SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM account_security_events e WHERE user_id=$1),
+				'sessions',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY token_hash),'[]') FROM auth_sessions s WHERE user_id=$1 AND session_id::text<>$2))::text`, uid, excluded).Scan(&v); err != nil {
+				t.Fatal("cannot snapshot export fixture", err)
+			}
+			return v
+		}
+		other := snapshot(ids[0])
+		proof := func(code string) string {
+			return fmt.Sprintf(`{"password":%q,"twoFactorCode":%q}`, pw, code)
+		}
+		fault := func(kind, endpoint, code string) {
+			t.Helper()
+			before := snapshot(ids[1])
+			name := fmt.Sprintf("export_audit_commit_fault_%d", ids[1])
+			exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture export audit fault'; END $$")
+			defer exec("DROP FUNCTION " + name + "()")
+			exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON account_security_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id=%d AND NEW.kind='%s') EXECUTE FUNCTION %s()", name, ids[1], kind, name))
+			defer exec("DROP TRIGGER " + name + " ON account_security_events")
+			w := call(1, "POST", endpoint, proof(code), 503)
+			if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Disposition") != "" || !json.Valid(w.Body.Bytes()) || bytes.Contains(w.Body.Bytes(), []byte(code)) {
+				t.Fatal("failed export exposed archive or recovery proof")
+			}
+			if snapshot(ids[1]) != before || snapshot(ids[0]) != other {
+				t.Fatal("failed export altered durable state")
+			}
+		}
+		checkProofs := func(want []string, requestCount, downloadCount int) {
+			t.Helper()
+			var got []string
+			var requested, downloaded int
+			if err := db.QueryRow(ctx, "SELECT recovery_hashes FROM user_two_factor WHERE user_id=$1", ids[1]).Scan(&got); err != nil || !slices.Equal(got, want) {
+				t.Fatal("unexpected recovery credential consumption")
+			}
+			if err := db.QueryRow(ctx, "SELECT count(*) FILTER(WHERE kind='data_export_requested'),count(*) FILTER(WHERE kind='data_export_downloaded') FROM account_security_events WHERE user_id=$1", ids[1]).Scan(&requested, &downloaded); err != nil || requested != requestCount || downloaded != downloadCount {
+				t.Fatal("unexpected export audit count")
+			}
+		}
+		fault("data_export_requested", base, codes[0])
+		checkProofs(hashes, 0, 0)
+		var queued struct {
+			ID     int64
+			Status string
+		}
+		if err := json.Unmarshal(call(1, "POST", base, proof(codes[0]), 202).Body.Bytes(), &queued); err != nil || queued.ID < 1 || queued.Status != "queued" {
+			t.Fatal("request retry did not create export")
+		}
+		checkProofs(hashes[1:], 1, 0)
+		var count int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM account_data_exports WHERE user_id=$1", ids[1]).Scan(&count); err != nil || count != 1 {
+			t.Fatal("request retry created duplicate exports")
+		}
+		if worked, err := s.processOneDataExport(ctx, store); err != nil || !worked {
+			t.Fatal("retry archive build failed", err)
+		}
+		var archive []byte
+		if err := db.QueryRow(ctx, "SELECT COALESCE(string_agg(content,''::bytea ORDER BY part),''::bytea) FROM account_data_export_chunks WHERE export_id=$1", queued.ID).Scan(&archive); err != nil || len(archive) == 0 {
+			t.Fatal("retry archive missing")
+		}
+		endpoint := fmt.Sprintf("%s/%d/download", base, queued.ID)
+		fault("data_export_downloaded", endpoint, codes[1])
+		checkProofs(hashes[1:], 1, 0)
+		w := call(1, "POST", endpoint, proof(codes[1]), 200)
+		if w.Header().Get("Cache-Control") != "no-store" || !bytes.Equal(w.Body.Bytes(), archive) {
+			t.Fatal("download retry did not return exact committed archive")
+		}
+		checkProofs(hashes[2:], 1, 1)
+		call(1, "POST", endpoint, proof(codes[1]), 401)
+		checkProofs(hashes[2:], 1, 1)
+		if snapshot(ids[0]) != other {
+			t.Fatal("other account export or credentials changed")
+		}
+		t.Run("revoked device waiting for account lock cannot download", func(t *testing.T) {
+			first, err := authx.Parse(s.jwtSecret, tokens[1])
+			if err != nil || first.UserID != ids[1] {
+				t.Fatal("invalid original fixture session")
+			}
+			var sid string
+			if err := db.QueryRow(ctx, "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour') RETURNING session_id::text", uuid.NewString(), ids[1]).Scan(&sid); err != nil {
+				t.Fatal(err)
+			}
+			keys := []string{
+				fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[1], sid),
+				fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[1], sid),
+			}
+			if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+				t.Fatal("second device cache keys occupied", err)
+			}
+			sessionKeys = append(sessionKeys, keys...)
+			second, err := authx.Sign(s.jwtSecret, ids[1], first.Username, first.DisplayName, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := snapshot(ids[1], first.SessionID)
+			wait, stop := context.WithTimeout(ctx, 10*time.Second)
+			defer stop()
+			holder, err := db.Begin(wait)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer holder.Rollback(context.Background())
+			var locked int64
+			if err := holder.QueryRow(wait, "SELECT id FROM users WHERE id=$1 FOR UPDATE", ids[1]).Scan(&locked); err != nil || locked != ids[1] {
+				t.Fatal("cannot hold exact account row", err)
+			}
+			var pid int
+			if err := holder.QueryRow(wait, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				r := httptest.NewRequest("POST", endpoint, strings.NewReader(proof(codes[2]))).WithContext(wait)
+				r.RemoteAddr = remote
+				r.Header.Set("Authorization", "Bearer "+tokens[1])
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				result <- w
+			}()
+			observed := false
+			for wait.Err() == nil {
+				if err = db.QueryRow(wait, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+				 WHERE datname=current_database() AND $1::int=ANY(pg_blocking_pids(pid))
+				 AND query LIKE '%FROM users WHERE id=$1 FOR UPDATE%' AND wait_event_type='Lock')`, pid).Scan(&observed); err != nil || observed {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if observed && err == nil {
+				var affected int64
+				tag, e := holder.Exec(wait, "DELETE FROM auth_sessions WHERE user_id=$1 AND session_id=$2::uuid", ids[1], first.SessionID)
+				affected = tag.RowsAffected()
+				if e != nil || affected != 1 {
+					err = fmt.Errorf("could not revoke exact session: %v", e)
+				}
+			}
+			if observed && err == nil {
+				err = holder.Commit(wait)
+			} else {
+				_ = holder.Rollback(context.Background())
+			}
+			var denied *httptest.ResponseRecorder
+			select {
+			case denied = <-result:
+			case <-wait.Done():
+				t.Fatal("waiting request did not finish")
+			}
+			if !observed || err != nil {
+				t.Fatal("could not establish real account-lock wait", err)
+			}
+			if denied.Code != 401 || denied.Header().Get("Cache-Control") != "no-store" || denied.Header().Get("Content-Disposition") != "" || !json.Valid(denied.Body.Bytes()) {
+				t.Fatal("revoked in-flight session obtained export")
+			}
+			// Deliberately invalidate the cache only after the ordered database
+			// revocation check, as the middleware may have admitted this request.
+			if err := authx.InvalidateSessions(ctx, rdb, ids[1], first.SessionID); err != nil {
+				t.Fatal(err)
+			}
+			if snapshot(ids[1], first.SessionID) != before || snapshot(ids[0]) != other {
+				t.Fatal("denied download changed archive, factor, audit or surviving session")
+			}
+			active, err := authx.SessionActive(ctx, db, first)
+			if err != nil || active {
+				t.Fatal("revoked database session remained active")
+			}
+			checkProofs(hashes[2:], 1, 1)
+			call(1, "POST", endpoint, proof(codes[2]), 401)
+			tokens[1] = second
+			if w := call(1, "POST", endpoint, proof(codes[2]), 200); !bytes.Equal(w.Body.Bytes(), archive) {
+				t.Fatal("surviving device did not obtain exact archive")
+			}
+			checkProofs(hashes[3:], 1, 2)
+			if snapshot(ids[0]) != other {
+				t.Fatal("surviving device changed other account")
+			}
+		})
+	})
 }

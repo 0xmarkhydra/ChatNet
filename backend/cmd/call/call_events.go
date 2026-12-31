@@ -24,8 +24,21 @@ func (s *server) publishCallEvent(ctx context.Context, userIDs []int64, eventTyp
 
 func (s *server) publishRawEvent(ctx context.Context, userIDs []int64, event callEvent) {
 	raw, _ := json.Marshal(event)
-	for _, id := range userIDs {
-		_ = s.redis.Publish(ctx, authx.UserChannel(id), raw).Err()
+	// Keep single-recipient signaling unchanged; bound multi-recipient pipelines.
+	if len(userIDs) <= 1 {
+		for _, id := range userIDs {
+			_ = s.redis.Publish(ctx, authx.UserChannel(id), raw).Err()
+		}
+		return
+	}
+	const batchSize = 128
+	for start := 0; start < len(userIDs); start += batchSize {
+		end := min(start+batchSize, len(userIDs))
+		pipe := s.redis.Pipeline()
+		for _, id := range userIDs[start:end] {
+			pipe.Publish(ctx, authx.UserChannel(id), raw)
+		}
+		_, _ = pipe.Exec(ctx)
 	}
 }
 

@@ -7,6 +7,7 @@ import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../../../core/utils/locale_number.dart';
 import '../data/app_permissions.dart';
 
 /// Storage, account data and the permissions the phone gives the app.
@@ -64,7 +65,27 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
     );
   }
 
-  void _clearImages() {
+  Future<void> _clearImages() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, 'settings07.clearCache')),
+        content: Text(tr(context, 'account.imageMemory')),
+        actions: [
+          TextButton(
+            key: const ValueKey('storage-clear-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(context, 'common.cancel')),
+          ),
+          FilledButton(
+            key: const ValueKey('storage-clear-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, 'settings07.clearCache')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     PaintingBinding.instance.imageCache
       ..clear()
       ..clearLiveImages();
@@ -137,7 +158,7 @@ class _StorageAndAccountScreenState extends State<StorageAndAccountScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+              '${localeDecimal(context, bytes / (1024 * 1024))} MB',
               key: const ValueKey('storage-image-size'),
               style: TextStyle(
                 fontSize: SocoTokens.display,

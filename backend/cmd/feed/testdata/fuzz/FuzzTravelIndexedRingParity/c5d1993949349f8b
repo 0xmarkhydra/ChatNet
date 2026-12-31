@@ -1,0 +1,5 @@
+go test fuzz v1
+uint16(252)
+uint64(48)
+float64(42.2)
+float64(21)

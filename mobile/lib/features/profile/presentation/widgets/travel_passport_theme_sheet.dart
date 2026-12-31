@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../api.dart';
-import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_tokens.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../localization.dart';
 import '../../data/travel_passport_themes.dart';
@@ -14,7 +14,7 @@ Future<void> showTravelPassportThemeSheet(BuildContext context, Api api) =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? SocoDarkColors.canvas
+          ? context.sovo.bg
           : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -38,8 +38,8 @@ class _TravelPassportThemeSheetState extends State<_TravelPassportThemeSheet> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final ink = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
-    final muted = dark ? SocoDarkColors.muted : SovoHues.slate500;
+    final ink = dark ? context.sovo.text : const Color(0xFF0F172A);
+    final muted = dark ? context.sovo.text2 : SovoHues.slate500;
     final regions = [
       ('all', tr(context, 'travel.regionAll')),
       ('north', tr(context, 'travel.regionNorth')),

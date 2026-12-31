@@ -50,6 +50,7 @@ func TestTrustedContactsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids[:])
 	for i := 1; i <= 4; i++ {
 		low, high := orderedUserPair(ids[0], ids[i])
 		if _, err = db.Exec(ctx, "INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES($1,$2,$1,'accepted')", low, high); err != nil {

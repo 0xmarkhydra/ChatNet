@@ -1,47 +1,50 @@
 ---
 document_id: ADR-0003
-title: Khóa nhà cung cấp AI chỉ nằm phía server
-version: 1.0.0
+title: Server-Side Storage of AI Provider Keys
+version: 1.0.2
 status: Draft
 owner: System Architecture
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# Khóa nhà cung cấp AI chỉ nằm phía server
+# Server-Side Storage of AI Provider Keys
 
-**Loại ghi nhận:** quyết định theo chính sách dự án đã nêu ở [ràng buộc kiến trúc 5](../02-architecture/SYSTEM_ARCHITECTURE.md#6-architecture-constraints) và [REQ-AI-001/002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-ai-001). Các phương án khác không được tài liệu hóa trong baseline.
+**Record type:** Project policy decision under [architecture constraint 5](../02-architecture/SYSTEM_ARCHITECTURE.md#8-ràng-buộc-kiến-trúc) and [REQ-AI-001/002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-ai-001). The baseline documents no alternatives.
 
-## Bối cảnh
+## Context
 
-ChatNet dịch văn bản, dịch gói giao diện và dịch âm thanh cuộc gọi bằng nhà cung cấp AI bên ngoài. Bundle Web, PWA, Desktop và Mobile được phân phối tới thiết bị người dùng. Bất kỳ bí mật nào trong bundle đều có thể bị trích xuất.
+ChatNet uses external AI providers for text, interface bundles and call audio translation. Users receive Web, PWA, Desktop and Mobile bundles on their devices. Any embedded secret can be extracted.
 
-## Quyết định
+## Decision
 
-- Translation service đọc provider, API key, base URL, model và kiểu xác thực từ cấu hình server. Client chỉ gọi API của ChatNet.
-- Call service giữ khóa của nhà cung cấp dịch trực tiếp ở server. Âm thanh chỉ được chuyển tới nhà cung cấp sau khi có consent của người nói.
-- Bundle client và phản hồi gửi cho client không được chứa khóa nhà cung cấp.
+- Translation reads the provider, API key, base URL, model and authentication method from server configuration. Clients call only ChatNet APIs.
+- Call keeps live translation provider keys on the server. Audio reaches the provider only after the speaker consents.
+- Client bundles and responses must exclude provider keys.
 
-## Phương án
+## Alternatives
 
-Chưa có tài liệu về phương án đã cân nhắc, ví dụ gọi trực tiếp nhà cung cấp từ client bằng khóa tạm. Mục này phải được điền khi architect xác nhận ADR.
+The baseline documents no alternatives, such as direct client calls with temporary keys. The architect must complete this section when confirming the ADR.
 
-## Hệ quả
+## Consequences
 
-- Mọi lưu lượng dịch đi qua backend, nên backend chịu giới hạn tốc độ, độ trễ và lỗi của nhà cung cấp. Khi nhà cung cấp chưa cấu hình, ứng dụng phải báo không khả dụng, không giả vờ dịch thành công.
-- Retention, vùng xử lý và điều khoản của nhà cung cấp phụ thuộc cấu hình và hợp đồng, không suy ra được từ source. Xem [TBD-04](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd).
-- Cần quét artifact build để chứng minh bundle không chứa khóa. Baseline có cấu hình phía server nhưng chưa quét artifact ([TC-AI-001](../07-quality/ACCEPTANCE_CASES.md#tc-ai-001)).
+- All translation traffic passes through the backend, which must handle provider rate limits, latency and failures. If no provider is configured, report unavailability and never simulate successful translation.
+- Retention, processing regions and provider terms depend on configuration and contracts. Source alone cannot establish them. See [TBD-04](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd).
+- Scan build artifacts to verify that bundles contain no keys. The baseline includes server configuration. Artifact scanning remains pending ([TC-AI-001](../07-quality/ACCEPTANCE_CASES.md#tc-ai-001)).
 
-## Bằng chứng
+## Evidence
 
 - [Translation service](../../backend/cmd/translate/main.go)
-- [Quyền riêng tư dịch AI và cuộc gọi](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md)
+- [AI and call translation privacy](../06-security/AI_AND_CALL_TRANSLATION_PRIVACY.md)
 
-## Điều kiện xem xét lại
+## Review triggers
 
-Xem lại nếu có yêu cầu xử lý trên thiết bị, đổi nhà cung cấp, hoặc thay đổi mô hình cấp khóa.
+Revisit if processing must move on device, the provider changes or the key issuance model changes.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Bản nháp theo baseline.
+- 1.0.2 (2026-12-30) — Translated the document into English.
+
+- 1.0.1 (2026-12-30) — Checked evidence links at `5e23db61`. Decision unchanged.
+- 1.0.0 (2026-11-19) — Baseline draft.

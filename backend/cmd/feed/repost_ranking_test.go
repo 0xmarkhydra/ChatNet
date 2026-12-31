@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -149,6 +150,44 @@ func TestRepostTimelineRankingIntegration(t *testing.T) {
 	if !foundQuote {
 		t.Fatal("following lost quote")
 	}
+	// Saved posts retain their individual identities, unlike the home timeline.
+	wantSaved := []int64{latest, quote, first, source}
+	for _, id := range wantSaved {
+		exec("INSERT INTO saved_posts(user_id,post_id) VALUES($1,$2)", users[0], id)
+	}
+	for _, limit := range []int{1, 2, 100} {
+		t.Run(fmt.Sprintf("saved-repost-pagination/limit=%d", limit), func(t *testing.T) {
+			var got []int64
+			path := fmt.Sprintf("/api/posts?scope=saved&limit=%d", limit)
+			for n := 0; ; n++ {
+				if n > len(wantSaved) {
+					t.Fatal("saved pagination did not terminate")
+				}
+				var page []post
+				read(path, &page)
+				if len(page) == 0 {
+					break
+				}
+				if len(page) > limit {
+					t.Fatalf("saved page exceeds limit: %d", len(page))
+				}
+				for _, p := range page {
+					if !p.Saved || (p.ID != source && (p.OriginalPost == nil || p.OriginalPost.ID != source)) {
+						t.Fatalf("saved identity/attribution changed for %d", p.ID)
+					}
+					if p.ID == quote && (p.RepostKind != "quote" || p.Content != "my opinion") {
+						t.Fatal("saved quote content changed")
+					}
+					got = append(got, p.ID)
+				}
+				path = fmt.Sprintf("/api/posts?scope=saved&limit=%d&before=%d", limit, page[len(page)-1].ID)
+			}
+			if !slices.Equal(got, wantSaved) {
+				t.Fatalf("saved ids/order: got %v, want %v", got, wantSaved)
+			}
+		})
+	}
+	exec("DELETE FROM saved_posts WHERE user_id=$1", users[0])
 	// Report feedback stays personal and is applied before the page limit.
 	exec("INSERT INTO feed_reports(reporter_id,target_type,target_id,reason) VALUES($1,'post',$2,'spam test')", users[0], source)
 	if page := ranked(""); len(page.Posts) != 1 || page.Posts[0].ID != normal {

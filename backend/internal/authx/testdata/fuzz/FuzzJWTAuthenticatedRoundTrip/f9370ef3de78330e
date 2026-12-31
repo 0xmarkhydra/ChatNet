@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(-44)
+string("0000")
+string("0ê0000ờ000")
+string("00&\x00\x00\x00000000")
+byte('&')
+byte('\x00')

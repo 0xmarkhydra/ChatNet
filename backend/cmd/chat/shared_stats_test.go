@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/mediax"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -120,6 +122,9 @@ func TestSharedStatsIntegration(t *testing.T) {
 		if w.Code != code {
 			t.Fatalf("%s %d want %d %s", path, w.Code, code, w.Body.String())
 		}
+		if code == 200 && strings.Contains(path, "/stats") && w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("shared statistics response cacheable")
+		}
 		return w.Body.Bytes()
 	}
 	get := func(path string) sharedStats {
@@ -176,6 +181,156 @@ func TestSharedStatsIntegration(t *testing.T) {
 	call(3, base+"/stats", 403)
 	call(1, base+"/stats?timeZone=invalid%2Fzone", 400)
 	call(1, base+"/stats?channelId=9223372036854775807", 404)
+
+	// Blocking in either direction must exclude the same attachments.
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[1], ids[2])
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[2], ids[1])
+	if reverse := get(base + "/stats?timeZone=Asia%2FHo_Chi_Minh"); reverse.Total != stats.Total {
+		t.Fatal("reverse block changed statistics", reverse)
+	}
+
+	// Keep the database query itself permission-scoped even when an earlier
+	// handler check ran before channel membership was revoked.
+	var private int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'private stats fixture',$2,true) RETURNING id", room, ids[0]).Scan(&private); err != nil {
+		t.Fatal(err)
+	}
+	privateMsg := msg(0, "2026-02-01T00:00:00Z", "HTTPS://example.invalid/private", private)
+	attach(privateMsg, "image", 1100)
+	attach(privateMsg, "file", 1900)
+	msg(0, "2026-02-01T00:00:00Z", "HTTPS:/not-a-link", private)
+	msg(0, "2026-02-01T00:00:00Z", "foo://not-http", private)
+	privateBlocked := msg(2, "2026-02-01T00:00:00Z", "https://example.invalid/blocked", private)
+	attach(privateBlocked, "file", 999)
+	privatePath := fmt.Sprintf("%s/stats?channelId=%d", base, private)
+	assertSQLInvisible := func() {
+		t.Helper()
+		rows, err := db.Query(ctx, sharedStatsSQL, room, ids[1], private, "UTC", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		if rows.Next() {
+			t.Fatal("private channel statistics leaked from SQL query")
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", private, room, ids[1])
+	if visible := get(privatePath); visible.Total != (sharedCount{3, 3000}) || visible.ByKind["links"] != (sharedCount{1, 0}) {
+		t.Fatal("private channel membership or link cardinality mismatch", visible)
+	}
+	exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", private, ids[1])
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", private, room, ids[1])
+	exec("UPDATE group_channels SET deleted_at=NOW() WHERE id=$1", private)
+	call(1, privatePath, 404)
+	assertSQLInvisible()
+
+	// The legacy YYYY-MM key does not distinguish BC from AD. If both
+	// timestamps format to the same key, their totals must still combine.
+	var historical int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by) VALUES($1,'historical stats fixture',$2) RETURNING id", room, ids[0]).Scan(&historical); err != nil {
+		t.Fatal(err)
+	}
+	attach(msg(0, "0001-01-15 00:00:00+00 BC", "", historical), "file", 2)
+	attach(msg(0, "0001-01-15 00:00:00+00 AD", "", historical), "file", 3)
+	history := get(fmt.Sprintf("%s/stats?channelId=%d", base, historical))
+	if len(history.Months) != 1 || history.Months[0].Month != "0001-01" || history.Total != (sharedCount{2, 5}) {
+		t.Fatal("formatted month key must preserve legacy aggregation", history)
+	}
+
+	// Individual attachment sizes stay within real upload limits, but a
+	// member's accumulated statistics must not overflow 32-bit totals.
+	var large int64
+	if err = db.QueryRow(ctx, "INSERT INTO group_channels(conversation_id,name,created_by,private) VALUES($1,'large stats fixture',$2,true) RETURNING id", room, ids[0]).Scan(&large); err != nil {
+		t.Fatal(err)
+	}
+	var videoIDs []int64
+	for i := 0; i < 30; i++ {
+		when := "2026-01-31T16:00:00Z"
+		if i >= 15 {
+			when = "2026-01-31T18:00:00Z"
+		}
+		id := msg(0, when, "large video metadata", large)
+		videoIDs = append(videoIDs, id)
+		attach(id, "video", mediax.MaxVideoBytes)
+	}
+	attach(msg(0, "2026-02-01T00:00:00Z", "file metadata", large), "file", 17)
+	largePath := fmt.Sprintf("%s/stats?channelId=%d", base, large)
+	call(1, largePath, 404)
+	exec("INSERT INTO group_channel_members(channel_id,conversation_id,user_id) VALUES($1,$2,$3)", large, room, ids[1])
+	const halfBytes = int64(15 * mediax.MaxVideoBytes)
+	const allBytes = int64(30 * mediax.MaxVideoBytes)
+	largeLocal := get(largePath + "&timeZone=Asia%2FHo_Chi_Minh")
+	if largeLocal.Total != (sharedCount{31, allBytes + 17}) || largeLocal.ByKind["media"] != (sharedCount{30, allBytes}) ||
+		len(largeLocal.Months) != 2 || largeLocal.Months[0].Month != "2026-02" || largeLocal.Months[0].Total != (sharedCount{16, halfBytes + 17}) || largeLocal.Months[1].Month != "2026-01" || largeLocal.Months[1].Total != (sharedCount{15, halfBytes}) {
+		t.Fatal("local large aggregate overflow or misplaced month", largeLocal)
+	}
+	largeUTC := get(largePath + "&timeZone=UTC")
+	if largeUTC.Total != largeLocal.Total || len(largeUTC.Months) != 2 || largeUTC.Months[0].Total != (sharedCount{1, 17}) || largeUTC.Months[1].Total != (sharedCount{30, allBytes}) {
+		t.Fatal("UTC large aggregate overflow or misplaced month", largeUTC)
+	}
+	// Reconcile the aggregate with the actual gallery pages, across both
+	// partial and exact-full terminal pages. Equal timestamps must not lose
+	// or duplicate messages; size totals require 64-bit arithmetic.
+	for _, limit := range []int{7, 15, 50} {
+		path := fmt.Sprintf("%s?channelId=%d&kind=media&limit=%d", base, large, limit)
+		var total sharedCount
+		var before int64
+		for offset := 0; ; {
+			request := path
+			if before != 0 {
+				request += fmt.Sprintf("&before=%d", before)
+			}
+			var page sharedContentPage
+			if err := json.Unmarshal(call(1, request, 200), &page); err != nil {
+				t.Fatal(err)
+			}
+			end := min(offset+limit, len(videoIDs))
+			if len(page.Items) != end-offset {
+				t.Fatalf("limit %d offset %d: got %d want %d videos", limit, offset, len(page.Items), end-offset)
+			}
+			for i, item := range page.Items {
+				wantID := videoIDs[len(videoIDs)-1-offset-i]
+				if item.ID != wantID || item.ConversationID != room || item.ChannelID != large || item.SenderID != ids[0] || item.Text != "large video metadata" || len(item.Attachments) != 1 {
+					t.Fatalf("gallery projection mismatch at offset %d", offset+i)
+				}
+				a := item.Attachments[0]
+				if a.ID <= 0 || a.Kind != "video" || a.Name != "fixture" || a.SizeBytes != mediax.MaxVideoBytes || a.ContentType != "application/octet-stream" {
+					t.Fatalf("gallery media metadata mismatch at offset %d", offset+i)
+				}
+				total = addSharedCount(total, sharedCount{1, a.SizeBytes})
+			}
+			offset = end
+			if len(page.Items) < limit {
+				if page.NextBefore != nil || offset != len(videoIDs) {
+					t.Fatal("gallery terminal cursor or count mismatch")
+				}
+				break
+			}
+			if page.NextBefore == nil || *page.NextBefore != page.Items[len(page.Items)-1].ID {
+				t.Fatal("gallery continuation cursor mismatch")
+			}
+			before = *page.NextBefore
+		}
+		if total != largeLocal.ByKind["media"] {
+			t.Fatalf("gallery limit %d total %+v, stats %+v", limit, total, largeLocal.ByKind["media"])
+		}
+	}
+	exec("DELETE FROM group_channel_members WHERE channel_id=$1 AND user_id=$2", large, ids[1])
+	call(1, largePath, 404)
+	if after := get(base + "/stats?timeZone=Asia%2FHo_Chi_Minh"); after.Total != stats.Total {
+		t.Fatal("private channel size leaked into main channel total")
+	}
+	for _, query := range []string{"channelId=-1", "channelId=abc", "timeZone=Local", "timeZone=" + strings.Repeat("x", 65)} {
+		call(1, base+"/stats?"+query, 400)
+	}
+
 	exec("UPDATE conversation_members SET locked_at=NOW() WHERE conversation_id=$1 AND user_id=$2", room, ids[1])
 	call(1, base+"/stats", 423)
 	call(1, base+"?kind=audio", 423)

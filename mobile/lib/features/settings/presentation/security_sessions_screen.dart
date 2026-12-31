@@ -150,7 +150,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
               ? text('account.passwordSet')
               : text('account.passwordChangedOn').replaceAll(
                   '{date}',
-                  '${changed.day}/${changed.month}/${changed.year}',
+                  MaterialLocalizations.of(context).formatCompactDate(changed),
                 ),
           onTap: ready ? _openPassword : null,
         ),
@@ -396,7 +396,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
             ? tr(context, 'security.currentDevice')
             : (seen == null
                   ? ''
-                  : '${seen.day}/${seen.month} ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
+                  : '${MaterialLocalizations.of(context).formatShortMonthDay(seen)} · ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
       ),
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 112),

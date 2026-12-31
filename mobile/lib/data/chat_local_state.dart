@@ -298,6 +298,25 @@ class ChatLocalState {
     }
   }
 
+  /// Discard an upload the user took out of the composer. The saved copy must
+  /// drop it first, or a restored draft would point at a deleted file. A
+  /// scheduled message holds text only, so drafts and the outbox are all uses.
+  Future<void> discardRemovedMedia(String ref) async {
+    try {
+      await persist();
+    } catch (_) {
+      return;
+    }
+    bool uses(Json holder) =>
+        objects(holder['attachments']).any((item) => item['storageRef'] == ref);
+    if (!current ||
+        drafts.values.any(uses) ||
+        outbox.any((row) => uses(object(row['body'])))) {
+      return;
+    }
+    await api.discardChatMedia([ref], generation);
+  }
+
   Future<void> persist() {
     if (!current) return Future.error(const ApiError('Phiên đã thay đổi.'));
     if (key == null) {

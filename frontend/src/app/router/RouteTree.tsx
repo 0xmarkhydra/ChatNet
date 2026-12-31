@@ -3,6 +3,7 @@ import { storyBackground, highlightFromPath, storyIdFromPath, StoryNavigationCon
 import { storyCreationBackground } from "../../features/feed/hooks/useStoryCreationRoute";
 import LegacyHomeRedirect from "./LegacyHomeRedirect";
 import NotFoundPage from "./NotFoundPage";
+import InstallPage from "../../features/pwa/components/InstallPage";
 import type { ReactNode } from "react";
 import PageRoute from "./PageRoute";
 import { ChatConversationPage, FeatureRouteLayout, SettingsSectionPage, VisitorProfilePage, OwnProfilePage } from "./FeatureRoutePages";
@@ -20,6 +21,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
   return (
     <StoryNavigationContext.Provider value={{ location, navigate }}>
     <Routes location={background ?? storyCreationBackground(location) ?? storyBackground(location) ?? highlightProfile ?? location}>
+      <Route path="/cai-app" element={<InstallPage />} />
       <Route path="/" element={<>{children}</>}>
         <Route index element={<LegacyHomeRedirect />} />
         <Route path={TAB_PATH.chat.slice(1)} element={<FeatureRouteLayout />}>

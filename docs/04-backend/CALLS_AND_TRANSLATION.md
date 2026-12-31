@@ -1,21 +1,36 @@
 ---
 document_id: BE-CALL-001
-title: Calls and Live Translation
-version: 1.0.0
+title: Calls and Translation
+version: 1.1.0
 status: Draft
 owner: Realtime and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
-# Calls and Live Translation
+# Calls and Translation
 
-## Tóm tắt
+## Summary
 
-Tách ba lớp: lifecycle cuộc gọi, media LiveKit và dịch thoại qua provider. Gọi được không chứng minh dịch được. Dịch cần quyền và consent của người nói, kiểm từng môi trường.
+Call state, LiveKit media and translation consent have separate lifecycles.
 
-## 1. Service ownership
+## 1. Scope and audience
+
+Service owners, client developers and integration testers. Source reference: [backend/cmd/call/call_queries.go:205](../../backend/cmd/call/call_queries.go#L205).
+
+### Implemented data model
+
+| Entity | Version or identifier | List | Event | Pagination |
+|---|---|---|---|---|
+| Call | createdAt, startedAt, endedAt | Viewer history | call.created, call.updated, call.ended | nextBefore and nextBeforeId |
+| Translation | No version inferred from cursor | Personal history | Separate from call events | cursor and limit |
+
+### Proposed changes
+
+Reconcile active calls independently from history. Exclude access tickets from shared caches. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+
+## 1.1. Service ownership
 
 The Call service is implemented in backend/cmd/call. It stores call and participant state in PostgreSQL, checks session and conversation authorization, issues LiveKit credentials and exposes call lifecycle and translation routes.
 
@@ -75,6 +90,11 @@ The Chat service's GET /api/events endpoint is the SSE channel for conversation 
 
 The source includes call lifecycle, revocation and translation tests plus frontend call/translation checks. These do not by themselves establish real multi-device, real provider, network interruption, consent race or production LiveKit acceptance. Such results require an execution record and environment evidence.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Check [events](../../backend/cmd/call/call_events.go#L14), [consent](../../backend/cmd/call/translation.go#L99) and [history](../../backend/cmd/translate/translation_history.go#L83). End a call while offline. Reconnection must not resurrect it. Runtime tests: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

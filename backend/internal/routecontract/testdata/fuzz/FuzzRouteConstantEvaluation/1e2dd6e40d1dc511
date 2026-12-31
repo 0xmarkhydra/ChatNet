@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\x11\xe80\xb3\v\xb40\xf10\xf4\xbc0\xdb00\xa40\x1a0")
+string("")
+string("")

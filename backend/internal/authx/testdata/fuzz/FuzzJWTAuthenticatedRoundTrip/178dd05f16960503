@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(0)
+string("")
+string("Ђ")
+string("0")
+byte('\x00')
+byte('\v')

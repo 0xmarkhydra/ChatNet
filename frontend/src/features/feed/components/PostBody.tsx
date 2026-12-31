@@ -41,7 +41,7 @@ export default function PostBody({ variant, post, extras, token, target, onExpan
     )}
     {feed ? travel : <div data-slot={slot} className={`grid min-w-0 gap-1.5 pb-3 empty:hidden ${variant === 'detail' ? '' : 'px-4'}`}>{travel}</div>}
     {Boolean(post.attachments?.length) && (variant === 'card' ? (
-      <div className="feed-media-preview"><PostMediaAttachments post={post} /></div>
+      <div className="feed-media-preview"><PostMediaAttachments post={post} maxVisible={4} /></div>
     ) : variant === 'thread' ? (
       <PostMediaAttachments post={post} layout="carousel" deferVideo />
     ) : variant === 'detail' ? (

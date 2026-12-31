@@ -113,8 +113,11 @@ void main() {
     expect(search.hitTestable(), findsNothing);
     expect(friends.hitTestable(), findsOneWidget);
     expect(invites.hitTestable(), findsOneWidget);
-    expect(dock, findsNothing);
-    await tester.drag(list, const Offset(0, 80));
+    // Only the header hides; the dock stays put.
+    expect(dock, findsOneWidget);
+    // The header returns at the top of the list.
+    await tester.drag(list, const Offset(0, 4000));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(tester.getTopLeft(search).dy, closeTo(start, 0.1));

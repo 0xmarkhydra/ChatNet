@@ -20,6 +20,8 @@ class DemoApi extends Api {
   @override
   bool get isDemo => true;
   int serial = 100;
+  bool _draftPublished = false;
+  bool _sellerOrderConfirmed = false;
   final _travelBadges = TravelBadgeDemo();
   late final _chatRecords = ChatRecordsDemo(this);
   final Json preferences = {
@@ -438,6 +440,7 @@ class DemoApi extends Api {
     // Membership/group prefetch is instantaneous in demo mode so that
     // unawaited refreshes cannot leave fake timers after a widget is removed.
     if (!path.startsWith('/api/conversations?type=group&') &&
+        !path.startsWith('/api/conversations?type=direct&') &&
         path != '/api/conversations?limit=100' &&
         !path.endsWith('/read') &&
         !path.endsWith('/channel-read')) {
@@ -560,6 +563,27 @@ class DemoApi extends Api {
         ],
       };
     }
+    if (path ==
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50') {
+      return {
+        'orders': [
+          if (!_sellerOrderConfirmed)
+            {
+              'id': 2048,
+              'buyerName': 'Kenji Sato',
+              'buyerUsername': 'kenjisato',
+              'status': 'pending_confirmation',
+              'items': [
+                {'title': 'MacBook Air M2 16GB', 'quantity': 1},
+              ],
+            },
+        ],
+      };
+    }
+    if (method == 'PUT' && path == '/api/marketplace/orders/2048/status') {
+      _sellerOrderConfirmed = true;
+      return {'status': 'confirmed'};
+    }
     if (path == '/api/marketplace/orders') {
       return {
         'orders': [
@@ -596,7 +620,32 @@ class DemoApi extends Api {
         ],
       };
     }
-    if (path == '/api/marketplace/products/mine') return {'products': <Json>[]};
+    if (path == '/api/marketplace/products/2/publish') {
+      _draftPublished = true;
+      return {'id': 2, 'status': 'published'};
+    }
+    if (path == '/api/marketplace/products/mine') {
+      return {
+        'products': [
+          {
+            'id': 1,
+            'title': 'MacBook Air M2 16GB',
+            'priceAmount': 18500000,
+            'priceUnit': 'VND',
+            'stock': 1,
+            'status': 'published',
+          },
+          {
+            'id': 2,
+            'title': 'Máy pha cà phê Mini',
+            'priceAmount': 2450000,
+            'priceUnit': 'VND',
+            'stock': 2,
+            'status': _draftPublished ? 'published' : 'draft',
+          },
+        ],
+      };
+    }
     if (path == '/api/auth/sessions/list') {
       return [
         {

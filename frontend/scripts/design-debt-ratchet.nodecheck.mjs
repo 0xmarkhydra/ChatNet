@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { css, dart, load } from '../../scripts/sovo-tokens.mjs'
 import {
-  countCssDebt, countSourceDebt, findImprovements, findRegressions, summarizeByArea,
+  countCssDebt, countSourceDebt, findImprovements, findRegressions, measureDesignDebt, summarizeByArea,
 } from './design-debt-lib.mjs'
 
 test('CSS debt counts hex, important, legacy selector and z-index in declarations', () => {
@@ -53,4 +57,54 @@ test('report groups debt by feature', () => {
   const areas = summarizeByArea({ 'src/features/feed/a.css|css.hex': 2, 'src/features/feed/b.tsx|tsx.arbitraryPx': 1, 'src/styles/x.css|css.hex': 4 })
   assert.deepEqual(areas['features/feed'], { 'css.hex': 2, 'tsx.arbitraryPx': 1 })
   assert.deepEqual(areas['styles/x'], { 'css.hex': 4 })
+})
+
+function generatedTokenFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'design-debt-tokens-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const frontend = join(root, 'frontend')
+  const source = join(root, 'design/tokens/sovo.tokens.json')
+  const generated = join(frontend, 'src/styles/sovo-tokens.css')
+  const mobile = join(root, 'mobile/lib/core/theme/sovo_palette.g.dart')
+  const tokens = load()
+  for (const file of [source, generated, mobile]) mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(source, JSON.stringify(tokens))
+  writeFileSync(generated, css(tokens))
+  writeFileSync(mobile, dart(tokens))
+  return { frontend, source, generated, mobile, tokens }
+}
+
+test('verified generated palette hex values are not debt; UI hex still fails the ratchet', (t) => {
+  const { frontend, generated } = generatedTokenFixture(t)
+  assert.ok(countCssDebt(readFileSync(generated, 'utf8'))['css.hex'] > 0)
+  assert.deepEqual(measureDesignDebt(frontend).counts, {})
+  writeFileSync(join(frontend, 'src/styles/widget.css'), '.card { color: #123456 !important; }')
+  writeFileSync(join(frontend, 'src/widget.tsx'), '<div className="bg-[#abcdef] h-[45px]" />')
+  // Identical generated text at a different path is not exempt.
+  writeFileSync(join(frontend, 'src/styles/copy.css'), readFileSync(generated, 'utf8'))
+  const { counts } = measureDesignDebt(frontend)
+  assert.equal(counts['src/styles/widget.css|css.hex'], 1)
+  assert.equal(counts['src/styles/widget.css|css.important'], 1)
+  assert.equal(counts['src/widget.tsx|tsx.arbitraryHex'], 1)
+  assert.equal(counts['src/widget.tsx|tsx.arbitraryPx'], 1)
+  assert.equal(counts['src/styles/copy.css|css.hex'], countCssDebt(readFileSync(generated, 'utf8'))['css.hex'])
+  assert.equal(findRegressions({}, counts).length, 5)
+})
+
+test('generated palette must exactly match the source and both outputs', (t) => {
+  const { frontend, source, generated, mobile, tokens } = generatedTokenFixture(t)
+  const canonicalCss = css(tokens)
+  writeFileSync(generated, canonicalCss + '\n.card { color: #123456; }\n')
+  assert.throws(() => measureDesignDebt(frontend), /Sovo tokens out of date/)
+  writeFileSync(generated, canonicalCss)
+  writeFileSync(mobile, dart(tokens) + '\n')
+  assert.throws(() => measureDesignDebt(frontend), /Sovo tokens out of date/)
+  writeFileSync(mobile, dart(tokens))
+  const changed = structuredClone(tokens)
+  changed.color.light.bg = '#123456'
+  writeFileSync(source, JSON.stringify(changed))
+  assert.throws(() => measureDesignDebt(frontend), /Sovo tokens out of date/)
+  writeFileSync(source, JSON.stringify(tokens))
+  rmSync(generated)
+  assert.throws(() => measureDesignDebt(frontend), /ENOENT/)
 })

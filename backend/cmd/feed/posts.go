@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
 	"chatnet/internal/searchx"
-	"github.com/jackc/pgx/v5"
 )
 
 type post struct {
@@ -55,9 +53,9 @@ type post struct {
 	ThreadParts         []threadPart        `json:"threadParts,omitempty"`
 }
 
-// feedListSQL pages the feed. $13 collapses quick reposts on home timelines,
-// $14 limits saved posts to one collection and $15 keeps only video posts.
-var feedListSQL = `
+// feedEligibleSQL selects the posts a list may show. $13 marks a home
+// timeline, $14 limits saved posts to one collection and $15 keeps only video posts.
+var feedEligibleSQL = `
 		WITH eligible AS NOT MATERIALIZED (
 		  SELECT p.id, p.created_at, p.repost_kind, p.repost_of,
 		    social.connected, activity.priority_author, feed_rank.priority
@@ -96,7 +94,10 @@ var feedListSQL = `
 		       OR ` + searchx.FoldSQL("u.display_name") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%')
 		  AND ($15::text='' OR EXISTS(SELECT 1 FROM post_attachments video
 		       WHERE video.post_id=COALESCE(p.repost_of,p.id) AND video.kind='video'))
-		), quick AS (
+`
+
+// Home timelines collapse quick reposts so each original shows once.
+const feedCollapsedPageSQL = `		), quick AS (
 		  SELECT DISTINCT ON (repost_of) repost_of, id, priority, created_at
 		  FROM eligible WHERE $13::boolean AND repost_kind='quick'
 		  ORDER BY repost_of, priority DESC, created_at DESC, id DESC
@@ -111,7 +112,20 @@ var feedListSQL = `
 		    )) OR (e.id=q.repost_of AND (e.priority,e.created_at,e.id)>(q.priority,q.created_at,q.id)))
 		  ORDER BY e.priority DESC, CASE WHEN $12::boolean THEN e.id END ASC, e.id DESC LIMIT $3
 		)
-		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
+`
+
+// Other lists keep every post, so they page eligible rows directly instead of
+// sorting all of them to find repeated reposts.
+const feedPlainPageSQL = `
+		), page AS (
+		  SELECT e.id, e.connected, e.priority_author, e.priority
+		  FROM eligible e
+		  WHERE (NOT $13::boolean OR $1::bigint=0 OR (e.priority,e.id)<($11::int,$1::bigint))
+		  ORDER BY e.priority DESC, CASE WHEN $12::boolean THEN e.id END ASC, e.id DESC LIMIT $3
+		)
+`
+
+var feedSelectSQL = `		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
 		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at,p.comments_enabled,p.archived_at IS NOT NULL,` + postPlaceSQL + `,
             CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN (
@@ -132,16 +146,22 @@ var feedListSQL = `
               + CASE WHEN page.connected THEN 15 ELSE 0 END
               + CASE WHEN COALESCE(source.visibility,p.visibility)='public' AND p.community_id IS NULL AND source.community_id IS NULL AND cardinality(COALESCE(source.topic_keys,p.topic_keys))>0 AND COALESCE(source.likes_count,p.likes_count)<3 THEN 10 ELSE 0 END
             )::int ELSE NULL END,
-            ($4='all' AND $13::boolean AND page.priority_author), page.priority
+            ($4='all' AND $13::boolean AND page.priority_author), page.priority,COUNT(*) OVER ()
 		FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
 		LEFT JOIN posts source ON source.id=p.repost_of AND p.repost_kind='quick'
 		ORDER BY page.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC`
 
+var (
+	feedListSQL      = feedEligibleSQL + feedCollapsedPageSQL + feedSelectSQL
+	feedPlainListSQL = feedEligibleSQL + feedPlainPageSQL + feedSelectSQL
+)
+
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	params := r.URL.Query()
 	// Backwards-compatible default; clients using load-more request bounded pages.
 	limit := 100
-	if value := r.URL.Query().Get("limit"); value != "" {
+	if value := params.Get("limit"); value != "" {
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > 100 {
 			httpx.Error(w, http.StatusBadRequest, "invalid limit (1-100)")
@@ -149,20 +169,22 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	author := strings.TrimSpace(r.URL.Query().Get("author"))
+	author := strings.TrimSpace(params.Get("author"))
 	if len(author) > 64 {
 		httpx.Error(w, 400, "invalid author")
 		return
 	}
 	// Search the complete authorized feed, not just posts already fetched by a client.
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	query := strings.TrimSpace(params.Get("q"))
 	if utf8.RuneCountInString(query) > 120 {
 		httpx.Error(w, http.StatusBadRequest, "invalid search query (max 120 characters)")
 		return
 	}
 	// Treat LIKE metacharacters as literal input, not as user-supplied wildcards.
-	query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
-	scope := r.URL.Query().Get("scope")
+	if strings.ContainsAny(query, `\%_`) {
+		query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
+	}
+	scope := params.Get("scope")
 	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" && scope != "archived" {
 		httpx.Error(w, http.StatusBadRequest, "invalid scope")
 		return
@@ -171,7 +193,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		scope = "all"
 	}
 	var collectionID int64
-	if raw := r.URL.Query().Get("collection"); raw != "" {
+	if raw := params.Get("collection"); raw != "" {
 		var err error
 		collectionID, err = strconv.ParseInt(raw, 10, 64)
 		if err != nil || collectionID < 1 || scope != "saved" {
@@ -188,19 +210,19 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	media := r.URL.Query().Get("media")
-	if r.URL.Query().Has("media") && media != "video" {
+	media := params.Get("media")
+	if params.Has("media") && media != "video" {
 		httpx.Error(w, 400, "invalid media filter")
 		return
 	}
-	rawTopic := r.URL.Query().Get("topic")
+	rawTopic := params.Get("topic")
 	topicKey := normalizeTopic(rawTopic)
 	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
 		httpx.Error(w, 400, "invalid topic")
 		return
 	}
 	var communityID int64
-	if value := r.URL.Query().Get("communityId"); value != "" {
+	if value := params.Get("communityId"); value != "" {
 		var err error
 		communityID, err = strconv.ParseInt(value, 10, 64)
 		if err != nil || communityID < 1 {
@@ -208,13 +230,13 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	oldest := r.URL.Query().Get("order") == "oldest"
+	oldest := params.Get("order") == "oldest"
 	if oldest && communityID == 0 {
 		httpx.Error(w, 400, "oldest order requires a community")
 		return
 	}
 	var before int64
-	if value := r.URL.Query().Get("before"); value != "" {
+	if value := params.Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || n < 1 {
 			httpx.Error(w, http.StatusBadRequest, "invalid before cursor")
@@ -222,7 +244,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
-	ranked := r.URL.Query().Get("ranked") == "1"
+	ranked := params.Get("ranked") == "1"
 	var rankCursor rankedFeedCursor
 	queryLimit := limit
 	if ranked {
@@ -231,42 +253,53 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
-		rankCursor, err = parseRankedFeedCursor(r.URL.Query().Get("cursor"), time.Now())
+		rankCursor, err = parseRankedFeedCursor(params.Get("cursor"), time.Now())
 		if err != nil {
 			httpx.Error(w, 400, err.Error())
 			return
 		}
 		before = rankCursor.id
 		queryLimit++
-	} else if r.URL.Query().Get("cursor") != "" {
+	} else if params.Get("cursor") != "" {
 		httpx.Error(w, 400, "ranked cursor requires ranked=1")
 		return
 	}
 	// Only home timelines collapse quick reposts; searches, profiles, saved and
 	// explicit topic/community lists keep their individual post identities.
 	timeline := (scope == "all" || scope == "following") && author == "" && query == "" && communityID == 0 && topicKey == ""
-	rows, err := s.db.Query(r.Context(), feedListSQL, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline, collectionID, media)
+	listSQL := feedPlainListSQL
+	if timeline {
+		listSQL = feedListSQL
+	}
+	rows, err := s.db.Query(r.Context(), listSQL, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest, timeline, collectionID, media)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
 	}
 	defer rows.Close()
 
-	type feedRow struct {
-		post
-		originalID int64
-		priority   int
-	}
-	var entries []feedRow
+	var entries []feedPageRow
+	var first feedPageRow
+	var rowCount int
 	for rows.Next() {
-		var p post
-		var originalID int64
-		var priority int
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.Archived, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
+		entry := &first
+		if entries != nil {
+			entries = append(entries, feedPageRow{})
+			entry = &entries[len(entries)-1]
+		}
+		p := &entry.post
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &entry.originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.CommentsEnabled, &p.Archived, &p.Place, &p.RecommendationScore, &p.viewerFriend, &entry.priority, &rowCount) != nil {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}
-		entries = append(entries, feedRow{post: p, originalID: originalID, priority: priority})
+		if entries == nil {
+			if rowCount < 1 || rowCount > queryLimit {
+				httpx.Error(w, 500, "cannot decode feed")
+				return
+			}
+			entries = make([]feedPageRow, 0, rowCount)
+			entries = append(entries, first)
+		}
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
@@ -279,34 +312,38 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		nextCursor = (rankedFeedCursor{at: rankCursor.at, priority: last.priority, id: last.ID}).encode()
 		entries = entries[:limit]
 	}
-	posts := make([]post, 0, len(entries))
-	for _, entry := range entries {
-		p, originalID := entry.post, entry.originalID
-		if err := s.attachPostReactions(r.Context(), &p, claims.UserID); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
-			return
+	if err := s.attachPageReposts(r.Context(), entries, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
+		return
+	}
+	pagePosts := make([]*post, 0, len(entries))
+	for i := range entries {
+		if entries[i].originalID != 0 && entries[i].OriginalPost == nil {
+			continue
 		}
-		if r.URL.Query().Get("comments") == "preview" {
-			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
-				httpx.Error(w, 500, "cannot load comment preview")
-				return
-			}
-		} else {
-			p.Comments = s.comments(r, p.ID, claims.UserID)
-		}
-		p.Attachments = s.postAttachments(r.Context(), p.ID)
-		if err := s.attachRepost(r.Context(), &p, originalID, claims.UserID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
-			httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
-			return
-		}
-		if err := s.attachThreadParts(r.Context(), &p); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
-			return
-		}
-		posts = append(posts, p)
+		pagePosts = append(pagePosts, &entries[i].post)
+	}
+	if err := s.attachPagePostReactions(r.Context(), pagePosts, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
+		return
+	}
+	page := indexFeedPage(pagePosts)
+	if err := s.attachPageComments(r.Context(), page, claims.UserID, params.Get("comments") == "preview"); err != nil {
+		httpx.Error(w, 500, "cannot load comment preview")
+		return
+	}
+	s.attachPageAttachments(r.Context(), pagePosts, page.ids)
+	if err := s.attachPageThreadParts(r.Context(), page); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load thread")
+		return
+	}
+	if !ranked && (len(pagePosts) == 0 || pagePosts[0].RecommendationScore == nil) {
+		httpx.JSON(w, http.StatusOK, pagePosts)
+		return
+	}
+	posts := make([]post, 0, len(pagePosts))
+	for _, p := range pagePosts {
+		posts = append(posts, *p)
 	}
 	if ranked {
 		httpx.JSON(w, http.StatusOK, rankedFeedPage{Posts: rankFeedPage(posts, rankCursor.at), NextCursor: nextCursor})

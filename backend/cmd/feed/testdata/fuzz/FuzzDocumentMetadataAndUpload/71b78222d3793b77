@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xc30\xa9\xe6\x9d")
+string("0")
+byte('\a')

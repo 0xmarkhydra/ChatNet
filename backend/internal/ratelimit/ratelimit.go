@@ -22,7 +22,15 @@ func (l Limiter) Allow(ctx context.Context, scope, subject string, limit int64, 
 		subject = "unknown"
 	}
 
-	bucket := time.Now().Unix() / int64(window.Seconds())
+	now := time.Now()
+	seconds := int64(window / time.Second)
+	var bucket int64
+	if seconds == 0 {
+		// Positive subsecond windows cannot be divided into whole seconds.
+		bucket = now.UnixNano() / int64(window)
+	} else {
+		bucket = now.Unix() / seconds
+	}
 	key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
 
 	count, err := l.Redis.Incr(ctx, key).Result()

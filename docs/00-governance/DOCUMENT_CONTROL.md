@@ -1,128 +1,144 @@
 ---
 document_id: GOV-DOC-001
-title: Documentation Control and Policy
-version: 1.0.0
+title: Document Control
+version: 2.0.1
 status: Draft
-owner: ChatNet Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
-normative_basis: "ISO/IEC/IEEE 15289:2019"
+owner: Engineering Governance
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
+normative_basis: "ISO/IEC/IEEE 15289:2019; ISO/IEC/IEEE 12207:2026; IEEE 730-2026"
 ---
 
-# Documentation Control and Policy
+# Document Control
 
-## Tóm tắt
+## Summary
 
-Tài liệu chính thức có ID ổn định, owner, SHA nguồn và trạng thái riêng. Khi sửa hành vi trong tài liệu, phân biệt yêu cầu đã chốt, hành vi thấy trong source và bằng chứng chạy. Dùng [mẫu tài liệu](DOCUMENT_TEMPLATE.md) để tránh bỏ sót.
+Each controlled document has a stable ID, owner, source commit and status. Distinguish agreed requirements, observed source behavior and execution evidence. Each new feature must meet the documentation requirements in section 8 before passing the corresponding gate. Use the [document template](DOCUMENT_TEMPLATE.md).
 
-## 1. Purpose
+## 1. Scope and audience
 
-This document defines how ChatNet engineering documents are identified, authored, reviewed, maintained and retired. The structure is adapted from ISO/IEC/IEEE 15289 information-item concepts and the lifecycle and quality processes in ISO/IEC/IEEE 12207 and IEEE 730.
+This policy covers product requirements, architecture descriptions, interface contracts, backend and client design, security, quality assurance, operations, runbooks and ADRs under `docs/`. It also covers the root `README.md` when used as an entry point. Historical handoffs, test logs, issue descriptions and proposals do not establish requirements.
 
-This is a project documentation policy, not a reproduction of any copyrighted standard and not a certification statement.
+The audience includes all authors and reviewers, including automated agents.
 
-## 2. Scope
+The structure follows the information items in ISO/IEC/IEEE 15289, the lifecycle processes in ISO/IEC/IEEE 12207 and IEEE 730. This project policy neither reproduces those standards nor claims certification.
 
-The policy applies to product requirements, architecture descriptions, interface contracts, backend/client design, security, quality assurance, operations, runbooks and architecture decisions stored under docs/. It also applies to the root README.md where that file is used as the project entry point.
+## 2. Document identification
 
-It does not turn historical handoffs, test output, issue descriptions or proposals into normative requirements.
-
-## 3. Document identification
-
-Each canonical specification, policy, plan, runbook or decision MUST have a unique `document_id` and the following control metadata.
+Each specification, policy, plan, runbook or decision MUST include the following front matter.
 
 | Field | Meaning |
 |---|---|
-| document_id | Stable identifier, e.g. ARC-SYS-001 |
-| title | Human-readable title |
-| version | Document revision in MAJOR.MINOR.PATCH form |
-| status | Draft, In Review, Approved, Superseded or Archived |
-| owner | Responsible engineering discipline |
-| baseline_commit | Source commit used to establish implementation facts |
-| last_updated | Date of last content change |
-| normative_basis | Applicable standards and project policies |
+| `document_id` | Stable ID such as `ARC-SYS-001` |
+| `title` | Document title |
+| `version` | `MAJOR.MINOR.PATCH`. Increment MAJOR for rewrites or scope changes, MINOR for additions and PATCH for small corrections. |
+| `status` | Draft, In Review, Approved, Superseded, Archived |
+| `owner` | Accountable discipline |
+| `baseline_commit` | Source commit used to establish implementation facts |
+| `last_updated` | Date of the latest content change |
+| `normative_basis` | Applicable standards and policies from the [standards register](STANDARDS_REGISTER.md) |
 
-Use the following ID prefixes:
+Document ID prefixes
 
 | Prefix | Discipline |
 |---|---|
 | GOV | Governance and document control |
-| PRD / REQ / UC | Product, requirements and use cases |
+| PRD / REQ / UC / BA | Product, requirements, use cases and business analysis |
 | ARC / ADR | Architecture and decisions |
-| API / EVT | HTTP APIs and asynchronous events |
+| API / EVT | HTTP APIs, data contracts and asynchronous events |
 | BE / DB | Backend and data |
 | WEB / DESK / MOB / UX | Client platforms and user experience |
 | SEC / PRIV | Security and privacy |
 | QA / TC / VV | Quality, test cases and V&V |
-| OPS / REL | Operations and release |
+| OPS / REL | Operations and releases |
 
-IDs are stable across renames. Do not reuse an ID after a document is retired.
+Keep IDs stable across file renames. Never reuse retired IDs.
 
-### 3.1 Navigation, machine-readable contracts and retained records
+### 2.1 Exceptions
 
-| File class | Control rule |
+| File type | Rule |
 |---|---|
-| Root README and navigation-only `README.md` files | No individual document ID or YAML header required. Link to the governing portal, controlled document or historical register. The portal identifies the documentation set, draft status and inherited source baseline. A README that becomes a canonical specification or runbook follows the full metadata rule. |
-| Machine-readable OpenAPI and AsyncAPI files | Use the format's native `info` fields and `x-source-baseline`. The [contract governance document](../03-interfaces/CONTRACT_GOVERNANCE.md) controls ownership, scope and approval. |
-| Archived evidence and legacy handoffs | Preserve original content and provenance. Use the [legacy register](LEGACY_DOCUMENT_REGISTER.md) for classification and any successor. |
-| Existing repository-wide engineering policy and specialist guidance outside the numbered collection | Keep their original control format. If incorporated into the canonical collection, assign full metadata to the numbered successor and identify the relationship in the legacy register. |
+| Navigation-only `README.md` | Front matter is optional. Link to controlled documents. |
+| OpenAPI, AsyncAPI | Use the format’s `info` and `x-source-baseline` fields. [CONTRACT_GOVERNANCE](../03-interfaces/CONTRACT_GOVERNANCE.md) defines ownership and scope. |
+| Archives and historical handoffs | Preserve content. Classify records in the [legacy document register](LEGACY_DOCUMENT_REGISTER.md). |
+| Engineering guidance under `docs/engineering/` | Retain the original format. When incorporating guidance into the numbered collection, add complete front matter to the successor and record the relationship in the legacy register. |
 
-## 4. Status vocabulary
+<a id="3-trạng-thái"></a>
 
-| Status | Definition |
+## 3. Status
+
+| Document status | Meaning |
 |---|---|
-| Draft | Authored but not approved as the project source of truth |
-| In Review | Submitted for technical/product review |
-| Approved | Explicitly approved by the accountable owner |
-| Superseded | Replaced by a named successor; retained for history |
-| Archived | Historical record retained without active normative force |
+| Draft | Written and awaiting approval as an authoritative source |
+| In Review | Submitted for review |
+| Approved | Explicit owner approval with name and date in the [approval register](APPROVAL_REGISTER.md) |
+| Superseded | Replaced by a named successor |
+| Archived | Retained for historical reference only |
 
-Implementation status MUST be recorded separately from document status. Use Implemented, Partially Implemented, Experimental/Pilot, Proposed, Blocked, Not Implemented, Tested, Deployed and Production Ready only where source or execution evidence supports the claim.
+Authors MUST record implementation status separately from document status. Use Implemented, Partially Implemented, Experimental/Pilot, Proposed, Blocked, Not Implemented, Tested, Deployed or Production Ready only with source or execution evidence.
 
-## 5. Normative language
+## 4. Normative language
 
-Uppercase MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, MAY and OPTIONAL are used in the RFC 2119 / RFC 8174 sense only when written in uppercase. A recommendation is not an implemented control.
+Uppercase MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, MAY and OPTIONAL carry the meanings defined in RFC 2119 and RFC 8174. Recommendations alone do not establish implementation.
 
-Each requirement MUST be:
-- uniquely identified;
-- singular and testable;
-- traceable to one or more design/code/test artefacts;
-- assigned a priority and verification method;
-- marked with its source or decision authority.
+Each requirement MUST have a unique ID, express one testable obligation, trace to design, code or tests, specify priority and verification method, and identify its source or decision authority.
 
-## 6. Authoring and review rules
+## 5. Writing and review rules
 
-1. Write Vietnamese explanatory prose where it improves team comprehension; preserve English identifiers, protocol names, source symbols and standards titles.
-2. Prefer one discipline and one primary purpose per file. Split documents when they serve materially different audiences or change at different rates.
-3. Use relative links within the repository and stable source paths. Avoid machine-specific absolute paths except in local-development instructions.
-4. Distinguish verified implementation facts, product decisions, proposals, assumptions and open questions.
-5. Cite exact source files and symbols for implementation claims. Cite test names and evidence for verification claims.
-6. Never place credentials, API keys, access tokens, production user data or unredacted logs in documentation.
-7. Do not claim a security property from a design intention alone. Document limitations and residual risks.
-8. Keep historical handoffs immutable where they are evidence of past work. Register their current successor instead of silently rewriting their historical result.
+1. Write in English; keep identifiers verbatim. Preserve protocol names, source symbols and standard names.
+2. Give each file one discipline and one primary purpose. Split files when audiences or update frequencies differ.
+3. Use a consistent structure with Summary, 1. Scope and audience, subject sections, Verification and limitations, and Change history.
+4. Use relative repository links and stable source paths. Avoid machine-specific absolute paths except in local setup instructions.
+5. Distinguish verified facts, product decisions, proposals, assumptions and open questions.
+6. Implementation claims MUST cite `file:line` or a symbol at the baseline. Test claims MUST identify the test and its evidence.
+7. Exclude keys, tokens, real user data and unsanitized logs.
+8. Design intent alone cannot establish security properties. Record limitations and residual risks.
+9. Never invent measurements. Use NOT RUN or TBD for missing measurements.
+10. Preserve old handoffs as evidence. Document successors without changing historical results.
 
-## 7. Change control
+## 6. Change control
 
-A document change SHOULD identify:
-- reason for change;
-- affected requirement/architecture/API/test IDs;
-- source commit or issue/decision;
-- compatibility and migration implications;
-- reviewer and approval status.
+Each documentation change SHOULD record its rationale, affected requirement, architecture, API and test IDs, source commit or decision, compatibility and migration effects, reviewer and review status.
 
-Changes that alter product behavior, security policy, API compatibility, financial rules or production operations require the relevant owner decision. Documentation alone does not authorize implementation, deployment, data deletion or financial activity.
+Changes to product behavior, security policy, API compatibility, financial rules or production operations require a decision by the responsible owner. Documentation alone grants no authority to implement, deploy, delete data or perform financial operations.
 
-## 8. Review checklist
+Follow [BASELINE_AND_CHANGE_CONTROL](BASELINE_AND_CHANGE_CONTROL.md) when changing the baseline.
 
-- [ ] Document ID and metadata are present, or the file meets a documented exception in §3.1.
-- [ ] Scope, audience and status are explicit.
-- [ ] Facts are grounded in the stated source baseline.
-- [ ] Proposed and implemented behavior are clearly separated.
-- [ ] Normative requirements are testable and traceable.
-- [ ] Links and references resolve.
-- [ ] Security-sensitive values and personal data are absent.
-- [ ] Reviewer and approval state are recorded.
+## 7. Review checklist
 
-## Lịch sử thay đổi
+- [ ] The document includes an ID and front matter or qualifies under section 2.1.
+- [ ] Scope, audience and status are clear.
+- [ ] Facts cite `file:line` at the stated baseline.
+- [ ] Proposals are distinct from implemented behavior.
+- [ ] Requirements are testable and traceable.
+- [ ] Links work.
+- [ ] No sensitive values or personal data appear.
+- [ ] The reviewer and review status are recorded.
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+<a id="8-tài-liệu-bắt-buộc-theo-giai-đoạn-phát-triển"></a>
+
+## 8. Required documents by development stage
+
+Apply these requirements to every new feature or behavior change. A stage is complete only when all required documents exist and the gate passes.
+
+| Stage (ISO/IEC/IEEE 12207) | Documents to create or update | Gate |
+|---|---|---|
+| Concept and needs | Entry in [FEATURE_STATUS_REGISTER](../01-product/FEATURE_STATUS_REGISTER.md). Proposal under `docs/proposals/` for product scope changes. | Owner agrees to scope |
+| Requirements analysis | REQ/NFR in the [SRS](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md). Record actors, rules, data lifecycle and visibility in [domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md). Add use cases for new flows and mobile designs in `docs/design/ChatNet-Mobile.figcraft`. | Each requirement has an ID, priority and acceptance criteria |
+| Architecture design | Classify data as Has/Object/State/Sync under the [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). Record architectural decisions in ADRs. Update [THREAT_MODEL](../06-security/THREAT_MODEL.md) when trust boundaries change. | Architecture review |
+| Detailed design | OpenAPI for new routes. AsyncAPI and the [realtime catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) for new events. Migrations, indexes and [database schema](../04-backend/DATABASE_SCHEMA.md) updates. Error codes in [ERROR_CATALOG](../03-interfaces/ERROR_CATALOG.md). | Contract review before coding |
+| Implementation | Follow `FRONTEND_STANDARDS`, `FLUTTER_STRUCTURE` and the data contract standard. Support vi, en, zh, ja and ko. Update domain documentation in `04-backend` or `05-clients`. | CSS, i18n, mobile policy, lint and unit tests |
+| Testing and V&V | Cases in [ACCEPTANCE_CASES](../07-quality/ACCEPTANCE_CASES.md). Entries in [TRACEABILITY_MATRIX](../07-quality/TRACEABILITY_MATRIX.md). Shared Go/TS/Dart envelope fixtures. Before and after measurements for performance changes. | PASS/FAIL/NOT RUN with evidence using the [record template](DOCUMENT_TEMPLATE.md#mẫu-biên-bản) |
+| Release | Release notes, feature flags, rollback and monitoring metrics under [RELEASE_MANAGEMENT](../08-operations/RELEASE_MANAGEMENT.md). | Owner decides on merging to `main` and deployment |
+| Maintenance and retirement | Plan for retiring old routes and specify support periods for older clients under [MAINTENANCE_AND_RETIREMENT](../08-operations/MAINTENANCE_AND_RETIREMENT.md). | Evidence that all clients migrated and rollback is available |
+
+## 9. Verification and limitations
+
+Check front matter by searching for `baseline_commit` and `document_id` under `docs/`. CI does not yet enforce this policy automatically.
+
+## Change history
+
+- 2.0.1 (2026-12-30) — Translated the policy into English and adopted English for project documentation.
+
+- 2.0.0 (2026-12-30) — Rewrote the policy in Vietnamese. Added the BA prefix, rules against fabricated measurements, a common section structure and section 8 on required documents by stage.
+- 1.0.0 (2026-11-19) — Standardized the content and verified the baseline.

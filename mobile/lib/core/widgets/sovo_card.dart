@@ -94,6 +94,7 @@ class SovoRow extends StatelessWidget {
     this.color = SovoTileColors.blue,
     this.leading,
     this.subtitle = '',
+    this.subtitleMaxLines = 2,
     this.value = '',
     this.trailing,
     this.titleColor,
@@ -105,6 +106,9 @@ class SovoRow extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String subtitle;
+
+  /// Null shows the whole subtitle.
+  final int? subtitleMaxLines;
 
   /// Short current value before the chevron.
   final String value;
@@ -151,8 +155,10 @@ class SovoRow extends StatelessWidget {
                         if (subtitle.isNotEmpty)
                           Text(
                             subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: subtitleMaxLines,
+                            overflow: subtitleMaxLines == null
+                                ? null
+                                : TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: SocoTokens.caption,
                               color: sovo.text2,

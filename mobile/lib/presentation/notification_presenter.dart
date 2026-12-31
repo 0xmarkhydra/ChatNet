@@ -22,6 +22,10 @@ class MobileNotification {
   bool get serverRead => kind == 'mention' && data['readAt'] != null;
 }
 
+/// The server sends these as a system notice, not from a real account.
+bool isModerationNotice(Json mention) =>
+    mention['kind']?.toString().startsWith('moderation_') ?? false;
+
 List<MobileNotification> buildMobileNotifications({
   required Iterable<Json> requests,
   required Iterable<Json> conversations,
@@ -70,12 +74,12 @@ List<MobileNotification> buildMobileNotifications({
         MobileNotification(
           key: 'mention:${mention['id']}',
           kind: 'mention',
-          title: '${mention['kind']}'.startsWith('moderation_')
-              ? label('notifications.moderationTitle', 'Kiểm duyệt nội dung')
+          title: isModerationNotice(mention)
+              ? label('notifications.moderationTitle', 'Kiểm duyệt')
               : mention['authorDisplayName']?.toString() ??
                     mention['author']?.toString() ??
                     '',
-          subtitle: switch (mention['kind']?.toString()) {
+          subtitle: switch (mention['kind']?.toString() ?? 'mention') {
             'repost' => label(
               'notifications.repostSubtitle',
               'đã đăng lại bài viết của bạn',
@@ -110,21 +114,29 @@ List<MobileNotification> buildMobileNotifications({
               'notifications.followSubtitle',
               'đã bắt đầu theo dõi bạn',
             ),
+            'event_reminder' => label(
+              'notifications.eventReminderSubtitle',
+              'Sự kiện sắp bắt đầu',
+            ),
+            'event_changed' => label(
+              'notifications.eventChangedSubtitle',
+              'Sự kiện đã đổi lịch hoặc địa điểm',
+            ),
+            'event_cancelled' => label(
+              'notifications.eventCancelledSubtitle',
+              'Sự kiện đã bị hủy',
+            ),
             'travel_invite' => label(
-              'notifications.tripInviteSubtitle',
-              'đã mời bạn vào một chuyến đi',
+              'notifications.travelInviteSubtitle',
+              'đã mời bạn vào chuyến đi',
             ),
             'travel_accepted' => label(
-              'notifications.tripAcceptedSubtitle',
-              'đã tham gia chuyến đi của bạn',
+              'notifications.travelAcceptedSubtitle',
+              'đã nhận lời mời chuyến đi',
             ),
             'travel_stage_changed' => label(
-              'notifications.tripChangedSubtitle',
-              'đã cập nhật lịch trình chuyến đi',
-            ),
-            'order_status' => label(
-              'notifications.orderSubtitle',
-              'có cập nhật mới về đơn hàng',
+              'notifications.travelStageSubtitle',
+              'vừa sửa lịch trình chuyến đi',
             ),
             'moderation_removed' => label(
               'notifications.moderationRemovedSubtitle',
@@ -136,9 +148,35 @@ List<MobileNotification> buildMobileNotifications({
             ),
             'moderation_kept' => label(
               'notifications.moderationKeptSubtitle',
-              'Khiếu nại không được chấp nhận, nội dung vẫn bị gỡ',
+              'Nội dung của bạn vẫn bị gỡ sau khi xem lại',
             ),
-            null || 'mention' => label(
+            'order_status' => switch (mention['orderStatus']?.toString()) {
+              'pending_confirmation' => label(
+                'notifications.orderPendingSubtitle',
+                'Bạn có đơn hàng mới',
+              ),
+              'confirmed' => label(
+                'notifications.orderConfirmedSubtitle',
+                'Đơn hàng đã được xác nhận',
+              ),
+              'shipping' => label(
+                'notifications.orderShippingSubtitle',
+                'Đơn hàng đang giao',
+              ),
+              'received' => label(
+                'notifications.orderReceivedSubtitle',
+                'Đơn hàng đã hoàn tất',
+              ),
+              'cancelled' => label(
+                'notifications.orderCancelledSubtitle',
+                'Đơn hàng đã bị hủy',
+              ),
+              _ => label(
+                'notifications.genericSubtitle',
+                'Bạn có thông báo mới',
+              ),
+            },
+            'mention' => label(
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',
             ),
@@ -146,7 +184,7 @@ List<MobileNotification> buildMobileNotifications({
               'notifications.eventSubtitle',
               'có cập nhật mới về sự kiện',
             ),
-            _ => label('notifications.updateSubtitle', 'có cập nhật mới'),
+            _ => label('notifications.genericSubtitle', 'Bạn có thông báo mới'),
           },
           date: mention['createdAt']?.toString() ?? '',
           data: mention,

@@ -71,6 +71,13 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 	}
 	// Isolated fixture coordinates far from populated test locations.
 	closest := insert(1, "public", `{"latitude":-78.001,"longitude":30}`)
+	var myRepost int64
+	if err := db.QueryRow(ctx, `INSERT INTO posts(user_id,content,visibility,repost_of,repost_kind) VALUES($1,'','public',$2,'quick') RETURNING id`, ids[0], closest).Scan(&myRepost); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility,repost_of,repost_kind) VALUES($1,'blocked quote','public',$2,'quote')`, ids[2], closest); err != nil {
+		t.Fatal(err)
+	}
 	tie := insert(1, "public", `{"latitude":-78.001,"longitude":30}`)
 	farther := insert(1, "public", `{"latitude":-78.02,"longitude":30}`)
 	withinTen := insert(1, "public", `{"latitude":-78.06,"longitude":30}`)
@@ -115,6 +122,9 @@ func TestNearbyPostsDistancePrivacyIntegration(t *testing.T) {
 	}
 	if page[0].CreatedAt.IsZero() || page[0].CommentCount == nil || page[0].Comments == nil {
 		t.Fatalf("nearby post missing normal feed fields: %+v", page[0])
+	}
+	if page[1].RepostCount != 1 || page[1].MyRepostID != myRepost {
+		t.Fatalf("nearby repost counts leaked blocked author or lost own repost: %+v", page[1])
 	}
 	page, next = find(5, next)
 	if len(page) != 1 || page[0].ID != farther || next != nil {

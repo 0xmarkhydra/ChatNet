@@ -24,7 +24,7 @@ func parseStoryReferenceIDs(raw string) ([]int64, bool) {
 		part, rest, _ := strings.Cut(raw, ",")
 		raw = rest
 		id, err := strconv.ParseInt(part, 10, 64)
-		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != part {
+		if err != nil || id <= 0 || part[0] < '1' || part[0] > '9' {
 			return nil, false
 		}
 		if !seen[id] {

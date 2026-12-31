@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createUiTranslator } from '@/shared/i18n/locale'
 import { buildNotificationItems, countUnreadNotificationItems, countUnreadNotificationSources, filterNotificationItems, groupNotificationItems, type NotificationItem } from './notification-items'
 
 const items: NotificationItem[] = [
@@ -36,6 +37,43 @@ describe('activity notifications', () => {
     expect(days).toHaveLength(2)
     expect(days[0].groups.map(g => g.length)).toEqual([2, 1, 1, 1])
     expect(days[0].groups[0].map(g => g.key)).toEqual(['mention:1', 'mention:2'])
+  })
+})
+
+describe('notices that are not about a post', () => {
+  const base = { postId: 0, author: 'an', authorDisplayName: 'An', createdAt: '2026-12-04T12:00:00Z' }
+  const kinds = [
+    ['follow', 'follow'], ['event_reminder', 'eventReminder'], ['event_changed', 'eventChanged'],
+    ['event_cancelled', 'eventCancelled'], ['travel_invite', 'travelInvite'], ['travel_accepted', 'travelAccepted'],
+    ['travel_stage_changed', 'travelStage'], ['moderation_removed', 'moderationRemoved'],
+    ['moderation_restored', 'moderationRestored'], ['moderation_kept', 'moderationKept'],
+    ['safety_help', 'safetyHelp'], ['safety_safe', 'safetySafe'], ['something_new', 'generic'],
+  ] as const
+  const orders = [
+    ['pending_confirmation', 'orderPending'], ['confirmed', 'orderConfirmed'], ['shipping', 'orderShipping'],
+    ['received', 'orderReceived'], ['cancelled', 'orderCancelled'], ['refunded', 'generic'],
+  ] as const
+
+  it.each(['vi', 'en', 'zh', 'ja', 'ko'] as const)('has its own sentence in %s, never the tag one', locale => {
+    const t = createUiTranslator(locale)
+    const list = buildNotificationItems([], [], [
+      ...kinds.map(([kind], id) => ({ ...base, id: 100 - id, kind })),
+      ...orders.map(([orderStatus], id) => ({ ...base, id: 50 - id, kind: 'order_status', orderStatus })),
+    ], t)
+    expect(list.map(item => item.subtitle)).toEqual(
+      [...kinds, ...orders].map(([, key]) => t(`notifications.${key}Subtitle`)))
+    expect(list.map(item => item.subtitle)).not.toContain(t('notifications.mentionSubtitle'))
+    expect(filterNotificationItems(list, 'mentions', '')).toEqual([])
+    const system = list.filter(item => item.mention?.kind?.startsWith('moderation_'))
+    expect(system.map(item => [item.name, item.username])).toEqual(Array(3).fill([t('notifications.moderationTitle'), undefined]))
+  })
+
+  it('keeps separate events, trips, orders and followers apart', () => {
+    const list = buildNotificationItems([], [], [
+      { ...base, id: 1, kind: 'event_changed', eventId: 1 }, { ...base, id: 2, kind: 'event_changed', eventId: 2 },
+      { ...base, id: 3, kind: 'event_changed', eventId: 2 }, { ...base, id: 4, kind: 'follow' }, { ...base, id: 5, kind: 'follow' },
+    ])
+    expect(groupNotificationItems(list)[0].groups.map(group => group.map(item => item.mention!.id))).toEqual([[1], [2, 3], [4], [5]])
   })
 })
 

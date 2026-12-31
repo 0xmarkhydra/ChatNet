@@ -17,6 +17,18 @@ type Options = {
   setNotice: Notice
 }
 
+/** The marketplace lists only orders the viewer bought; a seller has no page for the order. */
+async function isOwnPurchase(apiFetch: ApiRequest, orderId: number) {
+  try {
+    const response = await apiFetch(`/api/marketplace/orders?before=${orderId + 1}&limit=1`, { cache: 'no-store' })
+    if (!response.ok) return true
+    const { orders } = await response.json() as { orders: { id: number }[] }
+    return orders.some(order => order.id === orderId)
+  } catch {
+    return true // The orders page reports its own load error and offers a retry.
+  }
+}
+
 /** Loads mention targets before navigation, discarding stale responses on account switch. */
 export function createOpenMentionPost({
   isCurrentMentionVisit, apiFetch, setPosts, setFeedCommunitiesOpen,
@@ -25,8 +37,15 @@ export function createOpenMentionPost({
   async function openMentionPost(mention: PostMentionNotification) {
     if (!isCurrentMentionVisit()) return;
     if (mention.kind?.startsWith('travel_')) {
-      setTab("travel");
-      navigate("/travel?tab=trips");
+      setTab('travel');
+      navigate('/travel?tab=trips');
+      void readPostMention(mention.id);
+      return;
+    }
+    if (mention.kind === 'order_status') {
+      const purchase = await isOwnPurchase(apiFetch, mention.orderId ?? 0);
+      if (!isCurrentMentionVisit()) return;
+      if (purchase) navigate('/marketplace?view=orders');
       void readPostMention(mention.id);
       return;
     }

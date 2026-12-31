@@ -18,6 +18,11 @@ class _TransactionBrowseFixture extends Api {
     return switch ((method, path)) {
       ('GET', '/api/marketplace/products') => {'products': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
+      (
+        'GET',
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
+      ) =>
+        {'orders': const []},
       ('GET', '/api/marketplace/cart') => {
         'items': [
           {
@@ -125,7 +130,7 @@ void main() {
           );
         }
         expect(find.text('32.000đ'), findsWidgets);
-        expect(api.calls.length, 4);
+        expect(api.calls.length, 5);
         expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
       });
     }
@@ -230,7 +235,7 @@ void main() {
         'quantity' => find.byIcon(LucideIcons.plus),
         'order' => find.byKey(const ValueKey('market-checkout-9')),
         'draft' => find.byKey(const ValueKey('sell-create-draft')),
-        'publish' => find.widgetWithText(FilledButton, 'Đăng bán'),
+        'publish' => find.widgetWithText(TextButton, 'Đăng bán'),
         _ => find.widgetWithText(TextButton, 'Nhắn shop'),
       };
       if (section == MarketSection.sell) {

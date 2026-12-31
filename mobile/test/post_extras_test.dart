@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/utils/post_extras.dart';
@@ -55,12 +56,12 @@ void main() {
     );
   });
 
-  for (final (locale, companion) in [
-    ('vi', 'Đang tìm bạn đồng hành'),
-    ('en', 'Looking for travel companions'),
-    ('zh', '正在寻找旅伴'),
-    ('ja', '旅の仲間を募集中'),
-    ('ko', '동행을 찾는 중'),
+  for (final (locale, companion, start) in [
+    ('vi', 'Đang tìm bạn đồng hành', '31/1/2099'),
+    ('en', 'Looking for travel companions', '1/31/2099'),
+    ('zh', '正在寻找旅伴', '2099/1/31'),
+    ('ja', '旅の仲間を募集中', '2099/1/31'),
+    ('ko', '동행을 찾는 중', '2099. 1. 31.'),
   ]) {
     testWidgets('extras render in $locale at 320 wide, dark', (tester) async {
       tester.view.physicalSize = const Size(320, 800);
@@ -69,13 +70,16 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(),
+          locale: Locale(locale),
+          supportedLocales: [Locale(locale)],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: UiTranslations(
             locale: locale,
             messages: const {},
             child: const Scaffold(
               body: PostExtrasView(
                 content:
-                    '🧳 Chuyến đi · Huế · 2099-01-01–2099-01-02 · 🤝\n'
+                    '🧳 Chuyến đi · Huế · 2099-01-31–2099-02-01 · 🤝\n'
                     '⭐ 4/5\n💡 Ghé sớm',
               ),
             ),
@@ -83,6 +87,7 @@ void main() {
         ),
       );
       expect(find.text(companion), findsOneWidget);
+      expect(find.textContaining('$start – '), findsOneWidget);
       expect(find.byKey(const ValueKey('post-rating')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-tip')), findsOneWidget);
       expect(find.textContaining('feed.'), findsNothing);

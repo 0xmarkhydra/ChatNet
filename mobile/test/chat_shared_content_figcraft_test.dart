@@ -618,7 +618,7 @@ void main() {
         find.descendant(
           of: row,
           matching: find.text(
-            index < 3 ? '1.6 KB · fixture.invalid' : 'fixture.invalid',
+            index < 3 ? '1,6 KB · fixture.invalid' : 'fixture.invalid',
           ),
         ),
         findsOneWidget,

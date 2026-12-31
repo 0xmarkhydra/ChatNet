@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\U000a2680\xf0\xcd00")
+byte(' ')
+byte('\x01')

@@ -18,10 +18,10 @@ import 'presentation/mobile_scroll_chrome.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'features/interpretation/presentation/interpretation_shortcut.dart';
 import 'presentation/soco_bottom_navigation.dart';
+import 'core/widgets/sky_app_bar.dart';
 import 'core/widgets/soco_nav_clearance.dart';
 
 import 'api.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
 import 'localization.dart';
@@ -321,6 +321,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final reselectedChat = destination == SocoTab.chat && tab == SocoTab.chat;
     // IA-007: light selection feedback when the destination changes.
     if (destination != tab) unawaited(HapticFeedback.selectionClick());
+    // People may have been blocked or renamed on another tab.
+    if (destination == SocoTab.chat && tab != SocoTab.chat) {
+      ref.invalidate(frequentContactsProvider);
+    }
     ref.read(mobileShellProvider.notifier).select(destination);
     setState(() {
       _mobileSearchOpen = false;
@@ -524,6 +528,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ref
                     .read(mobileShellProvider.notifier)
                     .setConversationOpen(value);
+                // Leaving a chat can change who the user writes to most.
+                if (!value) ref.invalidate(frequentContactsProvider);
                 if (tab == SocoTab.chat && value && _mobileSearchOpen) {
                   _closeMobileSearch();
                 }
@@ -601,8 +607,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
-            sectionRequest: _marketSection,
-            sectionRequestId: _marketRequest,
+            headerBuilder: compact ? _marketHeader : null,
+            onBack: () => _handleShellBack(compact),
           ),
         ),
         _cachedScreen(
@@ -682,40 +688,17 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  MarketSection _marketSection = MarketSection.products;
-  int _marketRequest = 0;
+  Widget _marketHeader(SkyAppBar header) =>
+      _headerSlot(height: header.preferredSize.height, child: header);
 
-  void _openMarketSection(MarketSection value) => setState(() {
-    _marketSection = value;
-    _marketRequest++;
-  });
-
-  // PWA: one shared toolbar on all five primary tabs.
-  bool get _showsHeader => true;
-
-  // Keep existing values for both the light UI and legacy filtered routes.
-  Color _shellColor(Color light, Color dark) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
-
-  Widget _header(bool compact) {
-    if (compact) {
-      return MobilePageHeader(
-        title: tr(context, 'explore.marketTitle'),
-        expandedSearch: _mobileSearchOpen ? _expandedHeaderSearch() : null,
-        actions: _marketHeaderActions(),
-      );
-    }
+  Widget _wideHeader() {
     return Container(
       key: const ValueKey('web-appbar'),
       height: 76,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: _shellColor(Colors.white, SocoDarkColors.surface),
-        border: Border(
-          bottom: BorderSide(
-            color: _shellColor(const Color(0xFFE9EDF5), SocoDarkColors.line),
-          ),
-        ),
+        color: context.sovo.surface,
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Row(
         children: [
@@ -896,7 +879,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
     body: !_showsInboxStories
         ? null
         : Center(
-            child: InboxStoriesStrip(onOpen: () => _select(SocoTab.feed.index)),
+            child: InboxStoriesStrip(
+              onOpen: () => _select(SocoTab.feed.index),
+              onOpenChat: _openChat,
+            ),
           ),
     search: MobileHeaderSearchPrompt(
       key: const ValueKey('header-search-open'),
@@ -959,27 +945,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  List<Widget> _marketHeaderActions() => [
-    IconButton(
-      key: const ValueKey('market-header-cart'),
-      tooltip: tr(context, 'market.cart'),
-      onPressed: () => _openMarketSection(MarketSection.cart),
-      icon: const AppIcon(LucideIcons.shoppingCart, size: SocoTokens.iconMd),
-    ),
-    IconButton(
-      key: const ValueKey('market-header-sell'),
-      tooltip: tr(context, 'market.sell'),
-      style: MobilePageHeader.actionStyle(context, primary: true),
-      onPressed: () => _openMarketSection(MarketSection.sell),
-      icon: const AppIcon(LucideIcons.plus, size: SocoTokens.iconMd),
-    ),
-  ];
-
   List<Widget> _headerActions() {
     final style = IconButton.styleFrom(
-      foregroundColor: socoBlue,
+      foregroundColor: context.sovo.primary,
       backgroundColor: Colors.transparent,
-      hoverColor: socoSoftBlue,
+      hoverColor: context.sovo.primarySoft,
       minimumSize: const Size.square(44),
       maximumSize: const Size.square(44),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1208,13 +1178,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     // The phone nav paints its surface into the display insets.
                     clipBehavior: framed ? Clip.antiAlias : Clip.none,
                     decoration: BoxDecoration(
-                      color: compact
-                          ? context.sovo.bg
-                          : _shellColor(Colors.white, SocoDarkColors.surface),
+                      color: compact ? context.sovo.bg : context.sovo.surface,
                       border: framed
-                          ? Border.all(
-                              color: _shellColor(socoLine, SocoDarkColors.line),
-                            )
+                          ? Border.all(color: context.sovo.line)
                           : null,
                       borderRadius: framed
                           ? BorderRadius.circular(22)
@@ -1233,12 +1199,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
                       children: [
                         Column(
                           children: [
-                            if (_showsHeader &&
-                                (!compact || tab == SocoTab.market))
+                            if (!compact)
                               _headerSlot(
                                 height: headerHeight,
                                 compact: compact,
-                                child: _header(compact),
+                                child: _wideHeader(),
                               ),
                             Expanded(
                               child: NotificationListener<ScrollNotification>(
@@ -1348,14 +1313,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                     end: Alignment.bottomCenter,
                                     stops: const [0, 0.55],
                                     colors: [
-                                      _shellColor(
-                                        Colors.white,
-                                        SocoDarkColors.surface,
-                                      ).withValues(alpha: 0),
-                                      _shellColor(
-                                        Colors.white,
-                                        SocoDarkColors.surface,
-                                      ),
+                                      context.sovo.surface.withValues(alpha: 0),
+                                      context.sovo.surface,
                                     ],
                                   ),
                                 ),

@@ -31,6 +31,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
   Json? selected;
   bool loading = true, more = false, failed = false;
   int revision = 0;
+  Object? accountId;
   int offset = 0;
   bool topicsMore = false;
 
@@ -50,6 +51,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
   }
 
   void _reset() {
+    accountId = widget.api.user['id'];
     revision++;
     started = false;
     final name = widget.initialTopic;
@@ -160,7 +162,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
         oldWidget.initialTopic != widget.initialTopic ||
         oldWidget.api != widget.api ||
         oldWidget.preview != widget.preview ||
-        oldWidget.api.user['id'] != widget.api.user['id']) {
+        accountId != widget.api.user['id']) {
       _reset();
     } else if (widget.enabled && !started) {
       _load();
@@ -171,6 +173,9 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
     if (!widget.enabled || (append && loading)) return;
     started = true;
     final current = ++revision;
+    final account = widget.api.user['id'];
+    bool active() =>
+        mounted && current == revision && widget.api.user['id'] == account;
     final topic = selected;
     if (!append && topic != null) _metadata(topic['key'].toString());
     final requestedOffset = append ? offset : 0;
@@ -197,7 +202,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       final response = await widget.api.request('GET', url);
       final page = topic == null ? object(response) : null;
       final result = objects(page == null ? response : page['items']);
-      if (!mounted || current != revision) return;
+      if (!active()) return;
       final nextOffset = page?['nextOffset'];
       final hasMoreTopics = page?['hasMore'] == true;
       if (hasMoreTopics &&
@@ -224,14 +229,14 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
         }
       });
     } catch (_) {
-      if (mounted && current == revision) {
+      if (active()) {
         setState(() {
           failed = true;
           failedAppend = append;
         });
       }
     } finally {
-      if (mounted && current == revision) setState(() => loading = false);
+      if (active()) setState(() => loading = false);
     }
   }
 

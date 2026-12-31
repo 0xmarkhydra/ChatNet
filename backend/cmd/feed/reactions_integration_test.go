@@ -22,7 +22,11 @@ func TestPostReactionsLocalIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, reactionsTestDSN())
+	cfg, err := disposableFeedReactionDBConfig(os.Getenv("CHATNET_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatalf("CHATNET_TEST_DATABASE_URL: %v", err)
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,11 +134,45 @@ func TestPostReactionsLocalIntegration(t *testing.T) {
 	call(1, "reactions", "❤️", 404)
 }
 
-// reactionsTestDSN prefers the disposable CI database and falls back to the
-// docker-compose database for local runs.
-func reactionsTestDSN() string {
-	if v := strings.TrimSpace(os.Getenv("CHATNET_TEST_DATABASE_URL")); v != "" {
-		return v
+// CI creates chatnet_it; local opt-in runs must name a disposable test DB.
+func disposableFeedReactionDBConfig(dsn string) (*pgxpool.Config, error) {
+	if strings.TrimSpace(dsn) == "" {
+		return nil, fmt.Errorf("an explicit disposable database URL is required")
 	}
-	return "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("invalid test database URL")
+	}
+	name := cfg.ConnConfig.Database
+	if name != "chatnet_it" && !(strings.HasPrefix(name, "test_") && len(name) > len("test_")) {
+		return nil, fmt.Errorf("database must be chatnet_it or test_*")
+	}
+	return cfg, nil
+}
+
+func TestDisposableFeedReactionDBConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name, dsn string
+		valid     bool
+	}{
+		{"isolated", "postgres://fixture@127.0.0.1/test_d?sslmode=disable", true},
+		{"CI", "postgres://fixture@127.0.0.1/chatnet_it?sslmode=disable", true},
+		{"keyword", "host=127.0.0.1 user=fixture dbname=test_d sslmode=disable", true},
+		{"development", "postgres://fixture@127.0.0.1/chatnet", false},
+		{"default", "postgres://fixture@127.0.0.1/postgres", false},
+		{"emptyPrefix", "postgres://fixture@127.0.0.1/test_", false},
+		{"unrelatedCI", "postgres://fixture@127.0.0.1/chatnet_it_backup", false},
+		{"absent", "", false},
+		{"invalid", "postgres://fixture:fixture-only-secret@%%/test_d", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := disposableFeedReactionDBConfig(tc.dsn)
+			if tc.valid != (err == nil && cfg != nil) {
+				t.Fatalf("valid=%t, config present=%t, err=%v", tc.valid, cfg != nil, err)
+			}
+			if err != nil && strings.Contains(err.Error(), "fixture-only-secret") {
+				t.Fatal("database URL leaked in error")
+			}
+		})
+	}
 }

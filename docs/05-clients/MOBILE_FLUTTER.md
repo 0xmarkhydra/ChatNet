@@ -1,87 +1,71 @@
 ---
 document_id: MOB-ARC-001
-title: ChatNet Flutter Client
-version: 1.0.1
+title: Flutter Client for iOS and Android
+version: 1.1.0
 status: Draft
 owner: Mobile Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# ChatNet Flutter Client
+# Flutter Client for iOS and Android
 
-## Tóm tắt
+## Summary
 
-Source Flutter và demo là hai nguồn bằng chứng khác nhau. Khi nối backend local, dùng define được đọc trong source. Không mặc định parity hệ điều hành, push native hay phát hành store.
+[Riverpod](../../mobile/lib/state/app_providers.dart#L43) owns session state and feature providers. Chat has a [local outbox](../../mobile/lib/data/chat_local_state.dart#L127). The [Feed create queue](../../mobile/lib/data/feed_create_queue.dart#L14) accepts posts, stories and comments.
 
-## 1. Source and support status
+## 1. Scope and audience
 
-The repository contains a Flutter client under mobile/. The package is named soco, version 1.0.0+1, with Dart SDK constraint ^3.11.0. Source presence does not establish official store publication, production support or complete parity with Web/Desktop.
+Client developers, designers and QA engineers. Source reference: [mobile/lib/state/app_providers.dart:43](../../mobile/lib/state/app_providers.dart#L43).
+
+### Experimental Contacts pilot
+
+[ContactsRepository](../../mobile/lib/data/chatnet_repositories.dart#L142) requests the friends snapshot. Demo uses the legacy array. Only a 404 in the same session permits fallback. A generation change rejects the result. [The Dart SDK](../../mobile/lib/core/api/entity_store.dart#L30) separates readSnapshot from EntityStore. This adapter does not implement invitation snapshots or delta sync.
+
+<a name="1-source-and-support-status"></a>
+## 1.1. Source and support status
+
+[pubspec.yaml](../../mobile/pubspec.yaml#L19) declares soco 1.0.0+1 and Dart ^3.11.0. The release candidate requires independent signing, device testing and store approval.
 
 ## 2. Application structure
 
-| File/module | Responsibility |
-|---|---|
-| main.dart | Flutter bootstrap, API creation and session restoration |
-| app.dart | Signed-in/signed-out composition and localization |
-| api.dart | HTTP client, API URL, secure session storage and request helpers |
-| auth_screen.dart | Email/OTP registration and authentication UI |
-| home_shell.dart | Main tab navigation |
-| chat_screen.dart | Conversations, messages and chat interactions |
-| contacts_screen.dart | Contacts/friends |
-| discover_screen.dart | Discovery and nearby surfaces |
-| feed_screen.dart | Social feed |
-| profile_screen.dart | Profile |
-| call_surface.dart | Call UI |
-| group_tools.dart | Group tools |
-| media_viewer.dart | Media display |
-| notification_sheet.dart | Notification UI |
-| localization.dart / language_picker.dart | Localization and language selection |
-| theme.dart / widgets.dart | UI theme and shared widgets |
+| Domain | Repository | Display state |
+|---|---|---|
+| Chat | [Rooms and history](../../mobile/lib/data/chatnet_repositories.dart#L11) | [Room query](../../mobile/lib/state/app_providers.dart#L123) |
+| Contacts | [Friends](../../mobile/lib/data/chatnet_repositories.dart#L142) | [Snapshot](../../mobile/lib/state/app_providers.dart#L259) |
+| Feed and Stories | [Lists, ranking and comments](../../mobile/lib/data/chatnet_repositories.dart#L72) | [Feed](../../mobile/lib/state/app_providers.dart#L228) and [Stories](../../mobile/lib/state/app_providers.dart#L135) |
+| Calls | [History](../../mobile/lib/data/chatnet_repositories.dart#L178) | [CallHistoryNotifier](../../mobile/lib/state/app_providers.dart#L291) |
+| Profile | [Profile](../../mobile/lib/data/chatnet_repositories.dart#L188) | [Profile provider](../../mobile/lib/state/app_providers.dart#L310) |
 
-The home shell defines Chat, Contacts, Discover, Feed and Profile tabs.
+[HomeShell](../../mobile/lib/home_shell.dart#L60) reads the selected tab from a provider. Preserve Chat, Contacts, Explore, Feed and Profile.
 
 ## 3. API configuration
 
-The API client reads compile-time values:
-- API_URL, defaulting to the configured ChatNet API origin;
-- WEB_URL, defaulting to the ChatNet web origin.
-
-The API URL must use HTTPS except for approved local development hosts. The client uses Flutter Secure Storage for the saved session and the HTTP package for requests.
-
-[README Flutter cũ](../../mobile/README.md) còn dùng `SocCO_API_BASE_URL`. Scope này không sửa file ngoài `docs/`. Cách chạy theo [api.dart](../../mobile/lib/api.dart) dùng `API_URL` và `WEB_URL`. Ví dụ khi backend local thực sự sẵn sàng trên cổng 8080: `flutter run -d chrome --dart-define=API_URL=http://localhost:8080`.
+[Api](../../mobile/lib/api.dart#L147) uses FlutterSecureStorage. Supply [API_URL and WEB_URL](../../mobile/lib/api.dart#L168) at build time. Observe the [HTTPS restriction](../../mobile/lib/api.dart#L209). Never log session credentials.
 
 ## 4. Dependencies
 
-The current pubspec includes Flutter Secure Storage, HTTP, file picker, share_plus, MIME helpers, URL launcher, QR, geolocation, video_player, flutter_map, latlong2 and mobile_scanner.
-
-These packages indicate source-level platform capabilities; they do not establish permission, privacy, platform-store or production acceptance.
+Compare [platform packages](../../mobile/pubspec.yaml) with location, camera, file and media permissions. Include denial and background revocation.
 
 ## 5. Demo behavior
 
-The repository includes a DemoApi implementation in mobile/lib/demo.dart. Demo behavior is local fixture data and must be clearly distinguished from a server-backed authenticated session. Do not use demo content as evidence of backend functionality.
+[DemoApi](../../mobile/lib/demo.dart#L9) uses fixtures. Record live authentication and cross-device synchronization separately.
 
 ## 6. Build and test
 
-The mobile README documents:
-- flutter pub get;
-- flutter run for local development;
-- dart analyze;
-- flutter test;
-- flutter build web --release.
-
-The API define must match the current API_URL source contract. Platform-specific Android/iOS signing, store listing, permission descriptions, release automation and physical-device acceptance require separate verification.
+Run `flutter pub get`, `flutter analyze` and `flutter test` under mobile/. Record device, OS, build type, network and permissions for native acceptance.
 
 ## 7. Verification status
 
-The current inventory includes [contacts and invitation behavior](../../mobile/test/contacts_screen_parity_test.dart), [message screen behavior](../../mobile/test/message_screen_parity_test.dart), and [Story reply handling](../../mobile/test/story_reply_reference_test.dart). No Flutter test or release build was executed as part of this documentation task.
+Regression sources include [invitations](../../mobile/test/contacts_screen_parity_test.dart), [messages](../../mobile/test/message_screen_parity_test.dart) and [Story replies](../../mobile/test/story_reply_reference_test.dart).
 
-### Current feature evidence
+## Verification and limitations
 
-[Contacts and invitations](../../mobile/lib/contacts_screen.dart) show online friends and refresh friend presence; invitation actions update optimistically with per-person rollback. [Chat](../../mobile/lib/chat_screen.dart) implements message actions and renders Story reply references. [Story creation](../../mobile/lib/feed_story_create_sheet.dart) and media viewing are separate features from Web editor parity. No device or release acceptance is implied.
+Switch accounts during loading. Disconnect during a send and restart. Verify all five tabs on iOS and Android. Device and release checks: NOT RUN.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
-- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
+- 1.0.1 (2026-12-15) — Rechecked evidence and coverage against 16071abb.

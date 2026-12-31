@@ -5,7 +5,7 @@ import 'package:soco/core/widgets/sky_app_bar.dart';
 import 'package:soco/core/widgets/sky_scene.dart';
 
 import '../../../api.dart';
-import '../../../theme.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../widgets.dart';
 
 /// One tappable row in the details screen. A null [onTap] means the backend
@@ -51,7 +51,7 @@ class ConversationDetailsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final canvas = dark ? theme.scaffoldBackgroundColor : socoCanvas;
+    final canvas = dark ? theme.scaffoldBackgroundColor : context.sovo.bg;
     final name = '${conversation['name'] ?? tr(context, 'ui.chat')}';
     final group = conversation['type'] == 'group';
     return Scaffold(
@@ -88,7 +88,7 @@ class ConversationDetailsScreen extends StatelessWidget {
                   'feedx.members',
                 ).replaceFirst('{n}', '${conversation['memberCount'] ?? 0}'),
                 style: TextStyle(
-                  color: dark ? scheme.onSurfaceVariant : socoMuted,
+                  color: dark ? scheme.onSurfaceVariant : context.sovo.text2,
                 ),
               ),
             ),
@@ -147,8 +147,10 @@ class ConversationDetailsScreen extends StatelessWidget {
           icon: AppIcon(icon, size: 18),
           label: Text(label),
           style: OutlinedButton.styleFrom(
-            foregroundColor: dark ? scheme.secondary : socoBlue,
-            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            foregroundColor: dark ? scheme.secondary : context.sovo.accent,
+            side: BorderSide(
+              color: dark ? scheme.outlineVariant : context.sovo.line,
+            ),
             backgroundColor: dark ? scheme.surface : Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
@@ -161,7 +163,7 @@ class ConversationDetailsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final secondary = dark ? scheme.onSurfaceVariant : socoMuted;
+    final secondary = dark ? scheme.onSurfaceVariant : context.sovo.text2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -181,7 +183,9 @@ class ConversationDetailsScreen extends StatelessWidget {
           color: dark ? scheme.surface : Colors.white,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: dark ? scheme.outlineVariant : socoLine),
+            side: BorderSide(
+              color: dark ? scheme.outlineVariant : context.sovo.line,
+            ),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
@@ -195,7 +199,7 @@ class ConversationDetailsScreen extends StatelessWidget {
                       : AppIcon(
                           rows[i].icon!,
                           size: 24,
-                          color: dark ? scheme.secondary : socoBlue,
+                          color: dark ? scheme.secondary : context.sovo.accent,
                         ),
                   title: Text(
                     rows[i].title,

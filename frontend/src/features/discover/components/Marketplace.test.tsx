@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Marketplace from './Marketplace'
+import { UiLocaleContext } from '@/shared/i18n/locale'
 
 vi.mock('../../../shared/ui/useSlidingPill', () => ({
   default: () => ({ hostRef: { current: null }, activeRef: { current: null }, pillRef: { current: null } }),
@@ -13,7 +14,7 @@ let host: HTMLDivElement
 const previousAct = (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
 
 function response(path: string, products: { id: number; sellerId: number; title: string; description: string; priceAmount: number; priceUnit: string; stock: number; status: 'published' }[] = []) {
-  return Response.json(path.endsWith('/cart') ? { items: [] } : path.endsWith('/orders') ? { orders: [] } : { products })
+  return Response.json(path === '/api/marketplace/cart?limit=200&versioned=1' ? { items: [] } : path.endsWith('/orders') ? { orders: [] } : { products })
 }
 
 const product = { id: 42, sellerId: 2, title: 'Bàn học', description: '', priceAmount: 1000, priceUnit: 'VND', stock: 1, status: 'published' as const }
@@ -30,6 +31,116 @@ afterEach(async () => {
   host.remove();
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct
   vi.restoreAllMocks()
+})
+
+describe('Marketplace cart pagination', () => {
+  const firstPage = '/api/marketplace/cart?limit=200&versioned=1'
+  const nextPage = firstPage + '&cursor=' + encodeURIComponent('2026-12-29T00:00:00Z/501')
+  const lines = Array.from({ length: 201 }, (_, i) => ({
+    ...product, id: 701 - i, title: 'Cart item ' + i, quantity: 1,
+  }))
+  const cartTab = () => [...host.querySelectorAll<HTMLButtonElement>('nav button')]
+    .find(button => button.textContent?.includes('Giỏ'))
+  const checkout = () => [...host.querySelectorAll<HTMLButtonElement>('button')]
+    .find(button => button.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
+
+  it('commits all pages together, blocks checkout during a failed refresh, and recovers on retry', async () => {
+    let mode: 'old' | 'pending' | 'fresh' = 'old'
+    let rejectPage: ((reason: Error) => void) | undefined
+    const pending = new Promise<Response>((_, reject) => { rejectPage = reject })
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new Error('Unexpected checkout')
+      if (path === firstPage) return Response.json(mode === 'old'
+        ? { items: [{ ...product, quantity: 1 }], nextCursor: null }
+        : { items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
+      if (path === nextPage) return mode === 'pending' ? pending : Response.json({ items: lines.slice(200), nextCursor: null, cartVersion: 'stable' })
+      return response(path)
+    })
+    await act(async () => root.render(<Marketplace userId={901} searchQuery="" request={request} />))
+    await act(async () => cartTab()?.click())
+    expect(checkout()?.disabled).toBe(false)
+    expect(host.textContent).toContain('Bàn học')
+    mode = 'pending'
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(request.mock.calls.some(([path]) => path === nextPage)).toBe(true)
+    expect(checkout()?.disabled).toBe(true)
+    expect(host.textContent).not.toContain('Cart item 0')
+    await act(async () => checkout()?.click())
+    await act(async () => rejectPage?.(new Error('page unavailable')))
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('page unavailable')
+    expect(checkout()?.disabled).toBe(true)
+    expect(host.textContent).toContain('Bàn học')
+    expect(host.textContent).not.toContain('Cart item 0')
+    mode = 'fresh'
+    const retry = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Thử tải dữ liệu')
+    await act(async () => retry?.click())
+    expect(cartTab()?.textContent).toContain('(201)')
+    expect(host.textContent).toContain('Cart item 200')
+    expect(host.textContent).not.toContain('Bàn học')
+    expect(checkout()?.disabled).toBe(false)
+    expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('publishes only the restarted cart when another device changes a quantity during pagination', async () => {
+    let attempt = 0
+    const latest = [{ ...lines[200], title: 'Updated by another device', quantity: 2, stock: 3 }, ...lines.slice(0, 200)]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method && init.method !== 'GET') throw new Error('Unexpected write')
+      if (path === firstPage) {
+        attempt++
+        return Response.json({ items: (attempt === 1 ? lines : latest).slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: attempt === 1 ? 'old' : 'fresh' })
+      }
+      if (path === nextPage) return Response.json({ items: latest.slice(200), nextCursor: null, cartVersion: 'fresh' })
+      return response(path)
+    })
+    await act(async () => root.render(<Marketplace userId={905} searchQuery="" request={request} />))
+    await act(async () => cartTab()?.click())
+    expect(attempt).toBe(2)
+    expect(cartTab()?.textContent).toContain('(201)')
+    expect(host.textContent).toContain('Updated by another device')
+    expect(host.textContent).not.toContain('Cart item 200')
+    expect(checkout()?.disabled).toBe(false)
+    expect(request.mock.calls.filter(([path]) => path.startsWith(firstPage))).toHaveLength(4)
+  })
+
+  it('never requests another page or publishes the old cart after an account switch', async () => {
+    let resolveOld: ((value: Response) => void) | undefined
+    const pending = new Promise<Response>(resolve => { resolveOld = resolve })
+    const oldRequest = vi.fn(async (path: string) => {
+      if (path === firstPage) return Response.json({ items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
+      if (path === nextPage) return pending
+      return response(path)
+    })
+    const newRequest = vi.fn(async (path: string) => response(path))
+    await act(async () => root.render(<Marketplace userId={902} searchQuery="" request={oldRequest} />))
+    expect(oldRequest.mock.calls.some(([path]) => path === nextPage)).toBe(true)
+    await act(async () => root.render(<Marketplace userId={903} searchQuery="" request={newRequest} />))
+    await act(async () => resolveOld?.(Response.json({ items: lines.slice(0, 200).map(x => ({ ...x, id: x.id + 1000 })), nextCursor: 'another' })))
+    expect(oldRequest.mock.calls.filter(([path]) => path.startsWith(firstPage))).toHaveLength(2)
+    expect(newRequest.mock.calls.filter(([path]) => path.startsWith(firstPage))).toHaveLength(1)
+    await act(async () => cartTab()?.click())
+    expect(cartTab()?.textContent).toContain('(0)')
+    expect(host.textContent).not.toContain('Cart item')
+    expect(checkout()).toBeUndefined()
+  })
+
+  it.each([
+    ['vi', 'Giỏ hàng chưa tải đầy đủ'],
+    ['en', 'Your cart is not fully loaded'],
+    ['zh', '购物车尚未完整加载'],
+    ['ja', 'カートの読み込みが完了していません'],
+    ['ko', '장바구니가 모두 로드되지 않았습니다'],
+  ])('fails closed for an ambiguous full legacy page in locale %s', async (locale, message) => {
+    const request = vi.fn(async (path: string) => path === firstPage
+      ? Response.json({ items: lines.slice(0, 200) })
+      : response(path))
+    await act(async () => root.render(<UiLocaleContext.Provider value={{ locale }}>
+      <Marketplace userId={904} searchQuery="" request={request} />
+    </UiLocaleContext.Provider>))
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(message)
+    expect(host.textContent).not.toContain('Cart item')
+    expect(checkout()).toBeUndefined()
+  })
 })
 
 describe('Marketplace read fallback', () => {
@@ -377,7 +488,7 @@ describe('Marketplace read fallback', () => {
         if (++attempts === 1) throw new TypeError('ACK lost after commit')
         return Response.json({ id: 81, status: 'payment_pending' })
       }
-      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     try {
@@ -403,17 +514,20 @@ describe('Marketplace read fallback', () => {
 
   it('settles a lost reply with the old key after the server emptied the cart', async () => {
     const keys: string[] = []
+    const signatures: string[] = []
     let items = [{ ...product, quantity: 1 }]
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/api/marketplace/orders' && init?.method === 'POST') {
-        keys.push((JSON.parse(String(init.body)) as { idempotencyKey: string }).idempotencyKey)
+        const body = JSON.parse(String(init.body)) as { idempotencyKey: string; cartSignature: string }
+        keys.push(body.idempotencyKey)
+        signatures.push(body.cartSignature)
         if (keys.length === 1) {
           items = []
           throw new TypeError('ACK lost after commit')
         }
         return Response.json({ id: 82 })
       }
-      if (path === '/api/marketplace/cart') return Response.json({ items })
+      if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     const click = async (label: string) => {
@@ -429,11 +543,46 @@ describe('Marketplace read fallback', () => {
       expect(keys).toHaveLength(1)
       await click('Gửi lại để xác nhận')
       expect(keys).toEqual([keys[0], keys[0]])
+      expect(signatures).toEqual([`${product.id}:1`, `${product.id}:1`])
       expect(host.textContent).toContain('Đã lưu yêu cầu #82')
       expect(host.textContent).not.toContain('đang chờ xác nhận')
       expect(window.sessionStorage.getItem('chatnet.checkout-intent.v1:79:2')).toBeNull()
     } finally {
       window.sessionStorage.removeItem('chatnet.checkout-intent.v1:79:2')
+    }
+  })
+
+  it('resends the original signature when the cart changed before an unconfirmed checkout', async () => {
+    const sent: string[] = []
+    let items = [{ ...product, quantity: 1 }]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { cartSignature: string }
+        sent.push(body.cartSignature)
+        if (sent.length === 1) throw new TypeError('Request did not reach server')
+        return Response.json({ error: 'cart changed' }, { status: 409 })
+      }
+      if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label))
+      expect(button, label).toBeDefined()
+      await act(async () => button?.click())
+    }
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={96} request={request} />))
+      await click('Giỏ')
+      await click('Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      items = [{ ...product, quantity: 2 }]
+      await click('Kiểm tra đơn hàng')
+      await click('Gửi lại để xác nhận')
+      expect(sent).toEqual([product.id + ':1', product.id + ':1'])
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được yêu cầu đặt hàng')
+      expect(window.localStorage.getItem('chatnet:mutation-queue:v1:96')).toContain('"fingerprint":"' + product.id + ':1"')
+    } finally {
+      window.localStorage.removeItem('chatnet:mutation-queue:v1:96')
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:96:2')
     }
   })
 
@@ -447,7 +596,7 @@ describe('Marketplace read fallback', () => {
         sent.push(payload.idempotencyKey)
         return Response.json({ id: 5001 })
       }
-      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     const intentKey = 'chatnet.checkout-intent.v1:89:2'
@@ -521,7 +670,7 @@ describe('Marketplace read fallback', () => {
         sent.push(body.idempotencyKey)
         return Response.json({ id: 9001 })
       }
-      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      if (path === '/api/marketplace/cart?limit=200&versioned=1') return Response.json({ items: [{ ...product, quantity: 1 }] })
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     const cartButton = () => [...host.querySelectorAll<HTMLButtonElement>('nav button')]

@@ -13,6 +13,10 @@ var scheduledMessagesSQL string
 
 // MigrateScheduledMessages runs after the shared schema, before chat serves requests.
 func MigrateScheduledMessages(ctx context.Context, pool *pgxpool.Pool) error {
+	return retryMigration(ctx, func() error { return migrateScheduledMessages(ctx, pool) })
+}
+
+func migrateScheduledMessages(ctx context.Context, pool *pgxpool.Pool) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin scheduled messages migration: %w", err)
@@ -20,6 +24,10 @@ func MigrateScheduledMessages(ctx context.Context, pool *pgxpool.Pool) error {
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "chatnet:schema-migrations"); err != nil {
 		return fmt.Errorf("lock scheduled messages migration: %w", err)
+	}
+	// Only after the advisory lock: services waiting for each other must not time out.
+	if _, err = tx.Exec(ctx, migrationLockTimeoutSQL); err != nil {
+		return fmt.Errorf("set migration lock timeout: %w", err)
 	}
 	if _, err := tx.Exec(ctx, scheduledMessagesSQL); err != nil {
 		return fmt.Errorf("apply scheduled messages migration: %w", err)

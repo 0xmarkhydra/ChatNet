@@ -48,6 +48,20 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
 	defer rdb.Close()
+	var ownedKeys []string
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if len(ownedKeys) > 0 {
+			if err := rdb.Del(cleanup, ownedKeys...).Err(); err != nil {
+				t.Error("clean owned auth fixture keys failed")
+				return
+			}
+			if n, err := rdb.Exists(cleanup, ownedKeys...).Result(); err != nil || n != 0 {
+				t.Error("owned auth fixture keys remain after cleanup")
+			}
+		}
+	}()
 	if err = rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -101,16 +115,86 @@ func TestPasswordResetIntegration(t *testing.T) {
 		Recovery []string `json:"recoveryCodes"`
 		OK       bool     `json:"ok"`
 	}
-	ip := fmt.Sprintf("[2001:db8::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
-	req := func(method, path, body, access string, want int) reply {
+	stampIP := uint64(time.Now().UnixNano())
+	ip := fmt.Sprintf("[2001:db8:%x:%x:%x:%x::1]:1234", stampIP>>48, stampIP>>32&65535, stampIP>>16&65535, stampIP&65535)
+	// Keep rate subjects scoped to fixture IPs and email hashes; don't reset
+	// counters while exercising the actual rate limits.
+	rateSubjects := map[[2]string]int64{}
+	rateWindow := func(scope string) int64 {
+		if scope == "2fa-ticket" {
+			return int64(twoFactorTTL.Seconds())
+		}
+		return 600
+	}
+	ownRateSubject := func(scope, subject string) {
+		t.Helper()
+		pair := [2]string{scope, subject}
+		if _, ok := rateSubjects[pair]; ok {
+			return
+		}
+		bucket := time.Now().Unix() / rateWindow(scope)
+		key := fmt.Sprintf("chatnet:rate:%s:%d:%s", scope, bucket, subject)
+		if n, err := rdb.Exists(ctx, key).Result(); err != nil || n != 0 {
+			t.Fatal("password reset fixture rate key occupied", err)
+		}
+		rateSubjects[pair] = bucket
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var keys []string
+		for pair, start := range rateSubjects {
+			for bucket := start; bucket <= time.Now().Unix()/rateWindow(pair[0]); bucket++ {
+				keys = append(keys, fmt.Sprintf("chatnet:rate:%s:%d:%s", pair[0], bucket, pair[1]))
+			}
+		}
+		if len(keys) == 0 {
+			return
+		}
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+			return
+		}
+		if n, err := rdb.Exists(cleanup, keys...).Result(); err != nil || n != 0 {
+			t.Error("fixture reset rate keys remain", err)
+		}
+	}()
+	request := func(method, path, body, access string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		r.RemoteAddr = ip
+		if path == "/api/auth/password/forgot" {
+			var input struct{ Email string }
+			if err := json.Unmarshal([]byte(body), &input); err != nil {
+				t.Fatal(err)
+			}
+			subject := twoFactorHash("password-reset-email", strings.ToLower(strings.TrimSpace(input.Email)))
+			ownRateSubject("password-forgot-email", subject)
+			ownRateSubject("password-reset-email", subject)
+			ownRateSubject("password-forgot-ip", clientIP(r, nil))
+		} else if path == "/api/auth/password/reset" {
+			ownRateSubject("password-reset-ip", clientIP(r, nil))
+		}
 		if access != "" {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		// Track every issued reset challenge, including decoys and a successful
+		// request immediately before a rate-limit bucket changes.
+		if path == "/api/auth/password/forgot" && w.Code == http.StatusOK {
+			var issued reply
+			if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil || len(issued.Token) != 43 || !tokenRE.MatchString(issued.Token) {
+				t.Fatal("invalid fixture reset token")
+			}
+			key := resetPendingKey(issued.Token)
+			ownedKeys = append(ownedKeys, key, key+":attempts")
+		}
+		return w
+	}
+	req := func(method, path, body, access string, want int) reply {
+		t.Helper()
+		w := request(method, path, body, access)
 		if w.Code != want {
 			t.Fatalf("%s %s status=%d want=%d", method, path, w.Code, want)
 		}
@@ -149,7 +233,19 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 	login := func(u user, password string, want int) reply {
 		t.Helper()
-		return req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		ownRateSubject("login-email", strings.ToLower(u.Email))
+		ownRateSubject("login-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
+		v := req("POST", "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, u.Email, password), "", want)
+		if v.Token != "" {
+			claims, err := authx.Parse(s.jwtSecret, v.Token)
+			if err != nil || claims.UserID != u.ID || claims.SessionID == "" {
+				t.Fatal("invalid reset fixture session")
+			}
+			for _, state := range []string{"active", "revoked"} {
+				ownedKeys = append(ownedKeys, fmt.Sprintf("chatnet:auth:session:%s:%d:%s", state, u.ID, claims.SessionID))
+			}
+		}
+		return v
 	}
 
 	unknown := fmt.Sprintf("missing_%d@example.invalid", time.Now().UnixNano())
@@ -194,6 +290,10 @@ func TestPasswordResetIntegration(t *testing.T) {
 	}
 
 	m := create()
+	ownRateSubject("2fa-setup", fmt.Sprint(m.ID))
+	ownRateSubject("2fa-account", fmt.Sprint(m.ID))
+	ownRateSubject("2fa-manage-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
+	ownRateSubject("2fa-verify-ip", clientIP(&http.Request{RemoteAddr: ip}, nil))
 	initial := login(m, "old-password", 200)
 	setup := req("POST", "/api/auth/2fa/setup", "{}", initial.Token, 200)
 	plain, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Encoded)
@@ -208,6 +308,7 @@ func TestPasswordResetIntegration(t *testing.T) {
 	if !ticket.Required || ticket.Ticket == "" {
 		t.Fatal("expected pending two-factor session")
 	}
+	ownRateSubject("2fa-ticket", twoFactorHash("ticket", ticket.Ticket))
 	token, code = get(m.Email)
 	reset(token, code, "new-mfa-password", "", 401)
 	reset(token, code, "new-mfa-password", "wrong", 401)
@@ -230,14 +331,56 @@ func TestPasswordResetIntegration(t *testing.T) {
 		t.Fatal("2FA disabled by reset")
 	}
 
-	// Email and IP rate checks apply to nonexistent accounts too.
-	for i := 0; i < 2; i++ {
-		forgot(unknown)
+	// Exercise both real fixed-window limits with fresh subjects. If a
+	// burst straddles a ten-minute boundary, repeat it in a fresh bucket.
+	checkRateBurst := func(limit int, distinctEmails bool) {
+		t.Helper()
+		for attempt := 0; attempt < 3; attempt++ {
+			stamp := time.Now().UnixNano()
+			ip = fmt.Sprintf("[2001:db8:1:%x:%x:%x:%x:1]:1234", uint64(stamp)>>48, uint64(stamp)>>32&65535, uint64(stamp)>>16&65535, uint64(stamp)&65535)
+			bucket := time.Now().Unix() / 600
+			complete := true
+			for i := 0; i <= limit; i++ {
+				emailIndex := 0
+				if distinctEmails {
+					emailIndex = i
+				}
+				email := fmt.Sprintf("unknown_rate_%d_%d@example.invalid", stamp, emailIndex)
+				w := request("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, email), "")
+				if time.Now().Unix()/600 != bucket {
+					complete = false
+					break
+				}
+				want := 200
+				if i == limit {
+					want = 429
+				}
+				if w.Code != want {
+					t.Fatalf("forgot rate burst distinct=%t request=%d status=%d want=%d", distinctEmails, i, w.Code, want)
+				}
+				if want == 200 {
+					var v reply
+					if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Token) != 43 || v.Expires != 600 {
+						t.Fatal("invalid forgot response in rate burst")
+					}
+				}
+			}
+			if complete {
+				return
+			}
+		}
+		t.Fatal("could not verify rate limit within a single time bucket")
 	}
-	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, unknown), "", 429)
-	ip = fmt.Sprintf("[2001:db8:1::%x:%x]:1234", time.Now().UnixNano()>>16&65535, time.Now().UnixNano()&65535)
-	for i := 0; i < 10; i++ {
-		forgot(fmt.Sprintf("unknown_%d_%d@example.invalid", time.Now().UnixNano(), i))
+	checkRateBurst(3, false)
+	checkRateBurst(10, true)
+	for _, token := range []string{first.Token, second.Token, initial.Token} {
+		claims, err := authx.Parse(s.jwtSecret, token)
+		if err != nil {
+			t.Fatal("invalid revoked fixture session")
+		}
+		ttl, err := rdb.TTL(ctx, fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", claims.UserID, claims.SessionID)).Result()
+		if err != nil || ttl < 24*time.Hour || ttl > 25*time.Hour {
+			t.Fatal("revocation marker must outlive access token", err)
+		}
 	}
-	req("POST", base+"/forgot", fmt.Sprintf(`{"email":%q}`, fmt.Sprintf("unknown_%d@example.invalid", time.Now().UnixNano())), "", 429)
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../theme.dart';
+import '../../../../core/theme/sovo_colors.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 
@@ -27,11 +27,7 @@ class PendingMessageDelivery extends StatelessWidget {
     final danger = context.sovo.isDark
         ? Theme.of(context).colorScheme.error
         : SocoTokens.danger;
-    final color = failed
-        ? danger
-        : context.sovo.isDark
-        ? context.sovo.text2
-        : socoMuted;
+    final color = failed ? danger : context.sovo.text2;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,

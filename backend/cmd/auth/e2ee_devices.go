@@ -156,6 +156,19 @@ func (s *server) registerE2EEDevice(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify device owner")
 		return
 	}
+	// Recheck and lock the authoritative session until registration commits.
+	var sessionID string
+	err = tx.QueryRow(r.Context(), `SELECT session_id::text FROM auth_sessions
+		WHERE session_id=$1::uuid AND user_id=$2 AND expires_at>clock_timestamp() FOR SHARE`,
+		claims.SessionID, claims.UserID).Scan(&sessionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusUnauthorized, "session expired")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify session")
+		return
+	}
 	var count int
 	if err = tx.QueryRow(r.Context(), "SELECT count(*) FROM e2ee_devices WHERE user_id=$1 AND revoked_at IS NULL", claims.UserID).Scan(&count); err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot count devices")

@@ -17,6 +17,7 @@ import (
 // ownerOverride names the owner of tables that more than one service writes.
 // Every other table is owned by its only writer (or only reader).
 var ownerOverride = map[string]string{
+	"stickers":                  "chat",
 	"messages":                  "chat",
 	"message_attachments":       "chat",
 	"message_pins":              "chat",
@@ -32,13 +33,19 @@ var ownerOverride = map[string]string{
 
 // crossServiceAccess: "table service mode" -> reason. mode is r or w.
 var crossServiceAccess = map[string]string{
+	"event_invitees chat r":                      "event group join checks audience",
+	"social_event_rsvps chat r":                  "event group join checks RSVP",
+	"social_events chat r":                       "event group join checks linked event",
 	"places chat r":                              "group discovery validates and displays public place labels without writing the Feed-owned catalogue",
 	"friend_request_events feed r":               "the notification center lists friend requests addressed to the current user",
 	"market_products auth r":                     "draft account data export (not mounted) copies the user's own rows",
 	"saved_custom_places auth r":                 "draft account data export (not mounted) copies the user's own rows",
 	"translation_history auth r":                 "draft account data export (not mounted) copies the user's own rows",
+	"user_sticker_favorites auth r":              "account export reads only the requesting user's favorites",
+	"stickers auth r":                            "account export resolves favorite IDs to public catalog slugs",
 	"travel_packing_items auth r":                "draft account data export (not mounted) copies the user's own rows",
 	"trusted_contacts auth r":                    "draft account data export (not mounted) copies the user's own rows",
+	"event_invitees auth r":                      "draft account data export (not mounted) copies the user's own rows",
 	"social_event_rsvps auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"market_order_reviews auth r":                "draft account data export (not mounted) copies the user's own rows",
 	"social_events auth r":                       "draft account data export (not mounted) copies the user's own rows",
@@ -74,7 +81,11 @@ var crossServiceAccess = map[string]string{
 	"travel_collections auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"travel_expense_shares auth r":               "draft account data export (not mounted) copies the user's own rows",
 	"travel_expenses auth r":                     "draft account data export (not mounted) copies the user's own rows",
+	"travel_hub_answers auth r":                  "draft account data export (not mounted) copies the user's own rows",
+	"travel_hub_entries auth r":                  "draft account data export (not mounted) copies the user's own rows",
+	"travel_hub_members auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"travel_journal_notes auth r":                "draft account data export (not mounted) copies the user's own rows",
+	"travel_local_preferences auth r":            "draft account data export (not mounted) copies the user's own rows",
 	"travel_memories auth r":                     "draft account data export (not mounted) copies the user's own rows",
 	"travel_passport_settings auth r":            "draft account data export (not mounted) copies the user's own rows",
 	"travel_trip_members chat r":                 "trip cards are shared only by trip members",
@@ -98,6 +109,8 @@ var crossServiceAccess = map[string]string{
 	"conversation_members call r":                "only members may start or join a conversation call",
 	"conversation_members feed r":                "sharing a post into a chat checks membership",
 	"conversation_members translate r":           "a message is translated only for a member of its conversation",
+	"conversations translate r":                  "group messages hidden by a block are not translated, as in the chat history",
+	"user_blocks translate r":                    "group messages hidden by a block are not translated, as in the chat history",
 	"conversations call r":                       "calls need the conversation type",
 	"conversations feed w":                       "feed moderation makes a reported public group private",
 	"e2ee_devices chat r":                        "MLS bootstrap reads the registered devices",

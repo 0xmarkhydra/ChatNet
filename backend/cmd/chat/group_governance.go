@@ -57,11 +57,12 @@ const groupSettingsQuery = `SELECT cm.role,` + groupSettingsColumns + `
  LEFT JOIN group_settings gs ON gs.conversation_id=cm.conversation_id
  WHERE cm.conversation_id=$1 AND cm.user_id=$2`
 
-func scanGroupSettings(row pgx.Row) (string, groupGovernanceSettings, error) {
+func scanGroupSettings(row pgx.Row, extra ...any) (string, groupGovernanceSettings, error) {
 	var role string
 	var v groupGovernanceSettings
-	err := row.Scan(&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo,
-		&v.WhoCanSend, &v.WhoCanEditInfo, &v.WhoCanInvite, &v.WhoCanPin, &v.WhoCanCreateChannel, &v.WhoCanMentionAll)
+	dest := []any{&role, &v.RequireApproval, &v.AdminCanInvite, &v.AdminCanApprove, &v.AdminCanEditInfo,
+		&v.WhoCanSend, &v.WhoCanEditInfo, &v.WhoCanInvite, &v.WhoCanPin, &v.WhoCanCreateChannel, &v.WhoCanMentionAll}
+	err := row.Scan(append(dest, extra...)...)
 	return role, v, err
 }
 
@@ -340,30 +341,32 @@ func (s *server) listGroupInvites(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	role, cfg, err := s.groupGovernance(r.Context(), id, claims.UserID)
-	if err != nil || !groupPermission(role, cfg, "invite") {
+	// One snapshot for permission and page. Aggregate the ordered page once
+	// rather than transmitting the same settings alongside every row.
+	var ids []int64
+	var expires, created []time.Time
+	var revoked []*time.Time
+	var maxUses []*int
+	var useCounts []int
+	role, cfg, err := scanGroupSettings(s.db.QueryRow(r.Context(), `WITH viewer AS MATERIALIZED (`+groupSettingsQuery+`)
+ SELECT viewer.*,p.ids,p.expires,p.max_uses,p.use_counts,p.revoked,p.created
+ FROM viewer CROSS JOIN LATERAL (
+ SELECT array_agg(id) AS ids,array_agg(expires_at) AS expires,array_agg(max_uses) AS max_uses,
+ array_agg(use_count) AS use_counts,array_agg(revoked_at) AS revoked,array_agg(created_at) AS created
+ FROM (SELECT id,expires_at,max_uses,use_count,revoked_at,created_at FROM group_invite_links
+ WHERE conversation_id=$1 ORDER BY id DESC LIMIT 50) page
+ ) p`, id, claims.UserID), &ids, &expires, &maxUses, &useCounts, &revoked, &created)
+	if err == pgx.ErrNoRows || (err == nil && !groupPermission(role, cfg, "invite")) {
 		httpx.Error(w, 403, "group invitation permission required")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT id,expires_at,max_uses,use_count,revoked_at,created_at FROM group_invite_links
- WHERE conversation_id=$1 ORDER BY id DESC LIMIT 50`, id)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load invitations")
 		return
 	}
-	defer rows.Close()
-	items := []groupInviteLink{}
-	for rows.Next() {
-		var v groupInviteLink
-		if rows.Scan(&v.ID, &v.ExpiresAt, &v.MaxUses, &v.UseCount, &v.RevokedAt, &v.CreatedAt) != nil {
-			httpx.Error(w, 500, "cannot load invitations")
-			return
-		}
-		items = append(items, v)
-	}
-	if rows.Err() != nil {
-		httpx.Error(w, 500, "cannot load invitations")
-		return
+	items := make([]groupInviteLink, len(ids))
+	for i, id := range ids {
+		items[i] = groupInviteLink{ID: id, ExpiresAt: expires[i], MaxUses: maxUses[i], UseCount: useCounts[i], RevokedAt: revoked[i], CreatedAt: created[i]}
 	}
 	httpx.JSON(w, 200, items)
 }
@@ -469,6 +472,15 @@ func (s *server) joinGroupInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var groupID, linkID int64
+	// Serialize joins through different links and use the same group-first
+	// lock order as settings, revocation and approval writes.
+	err = tx.QueryRow(r.Context(), `SELECT c.id FROM group_invite_links l
+ JOIN conversations c ON c.id=l.conversation_id AND c.type='group'
+ WHERE l.token_hash=$1 FOR UPDATE OF c`, hash).Scan(&groupID)
+	if err != nil {
+		httpx.Error(w, 410, "invitation expired or unavailable")
+		return
+	}
 	var expires time.Time
 	var max *int
 	var uses int
@@ -478,7 +490,7 @@ func (s *server) joinGroupInvite(w http.ResponseWriter, r *http.Request) {
  COALESCE(gs.require_approval,FALSE) FROM group_invite_links l
  JOIN conversations c ON c.id=l.conversation_id AND c.type='group'
  LEFT JOIN group_settings gs ON gs.conversation_id=c.id
- WHERE l.token_hash=$1 FOR UPDATE OF l`, hash).Scan(&linkID, &groupID, &expires, &max, &uses, &revoked, &approval)
+ WHERE l.token_hash=$1 AND l.conversation_id=$2 FOR UPDATE OF l`, hash, groupID).Scan(&linkID, &groupID, &expires, &max, &uses, &revoked, &approval)
 	if err != nil || revoked != nil || !time.Now().Before(expires) || (max != nil && uses >= *max) {
 		httpx.Error(w, 410, "invitation expired or unavailable")
 		return
@@ -525,31 +537,29 @@ func (s *server) listGroupJoinRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	role, v, err := s.groupGovernance(r.Context(), id, claims.UserID)
-	if err != nil || !groupPermission(role, v, "approve") {
+	var ids, userIDs []int64
+	var usernames, displayNames []string
+	var created []time.Time
+	role, cfg, err := scanGroupSettings(s.db.QueryRow(r.Context(), `WITH viewer AS MATERIALIZED (`+groupSettingsQuery+`)
+ SELECT viewer.*,p.ids,p.user_ids,p.usernames,p.display_names,p.created
+ FROM viewer CROSS JOIN LATERAL (
+ SELECT array_agg(id) AS ids,array_agg(user_id) AS user_ids,array_agg(username) AS usernames,
+ array_agg(display_name) AS display_names,array_agg(created_at) AS created
+ FROM (SELECT jr.id,jr.user_id,u.username,u.display_name,jr.created_at
+ FROM group_join_requests jr JOIN users u ON u.id=jr.user_id
+ WHERE jr.conversation_id=$1 AND jr.status='pending' ORDER BY jr.created_at ASC LIMIT 100) page
+ ) p`, id, claims.UserID), &ids, &userIDs, &usernames, &displayNames, &created)
+	if err == pgx.ErrNoRows || (err == nil && !groupPermission(role, cfg, "approve")) {
 		httpx.Error(w, 403, "group approval permission required")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT jr.id,jr.user_id,u.username,u.display_name,jr.created_at
- FROM group_join_requests jr JOIN users u ON u.id=jr.user_id
- WHERE jr.conversation_id=$1 AND jr.status='pending' ORDER BY jr.created_at ASC LIMIT 100`, id)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load requests")
 		return
 	}
-	defer rows.Close()
-	items := []groupJoinRequest{}
-	for rows.Next() {
-		v := groupJoinRequest{}
-		if rows.Scan(&v.ID, &v.UserID, &v.Username, &v.DisplayName, &v.CreatedAt) != nil {
-			httpx.Error(w, 500, "cannot load requests")
-			return
-		}
-		items = append(items, v)
-	}
-	if rows.Err() != nil {
-		httpx.Error(w, 500, "cannot load requests")
-		return
+	items := make([]groupJoinRequest, len(ids))
+	for i, id := range ids {
+		items[i] = groupJoinRequest{ID: id, UserID: userIDs[i], Username: usernames[i], DisplayName: displayNames[i], CreatedAt: created[i]}
 	}
 	httpx.JSON(w, 200, items)
 }
@@ -615,6 +625,38 @@ func (s *server) reviewGroupJoinRequest(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, 200, map[string]any{"ok": true, "status": status, "userId": targetID})
 }
 
+// Read the common case from a small newest-row window. If private entries
+// leave the page short, compute visible channels once for the older remainder.
+// The viewer role is checked in the same snapshot as the audit records.
+const groupAuditPageSQL = `WITH viewer AS MATERIALIZED (
+ SELECT cm.role FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id AND c.type='group'
+ WHERE cm.conversation_id=$1 AND cm.user_id=$3 AND cm.role IN ('owner','admin')
+), raw_head AS MATERIALIZED (
+ SELECT a.* FROM group_admin_audit a CROSS JOIN viewer v
+ WHERE a.conversation_id=$1 AND a.id<$2 ORDER BY a.id DESC LIMIT 64
+), head AS MATERIALIZED (
+ SELECT a.* FROM raw_head a CROSS JOIN viewer v
+ WHERE (NOT(a.details ? 'channelId') OR (COALESCE((a.details->>'channelId')::bigint,0)=0 OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=(a.details->>'channelId')::bigint AND gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR EXISTS(SELECT 1 FROM group_channel_members chosen WHERE chosen.channel_id=gc.id AND chosen.user_id=$3)))))
+ AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint AND (COALESCE(m.channel_id,0)=0 OR EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR EXISTS(SELECT 1 FROM group_channel_members chosen WHERE chosen.channel_id=gc.id AND chosen.user_id=$3))))))
+ ORDER BY a.id DESC LIMIT 50
+), visible_channels AS MATERIALIZED (
+ SELECT gc.id FROM group_channels gc CROSS JOIN viewer v
+ LEFT JOIN group_channel_members chosen ON chosen.channel_id=gc.id AND chosen.user_id=$3
+ WHERE gc.conversation_id=$1 AND (NOT gc.private OR v.role='owner' OR chosen.user_id IS NOT NULL)
+), rest AS (
+ SELECT a.* FROM group_admin_audit a CROSS JOIN viewer v
+ WHERE a.conversation_id=$1 AND a.id<(SELECT min(id) FROM raw_head)
+ AND (NOT(a.details ? 'channelId') OR COALESCE((a.details->>'channelId')::bigint,0)=0 OR (a.details->>'channelId')::bigint IN (SELECT id FROM visible_channels))
+ AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint
+  AND (COALESCE(m.channel_id,0)=0 OR m.channel_id IN (SELECT id FROM visible_channels))))
+ ORDER BY a.id DESC LIMIT (SELECT 50-count(*) FROM head)
+), page AS (
+ SELECT * FROM head UNION ALL SELECT * FROM rest
+)
+SELECT a.id,a.actor_id,COALESCE(u.username,''),a.action,a.target_user_id,a.details,a.created_at
+ FROM page a LEFT JOIN users u ON u.id=a.actor_id
+ORDER BY a.id DESC LIMIT 50`
+
 func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id, ok := parseID(w, r.PathValue("id"))
@@ -634,12 +676,7 @@ func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT a.id,a.actor_id,COALESCE(u.username,''),a.action,a.target_user_id,a.details,a.created_at
- FROM group_admin_audit a LEFT JOIN users u ON u.id=a.actor_id
- WHERE a.conversation_id=$1 AND a.id<$2
- AND (NOT(a.details ? 'channelId') OR chat_channel_visible($1,(a.details->>'channelId')::bigint,$3,TRUE))
- AND (NOT(a.details ? 'messageId') OR EXISTS(SELECT 1 FROM messages m WHERE m.id=(a.details->>'messageId')::bigint AND chat_channel_visible($1,m.channel_id,$3,TRUE)))
- ORDER BY a.id DESC LIMIT 50`, id, before, claims.UserID)
+	rows, err := s.db.Query(r.Context(), groupAuditPageSQL, id, before, claims.UserID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load audit")
 		return
@@ -661,6 +698,16 @@ func (s *server) listGroupAudit(w http.ResponseWriter, r *http.Request) {
 	if rows.Err() != nil {
 		httpx.Error(w, 500, "cannot load audit")
 		return
+	}
+	// An empty, authorization-scoped page may mean the role changed after
+	// the initial check. Confirm permission before returning an empty result.
+	if len(items) == 0 {
+		rows.Close()
+		role, v, err := s.groupGovernance(r.Context(), id, claims.UserID)
+		if err != nil || !groupPermission(role, v, "audit") {
+			httpx.Error(w, 403, "group admin permission required")
+			return
+		}
 	}
 	httpx.JSON(w, 200, items)
 }

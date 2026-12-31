@@ -771,7 +771,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final structured = const bool.fromEnvironment('STORY_REPLY_REFERENCE');
     final text = structured
         ? message
-        : '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message';
+        : '↪️ Trả lời Story (${displayDateTime(context, createdAt)})\n$message';
     if (expiry == null || !expiry.isAfter(widget.replyNow())) {
       setState(() => replyNotice = _StoryReplyNotice.unavailable);
       return;

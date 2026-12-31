@@ -1,0 +1,7 @@
+go test fuzz v1
+string(" 0000")
+string("0")
+int64(1699999908)
+uint32(123456803)
+int8(7)
+byte('\x05')

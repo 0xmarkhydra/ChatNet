@@ -1,0 +1,4 @@
+go test fuzz v1
+string("О܊ɏ؎")
+string("0")
+string("0")

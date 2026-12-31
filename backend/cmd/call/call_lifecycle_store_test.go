@@ -78,8 +78,15 @@ func TestCallLifecycleStoreIntegration(t *testing.T) {
 		t.Fatalf("declined participant joined: %v", err)
 	}
 
-	if err := store.finish(ctx, call, "ended"); err != nil {
-		t.Fatal(err)
+	if changed, err := store.finish(ctx, &call, "ended"); err != nil || !changed || call.EndedAt == nil {
+		t.Fatalf("finish changed=%t ended_at=%v error=%v", changed, call.EndedAt, err)
+	}
+	firstEndedAt := *call.EndedAt
+	if changed, err := store.finish(ctx, &call, "ended"); err != nil || changed || call.EndedAt == nil || !firstEndedAt.Equal(*call.EndedAt) {
+		t.Fatalf("repeat finish changed=%t ended_at=%v error=%v", changed, call.EndedAt, err)
+	}
+	if changed, err := store.finish(ctx, &call, "cancelled"); err != nil || changed || call.Status != "ended" || call.EndedAt == nil || !firstEndedAt.Equal(*call.EndedAt) {
+		t.Fatalf("late competing finish changed=%t status=%s ended_at=%v error=%v", changed, call.Status, call.EndedAt, err)
 	}
 	var status string
 	var open, queued int

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
@@ -576,7 +577,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('AI-09 history timestamps follow five UI languages', (
+  testWidgets('AI-09 history timestamps follow the UI language', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -589,6 +590,7 @@ void main() {
       'zh': '2026/03/14 16:07:09',
       'ja': '2026/03/14 16:07:09',
       'ko': '2026. 03. 14. 16:07:09',
+      'de': '14.3.2026 16:07:09',
     };
     for (final entry in expected.entries) {
       final api = _NoInterpretationNetwork();
@@ -603,6 +605,9 @@ void main() {
           messages: const {'calls.historyShort': 'Fixture history'},
           child: MaterialApp(
             key: ValueKey(entry.key),
+            locale: Locale(entry.key),
+            supportedLocales: [Locale(entry.key)],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
           ),
         ),

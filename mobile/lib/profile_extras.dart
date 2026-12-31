@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/sky_scene.dart';
 import 'feed_story_viewer.dart';
 import 'core/widgets/sovo_card.dart';
 import 'localization.dart';
-import 'theme.dart';
+import 'core/theme/sovo_colors.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'core/theme/sovo_hues.dart';
 
@@ -252,10 +251,8 @@ class _ProfileExtrasState extends State<ProfileExtras> {
   /// Messenger-style thought bubble: soft rounded bubble with two trailing dots.
   Widget _noteButton() {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bubbleColor = dark
-        ? SocoDarkColors.surfaceSoft
-        : const Color(0xFFEAF0FB);
-    final borderColor = dark ? SocoDarkColors.line : SovoHues.coverLine;
+    final bubbleColor = dark ? context.sovo.surface2 : const Color(0xFFEAF0FB);
+    final borderColor = dark ? context.sovo.line : SovoHues.coverLine;
     final text = noteError.isNotEmpty
         ? tr(context, noteError)
         : note?['content']?.toString() ?? tr(context, 'profile.noteHint');
@@ -311,9 +308,7 @@ class _ProfileExtrasState extends State<ProfileExtras> {
                   fontSize: SocoTokens.label,
                   height: 1.25,
                   fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
-                  color: dark
-                      ? (empty ? SocoDarkColors.muted : SocoDarkColors.ink)
-                      : (empty ? socoMuted : socoNavy),
+                  color: empty ? context.sovo.text2 : context.sovo.text,
                 ),
               ),
             ),

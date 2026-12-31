@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +52,7 @@ func SessionActive(ctx context.Context, db SessionQuery, claims *Claims) (bool, 
 	err := db.QueryRow(ctx, `
         SELECT EXISTS(
             SELECT 1 FROM auth_sessions
-            WHERE session_id=$1::uuid AND user_id=$2 AND expires_at>NOW()
+            WHERE session_id=$1::uuid AND user_id=$2 AND expires_at>clock_timestamp()
         )`, claims.SessionID, claims.UserID).Scan(&active)
 	return active, err
 }
@@ -61,7 +62,7 @@ func SessionActive(ctx context.Context, db SessionQuery, claims *Claims) (bool, 
 // PostgreSQL lookup cannot repopulate an invalidated cache entry.
 var cacheActiveSession = redis.NewScript(`
     if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
-    redis.call('SET', KEYS[2], '1', 'PX', ARGV[1])
+    redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[1])
     return 1
 `)
 
@@ -82,26 +83,43 @@ func SessionActiveCached(ctx context.Context, db SessionQuery, rdb *redis.Client
 		if states[0] != nil {
 			return false, nil
 		}
-		if states[1] == "1" {
-			return true, nil
+		if value, ok := states[1].(string); ok {
+			if deadline, parseErr := strconv.ParseInt(value, 10, 64); parseErr == nil && time.Now().UnixMilli() < deadline {
+				return true, nil
+			}
 		}
 	}
 
-	isActive, dbErr := SessionActive(ctx, db, claims)
-	if dbErr != nil || !isActive {
-		return isActive, dbErr
+	// PostgreSQL calculates the remaining lifetime on its own clock. Start
+	// the local deadline before the query so query latency cannot extend it.
+	started := time.Now()
+	var remainingMS int64
+	dbErr := db.QueryRow(ctx, `
+		SELECT LEAST($3::bigint,COALESCE(FLOOR(EXTRACT(EPOCH FROM (MAX(expires_at)-clock_timestamp()))*1000),0))::bigint
+		FROM auth_sessions WHERE session_id=$1::uuid AND user_id=$2
+	`, claims.SessionID, claims.UserID, sessionCacheTTL.Milliseconds()).Scan(&remainingMS)
+	if dbErr != nil {
+		return false, dbErr
+	}
+	if remainingMS <= 0 {
+		return false, nil
+	}
+	deadline := started.Add(time.Duration(remainingMS) * time.Millisecond)
+	ttl := time.Until(deadline).Milliseconds()
+	if ttl <= 0 {
+		return false, nil
 	}
 	if err != nil {
 		// Redis unavailable: rely on the authoritative DB for this request.
-		return true, nil
+		return time.Now().Before(deadline), nil
 	}
 	cached, cacheErr := cacheActiveSession.Run(ctx, rdb, []string{revoked, active},
-		sessionCacheTTL.Milliseconds()).Int()
+		ttl, deadline.UnixMilli()).Int()
 	if cacheErr != nil {
 		// Redis may have failed after PostgreSQL confirmed the session.
-		return true, nil
+		return time.Now().Before(deadline), nil
 	}
-	return cached == 1, nil
+	return cached == 1 && time.Now().Before(deadline), nil
 }
 
 // InvalidateSessions writes a per-session tombstone AND removes any positive

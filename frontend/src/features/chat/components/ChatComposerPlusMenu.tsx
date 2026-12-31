@@ -187,7 +187,7 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
                 onFile={onSelectSticker ? file => choose(() => onSelectSticker(file)) : undefined}
                 onSelect={url => choose(() => onSelectGiphy(url))} />
                 : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker request={request} userId={userId} disabled={disabled}
-                  onSelect={file => choose(() => onSelectSticker(file))} />
+                  onSelect={file => choose(() => onSelectSticker(file))} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} />
                 : <ChatEmojiPicker onSelect={emoji => choose(() => onInsertEmoji(emoji))} />}
             </>
           )}

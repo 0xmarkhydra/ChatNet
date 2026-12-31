@@ -88,10 +88,7 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	if err := json.Unmarshal(request(0, "GET", base, "", 200), &list); err != nil || len(list) < 44 {
 		t.Fatalf("catalogue %d %v", len(list), err)
 	}
-	geo, err := loadTravelGeography("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	geo := testBundledTravelGeography(t)
 	for _, p := range list {
 		if p.Kind == "province" {
 			_, code := geo.resolve(p.Latitude, p.Longitude)
@@ -124,12 +121,55 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	request(0, "DELETE", dest+"/save", "", 204)
 	request(0, "PUT", base+"/unknown/save", "", 404)
 	request(0, "PUT", dest+"/feedback", `{"note":"x"}`, 400)
-	request(0, "PUT", dest+"/feedback", `{"note":"Please correct the label"}`, 204)
 	const queue = "/api/feed/moderation/places"
 	request(0, "GET", queue, "", 403)
 	if _, err := db.Exec(ctx, "INSERT INTO feed_moderators(user_id) VALUES($1)", ids[2]); err != nil {
 		t.Fatal(err)
 	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'place',(SELECT to_jsonb(p) FROM places p WHERE id='wd-Q25281'),
+ 'feedback',(SELECT COALESCE(jsonb_agg(to_jsonb(f) ORDER BY id),'[]') FROM place_feedback f WHERE place_id='wd-Q25281'))::text`).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	rollback := func(table, change, predicate string, attempt func()) {
+		t.Helper()
+		before, priorQueue := snapshot(), string(request(2, "GET", queue, "", 200))
+		exec := func(sql string) {
+			t.Helper()
+			if _, err := db.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		name := fmt.Sprintf("place_feedback_commit_%d", ids[0])
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture feedback commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON %s DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s) EXECUTE FUNCTION %s()", name, change, table, predicate, name))
+		defer exec("DROP TRIGGER " + name + " ON " + table)
+		attempt()
+		if snapshot() != before || string(request(2, "GET", queue, "", 200)) != priorQueue {
+			t.Fatal("failed feedback operation changed durable rows or review queue")
+		}
+	}
+	feedbackPredicate := fmt.Sprintf("NEW.user_id=%d AND NEW.place_id='wd-Q25281'", ids[0])
+	request(1, "PUT", dest+"/feedback", `{"note":"Independent suggestion"}`, 204)
+	independent := func() string {
+		t.Helper()
+		var row string
+		if err := db.QueryRow(ctx, `SELECT to_jsonb(f)::text FROM place_feedback f WHERE user_id=$1 AND place_id='wd-Q25281'`, ids[1]).Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	otherFeedback := independent()
+	rollback("place_feedback", "INSERT", feedbackPredicate, func() {
+		request(0, "PUT", dest+"/feedback", `{"note":"Please correct the label"}`, 500)
+	})
+	request(0, "PUT", dest+"/feedback", `{"note":"Please correct the label"}`, 204)
 	var pending []struct {
 		ID       int64
 		Revision int64
@@ -154,15 +194,60 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	review := fmt.Sprintf("%s/%d", queue, feedbackID)
 	request(0, "PUT", review, `{"revision":1,"decision":"verified"}`, 403)
 	request(2, "PUT", review, `{"revision":1,"decision":"alias","alias":"  "}`, 400)
+	rollback("place_feedback", "UPDATE", feedbackPredicate, func() {
+		request(0, "PUT", dest+"/feedback", `{"note":"Changed suggestion"}`, 500)
+	})
 	request(0, "PUT", dest+"/feedback", `{"note":"Changed suggestion"}`, 204)
+	beforeRevisionReplay := snapshot()
+	request(0, "PUT", dest+"/feedback", `{"note":"Changed suggestion"}`, 204)
+	if snapshot() != beforeRevisionReplay {
+		t.Fatal("identical feedback request changed revision or timestamps")
+	}
 	request(2, "PUT", review, `{"revision":1,"decision":"dismiss"}`, 409)
 	alias := fmt.Sprintf("fixture%d", time.Now().UnixNano())
 	defer db.Exec(context.Background(), "UPDATE places SET aliases=replace(aliases,$1,'') WHERE id='wd-Q25281'", " "+alias)
-	request(2, "PUT", review, fmt.Sprintf(`{"revision":2,"decision":"alias","alias":%q}`, alias), 204)
+	var originalPlace, originalAliases string
+	if err := db.QueryRow(ctx, `SELECT (to_jsonb(p)-'aliases')::text,aliases FROM places p WHERE id='wd-Q25281'`).Scan(&originalPlace, &originalAliases); err != nil {
+		t.Fatal(err)
+	}
+	approval := fmt.Sprintf(`{"revision":2,"decision":"alias","alias":%q}`, alias)
+	rollback("places", "UPDATE", "NEW.id='wd-Q25281'", func() {
+		request(2, "PUT", review, approval, 503)
+		for actor := range ids {
+			if strings.TrimSpace(string(request(actor, "GET", base+"?q="+alias, "", 200))) != "[]" {
+				t.Fatal("uncommitted alias visible in public search")
+			}
+		}
+	})
+	request(2, "PUT", review, approval, 204)
+	var approvedPlace, approvedAliases string
+	if err := db.QueryRow(ctx, `SELECT (to_jsonb(p)-'aliases')::text,aliases FROM places p WHERE id='wd-Q25281'`).Scan(&approvedPlace, &approvedAliases); err != nil || approvedPlace != originalPlace || approvedAliases != strings.TrimSpace(originalAliases+" "+alias) {
+		t.Fatal("approval modified non-alias place data or appended aliases incorrectly", err)
+	}
 	if !strings.Contains(string(request(1, "GET", base+"?q="+alias, "", 200)), "wd-Q25281") {
 		t.Fatal("missing approved alias")
 	}
 	request(2, "PUT", review, `{"revision":2,"decision":"dismiss"}`, 409)
+	rollback("place_feedback", "UPDATE", feedbackPredicate, func() {
+		request(0, "PUT", dest+"/feedback", `{"note":"A new correction"}`, 500)
+	})
+	request(0, "PUT", dest+"/feedback", `{"note":"A new correction"}`, 204)
+	request(2, "PUT", review, `{"revision":2,"decision":"dismiss"}`, 409)
+	beforeDuplicate := snapshot()
+	request(2, "PUT", review, fmt.Sprintf(`{"revision":3,"decision":"alias","alias":%q}`, alias), 409)
+	if snapshot() != beforeDuplicate || independent() != otherFeedback {
+		t.Fatal("duplicate alias review changed existing feedback or place")
+	}
+	request(2, "PUT", review, `{"revision":3,"decision":"verified"}`, 204)
+	if independent() != otherFeedback {
+		t.Fatal("review changed independent feedback")
+	}
+	var verified bool
+	if err := db.QueryRow(ctx, `SELECT revision=3 AND decision='verified' AND reviewed_by=$2 AND reviewed_at IS NOT NULL
+ FROM place_feedback WHERE id=$1`, feedbackID, ids[2]).Scan(&verified); err != nil || !verified {
+		t.Fatal("reopened feedback not reviewed exactly once", err)
+	}
+	request(2, "PUT", review, `{"revision":3,"decision":"verified"}`, 409)
 	body := func(place, visibility string) string {
 		b, _ := json.Marshal(map[string]any{"content": "place review", "placeId": place, "visibility": visibility, "publishLocation": map[string]any{"latitude": 21, "longitude": 105, "accuracy": 10, "capturedAt": time.Now().UTC()}})
 		return string(b)

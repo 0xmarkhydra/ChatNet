@@ -1,21 +1,25 @@
 ---
 document_id: SEC-MEDIA-001
-title: ChatNet Media Access Control and Revocation
-version: 1.0.1
+title: Media Access Control
+version: 1.1.0
 status: Draft
 owner: Security and Backend Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# ChatNet Media Access Control and Revocation
+# Media Access Control
 
-## Tóm tắt
+## Summary
 
-Kiểm quyền truy xuất tại thời điểm cấp/đọc qua đường dẫn ứng dụng. Thu hồi không xóa dữ liệu đã tải. Bằng chứng trên PostgreSQL riêng không thay thế kiểm expiry và cache ở storage thật.
+A conversation lock can limit media delivery. Private responses require separate controls from public assets.
 
-## 1. Security objective
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [backend/cmd/chat/media_access.go:148](../../backend/cmd/chat/media_access.go#L148).
+
+## 1.1.Security objective
 
 Media access must be scoped to an authorized user and conversation at the time of access. A database reference or opaque media ID is not an authorization capability.
 
@@ -70,7 +74,12 @@ The distributed-media proposal does not authorize deleting production S3/R2 obje
 
 Read [media authorization](../../backend/cmd/chat/media_access.go), the [bounded upload relay](../../backend/cmd/chat/media_upload_relay.go) and [authorization integration tests](../../backend/cmd/chat/media_access_integration_test.go) together. Direct object-store upload and backend relay are alternative delivery paths; switching paths is not a change to viewer read authorization. Deployment verification must distinguish fresh application-authorized reads from transfer already in progress and object-store URLs already issued.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Test two accounts before and after revocation. Distinguish new requests from issued URLs and copies already downloaded. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

@@ -51,6 +51,7 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	defer cleanupFixtureCallRevocations(t, db, ids[:])
 	var groupID int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by)
         VALUES('group','three people',$1) RETURNING id`, ids[0]).Scan(&groupID); err != nil {
@@ -108,7 +109,7 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 			}
 		}
 	}
-	// A and B remain in one another's accepted friend lists, even while blocked.
+	// A and B start as friends; the block below ends that friendship.
 	if _, err := db.Exec(ctx, `INSERT INTO friend_connections(user_low,user_high,requested_by,status)
 		VALUES($1,$2,$3,'accepted')`, min(ids[0], ids[1]), max(ids[0], ids[1]), ids[0]); err != nil {
 		t.Fatal(err)
@@ -162,8 +163,8 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 	read(0, []string{"A says hello", "C says hello", "B-secret"}, nil)
 	var stillFriends bool
 	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM friend_connections
-		WHERE user_low=$1 AND user_high=$2 AND status='accepted')`, min(ids[0], ids[1]), max(ids[0], ids[1])).Scan(&stillFriends); err != nil || !stillFriends {
-		t.Fatalf("block/unblock must preserve accepted friendship: %v, %v", stillFriends, err)
+		WHERE user_low=$1 AND user_high=$2)`, min(ids[0], ids[1]), max(ids[0], ids[1])).Scan(&stillFriends); err != nil || stillFriends {
+		t.Fatalf("a block must end the friendship and an unblock must not restore it: %v, %v", stillFriends, err)
 	}
 	// B can now block A without sending or accepting a new friend request.
 	request(1, "POST", "/api/users/id/block", s.blockUser, ids[0], "", 200)
@@ -172,4 +173,15 @@ func TestBlockedGroupVisibilityThreeAccountsIntegration(t *testing.T) {
 	read(2, []string{"A says hello", "C says hello", "B-secret"}, nil)
 	request(1, "DELETE", "/api/users/id/block", s.unblockUser, ids[0], "", 200)
 	read(0, []string{"A says hello", "C says hello", "B-secret"}, nil)
+}
+
+// Call revocations intentionally outlive account deletion; remove only rows
+// whose actor and target both belong to this synthetic fixture.
+func cleanupFixtureCallRevocations(t testing.TB, db *pgxpool.Pool, users []int64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := db.Exec(ctx, "DELETE FROM call_revocations WHERE actor_user_id=ANY($1::bigint[]) AND target_user_id=ANY($1::bigint[])", users); err != nil {
+		t.Error("fixture call revocation cleanup", err)
+	}
 }

@@ -34,12 +34,13 @@ func AllowedClipboardImageURL(raw string) bool {
 	if host != "s3-hcm-r2.s3cloud.vn" && !strings.HasSuffix(host, ".s3-hcm-r2.s3cloud.vn") {
 		return false
 	}
-	if target.Query().Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" ||
-		!copyImageSignature.MatchString(target.Query().Get("X-Amz-Signature")) {
+	params := target.Query()
+	if params.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" ||
+		!copyImageSignature.MatchString(params.Get("X-Amz-Signature")) {
 		return false
 	}
-	decoded, err := url.PathUnescape(target.EscapedPath())
-	return err == nil && copyImagePath.MatchString(decoded)
+	// Parse already decoded Path and rejected malformed escapes.
+	return copyImagePath.MatchString(target.Path)
 }
 
 // ClipboardImageHandler serves signed, expiring chat-image contents on the

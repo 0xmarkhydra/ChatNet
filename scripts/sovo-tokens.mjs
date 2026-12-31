@@ -82,9 +82,14 @@ export function dart(tokens) {
   );
 }
 
+// Roles only the Flutter app uses; the web stylesheet leaves them out.
+const mobileOnly = new Set(['surfaceMuted']);
+
 export function css(tokens) {
   const colors = (mode) => [
-    ...Object.entries(tokens.color[mode]).map(([role, value]) => `  --sovo-${kebab(role)}: ${cssColor(value)};`),
+    ...Object.entries(tokens.color[mode])
+      .filter(([role]) => !mobileOnly.has(role))
+      .map(([role, value]) => `  --sovo-${kebab(role)}: ${cssColor(value)};`),
     ...Object.entries(tokens.gradient[mode]).map(
       ([role, stops]) => `  --sovo-${kebab(role)}: linear-gradient(135deg, ${stops.map(cssColor).join(', ')});`,
     ),

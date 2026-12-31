@@ -18,7 +18,26 @@ void main() {
       joinsNext: false,
     );
     expect(single.topRight.x, 18);
-    expect(single.bottomRight.x, 18);
+    expect(single.bottomRight.x, 6);
+    expect(single.topLeft.x, 18);
+    expect(single.bottomLeft.x, 18);
+
+    final incomingSingle = clusterBubbleRadius(
+      mine: false,
+      joinsPrevious: false,
+      joinsNext: false,
+    );
+    expect(incomingSingle.bottomLeft.x, 6);
+    expect(incomingSingle.topLeft.x, 18);
+    expect(incomingSingle.bottomRight.x, 18);
+
+    final last = clusterBubbleRadius(
+      mine: true,
+      joinsPrevious: true,
+      joinsNext: false,
+    );
+    expect(last.topRight.x, 6);
+    expect(last.bottomRight.x, 18);
 
     final middle = clusterBubbleRadius(
       mine: true,

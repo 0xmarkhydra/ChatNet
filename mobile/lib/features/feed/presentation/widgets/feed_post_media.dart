@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../../api.dart';
-import '../../../../theme.dart';
+import '../../../../core/theme/sovo_colors.dart';
+import '../../../../core/theme/sovo_hues.dart';
 import '../../../../localization.dart';
 import '../../../../media_viewer.dart';
 import '../../../../core/theme/soco_tokens.dart';
@@ -175,7 +176,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                 ? FeedAttachmentImage(
                     attachment: item,
                     fit: fit,
-                    errorBuilder: (_, _, _) {
+                    errorBuilder: (context, _, _) {
                       final latestUrl = widget.items.length > index
                           ? widget.items[index]['url']?.toString() ?? ''
                           : '';
@@ -187,12 +188,12 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                               const AppIcon(LucideIcons.imageOff),
                         );
                       }
-                      return const SizedBox(
+                      return SizedBox(
                         height: 120,
                         child: Center(
                           child: AppIcon(
                             LucideIcons.imageOff,
-                            color: socoMuted,
+                            color: context.sovo.text2,
                           ),
                         ),
                       );
@@ -207,7 +208,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                     height: 200,
                     width: double.infinity,
                     child: ColoredBox(
-                      color: socoNavy,
+                      color: SovoHues.navy,
                       child: Center(
                         child: AppIcon(
                           LucideIcons.play,
@@ -643,25 +644,18 @@ class TranslatedPostTextState extends State<TranslatedPostText> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
     final canToggle = translated != null && translated != widget.text;
     final visible = original ? widget.text : translated ?? widget.text;
     final style = TextStyle(
       fontSize: widget.fontSize,
       height: 1.4,
-      color: widget.colored
-          ? Colors.white
-          : (dark ? colors.onSurface : socoText),
+      color: widget.colored ? Colors.white : context.sovo.text,
       fontWeight: widget.colored ? FontWeight.w700 : FontWeight.normal,
     );
     final linkStyle = TextStyle(
       fontSize: widget.linkFontSize,
       fontWeight: FontWeight.w500,
-      color: widget.colored
-          ? Colors.white70
-          : (dark ? colors.onSurfaceVariant : socoMuted),
+      color: widget.colored ? Colors.white70 : context.sovo.text2,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

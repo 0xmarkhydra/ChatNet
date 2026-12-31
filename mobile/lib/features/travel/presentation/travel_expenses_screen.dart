@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
-import '../../../core/theme/soco_dark_theme.dart';
 import '../../../core/theme/soco_tokens.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -9,6 +8,7 @@ import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../../../core/widgets/sovo_card.dart';
 import '../../../localization.dart';
+import '../../../core/utils/locale_number.dart';
 import '../../profile/profile.dart';
 import '../data/trip_money.dart';
 import '../data/trip_records.dart';
@@ -201,7 +201,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final accent = dark ? context.sovo.accent : colors.primary;
     return Scaffold(
       key: const ValueKey('travel-expenses-screen'),
       backgroundColor: context.sovo.bg,
@@ -347,6 +347,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
                   color: SovoTileColors.orange,
                   title: '${expense['name']}',
                   subtitle: _expenseHint(expense),
+                  subtitleMaxLines: null,
                   value: _money(
                     asId(expense['amountMinor']),
                     expense['currency'],
@@ -502,38 +503,48 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
               ),
             ),
             if (canPay || canChat) const SizedBox(height: SocoTokens.space3),
-            Row(
-              children: [
-                if (canPay)
-                  Expanded(
-                    child: FilledButton(
-                      key: ValueKey('trip-sent-$other-$currency'),
-                      onPressed: _busy
-                          ? null
-                          : () => _markSent(other, minor, currency),
-                      child: Text(tr(context, 'money.markSent')),
-                    ),
-                  ),
-                if (canPay && canChat) const SizedBox(width: SocoTokens.space2),
-                if (canChat)
-                  Expanded(
-                    child: OutlinedButton(
-                      key: ValueKey('trip-chat-$other-$currency'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.sovo.accent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: SocoTokens.space2,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (canPay)
+                    Expanded(
+                      child: FilledButton(
+                        key: ValueKey('trip-sent-$other-$currency'),
+                        onPressed: _busy
+                            ? null
+                            : () => _markSent(other, minor, currency),
+                        child: Text(
+                          tr(context, 'money.markSent'),
+                          textAlign: TextAlign.center,
                         ),
                       ),
-                      onPressed: () => _toChat(
-                        other,
-                        owing ? 'money.chatOwe' : 'money.chatDue',
-                        amount,
-                      ),
-                      child: Text(tr(context, 'money.toChat')),
                     ),
-                  ),
-              ],
+                  if (canPay && canChat)
+                    const SizedBox(width: SocoTokens.space2),
+                  if (canChat)
+                    Expanded(
+                      child: OutlinedButton(
+                        key: ValueKey('trip-chat-$other-$currency'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: context.sovo.accent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SocoTokens.space2,
+                          ),
+                        ),
+                        onPressed: () => _toChat(
+                          other,
+                          owing ? 'money.chatOwe' : 'money.chatDue',
+                          amount,
+                        ),
+                        child: Text(
+                          tr(context, 'money.toChat'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
         ),
@@ -701,7 +712,7 @@ class _TravelExpensesScreenState extends State<TravelExpensesScreen> {
               ),
               const SizedBox(height: SocoTokens.space3),
               Text(
-                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${converted.toStringAsFixed(2)} $_toCurrency'}',
+                '≈ ${_toCurrency == 'VND' ? _formatVnd(converted) : '${localeDecimal(context, converted, digits: 2)} $_toCurrency'}',
                 style: TextStyle(
                   fontSize: SocoTokens.page,
                   fontWeight: FontWeight.w700,

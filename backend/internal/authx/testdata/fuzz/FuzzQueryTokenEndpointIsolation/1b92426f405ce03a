@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("0")
+string("0")
+string("00\x9d\x86\xc0\xcaȐ0\xb0\x8d\xdf00\xb00A\xe70A\xf0\xeaA00\xe800\xc90\x94A")

@@ -50,6 +50,38 @@ func TestTravelPrivateValidation(t *testing.T) {
 	}
 }
 
+func TestTravelReadFilterBoundaries(t *testing.T) {
+	maxQuery := strings.Repeat("旅", 120)
+	for _, tc := range []struct {
+		name, query, year, wantQuery string
+		wantYear                     int
+		ok                           bool
+	}{
+		{name: "defaults", ok: true},
+		{name: "whitespace only", query: "  ", ok: true},
+		{name: "Vietnamese text", query: "  Hội An  ", wantQuery: "Hội An", year: "2026", wantYear: 2026, ok: true},
+		{name: "Japanese text", query: "京都", wantQuery: "京都", ok: true},
+		{name: "Korean text", query: "서울", wantQuery: "서울", ok: true},
+		{name: "literal punctuation", query: "A&B + 50%", wantQuery: "A&B + 50%", ok: true},
+		{name: "max Unicode runes", query: maxQuery, wantQuery: maxQuery, ok: true},
+		{name: "over max Unicode runes", query: maxQuery + "旅"},
+		{name: "minimum year", year: "1900", wantYear: 1900, ok: true},
+		{name: "maximum year", year: "2100", wantYear: 2100, ok: true},
+		{name: "before minimum year", year: "1899"},
+		{name: "after maximum year", year: "2101"},
+		{name: "fractional year", year: "2026.5"},
+		{name: "invalid year text", year: "this year"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := url.Values{"q": {tc.query}, "year": {tc.year}}
+			q, year, ok := travelReadFilters(httptest.NewRequest(http.MethodGet, "/?"+values.Encode(), nil))
+			if q != tc.wantQuery || year != tc.wantYear || ok != tc.ok {
+				t.Fatalf("filter result: query=%q year=%d ok=%t", q, year, ok)
+			}
+		})
+	}
+}
+
 func TestTravelPrivateUnauthenticated(t *testing.T) {
 	s := &server{}
 	for _, h := range []http.HandlerFunc{s.listTravelNotes, s.putTravelNote, s.deleteTravelNote, s.listTravelWishes, s.changeTravelWish, s.listTravelCheckins, s.travelAnnual, s.getTravelNote, s.importTravelLocal} {

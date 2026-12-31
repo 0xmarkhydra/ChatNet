@@ -106,7 +106,12 @@ class ProfileSkyHero extends StatelessWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
+          padding: const EdgeInsets.fromLTRB(
+            SocoTokens.space4,
+            0,
+            SocoTokens.space4,
+            SocoTokens.space1,
+          ),
           child: ConstrainedBox(
             // Keeps the tabs below the scene while the passport loads.
             constraints: const BoxConstraints(minHeight: _overlap),

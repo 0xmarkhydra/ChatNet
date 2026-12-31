@@ -5,6 +5,7 @@ import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/mobile_page_header.dart';
+import 'package:soco/core/widgets/sky_app_bar.dart';
 
 void main() {
   for (final width in [320.0, 740.0, 1024.0]) {
@@ -48,6 +49,8 @@ void main() {
       await tap(key('profile-settings-open'));
       await tap(key('profile-back'));
       expect(key('profile-settings-open').hitTestable(), findsOneWidget);
+      // The trips tab is ready at once; let the posts behind it load.
+      await tester.pump(const Duration(milliseconds: 200));
     });
   }
 
@@ -90,6 +93,8 @@ void main() {
         find.byKey(const ValueKey('header-search-open')).hitTestable(),
         findsOneWidget,
       );
+      // The trips tab is ready at once; let the posts behind it load.
+      await tester.pump(const Duration(milliseconds: 200));
     });
   }
 
@@ -110,12 +115,15 @@ void main() {
         ('nav-feed', 'feed-communities-toggle', 208.0),
         ('nav-profile', 'profile-settings-open', 52.0),
         ('nav-discover', 'explore-compact-search', 208.0),
-        ('explore-market', 'market-header-cart', 52.0),
+        ('explore-market', 'market-header-cart', null),
       ]) {
         await tester.tap(key(destination).hitTestable());
         await tester.pumpAndSettle();
         expect(
-          find.byType(MobilePageHeader),
+          // The market is a sub-screen of Explore, so it has a back button.
+          find.byType(
+            destination == 'explore-market' ? SkyAppBar : MobilePageHeader,
+          ),
           findsOneWidget,
           reason: destination,
         );

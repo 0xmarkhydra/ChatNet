@@ -1,21 +1,33 @@
 ---
 document_id: SEC-THREAT-001
-title: ChatNet Threat Model
-version: 1.0.1
+title: Threat Model
+version: 1.1.0
 status: Draft
 owner: Security Engineering
-baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: OWASP ASVS 5.0.0
 ---
 
-# ChatNet Threat Model
+# Threat Model
 
-## Tóm tắt
+## Summary
 
-Các tài sản chính là phiên, tin nhắn, media và dữ liệu thoại. Ưu tiên kiểm quyền phía server, giới hạn dữ liệu đi ra và miền IPC Electron. Các rủi ro dưới đây là đầu vào kiểm phòng thủ, không phải phát hiện đã tái hiện.
+The Web EventSource URL includes a token. Redaction must cover the gateway, proxies, monitoring, client diagnostics and error reports.
 
-## 1. Scope and method
+## 1. Scope and audience
+
+Service owners, security reviewers and client developers. Source reference: [frontend/src/app/hooks/useAppRealtime.ts:164](../../frontend/src/app/hooks/useAppRealtime.ts#L164).
+
+### Proposed synchronization controls
+
+| Risk | Control | Evidence |
+|---|---|---|
+| Account A response arrives after B signs in | Cancel requests, check session generation and clear the previous cache | AC-SYNC-001, including background tabs |
+| Revoked content returns from an old response | Remove the projection and references. Require explicit reauthorization before restoring access. | AC-SYNC-002, including offline restart |
+| SSE URL discloses a bearer token | Redact query values at every layer. Evaluate short-lived, single-use tickets before changing the transport. | Sanitized logs across client and gateway |
+
+## 1.1.Scope and method
 
 This is an initial asset/entry-point/trust-boundary threat model based on the committed source baseline. It uses STRIDE-style categories to organize threats. It is not a completed threat-model workshop or penetration-test report.
 
@@ -50,7 +62,7 @@ This is an initial asset/entry-point/trust-boundary threat model based on the co
 | Messaging and groups | Unauthorized history, stale membership, blocked-user leakage | Membership checks, block policy, admin role handlers | Cross-service and race-condition matrix |
 | Media upload/read | Oversized file, MIME spoof, leaked signed URL, revoked viewer | Presign validation, bounded relay, media ticket, private object store integration | Live S3 expiry/revocation, CDN/cache and in-progress transfer tests |
 | Link preview | SSRF, redirect to private IP, malicious content | Link preview handler and validation code | DNS rebinding, redirect chains, IPv6 and cloud metadata tests |
-| Realtime | Event leakage, replay, stale stream after revocation, bearer exposed in proxy logs | Authenticated SSE, per-user Redis channels, session-revoked event | Reconnect, ordering, multi-device tests and effective log redaction for the [Web EventSource path](../03-interfaces/REALTIME_EVENT_CATALOG.md#5-security-and-delivery-notes) |
+| Realtime | Event leakage, replay, stale stream after revocation, bearer exposed in proxy logs | Authenticated SSE, per-user Redis channels, session-revoked event | Reconnect, ordering, multi-device tests and effective log redaction for the [Web EventSource path](../03-interfaces/REALTIME_EVENT_CATALOG.md#2-implemented-transport) |
 | Electron IPC | Untrusted frame invokes native APIs, external URL abuse | Trusted main-frame checks, frozen preload bridge, allowlisted external URLs | Packaged Windows/macOS adversarial tests |
 | Desktop credential store | Plaintext refresh token exposure | safeStorage-encrypted vault and record validation | OS keychain/DPAPI behavior, recovery and corruption tests |
 | Call/translation | Unauthorized room join, audio processed without consent, replayed ticket | Server-issued LiveKit credentials, consent state, short-lived one-time ticket | Real provider, reconnect and participant-removal tests. [Periodic consent check](AI_AND_CALL_TRANSLATION_PRIVACY.md#4-consent-requirements) leaves a detection window. |
@@ -95,7 +107,12 @@ No independent penetration test, formal cryptographic review, production data-fl
 
 Travel Passport adds location inference and audiences for trip data to the privacy review. The [summary](../../backend/cmd/feed/travel_passport.go) and [trips listing](../../backend/cmd/feed/travel_routes.go) enforce authenticated visibility and block checks; verify owner, non-owner, blocked, unshared and deleted-data cases separately. Treat any host/proxy retention of sensitive response or request metadata as a deployment question. The [privacy integration tests](../../backend/cmd/feed/travel_privacy_integration_test.go) are source evidence, not a test run in this update.
 
-## Lịch sử thay đổi
+## Verification and limitations
 
-- 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+Use synthetic accounts and sanitized evidence. Record control outcomes at each trust boundary. Runtime checks: NOT RUN.
+
+## Change history
+
+- 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
+- 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
 - 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
 import '../data/travel_community_repository.dart';
+import 'widgets/hub_day.dart';
+import 'widgets/hub_topic.dart';
 
 class TravelCommunityEditor extends StatefulWidget {
   const TravelCommunityEditor({
@@ -87,7 +89,10 @@ class _TravelCommunityEditorState extends State<TravelCommunityEditor> {
       for (final row in items)
         DropdownMenuItem(
           value: row[key].toString(),
-          child: Text(row[name].toString(), overflow: TextOverflow.ellipsis),
+          child: Text(
+            hubTopicName(context, row['key'], row[name]),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
     ],
     validator: (v) =>
@@ -285,13 +290,17 @@ class _TravelCommunityEditorState extends State<TravelCommunityEditor> {
                     onPressed: locked || trip.isNotEmpty
                         ? null
                         : () => date(true),
-                    child: Text('${t('discover.hubFrom')}: $start'),
+                    child: Text(
+                      '${t('discover.hubFrom')}: ${hubDay(context, start)}',
+                    ),
                   ),
                   OutlinedButton(
                     onPressed: locked || trip.isNotEmpty
                         ? null
                         : () => date(false),
-                    child: Text('${t('discover.hubTo')}: $end'),
+                    child: Text(
+                      '${t('discover.hubTo')}: ${hubDay(context, end)}',
+                    ),
                   ),
                   field(
                     capacity,

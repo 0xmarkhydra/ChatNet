@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,7 @@ func TestSafetyPushLocaleIntegration(t *testing.T) {
 		Contents map[string]string
 		Headings map[string]string
 		Key      string `json:"idempotency_key"`
+		Data     map[string]any
 	}
 	var got payload
 	c := New("fixture", "fixture")
@@ -81,7 +83,7 @@ func TestSafetyPushLocaleIntegration(t *testing.T) {
 			}
 			exec("INSERT INTO safety_alert_recipients(alert_id,user_id,trusted_version,location_granted) SELECT $1,contact_id,version,FALSE FROM trusted_contacts WHERE owner_id=$2", alert, sender)
 			key := fmt.Sprintf("fixture-%d", alert)
-			if status := c.SendSafetyForUser(ctx, db, recipient, kind, alert, key); status != "accepted" {
+			if status := c.SendSafetyForUser(ctx, db, recipient, kind, alert, alert+1000, key); status != "accepted" {
 				t.Fatal(locale, kind, status)
 			}
 			normalized := normalizePushLocale(locale)
@@ -92,6 +94,9 @@ func TestSafetyPushLocaleIntegration(t *testing.T) {
 			}
 			if len(got.IDs) != 1 || got.IDs[0] != sub || got.Key != key || got.Contents["en"] != want || got.Contents[code] != want || got.Headings[code] != "ChatNet" || want == "" {
 				t.Fatal("invalid localized payload", locale, kind, got)
+			}
+			if want := map[string]any{"type": "safety.alert", "safetyAlertId": float64(alert), "notificationSource": "safety", "notificationId": float64(alert + 1000)}; !reflect.DeepEqual(got.Data, want) {
+				t.Fatal("safety routing data", got.Data)
 			}
 			if normalized != "en" && want == pushText["safety."+kind][0] {
 				t.Fatal("unexpected English fallback", locale, kind)

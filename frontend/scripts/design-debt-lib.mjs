@@ -6,6 +6,7 @@
 //   // design-debt-ignore: third-party widget requires this exact colour
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { css as generateSovoCss, dart as generateSovoDart, validate as validateSovoTokens } from '../../scripts/sovo-tokens.mjs'
 
 export const METRICS = {
   'css.hex': 'Hex colour in a CSS declaration',
@@ -95,11 +96,24 @@ const posix = (path) => path.split(sep).join('/')
 /** Returns { counts: { 'path|metric': n }, totals: { metric: n } } for everything under src. */
 export function measureDesignDebt(frontendRoot) {
   const sourceRoot = join(frontendRoot, 'src')
+  const tokenPath = join(sourceRoot, 'styles/sovo-tokens.css')
+  const tokens = JSON.parse(readFileSync(join(frontendRoot, '../design/tokens/sovo.tokens.json'), 'utf8'))
+  validateSovoTokens(tokens)
+  const generatedCss = generateSovoCss(tokens)
+  if (readFileSync(tokenPath, 'utf8') !== generatedCss ||
+      readFileSync(join(frontendRoot, '../mobile/lib/core/theme/sovo_palette.g.dart'), 'utf8') !== generateSovoDart(tokens)) {
+    throw new Error('Sovo tokens out of date. Run node scripts/sovo-tokens.mjs and commit the result.')
+  }
   const counts = {}
   const record = (file, found) => {
     for (const [metric, amount] of Object.entries(found)) counts[`${posix(relative(frontendRoot, file))}|${metric}`] = amount
   }
-  for (const file of walk(sourceRoot, ['.css'])) record(file, countCssDebt(readFileSync(file, 'utf8')))
+  for (const file of walk(sourceRoot, ['.css'])) {
+    const found = countCssDebt(file === tokenPath ? generatedCss : readFileSync(file, 'utf8'))
+    // Verified generated palette values are token definitions, not UI hardcodes.
+    if (file === tokenPath) delete found['css.hex']
+    record(file, found)
+  }
   for (const file of walk(sourceRoot, ['.tsx', '.ts'])) record(file, countSourceDebt(readFileSync(file, 'utf8')))
   const totals = Object.fromEntries(Object.keys(METRICS).map((metric) => [metric, 0]))
   for (const [key, amount] of Object.entries(counts)) totals[key.split('|')[1]] += amount

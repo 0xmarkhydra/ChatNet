@@ -74,6 +74,21 @@ func postPlace(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string, pub
 	return &p, true
 }
 
+const savedPlaceSelectSQL = `SELECT l.id,l.name,l.kind,l.province_code,region.name,l.latitude,l.longitude,l.source,true
+ FROM saved_places sp JOIN places l ON l.id=sp.place_id JOIN places region ON region.id='vn-'||l.province_code
+ WHERE sp.user_id=$2 AND ($3='' OR l.province_code=$3) AND `
+const savedPlaceTailSQL = ` WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $4 OFFSET $5`
+const savedPlaceListSQL = savedPlaceSelectSQL + `$1::text='' ORDER BY CASE` + savedPlaceTailSQL
+
+// Small saved lists avoid building a regex; the bounded check never changes eligibility.
+var savedPlaceSearchSQL = "WITH " + searchx.LiteralFoldPatternCTEs("$1") + `, small_saved AS MATERIALIZED (
+ SELECT NOT EXISTS(SELECT 1 FROM saved_places WHERE user_id=$2 OFFSET 64 LIMIT 1) AS yes
+ ) ` + savedPlaceSelectSQL + `CASE WHEN (SELECT yes FROM small_saved) THEN strpos(` +
+	searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases") + `,(SELECT folded FROM search_term))>0
+ ELSE (lower(l.name||' '||l.aliases||' '||region.name||' '||region.aliases) COLLATE "C") ~ (SELECT pattern FROM search_pattern) END
+ ORDER BY CASE WHEN ` + searchx.FoldSQL("l.name") + `=(SELECT folded FROM search_term) THEN 0
+ WHEN strpos(` + searchx.FoldSQL("l.name||' '||l.aliases") + `,(SELECT folded FROM search_term))>0 THEN 1` + savedPlaceTailSQL
+
 func (s *server) places(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -106,7 +121,16 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
 		s.discoverPlaces(w, r, claims.UserID, limit, offset, q)
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `
+	var rows pgx.Rows
+	// A separate saved-only statement avoids the optional-filter plan scanning unrelated places.
+	if args.Get("saved") == "1" {
+		query := savedPlaceListSQL
+		if q != "" {
+			query = savedPlaceSearchSQL
+		}
+		rows, err = s.db.Query(r.Context(), query, q, claims.UserID, region, limit, offset)
+	} else {
+		rows, err = s.db.Query(r.Context(), `
  SELECT l.id,l.name,l.kind,l.province_code,region.name,l.latitude,l.longitude,l.source,sp.user_id IS NOT NULL
  FROM places l JOIN places region ON region.id='vn-'||l.province_code
  LEFT JOIN saved_places sp ON sp.place_id=l.id AND sp.user_id=$2
@@ -115,6 +139,7 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
  ORDER BY CASE WHEN $1<>'' AND `+searchx.FoldSQL("l.name")+`=`+searchx.FoldSQL("$1")+` THEN 0
  WHEN $1<>'' AND strpos(`+searchx.FoldSQL("l.name||' '||l.aliases")+`,`+searchx.FoldSQL("$1")+`)>0 THEN 1
  WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5 OFFSET $6`, q, claims.UserID, region, args.Get("saved") == "1", limit, offset)
+	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot load places")
 		return
@@ -201,6 +226,33 @@ var placePostCategories = map[string][]string{
 	"": {}, "experience": {"travel", "guides", "life", "culture"}, "food": {"food"}, "stay": {"stay"}, "scenery": {"nature", "creative"}, "qa": {"qa"},
 }
 
+const placeProvincePostsSQL = `
+ SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
+ FROM posts p JOIN users u ON u.id=p.user_id JOIN places tag ON tag.id=p.place_id
+ WHERE (tag.id=$1 OR 'vn-'||tag.province_code=$1)
+ AND p.visibility='public' AND p.community_id IS NULL AND ($3::bigint=0 OR p.id<$3)
+ AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
+ WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
+ AND ` + placeAllowedSQL + ` AND ` + feedAccessSQL + ` ORDER BY p.id DESC LIMIT 16`
+
+// Page through the exact place index before projecting the response.
+// Bound the block array; large graphs use indexed membership checks.
+const placeExactPostsSQL = `WITH viewer_blocks AS MATERIALIZED (
+ SELECT ARRAY(SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2 LIMIT 129) AS ids
+), page AS MATERIALIZED (
+ SELECT p.id FROM posts p WHERE p.place_id=$1
+ AND p.visibility='public' AND p.community_id IS NULL AND p.id<=CASE WHEN $3::bigint=0 THEN 9223372036854775807 ELSE $3-1 END
+ AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
+ WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
+ AND ` + placeAllowedSQL + ` AND ` + directPostStatusSQL + ` AND CASE WHEN cardinality((SELECT ids FROM viewer_blocks))<=128
+ THEN p.user_id<>ALL((SELECT ids FROM viewer_blocks)::bigint[])
+ ELSE NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=p.user_id)
+ AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocked_id=$2 AND b.blocker_id=p.user_id) END AND ` + directPostVisibilitySQL + feedRepostAccessSQL + ` ORDER BY p.id DESC LIMIT 16)
+ SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
+ FROM page JOIN posts p ON p.id=page.id JOIN users u ON u.id=p.user_id
+ JOIN places tag ON tag.id=p.place_id ORDER BY p.id DESC`
+
 // Narrow projection deliberately omits publication coordinates, even for public posts.
 func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -220,14 +272,12 @@ func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid place query")
 		return
 	}
-	rows, err := s.db.Query(r.Context(), `
- SELECT p.id,u.username,u.display_name,p.content,p.topic_names,p.created_at,tag.name
- FROM posts p JOIN users u ON u.id=p.user_id JOIN places tag ON tag.id=p.place_id
- WHERE (tag.id=$1 OR 'vn-'||tag.province_code=$1)
- AND p.visibility='public' AND p.community_id IS NULL AND ($3::bigint=0 OR p.id<$3)
- AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
- WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
- AND `+placeAllowedSQL+` AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT 16`, id, claims.UserID, before, categories)
+	query := placeProvincePostsSQL
+	// Only vn- keys can match a province as well as an exact place.
+	if !strings.HasPrefix(id, "vn-") {
+		query = placeExactPostsSQL
+	}
+	rows, err := s.db.Query(r.Context(), query, id, claims.UserID, before, categories)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load place posts")
 		return

@@ -251,7 +251,7 @@ function TravelPassportBody({
               items={tabs.filter(v => v.id !== 'passport' && v.id !== 'collections').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, count: counts[id], active: section === id && !query.trim(), disabled: isLocked(id), badge: isLocked(id) ? 'Beta' : undefined, action: () => go(id)}))} />
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
-            {!ownHeading && <h2 className={query.trim() || tab === 'places' ? 'm-0 text-ui-display! font-bold' : 'sr-only'}>
+            {!ownHeading && <h2 className={query.trim() || tab === 'places' ? 'm-0 text-ui-display font-bold' : 'sr-only'}>
               {query.trim() ? t('profile.travelSearch') : heading}
             </h2>}
             {tab === 'collections' && !query.trim() && albumTabs}
@@ -340,7 +340,7 @@ function TravelPassportBody({
                             <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport} />
                           }
                         />
-                        <JourneyPassportBook passport={passport} username={username} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
+                        <JourneyPassportBook passport={passport} username={username} request={request} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
                         <ProfileTravelCollection passport={passport} kind="badges" />
                         <details className="min-w-0 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
                           <summary className="cursor-pointer text-ui-section font-semibold text-primary">{t('profile.footprint')}</summary>

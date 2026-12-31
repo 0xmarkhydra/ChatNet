@@ -46,7 +46,12 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return
 	}
-	if s.rejectIfConversationLocked(w, r, conversationID, claims) || !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
+	if s.rejectIfConversationLocked(w, r, conversationID, claims) {
+		return
+	}
+	// An edit puts new words in front of the other person, so a direct block
+	// stops it like a new message. Recall stays available.
+	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
 		return
 	}
 	if !s.guardPlaintextDuringMLS(w, r, tx, conversationID) {

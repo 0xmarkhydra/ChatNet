@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("0")
+string("0")
+string("۳\xb2\x89")

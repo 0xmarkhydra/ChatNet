@@ -95,20 +95,160 @@ func TestCommentLikesIntegration(t *testing.T) {
 		}
 	}
 
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var state string
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'post',(SELECT to_jsonb(p) FROM posts p WHERE id=$1),
+ 'comment',(SELECT to_jsonb(c) FROM comments c WHERE id=$2),
+ 'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM comment_likes l WHERE comment_id=$2),
+ 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1))::text`, postID, commentID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	withCommitFault := func(change, row string, attempt func()) {
+		t.Helper()
+		name := fmt.Sprintf("comment_like_commit_%d", commentID)
+		exec("CREATE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture comment like commit failure'; END $$")
+		defer exec("DROP FUNCTION " + name + "()")
+		exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER %s ON comment_likes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (%s.comment_id=%d AND %s.user_id=%d) EXECUTE FUNCTION %s()", name, change, row, commentID, row, ids[1], name))
+		defer exec("DROP TRIGGER " + name + " ON comment_likes")
+		attempt()
+	}
+	before := snapshot()
+	withCommitFault("INSERT", "NEW", func() {
+		request(1, http.MethodPut, postID, 500)
+		if snapshot() != before {
+			t.Fatal("failed like changed durable rows")
+		}
+		assertLiked(request(1, http.MethodGet, postID, 200), false, 0)
+		assertLiked(request(0, http.MethodGet, postID, 200), false, 0)
+	})
 	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
 	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
 	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
 	assertLiked(request(0, http.MethodGet, postID, 200), false, 1)
 	assertLiked(request(0, http.MethodPut, postID, 200), true, 2)
+	before = snapshot()
+	withCommitFault("DELETE", "OLD", func() {
+		request(1, http.MethodDelete, postID, 500)
+		if snapshot() != before {
+			t.Fatal("failed unlike changed either actor's like")
+		}
+		assertLiked(request(1, http.MethodGet, postID, 200), true, 2)
+		assertLiked(request(0, http.MethodGet, postID, 200), true, 2)
+	})
+
 	assertLiked(request(0, http.MethodDelete, postID, 200), false, 1)
 	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
 	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
 	assertLiked(request(1, http.MethodGet, postID, 200), false, 0)
 	request(1, http.MethodPut, postID+1, 404)
 
-	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[2], ids[1]); err != nil {
-		t.Fatal(err)
-	}
+	// Preserve the original rejection with no pre-existing like.
+	before = snapshot()
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[2], ids[1])
 	request(1, http.MethodPut, postID, 404)
 	request(1, http.MethodDelete, postID, 404)
+	if snapshot() != before {
+		t.Fatal("blocked attempt created like")
+	}
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", ids[2], ids[1])
+	// A like already stored must remain intact while access is revoked.
+	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
+	before = snapshot()
+	for _, pair := range [][2]int64{{ids[2], ids[1]}, {ids[1], ids[2]}} {
+		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
+		request(1, http.MethodPut, postID, 404)
+		request(1, http.MethodDelete, postID, 404)
+		if snapshot() != before {
+			t.Fatal("blocked interaction changed durable like")
+		}
+		exec("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1])
+		assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
+	}
+	exec("UPDATE comments SET moderation_removed_at=NOW() WHERE id=$1", commentID)
+	hidden := snapshot()
+	request(1, http.MethodPut, postID, 404)
+	request(1, http.MethodDelete, postID, 404)
+	if snapshot() != hidden {
+		t.Fatal("moderated comment interaction changed data")
+	}
+	exec("UPDATE comments SET moderation_removed_at=NULL WHERE id=$1", commentID)
+	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
+	exec("UPDATE posts SET visibility='private' WHERE id=$1", postID)
+	hidden = snapshot()
+	request(1, http.MethodPut, postID, 404)
+	request(1, http.MethodDelete, postID, 404)
+	if snapshot() != hidden {
+		t.Fatal("private post interaction changed data")
+	}
+	exec("UPDATE posts SET visibility='public' WHERE id=$1", postID)
+	if snapshot() != before {
+		t.Fatal("restoring access changed previous like")
+	}
+	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
+	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
+	// Concurrent retries must preserve the other account and be idempotent.
+	assertLiked(request(0, http.MethodPut, postID, 200), true, 1)
+	parallel := func(method string, liked bool, count int) {
+		t.Helper()
+		const retries = 8
+		start := make(chan struct{})
+		results := make(chan *httptest.ResponseRecorder, retries)
+		for range retries {
+			go func() {
+				<-start
+				req := httptest.NewRequest(method, "/api/posts/test", nil).WithContext(ctx)
+				req.SetPathValue("id", fmt.Sprint(postID))
+				req.SetPathValue("commentId", fmt.Sprint(commentID))
+				req.Header.Set("Authorization", "Bearer "+tokens[1])
+				rec := httptest.NewRecorder()
+				authx.Middleware(secret, http.HandlerFunc(s.changeCommentLike)).ServeHTTP(rec, req)
+				results <- rec
+			}()
+		}
+		close(start)
+		for range retries {
+			rec := <-results
+			if rec.Code != 200 {
+				t.Errorf("concurrent %s: status=%d", method, rec.Code)
+				continue
+			}
+			var result post
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+				t.Error(err)
+				continue
+			}
+			if len(result.Comments) != 1 || result.Comments[0].ID != commentID || result.Comments[0].Liked != liked || result.Comments[0].Likes != count {
+				t.Errorf("concurrent %s: wrong liked/count", method)
+			}
+		}
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	parallel(http.MethodPut, true, 2)
+	liked := snapshot()
+	parallel(http.MethodPut, true, 2)
+	if snapshot() != liked {
+		t.Fatal("concurrent like replays changed durable rows")
+	}
+	assertLiked(request(0, http.MethodGet, postID, 200), true, 2)
+	parallel(http.MethodDelete, false, 1)
+	unliked := snapshot()
+	parallel(http.MethodDelete, false, 1)
+	if snapshot() != unliked {
+		t.Fatal("concurrent unlike replays changed durable rows")
+	}
+	assertLiked(request(0, http.MethodGet, postID, 200), true, 1)
+	assertLiked(request(1, http.MethodGet, postID, 200), false, 1)
+	assertLiked(request(0, http.MethodDelete, postID, 200), false, 0)
 }

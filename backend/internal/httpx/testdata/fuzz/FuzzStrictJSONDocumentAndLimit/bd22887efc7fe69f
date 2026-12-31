@@ -1,0 +1,4 @@
+go test fuzz v1
+string("旅衅行\x8c")
+byte('E')
+byte('\x01')

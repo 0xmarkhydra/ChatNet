@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/soco_dark_theme.dart';
 import '../../../../core/theme/soco_motion_preference.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/theme/sovo_colors.dart';
@@ -11,6 +10,7 @@ import '../../../../localization.dart';
 
 /// CH-02b / CH-02c: asymmetric corner radii for clustered message bubbles.
 /// Joined inner edges tighten from 18px to 6px so clusters read as one thought.
+/// A message on its own points down at its sender with the same 6px corner.
 BorderRadius clusterBubbleRadius({
   required bool mine,
   required bool joinsPrevious,
@@ -18,19 +18,20 @@ BorderRadius clusterBubbleRadius({
 }) {
   const outer = Radius.circular(18);
   const inner = Radius.circular(6);
+  final tail = joinsNext || !joinsPrevious;
   if (mine) {
     return BorderRadius.only(
       topLeft: outer,
       bottomLeft: outer,
       topRight: joinsPrevious ? inner : outer,
-      bottomRight: joinsNext ? inner : outer,
+      bottomRight: tail ? inner : outer,
     );
   }
   return BorderRadius.only(
     topRight: outer,
     bottomRight: outer,
     topLeft: joinsPrevious ? inner : outer,
-    bottomLeft: joinsNext ? inner : outer,
+    bottomLeft: tail ? inner : outer,
   );
 }
 
@@ -186,7 +187,7 @@ class _SocoTypingIndicatorState extends State<SocoTypingIndicator>
     final reduced =
         MediaQuery.disableAnimationsOf(context) ||
         (SocoMotionScope.maybeOf(context)?.value ?? false);
-    final accent = dark ? SocoDarkColors.accentText : colors.primary;
+    final accent = dark ? context.sovo.accent : colors.primary;
     final label = widget.names.length == 1
         ? tr(
             context,

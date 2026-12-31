@@ -45,6 +45,46 @@ func (s *server) attachPostReactions(ctx context.Context, p *post, viewerID int6
 	return rows.Err()
 }
 
+// The caller supplies only the posts selected by the feed access checks.
+func (s *server) attachPagePostReactions(ctx context.Context, posts []*post, viewerID int64) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(posts))
+	byID := make(map[int64]*post, len(posts))
+	for _, p := range posts {
+		p.Reactions = []postReaction{}
+		p.MyReaction = ""
+		p.Liked = false
+		ids = append(ids, p.ID)
+		byID[p.ID] = p
+	}
+	rows, err := s.db.Query(ctx, `
+    SELECT post_id,emoji,COUNT(*)::int,BOOL_OR(user_id=$2)
+    FROM post_likes WHERE post_id=ANY($1::bigint[]) GROUP BY post_id,emoji
+    ORDER BY post_id,COUNT(*) DESC,emoji
+  `, ids, viewerID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var reaction postReaction
+		var mine bool
+		if err := rows.Scan(&id, &reaction.Emoji, &reaction.Count, &mine); err != nil {
+			return err
+		}
+		p := byID[id]
+		if mine {
+			p.MyReaction = reaction.Emoji
+			p.Liked = true
+		}
+		p.Reactions = append(p.Reactions, reaction)
+	}
+	return rows.Err()
+}
+
 func validPostReaction(emoji string) bool {
 	switch emoji {
 	case "👍", "❤️", "😂", "😮", "😢", "😡":

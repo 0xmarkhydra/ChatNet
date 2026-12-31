@@ -13,14 +13,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_accent_palette.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
-import 'features/profile/presentation/travel_passport_summary_screen.dart';
+import 'features/profile/data/my_travel_repository.dart';
+import 'features/profile/models/travel_counts.dart';
+import 'features/profile/presentation/screens/travel_badges_screen.dart';
+import 'features/profile/presentation/widgets/profile_badges_tab.dart';
 import 'features/profile/presentation/widgets/profile_sky_hero.dart';
+import 'features/profile/presentation/widgets/profile_trips_tab.dart';
 
 import 'package:mime/mime.dart';
 
@@ -242,7 +245,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String error = '';
   // Match the PWA: profile, identity editor and settings are distinct views.
   String section = 'overview';
-  String _profileTab = 'posts';
+  String _profileTab = 'trips';
+  AsyncValue<TravelCounts?> _passport = const AsyncLoading();
+  AsyncValue<MyTrips> _trips = const AsyncLoading();
+  int _travelRevision = 0;
   int _overviewRefresh = 0;
   bool _coverHeaderSolid = false;
   bool _profileTabsPinned = false;
@@ -253,6 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _load();
+    unawaited(_loadTravel());
     unawaited(_loadPrivacy());
   }
 
@@ -270,6 +277,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (mounted) _notifyFullscreen();
       });
     }
+    // Search looks through posts, which the two travel tabs do not list.
+    if (widget.headerSearch != null &&
+        oldWidget.headerSearch == null &&
+        const ['trips', 'badges'].contains(_profileTab)) {
+      _profileTab = 'posts';
+    }
     if (widget.refreshRequest != oldWidget.refreshRequest &&
         section == 'overview') {
       // Wait for the tab animation so the refresh does not compete with it.
@@ -278,6 +291,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           if (!mounted) return;
           ref.invalidate(profileProvider);
           unawaited(_load());
+          unawaited(_loadTravel());
         }),
       );
     }
@@ -285,7 +299,48 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _refreshOverview() async {
     if (mounted) setState(() => _overviewRefresh++);
-    await _load();
+    await Future.wait([_load(), _loadTravel()]);
+  }
+
+  /// Passport and trips load side by side; a failed refresh keeps what the
+  /// tab already shows.
+  Future<void> _loadTravel() async {
+    final api = widget.api;
+    final epoch = api.generation;
+    final revision = ++_travelRevision;
+    bool current() =>
+        mounted && revision == _travelRevision && api.generation == epoch;
+    if (!_passport.hasValue || !_trips.hasValue) {
+      setState(() {
+        if (!_passport.hasValue) _passport = const AsyncLoading();
+        if (!_trips.hasValue) _trips = const AsyncLoading();
+      });
+    }
+    await Future.wait([
+      AsyncValue.guard(() => loadTravelPassport(api)).then((value) {
+        if (current() && (value.hasValue || !_passport.hasValue)) {
+          setState(() => _passport = value);
+        }
+      }),
+      AsyncValue.guard(() => loadMyTrips(api)).then((value) {
+        if (current() && (value.hasValue || !_trips.hasValue)) {
+          setState(() => _trips = value);
+        }
+      }),
+    ]);
+  }
+
+  Future<void> _openTrip(Json trip) async {
+    // Only the owner can open the full trip; a joined one is on the passport.
+    if (trip['isOwner'] == false) return _openPassport();
+    await openTravelTrip(context, widget.api, trip);
+    if (mounted) await _loadTravel();
+  }
+
+  Future<void> _newTrip() async {
+    if (await createTravelTrip(context, widget.api) && mounted) {
+      await _loadTravel();
+    }
   }
 
   Future<void> _loadPrivacy() async {
@@ -305,7 +360,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         privacyLoading = false;
-        privacyError = '${_t('ui.couldNotLoadThePrivacySettings')}: $error';
+        privacyError = apiErrorKey(error);
       });
     }
   }
@@ -344,7 +399,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.invalidate(privacyProvider);
       setState(() => privacy = updated);
     } catch (error) {
-      _show('${_t('ui.couldNotSaveThePrivacySettings')}: $error');
+      if (mounted) {
+        _show(
+          '${_t('ui.couldNotSaveThePrivacySettings')}: ${tr(context, apiErrorKey(error))}',
+        );
+      }
     } finally {
       if (mounted) setState(() => privacyBusy = false);
     }
@@ -380,7 +439,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (mounted) {
         setState(() {
           loading = false;
-          error = value.toString();
+          error = apiErrorKey(value);
         });
       }
     }
@@ -513,7 +572,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _show(_t('ui.profileUpdated'));
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -543,7 +602,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         setState(() => profile = {...profile ?? {}, ...updated});
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -571,7 +630,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         widget.onLocaleChanged(updated['appLocale']?.toString() ?? appLocale);
       }
     } catch (value) {
-      _show(value.toString());
+      _showApiError(value);
     } finally {
       if (mounted) setState(() => preferencesBusy = false);
     }
@@ -586,7 +645,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
       return true;
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
       return false;
     }
   }
@@ -610,7 +669,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               );
               return await _publishStory({'attachment': attachment});
             } catch (error) {
-              _show(error.toString());
+              _showApiError(error);
               return false;
             }
           },
@@ -632,7 +691,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           : objects(value);
       if (mounted) setState(() => blockedUsers = list);
     } catch (error) {
-      if (mounted) setState(() => blockedError = error.toString());
+      if (mounted) setState(() => blockedError = apiErrorKey(error));
     } finally {
       if (mounted) setState(() => blockedBusy = false);
     }
@@ -666,7 +725,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         () => blockedUsers.removeWhere((user) => user['id'] == person['id']),
       );
     } catch (error) {
-      _show(error.toString());
+      _showApiError(error);
     } finally {
       if (mounted) setState(() => blockedBusy = false);
     }
@@ -714,6 +773,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _showApiError(Object error) {
+    if (mounted) _show(tr(context, apiErrorKey(error)));
+  }
+
   @override
   void dispose() {
     displayNameController.dispose();
@@ -733,12 +796,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  void _openBadges() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TravelBadgesScreen(api: widget.api),
+      ),
+    );
+  }
+
   Widget _buildProfileTabs(BuildContext context) {
-    const tabs = [
-      ('posts', 'profile.posts'),
-      ('image', 'profile.photos'),
-      ('video', 'profile.videos'),
+    final trips = _trips.value;
+    final tripCount = trips?.trips.length ?? 0;
+    final badgeCount = _passport.value?.badges ?? 0;
+    final tabs = [
+      (
+        'trips',
+        'profile.travelTrips',
+        tripCount == 0 ? '' : '$tripCount${trips!.hasMore ? '+' : ''}',
+      ),
+      ('badges', 'travel.badges', badgeCount == 0 ? '' : '$badgeCount'),
+      ('posts', 'profile.posts', ''),
+      ('image', 'profile.photos', ''),
+      ('saved', 'explore.quick.saved', ''),
+      ('video', 'profile.videos', ''),
     ];
+    Widget count(String id, String value) => Text(
+      value,
+      style: TextStyle(
+        fontSize: SocoTokens.label,
+        fontWeight: FontWeight.w600,
+        color: _profileTab == id
+            ? Theme.of(context).colorScheme.onPrimary
+            : context.sovo.accent,
+      ),
+    );
     void select(String id) {
       if (_profileTab == id) return;
       widget.onSearchScopeChanged?.call();
@@ -753,6 +844,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           labels: [for (final tab in tabs) tr(context, tab.$2)],
           tabKeys: [for (final tab in tabs) ValueKey('profile-tab-${tab.$1}')],
           selectedIndex: tabs.indexWhere((tab) => tab.$1 == _profileTab),
+          badges: {
+            for (final (i, tab) in tabs.indexed)
+              if (tab.$3.isNotEmpty) i: count(tab.$1, tab.$3),
+          },
           onSelected: (i) => select(tabs[i].$1),
         ),
       );
@@ -790,7 +885,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          child: Text(tr(context, tab.$2)),
+                          child: Text(
+                            [
+                              tr(context, tab.$2),
+                              if (tab.$3.isNotEmpty) tab.$3,
+                            ].join(' '),
+                          ),
                         ),
                       ),
                   ],
@@ -810,7 +910,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return EmptyState(
         icon: LucideIcons.cloudOff,
         title: _t('ui.couldNotLoadTheProfile'),
-        description: error,
+        description: tr(context, error),
         action: FilledButton(
           onPressed: _retryLoad,
           child: Text(_t('ui.retry')),
@@ -878,7 +978,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             );
       final bio = profile?['bio']?.toString() ?? '';
       final city = profile?['city']?.toString() ?? '';
-      final friendCount = profile?['friendCount'];
+      final followers = profile?['followersCount'];
+      final people = [
+        if (friends.isNotEmpty)
+          tr(
+            context,
+            'visitor.friends',
+          ).replaceFirst('{count}', '${friends.length}'),
+        if (followers is num && followers > 0)
+          tr(
+            context,
+            'profile.followerCount',
+          ).replaceFirst('{n}', '$followers'),
+      ].join(' · ');
       final headerDuration = MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 540);
@@ -938,8 +1050,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               username: username,
                               bio: bio,
                               details: [
-                                if (friendCount is num && friendCount > 0)
-                                  "$friendCount ${tr(context, 'feed.postCompose.friends')}",
+                                if (people.isNotEmpty) people,
                                 if (city.isNotEmpty) city,
                               ].join(' · '),
                               coverUrl: coverUrl,
@@ -954,7 +1065,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       key: ValueKey(username),
                                       api: widget.api,
                                       homeCity: city,
-                                      showDetails: true,
+                                      counts: _passport,
                                       onOpen: _openPassport,
                                     ),
                             ),
@@ -970,9 +1081,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               noteBubble: note,
                               bio: bio,
                               city: city,
-                              friendCount: friendCount is num && friendCount > 0
-                                  ? "$friendCount ${tr(context, 'nav.contacts')}"
-                                  : null,
+                              friendCount: people.isEmpty ? null : people,
                             ),
                           ),
                         SliverToBoxAdapter(
@@ -988,37 +1097,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                         SliverToBoxAdapter(
-                          child: ProfileTimeline(
-                            key: const ValueKey('timeline-overview'),
-                            selectedTab: _profileTab,
-                            query: widget.query,
-                            onSearchScopeChanged: widget.onSearchScopeChanged,
-                            friends: friends,
-                            onCreateStory: _createStory,
-                            onEditProfile: _openEditor,
-                            highlights: ProfileExtras(
+                          child: switch (_profileTab) {
+                            'trips' => ProfileTripsTab(
+                              trips: _trips,
+                              badges: _passport.value?.earned ?? const {},
+                              onOpenTrip: _openTrip,
+                              onOpenBadges: _openBadges,
+                              onCreateTrip: _newTrip,
+                              onRetry: _loadTravel,
+                            ),
+                            'badges' => ProfileBadgesTab(
+                              counts: _passport,
+                              preview:
+                                  widget.api.isDemo &&
+                                  widget.api.user['demoPassport'] != null,
+                              onOpenAll: _openBadges,
+                              onRetry: _loadTravel,
+                            ),
+                            _ => ProfileTimeline(
+                              key: ValueKey(
+                                _profileTab == 'saved'
+                                    ? 'timeline-overview-saved'
+                                    : 'timeline-overview',
+                              ),
+                              savedOnly: _profileTab == 'saved',
+                              selectedTab: _profileTab == 'saved'
+                                  ? 'posts'
+                                  : _profileTab,
+                              query: widget.query,
+                              onSearchScopeChanged: widget.onSearchScopeChanged,
+                              friends: friends,
+                              onCreateStory: _createStory,
+                              onEditProfile: _openEditor,
+                              highlights: ProfileExtras(
+                                api: widget.api,
+                                username: username,
+                                refreshRequest:
+                                    widget.refreshRequest + _overviewRefresh,
+                                highlightsOnly: true,
+                                onCreateStory: _createStory,
+                              ),
                               api: widget.api,
-                              username: username,
                               refreshRequest:
                                   widget.refreshRequest + _overviewRefresh,
-                              highlightsOnly: true,
-                              onCreateStory: _createStory,
+                              username: username,
+                              displayName: displayName,
+                              bio: profile?['bio']?.toString() ?? '',
+                              city: profile?['city']?.toString() ?? '',
+                              workplace:
+                                  profile?['workplace']?.toString() ?? '',
+                              school: profile?['school']?.toString() ?? '',
+                              email: widget.api.user['email']?.toString() ?? '',
+                              onCreatePost: widget.onCreatePost,
+                              onOpenPost: widget.onOpenPost,
+                              onOpenContacts: widget.onOpenContacts,
+                              onViewFriend: _openVisitor,
                             ),
-                            api: widget.api,
-                            refreshRequest:
-                                widget.refreshRequest + _overviewRefresh,
-                            username: username,
-                            displayName: displayName,
-                            bio: profile?['bio']?.toString() ?? '',
-                            city: profile?['city']?.toString() ?? '',
-                            workplace: profile?['workplace']?.toString() ?? '',
-                            school: profile?['school']?.toString() ?? '',
-                            email: widget.api.user['email']?.toString() ?? '',
-                            onCreatePost: widget.onCreatePost,
-                            onOpenPost: widget.onOpenPost,
-                            onOpenContacts: widget.onOpenContacts,
-                            onViewFriend: _openVisitor,
-                          ),
+                          },
                         ),
                         SliverToBoxAdapter(
                           child: SizedBox(height: SocoNavClearance.of(context)),
@@ -1187,7 +1322,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     onPressed: blockedBusy
                                         ? null
                                         : _loadBlocked,
-                                    child: Text(blockedError),
+                                    child: Text(tr(context, blockedError)),
                                   ),
                                 if (!blockedBusy &&
                                     blockedError.isEmpty &&
@@ -1256,7 +1391,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: _settingsUseOled(context)
-                                    ? SocoDarkColors.reactionLike
+                                    ? SovoHues.rose400
                                     : const Color(0xFFBE123C),
                                 backgroundColor: _settingsSurface(context),
                                 minimumSize: const Size.fromHeight(52),
@@ -1340,7 +1475,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Column(
             children: [
               Text(
-                privacyError,
+                '${tr(context, 'ui.couldNotLoadThePrivacySettings')}: ${tr(context, privacyError)}',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(
@@ -1461,7 +1596,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             fontWeight: FontWeight.w700,
             color: _settingsUseOled(context)
                 ? Theme.of(context).colorScheme.secondary
-                : socoBlue,
+                : context.sovo.primary,
           ),
         ),
       ),
@@ -1549,7 +1684,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-travel-passport'),
           icon: LucideIcons.map,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.travelPassport'),
           onTap: _openPassport,
         ),
@@ -1769,7 +1904,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-wallpaper'),
           icon: LucideIcons.image,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'wallpaper.photo.title'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
@@ -1786,7 +1921,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _settingRow(
           key: const ValueKey('profile-settings-reduced-motion'),
           icon: LucideIcons.move,
-          color: socoBlue,
+          color: context.sovo.primary,
           title: tr(context, 'profile.reduceMotion'),
           trailing: Switch.adaptive(
             value: motion.value,
@@ -1984,7 +2119,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               focusedBorder: styled ? fieldBorder(scheme.primary) : null,
               prefixText: prefix,
               counterText: counter ? null : '',
-              prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
+              prefixIcon: AppIcon(icon, size: 20, color: context.sovo.text2),
               helperText: helper,
               helperStyle: TextStyle(
                 color: _settingsMuted(context),
@@ -2116,7 +2251,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             width: 30,
                             height: 30,
                             decoration: BoxDecoration(
-                              color: socoBlue,
+                              color: context.sovo.primary,
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 2),
                             ),

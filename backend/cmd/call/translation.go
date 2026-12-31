@@ -225,7 +225,7 @@ func (s *server) createCallTranslationSession(w http.ResponseWriter, r *http.Req
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil {
+	if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		httpx.Error(w, 400, "invalid request")
 		return
 	}
@@ -475,6 +475,35 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	client.SetReadLimit(translationMaxPCM + 1024)
+	forwardTranslationAudio(ctx, done,
+		func() (int, []byte, error) {
+			_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
+			return client.ReadMessage()
+		},
+		func(ctx context.Context) (bool, error) {
+			return s.callTranslationConsentAllowed(ctx, ticket.CallID, ticket.SpeakerID)
+		},
+		func(frame []byte) error {
+			_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			return google.WriteJSON(map[string]any{"realtimeInput": map[string]any{
+				"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"},
+			}})
+		},
+		send)
+}
+
+// forwardTranslationAudio relays the listener's PCM frames to the provider.
+// The speaker's consent is read again before every frame, so no audio leaves
+// once the withdrawal API has answered; the two-second watcher only covers
+// session and membership changes.
+func forwardTranslationAudio(
+	ctx context.Context,
+	done <-chan struct{},
+	read func() (int, []byte, error),
+	consented func(context.Context) (bool, error),
+	write func([]byte) error,
+	send func(any) error,
+) {
 	for {
 		select {
 		case <-done:
@@ -483,8 +512,7 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 		}
-		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
-		kind, frame, err := client.ReadMessage()
+		kind, frame, err := read()
 		if err != nil {
 			return
 		}
@@ -492,10 +520,11 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 			_ = send(map[string]string{"type": "error", "message": "Định dạng âm thanh không hợp lệ."})
 			return
 		}
-		_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if err := google.WriteJSON(map[string]any{"realtimeInput": map[string]any{
-			"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"},
-		}}); err != nil {
+		if ok, err := consented(ctx); err != nil || !ok {
+			_ = send(map[string]string{"type": "error", "message": "Người nói chưa đồng ý hoặc đã thu hồi quyền dịch."})
+			return
+		}
+		if err := write(frame); err != nil {
 			log.Printf("live translation write failed: %s", safeTranslationError(err))
 			return
 		}
@@ -537,7 +566,7 @@ func safeTranslationError(err error) string {
 	}
 	var closeErr *websocket.CloseError
 	if errors.As(err, &closeErr) {
-		return fmt.Sprintf("websocket close code=%d reason=%q", closeErr.Code, sanitizeGeminiDiagnostic(closeErr.Text))
+		return fmt.Sprintf("websocket close code=%d", closeErr.Code)
 	}
 	return safeCallErrorCode(err) // Avoid URLs and credential-bearing handshake details in logs.
 }
@@ -590,7 +619,7 @@ func connectGeminiLiveWithSetup(ctx context.Context, setup map[string]any) (*web
 	}
 	if json.Unmarshal(response, &ready) != nil || len(ready.SetupComplete) == 0 {
 		google.Close()
-		log.Printf("Gemini Live setup refused code=%d reason=%q", ready.Error.Code, sanitizeGeminiDiagnostic(ready.Error.Message))
+		log.Printf("Gemini Live setup refused code=%d", ready.Error.Code)
 		if ready.Error.Code == http.StatusTooManyRequests {
 			return nil, errGeminiQuota
 		}
@@ -620,6 +649,8 @@ func diagnoseGeminiLiveOnBoot(parent context.Context) {
 	log.Print("Gemini Live diagnostic: model connection and setup succeeded")
 }
 
+// Provider status and message fields are untrusted. Log only fixed diagnostic
+// categories, never provider text, which may include credentials or user data.
 func parseGeminiLiveError(raw []byte) (string, string) {
 	var reply struct {
 		Error struct {
@@ -630,23 +661,18 @@ func parseGeminiLiveError(raw []byte) (string, string) {
 	if json.Unmarshal(raw, &reply) != nil {
 		return "UNKNOWN", "malformed response"
 	}
-	message := strings.Join(strings.Fields(reply.Error.Message), " ")
-	// Diagnostic codes are useful, raw provider text may contain secrets.
-	if len(message) > 250 {
-		message = message[:250]
+	status := reply.Error.Status
+	switch status {
+	case "RESOURCE_EXHAUSTED":
+		return status, "provider quota or rate limit"
+	case "UNAUTHENTICATED", "PERMISSION_DENIED":
+		return status, "provider rejected credentials or request"
+	case "INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE":
+		return status, "provider rejected request"
+	case "UNKNOWN", "CANCELLED", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS",
+		"ABORTED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS":
+		return status, "provider returned error"
+	default:
+		return "UNKNOWN", "provider returned error"
 	}
-	if strings.Contains(strings.ToLower(message), "key") || strings.Contains(message, "AIza") || strings.Contains(message, "AQ.") {
-		return reply.Error.Status, "provider rejected credentials or request"
-	}
-	return reply.Error.Status, message
-}
-func sanitizeGeminiDiagnostic(value string) string {
-	if key := strings.TrimSpace(config.Env("GEMINI_API_KEY", "")); key != "" {
-		value = strings.ReplaceAll(value, key, "[redacted]")
-	}
-	value = strings.Join(strings.Fields(value), " ")
-	if len(value) > 400 {
-		value = value[:400]
-	}
-	return value
 }

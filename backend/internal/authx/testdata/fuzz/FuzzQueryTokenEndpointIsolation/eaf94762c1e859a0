@@ -1,0 +1,5 @@
+go test fuzz v1
+string("0")
+string("0")
+string("0")
+string("B\xec\xec\xec\xec\xec\xec\xec\xec0aaa")

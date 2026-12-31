@@ -11,7 +11,6 @@ import 'core/widgets/sky_scene.dart';
 import 'core/widgets/sovo_card.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/soco_skeleton.dart';
-import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_density.dart';
 import 'core/theme/soco_tokens.dart';
 
@@ -19,6 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
+import 'features/chat/data/sovi_stickers.dart';
+import 'features/chat/presentation/widgets/sticker_suggestion_bar.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
@@ -565,6 +566,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (open != null && _chatLockStore.state.value.isRoomHidden(open)) {
       _leaveOpenRoom();
     }
+    // A chat that was just locked must leave the story strip too.
+    ref.invalidate(frequentContactsProvider);
     setState(() {});
   }
 
@@ -1472,7 +1475,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               Text(
                 '@${member.username}',
-                style: const TextStyle(color: socoMuted),
+                style: TextStyle(color: context.sovo.text2),
               ),
               const SizedBox(height: 14),
               ListTile(
@@ -2310,17 +2313,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted) setState(() => _selectedMessageIds.clear());
   }
 
-  /// Cards have a fixed English text on the server.
-  String? _cardLabel(String? text) => switch (text) {
-    'Contact card' => _t('chat.composerMenu.contact'),
-    'Trip card' => _t('chatx.tripCard'),
-    'Location' => _t('chatx.currentLocation'),
-    'Live location' => _t('chatx.liveLocation'),
-    _ => null,
-  };
-
-  String _messagePreview(String text) =>
-      _cardLabel(text) ?? conversationMessagePreview(text);
+  String _messagePreview(String text) => roomMessagePreview(context, text);
 
   Future<void> _roomActions(Json room) async {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
@@ -2767,6 +2760,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _pickAttachment({bool mediaOnly = false}) async {
+    final api = widget.api;
+    final epoch = api.generation;
     final roomId = active?['id'];
     final channelId = selectedChannelId;
     if (roomId == null || uploading) return;
@@ -2780,17 +2775,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (files.isEmpty ||
         !mounted ||
+        !identical(api, widget.api) ||
+        api.generation != epoch ||
         active?['id'] != roomId ||
         selectedChannelId != channelId) {
       return;
     }
     setState(() => uploading = true);
+    final staged = <Json>[];
     try {
-      final staged = <Json>[];
       for (final file in files.take(remaining)) {
         final bytes = await file.readAsBytes();
+        if (!identical(api, widget.api) || api.generation != epoch) return;
         staged.add(
-          await widget.api.upload(
+          await api.upload(
             'chat',
             file.name,
             lookupMimeType(file.name, headerBytes: bytes) ??
@@ -2800,14 +2798,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       }
       if (mounted &&
+          identical(api, widget.api) &&
+          api.generation == epoch &&
           active?['id'] == roomId &&
           selectedChannelId == channelId) {
         setState(() => pendingAttachments.addAll(staged));
+        staged.clear();
         _saveDraftSoon();
       }
     } catch (value) {
-      _show(value.toString());
+      if (api.generation == epoch) _show(value.toString());
     } finally {
+      unawaited(
+        api.discardChatMedia(staged.map((a) => '${a['storageRef']}'), epoch),
+      );
       if (mounted) setState(() => uploading = false);
     }
   }
@@ -3260,12 +3264,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!_reactionsInFlight.add(key)) return;
     bool current() =>
         mounted && identical(api, widget.api) && api.generation == epoch;
-    Json server =
-        [
-          ...messages,
-          ...pinnedMessages.map((pin) => object(pin['message'])),
-        ].where((row) => row['id'] == id).firstOrNull ??
-        message;
+    Json? shown() => [
+      ...messages,
+      ...pinnedMessages.map((pin) => object(pin['message'])),
+    ].where((row) => row['id'] == id).firstOrNull;
+    Json server = shown() ?? message;
     try {
       // Each round moves the server one step towards the wish; two rounds
       // cover any change, the rest guards against a misbehaving server.
@@ -3279,7 +3282,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             'emoji': want ?? have,
           }),
         );
-        if (current()) _replaceMessage(server);
+        if (!current()) break;
+        // A realtime update that already has this change is at least as new
+        // as the answer and may hold a later reaction from someone else.
+        final row = shown();
+        if (row == null ||
+            mineReactionEmoji(objects(row['reactions'])) !=
+                mineReactionEmoji(objects(server['reactions']))) {
+          _replaceMessage(server);
+        }
       }
     } catch (_) {
       if (mounted && current()) {
@@ -3439,7 +3450,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         _t('ui.forwardMessage'),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: socoNavy,
+                          color: context.sovo.text,
                           fontSize: 18,
                         ),
                       ),
@@ -3453,7 +3464,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           : _t('chat.pins.attachment'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted),
+                      style: TextStyle(color: context.sovo.text2),
                     ),
                   ),
                   Padding(
@@ -3502,9 +3513,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 ? _t('callHistory.group')
                                 : _t('ui.direct'),
                           ),
-                          trailing: const AppIcon(
+                          trailing: AppIcon(
                             LucideIcons.arrowRight,
-                            color: socoBlue,
+                            color: context.sovo.accent,
                           ),
                           onTap: () => send(room),
                         );
@@ -3883,8 +3894,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: muted && !folderBadge
-          ? (railBadge ? SovoHues.badgeMuted : socoMuted)
-          : socoBlue,
+          ? (railBadge ? SovoHues.badgeMuted : SovoHues.inkMuted)
+          : context.sovo.primary,
       border: railBadge
           ? Border.all(color: SovoHues.badgeRing, width: 1.5)
           : null,
@@ -3900,7 +3911,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : '$unread',
       maxLines: 1,
       style: TextStyle(
-        color: !folderBadge && railBadge && muted ? socoNavy : Colors.white,
+        color: !folderBadge && railBadge && muted
+            ? SovoHues.navy
+            : Colors.white,
         fontSize: compact ? 11 : 13,
         fontWeight: FontWeight.w600,
         height: 1.15,
@@ -4204,10 +4217,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
     final navigation = railNavigationGeneration;
+    final revision = channelCacheRevision;
     final data = await _requestChannels(roomId);
     if (!mounted ||
         (pickerGroup?['id'] != roomId && active?['id'] != roomId) ||
         epoch != widget.api.generation ||
+        revision != channelCacheRevision ||
         navigation != railNavigationGeneration) {
       return;
     }
@@ -4691,16 +4706,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     if (confirmed != true || !mounted) return;
     try {
-      recentHistory.clear();
-      await widget.api.request('DELETE', '/api/conversations/$roomId/history');
+      final result = await widget.api.request(
+        'DELETE',
+        '/api/conversations/$roomId/history',
+      );
       if (!mounted) return;
+      final cutoff = result is Map ? result['clearedThroughMessageId'] : null;
+      historyCacheRevision++;
+      recentHistory.clear();
       if (active?['id'] == roomId) {
+        // Ignore history requests started before the server confirmed the cutoff.
+        messageLoadGeneration++;
         setState(() {
-          messages = [];
+          messages = messages
+              .where(
+                (row) =>
+                    cutoff is num &&
+                    cutoff >= 0 &&
+                    row['id'] is num &&
+                    (row['id'] as num) > cutoff,
+              )
+              .toList();
           pinnedMessages = [];
           _resetPinPresentation();
           replyingTo = null;
+          loading = false;
+          initialTimelinePending = false;
         });
+        if (cutoff is! num || cutoff < 0) {
+          await _loadMessages(
+            active!,
+            channelId: selectedChannelId,
+            resetHistory: true,
+          );
+        }
       }
       await _refresh();
       _show(_t('ui.chatHistoryCleared'));
@@ -4844,7 +4883,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           'poll' => LucideIcons.chartColumn,
                                           'reminder' => LucideIcons.calendar,
                                           _ => LucideIcons.fileText,
-                                        }, color: socoBlue)
+                                        }, color: context.sovo.accent)
                                       : ConversationAvatarView(
                                           room: {...item, 'type': 'group'},
                                           size: 42,
@@ -5086,7 +5125,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               .where((item) => (item['id'] as num?)?.toInt() == channelId)
               .firstOrNull;
     var canManageChannel = false;
-    var canCreateChannel = false;
+    var isOwner = false;
     var canEditPhoto = false;
     final accountGeneration = widget.api.generation;
     if (isGroup && roomId != null) {
@@ -5098,7 +5137,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             .where((member) => member['id'] == widget.api.user['id'])
             .firstOrNull;
         canManageChannel = own?['role'] == 'owner' || own?['role'] == 'admin';
-        canCreateChannel = own?['role'] == 'owner';
+        isOwner = own?['role'] == 'owner';
       } catch (_) {
         // Non-mutating actions must remain usable offline or when
         // membership information is temporarily unavailable.
@@ -5132,7 +5171,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       isDemo: widget.api.isDemo,
       canManageChannel: canManageChannel,
       canEditPhoto: canEditPhoto,
-      canCreateChannel: canCreateChannel,
+      isGroupOwner: isOwner,
+      pinnedCount: _channelPins.length,
     );
     if (!mounted ||
         active?['id'] != room['id'] ||
@@ -5200,8 +5240,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _showConversationExtras(room, board: true);
       case ChatInfoAction.manageGroup:
         await _openGroupSettings(room);
-      case ChatInfoAction.createChannel:
-        if (canCreateChannel) await _createGroupChannel(room);
+      case ChatInfoAction.leaveGroup:
+        await _openGroupSettings(room, leave: true);
+      case ChatInfoAction.pinnedMessages:
+        await _showPinnedMessages();
+      case ChatInfoAction.topics:
+        await _showGroupTopics(room, canCreate: isOwner);
       case ChatInfoAction.clearHistory:
         if (!isGroup) await _clearConversationHistory(room);
       case ChatInfoAction.renameChannel:
@@ -5222,10 +5266,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _openGroupSettings(Json room) async {
+  Future<void> _showGroupTopics(Json room, {required bool canCreate}) async {
+    final roomId = (room['id'] as num).toInt();
+    try {
+      await _reloadGroupChannels(roomId);
+    } catch (error) {
+      if (mounted) _show('${_t('ui.couldNotLoadTheChannels')}: $error');
+      return;
+    }
+    if (!mounted || active?['id'] != roomId) return;
+    const create = -1;
+    final search = TextEditingController();
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .72,
+        child: MobileChannelPicker(
+          group: room,
+          currentUserId: (widget.api.user['id'] as num?)?.toInt(),
+          channels: channels,
+          generalChannel: generalChannel ?? const {'id': 0},
+          searchController: search,
+          loading: false,
+          selectedId: selectedChannelId,
+          onSearchChanged: () {},
+          onSelect: (id) => Navigator.pop(sheet, id),
+          canCreate: canCreate,
+          onCreate: () => Navigator.pop(sheet, create),
+        ),
+      ),
+    );
+    search.dispose();
+    if (picked == null || !mounted || active?['id'] != roomId) return;
+    if (picked == create) {
+      await _createGroupChannel(room);
+    } else if (picked != selectedChannelId) {
+      await _loadMessages(active!, channelId: picked);
+    }
+  }
+
+  Future<void> _openGroupSettings(Json room, {bool leave = false}) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => GroupMembersScreen(api: widget.api, conversation: room),
+        builder: (_) => GroupMembersScreen(
+          api: widget.api,
+          conversation: room,
+          leaveOnOpen: leave,
+        ),
       ),
     );
     if (!mounted) return;
@@ -5415,8 +5505,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final secondaryLabel = theme.colorScheme.onSurfaceVariant;
-    final titleColor = dark ? theme.colorScheme.onSurface : socoText;
-    final mutedColor = dark ? secondaryLabel : socoMuted;
+    final titleColor = context.sovo.text;
+    final mutedColor = context.sovo.text2;
     final compactRail = pickerGroup != null && !railExpandedTarget;
     final folderFiltered = !compactRail && _railCategoryId != null;
     final visible =
@@ -5451,11 +5541,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: dark
-              ? theme.scaffoldBackgroundColor
-              : compactRail
-              ? SovoHues.badgeRing
-              : socoCanvas,
+          color: compactRail && !dark ? SovoHues.badgeRing : context.sovo.bg,
           child: Column(
             children: [
               // Under the channel picker the filters fade but keep their
@@ -5704,11 +5790,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 ? theme
                                                       .colorScheme
                                                       .surfaceContainer
-                                                : socoSoftBlue)
+                                                : context.sovo.primarySoft)
                                           : pinned && !compactRail
-                                          ? (dark
-                                                ? SocoDarkColors.surfaceMuted
-                                                : socoSurfaceMuted)
+                                          ? context.sovo.surfaceMuted
                                           : Colors.transparent,
                                     ),
                                     padding: EdgeInsets.symmetric(
@@ -6005,7 +6089,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Widget _conversationList(List<Json> filtered) {
     return ColoredBox(
-      color: Colors.white,
+      color: context.sovo.surface,
       child: Column(
         children: [
           SectionHeading(
@@ -6018,13 +6102,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               key: const ValueKey('connect-action'),
               onPressed: _newChat,
               style: TextButton.styleFrom(
-                foregroundColor: SovoHues.linkBlue,
-                backgroundColor: const Color(0xFFEDF3FF),
+                foregroundColor: context.sovo.onPrimarySoft,
+                backgroundColor: context.sovo.primarySoft,
                 minimumSize: const Size(44, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: SovoHues.outlineBlue),
+                  side: BorderSide(color: context.sovo.line),
                 ),
               ),
               iconAlignment: IconAlignment.end,
@@ -6082,16 +6166,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         child: Ink(
                           decoration: BoxDecoration(
                             gradient: selected
-                                ? const LinearGradient(
+                                ? LinearGradient(
                                     colors: [
-                                      SovoHues.accentWash,
-                                      SovoHues.washLilac,
+                                      context.sovo.primarySoft,
+                                      _tone(
+                                        SovoHues.washLilac,
+                                        (c) => c.surface2,
+                                      ),
                                     ],
                                   )
                                 : null,
                             border: selected
-                                ? const Border(
-                                    left: BorderSide(color: socoBlue, width: 3),
+                                ? Border(
+                                    left: BorderSide(
+                                      color: context.sovo.primary,
+                                      width: 3,
+                                    ),
                                   )
                                 : null,
                             borderRadius: BorderRadius.circular(16),
@@ -6114,10 +6204,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Container(
-                                        decoration: const BoxDecoration(
+                                        decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: SovoHues.rowLine,
+                                              color: context.sovo.line,
                                             ),
                                           ),
                                         ),
@@ -6136,8 +6226,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      color: socoNavy,
+                                                    style: TextStyle(
+                                                      color: context.sovo.text,
                                                       fontWeight:
                                                           FontWeight.w700,
                                                     ),
@@ -6490,9 +6580,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   label: Text(
                     searchDates == null
                         ? tr(context, 'chat.find.period')
-                        : '${searchDates!.start.day}/${searchDates!.start.month}'
-                              ' – ${searchDates!.end.day}/${searchDates!.end.month}',
-                    maxLines: 1,
+                        : '${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.start)}'
+                              ' – ${MaterialLocalizations.of(context).formatShortMonthDay(searchDates!.end)}',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
                   ),
@@ -6853,7 +6943,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     dense: true,
                     leading: AppIcon(
                       LucideIcons.pin,
-                      color: _tone(socoBlue, (c) => c.accent),
+                      color: context.sovo.accent,
                     ),
                     title: Text(
                       pinnedActivities.first['body']?.toString().isNotEmpty ==
@@ -7134,7 +7224,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       )) {
         return _t('ui.yesterday');
       }
-      return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+      return MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
     final lastRead = <Object, Object>{};
@@ -7354,7 +7444,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       elevation: 3,
                       child: IconButton(
                         tooltip: _t('ui.goToTheLatestMessage'),
-                        color: _tone(socoBlue, (c) => c.accent),
+                        color: context.sovo.accent,
                         onPressed: () => unawaited(_scrollToBottom()),
                         icon: const AppIcon(LucideIcons.arrowDown),
                       ),
@@ -7475,9 +7565,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
         color: _tone(Colors.white, (c) => c.surface),
-        border: Border(
-          bottom: BorderSide(color: _tone(socoLine, (c) => c.line)),
-        ),
+        border: Border(bottom: BorderSide(color: context.sovo.line)),
       ),
       child: Wrap(
         spacing: 8,
@@ -7489,7 +7577,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ? LucideIcons.userCheck
                 : LucideIcons.userPlus,
             size: 17,
-            color: _tone(socoBlue, (c) => c.accent),
+            color: context.sovo.accent,
           ),
           Text(
             status,
@@ -7653,7 +7741,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     switch (message['replyToText']?.toString()) {
                       null => _t('ui.messageRecalled'),
                       '' => tr(context, 'chat.pins.attachment'),
-                      final text => _cardLabel(text) ?? text,
+                      final text => _messagePreview(text),
                     },
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -7966,7 +8054,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     style: TextStyle(
                                       color: mine && !deleted
                                           ? Colors.white
-                                          : _tone(socoText, (c) => c.text),
+                                          : context.sovo.text,
                                       fontStyle: deleted
                                           ? FontStyle.italic
                                           : FontStyle.normal,
@@ -8518,7 +8606,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   ) async {
     final roomId = active?['id'];
     final channel = selectedChannelId;
-    final epoch = widget.api.generation;
+    final api = widget.api;
+    final epoch = api.generation;
     if (roomId == null ||
         uploading ||
         conversationBlocked ||
@@ -8529,17 +8618,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         mounted &&
         active?['id'] == roomId &&
         selectedChannelId == channel &&
-        widget.api.generation == epoch;
+        identical(api, widget.api) &&
+        api.generation == epoch;
     var ownUpload = false;
     try {
       final data = await choose();
       if (data == null || !current()) return;
       ownUpload = true;
       setState(() => uploading = true);
-      final attachment = await widget.api.upload('chat', name, mime, data);
+      final attachment = await api.upload('chat', name, mime, data);
       if (current()) {
         setState(() => pendingAttachments.add(attachment));
         _saveDraftSoon();
+      } else {
+        unawaited(api.discardChatMedia(['${attachment['storageRef']}'], epoch));
       }
     } catch (e) {
       if (current()) _show(e.toString());
@@ -8553,18 +8645,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _openComposerPanel(String tab, bool Function() current) async {
     if (tab == 'emoji') return _showComposerMenu(emojiOnly: true);
     final choice = tab == 'sticker'
-        ? await showStickerPicker(context)
+        ? await showStickerPicker(
+            context,
+            loadPacks: () async {
+              final loaded = parseStickerPacksResponse(
+                await widget.api.request('GET', '/api/stickers/packs'),
+              );
+              if (mounted && loaded.isNotEmpty) _stickerPacks = loaded;
+              return loaded;
+            },
+          )
         : await showGiphyPicker(context);
     if (!mounted || choice == null || !current()) return;
     if (choice.startsWith('@tab:')) {
       return _openComposerPanel(choice.substring(5), current);
     }
     if (tab == 'sticker') {
-      await _addGeneratedMedia(
-        'sticker.png',
-        'image/png',
-        () => createStickerPng(choice),
-      );
+      if (choice.startsWith('asset:') || choice.startsWith('url:')) {
+        await _addGeneratedMedia(
+          'sticker.webp',
+          'image/webp',
+          () => loadCatalogStickerBytes(choice),
+        );
+      } else {
+        await _addGeneratedMedia(
+          'sticker.png',
+          'image/png',
+          () => createStickerPng(choice),
+        );
+      }
     } else if (isGiphyMedia(choice)) {
       final old = messageController.text;
       messageController.text = old.isEmpty ? choice : '$old\n$choice';
@@ -8808,7 +8917,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Color _tone(Color light, Color Function(SovoColors colors) dark) =>
       context.sovo.isDark ? dark(context.sovo) : light;
 
-  Color get _mutedText => _tone(socoMuted, (c) => c.text2);
+  Color get _mutedText => context.sovo.text2;
 
   static const _darkWallpapers = <String, Color>{
     'blue': Color(0xFF0E1C33),
@@ -8891,6 +9000,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     () => pendingAttachments.removeAt(index),
                                   );
                                   _saveDraftSoon();
+                                  final ref = attachment['storageRef'];
+                                  if (localReady && ref is String) {
+                                    unawaited(
+                                      localChat.discardRemovedMedia(ref),
+                                    );
+                                  }
                                 },
                         ),
                       );
@@ -8916,9 +9031,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               fetchProfileImages: !widget.api.isDemo,
               onSelect: _selectMention,
             ),
+          _buildStickerSuggestionBar(),
           _composerInputRow(compact: compact, hasContent: hasMessageContent),
         ],
       ),
+    );
+  }
+
+  String? _dismissedStickerDraft;
+  List<StickerPack> _stickerPacks = defaultStickerPacks;
+
+  Widget _buildStickerSuggestionBar() {
+    final draft = messageController.text.trim();
+    if (draft.isEmpty ||
+        draft == _dismissedStickerDraft ||
+        uploading ||
+        conversationBlocked ||
+        !localReady) {
+      return const SizedBox.shrink();
+    }
+    final items = suggestCatalogStickers(_stickerPacks, draft, limit: 6);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return StickerSuggestionBar(
+      items: items,
+      onDismiss: () => setState(() => _dismissedStickerDraft = draft),
+      onSelect: (selection) async {
+        messageController.clear();
+        setState(() => _dismissedStickerDraft = null);
+        await _addGeneratedMedia(
+          'sticker.webp',
+          'image/webp',
+          () => loadCatalogStickerBytes(selection),
+        );
+      },
     );
   }
 

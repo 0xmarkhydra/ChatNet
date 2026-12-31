@@ -1,58 +1,61 @@
 ---
 document_id: ADR-0004
-title: Backend nhiều dịch vụ Go trong một container, truy cập qua Gateway
-version: 1.0.2
+title: Multiple Go Services in One Container Behind Gateway
+version: 1.0.4
 status: Draft
 owner: Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# Backend nhiều dịch vụ Go trong một container, truy cập qua Gateway
+# Multiple Go Services in One Container Behind Gateway
 
-**Loại ghi nhận:** hồi cứu. Quyết định suy ra từ source tại baseline. Lý do gốc chưa được tài liệu hóa. Architect cần xác nhận trước khi chuyển trạng thái sang Approved.
+**Record type:** Retrospective. The decision follows from baseline source. The original rationale remains undocumented. The architect must confirm it before approval.
 
-## Bối cảnh
+## Context
 
-Backend chia thành sáu entrypoint Go: Gateway, Auth, Chat, Feed, Translation và Call, cùng các package dùng chung. Mã nguồn nằm trong một monorepo. Phạm vi trách nhiệm từng dịch vụ ở [kiến trúc hệ thống](../02-architecture/SYSTEM_ARCHITECTURE.md#3-backend-service-boundaries).
+The backend monorepo contains shared packages and six Go entry points covering Gateway, Auth, Chat, Feed, Translation and Call. See [system architecture](../02-architecture/SYSTEM_ARCHITECTURE.md#4-ranh-giới-dịch-vụ) for service responsibilities.
 
-## Quyết định ghi nhận
+## Recorded decision
 
-- Mỗi dịch vụ là một binary riêng. [Dockerfile.backend](../../Dockerfile.backend) biên dịch cả sáu.
-- [backend-run.sh](../../backend-run.sh) chạy Auth, Chat, Feed, Translation, Call lần lượt ở cổng 8081–8085, rồi Gateway ở cổng 8080, trong một container. Gateway proxy tới các dịch vụ qua `127.0.0.1`.
-- Marketplace là miền con của Feed service, không phải dịch vụ riêng.
-- Chat service sở hữu nhiều miền: hội thoại, nhóm, danh tính và quan hệ, riêng tư, media, SSE.
-- Gateway chỉ định tuyến. Mỗi dịch vụ tự thực thi phân quyền (xem [ADR-0006](0006-per-service-authorization.md)).
+- Each service builds as a separate binary. [Dockerfile.backend](../../Dockerfile.backend) compiles all six.
+- [backend-run.sh](../../backend-run.sh) starts Auth, Chat, Feed, Translation and Call on ports 8081–8085 respectively, then Gateway on port 8080 in one container. Gateway proxies requests over `127.0.0.1`.
+- Marketplace is a subdomain within Feed.
+- Chat owns conversations, groups, identity and relationships, privacy, media and SSE.
+- Gateway handles routing only. Each service enforces authorization (see [ADR-0006](0006-per-service-authorization.md)).
 
-## Phương án
+## Alternatives
 
-Chưa có tài liệu về phương án đã cân nhắc. Đã tra lịch sử Git ngày 2026-11-19:
+Alternatives remain undocumented. The Git history review on 2026-11-19 found the following evidence.
 
-- `backend-run.sh` và `Dockerfile.backend` được thêm cùng commit `bb015c4` (2026-10-01, "feat: add ChatNet media uploads and polish mobile UI"). Thông điệp commit không nêu lý do gộp dịch vụ vào một container.
-- Các commit sau đó về Railway (ví dụ `b44922a`, `1a42d31`) chỉ nói về quality gate khi build, không nói về topology.
+- Commit `bb015c4` (2026-10-01, "feat: add ChatNet media uploads and polish mobile UI") introduced both `backend-run.sh` and `Dockerfile.backend`. The message gives no reason for sharing one container.
+- Later Railway commits such as `b44922a` and `1a42d31` address build quality gates only. They provide no topology rationale.
 
-Lý do gốc và các phương án như mỗi dịch vụ một container vẫn do architect xác nhận. Không điền thay.
+Leave the original rationale and alternatives such as one container per service for the architect to confirm.
 
-## Hệ quả đã quan sát
+## Observed consequences
 
-- Ranh giới logic và ranh giới triển khai khác nhau. Việc có sáu binary không chứng minh từng dịch vụ được triển khai hay mở rộng độc lập.
-- Runner thoát với mã khác 0 khi một tiến trình con dừng. Tự khởi động lại phụ thuộc nền tảng triển khai.
-- Bảng định tuyến của Gateway duy trì thủ công. Một lần kiểm bằng script ngày 2026-11-19 không thấy lệch ([bản ghi kiểm](../03-interfaces/CONTRACT_GOVERNANCE.md#51-bản-ghi-kiểm-openapi-020)). Chưa có kiểm tra tự động trong CI.
-- Chat service lớn. Tách dịch vụ hoặc phân miền lại cần ADR mới và kế hoạch tương thích.
+- Logical and deployment boundaries differ. Six binaries alone cannot establish independent deployment or scaling.
+- The runner exits with a nonzero status when a child process stops. Automatic restart depends on the deployment platform.
+- Gateway routes are maintained manually. A script found no discrepancies on 2026-11-19 ([verification record](../03-interfaces/CONTRACT_GOVERNANCE.md#51-bản-ghi-lịch-sử-openapi-020-không-áp-dụng-cho-rebaseline-16071abb)). CI lacked an automated check at that review.
+- Chat is a large service. Splitting it or changing domain boundaries requires a new ADR and compatibility plan.
 
-## Bằng chứng
+## Evidence
 
-- [Gateway](../../backend/cmd/gateway/main.go) (URL upstream mặc định cổng 8081–8085)
+- [Gateway](../../backend/cmd/gateway/main.go) (default upstream URLs on ports 8081–8085)
 - [backend-run.sh](../../backend-run.sh), [Dockerfile.backend](../../Dockerfile.backend)
-- [Kiến trúc triển khai](../02-architecture/DEPLOYMENT_ARCHITECTURE.md#3-backend-container-process-topology)
+- [Deployment architecture](../02-architecture/DEPLOYMENT_ARCHITECTURE.md#3-container-backend-nhiều-tiến-trình)
 
-## Điều kiện xem xét lại
+## Review triggers
 
-Xem lại khi cần mở rộng hoặc khởi động lại từng dịch vụ riêng, khi đặt SLO ([TBD-01](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd)), hoặc khi tách Chat service.
+Revisit when services need independent scaling or restarts, when defining SLOs ([TBD-01](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#81-quyết-định-mở-tbd)) or when splitting Chat.
 
-## Lịch sử thay đổi
+## Change history
 
-- 1.0.2 (2026-11-19) — Cập nhật kết quả kiểm route Gateway.
-- 1.0.1 (2026-11-19) — Bổ sung nguồn gốc commit ở mục Phương án.
-- 1.0.0 (2026-11-19) — Bản nháp hồi cứu theo baseline.
+- 1.0.4 (2026-12-30) — Translated the document into English.
+
+- 1.0.3 (2026-12-30) — Checked at `5e23db61`. Source also includes per-service images. See DEPLOYMENT_ARCHITECTURE section 4.
+- 1.0.2 (2026-11-19) — Updated Gateway route verification results.
+- 1.0.1 (2026-11-19) — Added commit provenance under Alternatives.
+- 1.0.0 (2026-11-19) — Retrospective baseline draft.

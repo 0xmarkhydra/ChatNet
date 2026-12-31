@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x04')
+byte('L')
+bool(false)
+bool(true)
+bool(false)
+bool(false)

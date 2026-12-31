@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_dark_theme.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -114,11 +113,10 @@ class _SocoBottomNavigationBarState extends State<SocoBottomNavigationBar>
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final highContrast = MediaQuery.highContrastOf(context);
-    final muted = dark ? SocoDarkColors.muted : socoMuted;
-    final active = dark ? SocoDarkColors.accentText : socoBlue;
-    final ball = dark ? SocoDarkColors.primary : socoBlue;
+    final muted = context.sovo.text2;
+    final active = context.sovo.accent;
+    final ball = context.sovo.primary;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -220,16 +218,10 @@ class _SocoBottomNavigationBarState extends State<SocoBottomNavigationBar>
                             depth: frame.depth,
                             stretch: frame.stretch,
                             bleed: widget.bleed,
-                            surface: dark
-                                ? SocoDarkColors.surface
-                                : Colors.white,
-                            line: highContrast
-                                ? muted
-                                : dark
-                                ? SocoDarkColors.line
-                                : socoLine,
+                            surface: context.sovo.surface,
+                            line: highContrast ? muted : context.sovo.line,
                             accent: active,
-                            violet: dark ? SocoDarkColors.violet : socoViolet,
+                            violet: context.sovo.secondary,
                           ),
                         ),
                       ),

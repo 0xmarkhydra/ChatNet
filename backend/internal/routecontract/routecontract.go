@@ -87,7 +87,18 @@ func Parse(dir string) ([]Route, error) {
 // stringConsts collects every string constant declared anywhere in pkg.
 func stringConsts(pkg *ast.Package) map[string]string {
 	consts := map[string]string{}
-	for _, file := range pkg.Files {
+	type unresolvedConst struct {
+		name string
+		expr ast.Expr
+	}
+	var pending []unresolvedConst
+	files := make([]string, 0, len(pkg.Files))
+	for name := range pkg.Files {
+		files = append(files, name)
+	}
+	sort.Strings(files)
+	for _, name := range files {
+		file := pkg.Files[name]
 		ast.Inspect(file, func(n ast.Node) bool {
 			decl, ok := n.(*ast.GenDecl)
 			if !ok || decl.Tok != token.CONST {
@@ -99,12 +110,33 @@ func stringConsts(pkg *ast.Package) map[string]string {
 					if i < len(vs.Values) {
 						if s, ok := eval(vs.Values[i], consts); ok {
 							consts[name.Name] = s
+						} else {
+							pending = append(pending, unresolvedConst{name.Name, vs.Values[i]})
 						}
 					}
 				}
 			}
 			return true
 		})
+	}
+	// Go constants can refer to declarations later in the same or another file.
+	// Stop when a pass resolves nothing (unknown or cyclic expressions are not routes).
+	for len(pending) > 0 {
+		next := pending[:0]
+		for _, binding := range pending {
+			if _, exists := consts[binding.name]; exists {
+				continue
+			}
+			if value, ok := eval(binding.expr, consts); ok {
+				consts[binding.name] = value
+			} else {
+				next = append(next, binding)
+			}
+		}
+		if len(next) == len(pending) {
+			break
+		}
+		pending = next
 	}
 	return consts
 }

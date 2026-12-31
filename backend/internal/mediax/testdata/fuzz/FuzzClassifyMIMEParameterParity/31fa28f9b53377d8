@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xf3\x9e\x9e\xe2")
+string("0")
+string("0")

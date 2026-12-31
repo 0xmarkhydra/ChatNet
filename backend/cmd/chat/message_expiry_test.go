@@ -208,6 +208,15 @@ func TestMessageExpiryIntegration(t *testing.T) {
 	}
 	ref := fmt.Sprintf("s3://fixture/chatnet/chat/%d/expired.pdf", ids[0])
 	sharedRef := fmt.Sprintf("s3://fixture/chatnet/chat/%d/shared.pdf", ids[0])
+	// Production keeps these durable markers to prevent reuse. Remove only
+	// this fixture's two synthetic references after the assertions.
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.Exec(cleanup, "DELETE FROM expired_message_media WHERE owner_id=$1 AND storage_ref=ANY($2::text[])", ids[0], []string{ref, sharedRef}); err != nil {
+			t.Error("fixture expiry marker cleanup", err)
+		}
+	}()
 	var attachment int64
 	if err = db.QueryRow(ctx, "INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'expired.pdf','application/pdf',7,'file') RETURNING id", expiry.ID, ref).Scan(&attachment); err != nil {
 		t.Fatal(err)
@@ -345,4 +354,113 @@ func TestMessageExpiryIntegration(t *testing.T) {
 	if err != nil || loaded.ExpiresAt == nil || time.Until(*loaded.ExpiresAt) < 23*time.Hour+59*time.Minute || time.Until(*loaded.ExpiresAt) > 24*time.Hour {
 		t.Fatal("wrong scheduled TTL", loaded, err)
 	}
+	t.Run("text_expiry_worker_stop_and_restart", func(t *testing.T) {
+		first := post(`{"text":"first worker fixture","clientId":"worker-expiry-first","expiresInSeconds":3600}`, 201)
+		future := post(`{"text":"future worker fixture","clientId":"worker-expiry-future","expiresInSeconds":86400}`, 201)
+		row := func(id int64) string {
+			t.Helper()
+			var raw string
+			if err := db.QueryRow(ctx, "SELECT to_jsonb(m)::text FROM messages m WHERE id=$1", id).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		futureBefore, normalBefore, scheduledBefore := row(future.ID), row(normal.ID), row(id)
+		deletesBefore := deletes.Load()
+		channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1])}
+		observer := rdb.Subscribe(ctx, channels...)
+		defer observer.Close()
+		for range channels {
+			if _, err := observer.Receive(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cycle := func(mid int64) {
+			t.Helper()
+			var count int
+			if err := db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM messages WHERE expires_at<=NOW() AND expiry_purged_at IS NULL)+
+			(SELECT count(*) FROM messages WHERE expiry_purged_at IS NOT NULL AND expiry_notified_at IS NULL)+
+			(SELECT count(*) FROM expired_message_media WHERE state='pending')`).Scan(&count); err != nil || count != 0 {
+				t.Fatal("isolated expiry queue not empty", count, err)
+			}
+			exec("UPDATE messages SET expires_at=NOW()-interval '1 second' WHERE id=$1", mid)
+			worker, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.runMessageExpiry(worker)
+			}()
+			defer func() {
+				stop()
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("expiry worker did not stop")
+				}
+			}()
+			deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			want := map[string]bool{channels[0]: true, channels[1]: true}
+			for len(want) > 0 {
+				m, err := observer.ReceiveMessage(deadline)
+				if err != nil {
+					t.Fatal("wait for expiry event", err)
+				}
+				var event realtimeEvent
+				if err := json.Unmarshal([]byte(m.Payload), &event); err != nil || event.Type != "message.expired" ||
+					event.MessageID != mid || event.ConversationID != room || !want[m.Channel] {
+					t.Fatal("unexpected or duplicate expiry event", err)
+				}
+				delete(want, m.Channel)
+			}
+			// Expiry publishes before committing its notification marker.
+			// Observe the committed marker, not merely the event, before stopping.
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				var committed bool
+				if err := db.QueryRow(deadline, "SELECT text='' AND expiry_purged_at IS NOT NULL AND expiry_notified_at IS NOT NULL FROM messages WHERE id=$1", mid).Scan(&committed); err != nil {
+					t.Fatal(err)
+				}
+				if committed {
+					break
+				}
+				select {
+				case <-ticker.C:
+				case <-deadline.Done():
+					t.Fatal("expiry notification marker did not commit")
+				}
+			}
+			stop()
+			select {
+			case <-done:
+			case <-deadline.Done():
+				t.Fatal("expiry worker shutdown timed out")
+			}
+			marker := fmt.Sprintf("expiry-worker-marker-%d", mid)
+			if err := rdb.Publish(deadline, channels[0], marker).Err(); err != nil {
+				t.Fatal(err)
+			}
+			m, err := observer.ReceiveMessage(deadline)
+			if err != nil || m.Channel != channels[0] || m.Payload != marker {
+				t.Fatal("extra expiry event after shutdown", err)
+			}
+		}
+		cycle(first.ID)
+		firstAfter := row(first.ID)
+		if row(future.ID) != futureBefore || row(normal.ID) != normalBefore || row(id) != scheduledBefore {
+			t.Fatal("worker changed unexpired text")
+		}
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if row(first.ID) != firstAfter || row(future.ID) != futureBefore {
+			t.Fatal("migration changed expired or future message")
+		}
+		cycle(future.ID)
+		if row(first.ID) != firstAfter || row(normal.ID) != normalBefore || row(id) != scheduledBefore || deletes.Load() != deletesBefore {
+			t.Fatal("worker restart changed earlier or unrelated data")
+		}
+	})
 }

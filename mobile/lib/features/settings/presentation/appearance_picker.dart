@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/dark_mode.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
-import '../../../theme.dart';
+import '../../../core/theme/sovo_colors.dart';
 import '../../../core/theme/sovo_hues.dart';
 
 /// UP-05 (DS-007): three equal columns on normal phones, a vertical list of
@@ -43,7 +43,9 @@ class AppearancePicker extends StatelessWidget {
       Widget option((SocoAppearance, IconData, String) item) {
         final selected = item.$1 == value;
         final fg = selected
-            ? (dark ? Theme.of(context).colorScheme.primary : socoBlue)
+            ? (dark
+                  ? Theme.of(context).colorScheme.primary
+                  : context.sovo.accent)
             : ink;
         final label = Text(
           tr(context, item.$3),

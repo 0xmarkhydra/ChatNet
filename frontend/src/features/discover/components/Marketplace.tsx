@@ -10,6 +10,7 @@ import { withCheckoutExecutionLock } from '../../../shared/lib/checkoutExecution
 import { attachCacheRevalidation, createCacheSynchronizer } from '../../../shared/lib/cacheSynchronization'
 import { loadPublicCatalogCache, savePublicCatalogCache } from '../utils/marketplaceCatalogCache'
 import { SearchField } from '../../../shared/ui/search-field'
+import { IncompleteCartError, readMarketplaceCart } from '../api/marketplaceCart'
 
 type Product = {
   id: number; sellerId: number; title: string; description: string
@@ -25,6 +26,7 @@ type Props = {
   userId: number
   searchQuery: string
   request: (path: string, init?: RequestInit) => Promise<Response>
+  initialView?: 'products' | 'orders'
 }
 const showMoney = (n: number, unit: string) => n.toLocaleString('vi-VN') + ' ' + unit
 const sortOptions = [
@@ -78,7 +80,7 @@ export default function Marketplace(props: Props) {
   return <MarketplaceSession key={props.userId} {...props} />
 }
 
-function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
+function MarketplaceSession({ userId, searchQuery = '', request, initialView = 'products' }: Props) {
   const trUi = useUiTranslation()
 
   const apiRef = useLatest(request)
@@ -88,9 +90,11 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const cacheSync = useRef<ReturnType<typeof createCacheSynchronizer<void>> | null>(null)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
-  const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
+  const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>(initialView)
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
+  const [cartReady, setCartReady] = useState(false)
+  const cartReadyRef = useRef(false)
   const [orders, setOrders] = useState<Order[]>([])
   const [mine, setMine] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
@@ -100,7 +104,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const [busy, setBusy] = useState(false)
   const [pendingCheckoutCount, setPendingCheckoutCount] = useState(0)
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | IncompleteCartError>('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
@@ -117,23 +121,27 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   }
   const refresh = useCallback((version: number, signal?: AbortSignal) => {
     const read = ++readRevision.current
+    cartReadyRef.current = false
+    setCartReady(false)
     const isCurrent = () => version === revision.current && read === readRevision.current && !signal?.aborted
     const get = <T,>(path: string) => callApi<T>(apiRef.current, path, signal ? { signal, cache: 'no-store' } : { cache: 'no-store' })
     return Promise.all([
       get<{ products: Product[] }>('/api/marketplace/products'),
-      get<{ items: CartItem[] }>('/api/marketplace/cart'),
+      readMarketplaceCart<CartItem>(get, isCurrent),
       get<{ orders: Order[] }>('/api/marketplace/orders'),
       get<{ products: Product[] }>('/api/marketplace/products/mine'),
     ]).then(([catalog, basket, history, owned]) => {
       if (!isCurrent()) return
-      if (!Array.isArray(catalog.products) || !Array.isArray(basket.items) ||
+      if (!Array.isArray(catalog.products) || !Array.isArray(basket) ||
           !Array.isArray(history.orders) || !Array.isArray(owned.products))
         throw new Error('Dữ liệu Marketplace không hợp lệ')
       hasLiveCatalog.current = true
       try { savePublicCatalogCache(userId, catalog.products, window.localStorage) } catch { /* optional public cache */ }
       setStaleCatalog(false)
       setProducts(catalog.products)
-      setCart(basket.items)
+      setCart(basket)
+      cartReadyRef.current = true
+      setCartReady(true)
       setOrders(history.orders)
       setMine(owned.products)
       setLoaded(true)
@@ -151,7 +159,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
           setStaleCatalog(true)
         }
       }
-      setError(e instanceof Error ? e.message : 'Không tải được sàn')
+      setError(e instanceof IncompleteCartError ? e : e instanceof Error ? e.message : 'Không tải được sàn')
     }).finally(() => {
       if (isCurrent()) setLoading(false)
     })
@@ -250,7 +258,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         await refresh(version)
       }
     }
-    catch (e) { if (version === revision.current) setError(e instanceof Error ? e.message : 'Không thể thực hiện') }
+    catch (e) { if (version === revision.current) setError(e instanceof IncompleteCartError ? e : e instanceof Error ? e.message : 'Không thể thực hiện') }
     finally {
       if (mutationFlight.current === flight) {
         mutationFlight.current = null
@@ -284,7 +292,10 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     })
   }
   function checkout(sellerId: number) {
+    if (!cartReadyRef.current) return
     void execute(async (isCurrent) => withCheckoutExecutionLock(userId, sellerId, async () => {
+      if (!isCurrent()) return
+      if (!cartReadyRef.current) throw new IncompleteCartError()
       const { intentStore, journalStore } = checkoutStores()
       const engine = createMutationEngine({
         accountId: userId, storage: journalStore, isCurrent,
@@ -295,9 +306,8 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       const pending = engine.listPending().filter(item => item.sellerId === sellerId)
       if (pending.length > 1) throw new DurableMutationError('Multiple outstanding checkout operations require review')
       // An unconfirmed checkout is always settled first, with its own key. The
-      // server empties ordered lines from the cart, so the cart may no longer
-      // match: it answers with the existing order, or orders the current cart
-      // once if the first request never arrived.
+      // The server may have emptied ordered lines. It returns the existing
+      // order, or rejects a changed cart if the first request never arrived.
       const intent = pending[0] && pending[0].fingerprint !== signature
         ? { buyerId: userId, sellerId, signature: pending[0].fingerprint, key: pending[0].idempotencyKey }
         : checkoutIntentFor(userId, sellerId, cart, {
@@ -311,7 +321,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       try {
         order = await engine.submitCheckoutExplicitly(intent.key, row => api<{ id: number }>('/api/marketplace/orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
+          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey, cartSignature: row.fingerprint }),
         }))
       } catch (error) {
         if (error instanceof MutationNotOnlineError)
@@ -422,7 +432,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
             {trUi('discover.resendPendingOrder')}
           </button>
         </div>}
-        {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
+        {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error instanceof IncompleteCartError ? trUi('discover.cartIncomplete') : error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
         {message && <p role="status" className={noticeCls + ' bg-green-50 text-green-800'}>{message}</p>}
 
         {loading && <div aria-hidden="true" className={gridCls}>
@@ -489,7 +499,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
               </div>)}
               {valid ? <p className="flex items-center justify-between text-ui-body">Tạm tính <b className="text-ui-section text-primary">{showMoney(total, items[0].priceUnit)}</b></p>
                 : <p role="alert" className={noticeCls + ' bg-red-50 text-red-800'}>Các mặt hàng không cùng đơn vị giá hoặc không đủ tồn kho.</p>}
-              <button disabled={busy || !valid} type="button" onClick={() => checkout(sellerId)} className={primaryCls}>Lưu yêu cầu đặt hàng (chưa thanh toán)</button>
+              <button disabled={busy || !cartReady || !valid} type="button" onClick={() => checkout(sellerId)} className={primaryCls}>Lưu yêu cầu đặt hàng (chưa thanh toán)</button>
             </article>
           })}
         </div>}

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "actors": [
+    "owner",
+    "location-contact",
+    "safety-contact",
+    "pending-contact",
+    "blocked",
+    "blocker"
+  ],
+  "contacts": [
+    {
+      "role": "location-contact",
+      "requestSafety": true,
+      "requestLocation": true,
+      "acceptSafety": true,
+      "acceptLocation": true
+    },
+    {
+      "role": "safety-contact",
+      "requestSafety": true,
+      "requestLocation": true,
+      "acceptSafety": true,
+      "acceptLocation": false
+    },
+    {
+      "role": "pending-contact",
+      "requestSafety": true,
+      "requestLocation": true,
+      "acceptSafety": false,
+      "acceptLocation": true
+    }
+  ],
+  "points": [
+    {
+      "latitude": 0.125,
+      "longitude": -145.25
+    },
+    {
+      "latitude": 0.25,
+      "longitude": -145.5
+    }
+  ],
+  "alerts": [
+    {
+      "clientId": "standard-safe",
+      "kind": "safe",
+      "shareLocation": false
+    },
+    {
+      "clientId": "standard-help",
+      "kind": "help",
+      "shareLocation": true
+    },
+    {
+      "clientId": "standard-help-after-consent",
+      "kind": "help",
+      "shareLocation": true
+    },
+    {
+      "clientId": "standard-help-without-location-grant",
+      "kind": "help",
+      "shareLocation": true
+    }
+  ]
+}

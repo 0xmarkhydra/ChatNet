@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(90)
+string("ܩՔ")
+string("êƝêƝù")
+string("ٻ")
+byte('\x00')
+byte('\x01')

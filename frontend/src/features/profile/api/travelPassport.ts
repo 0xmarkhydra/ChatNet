@@ -1,5 +1,13 @@
 import type { ProfileRequest } from './profile'
 import { TravelRequestError } from '@/shared/api/travelCollections'
+import {
+  parsePassportAppearance,
+  parsePassportPhotos,
+  type PassportAppearance,
+  type PassportPhoto,
+  type PassportPhotoSlot,
+} from '../utils/passportAppearance'
+import type { MediaAttachment } from '@/shared/utils/media'
 export { TravelRequestError } from '@/shared/api/travelCollections'
 
 export type TravelVisibility = 'private' | 'counts' | 'details'
@@ -21,6 +29,8 @@ export type TravelPassport = {
   provinces: TravelVisit[] | null; countries: TravelVisit[] | null
   trips: TravelTrip[] | null; currentTrip: TravelTrip | null; badges: string[] | null
   badgeLevels?: TravelBadgeLevel[] | null
+  appearance?: PassportAppearance | null
+  photos?: PassportPhoto[] | null
 }
 export type TravelCatalog = { version: string; provincesTotal: number; provinces: { code: string; name: string }[] }
 
@@ -64,6 +74,8 @@ export function parseTravelPassport(raw: unknown, owner: boolean): TravelPasspor
     currentTrip: details && trip(raw.currentTrip) && (owner || raw.currentTrip.shared) ? raw.currentTrip : null,
     badges: details ? array(raw.badges, (value): value is string => typeof value === 'string') : null,
     badgeLevels: details && resolved ? array(raw.badgeLevels, badgeLevel) : null,
+    appearance: visible ? parsePassportAppearance(raw.appearance) ?? null : null,
+    photos: details ? parsePassportPhotos(raw.photos) ?? [] : null,
   }
 }
 
@@ -128,6 +140,42 @@ export async function saveTravelVisibility(request: ProfileRequest, visibility: 
   const raw: unknown = await response.json()
   if (!isRecord(raw) || raw.visibility !== visibility) throw new Error('Invalid visibility response')
   return visibility
+}
+
+export async function savePassportAppearance(request: ProfileRequest, appearance: PassportAppearance, signal: AbortSignal) {
+  const response = await requireSuccess(await request('/api/feed/travel/me/appearance', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(appearance), signal,
+  }))
+  const parsed = parsePassportAppearance(await response.json())
+  if (!parsed) throw new Error('Invalid passport appearance response')
+  return parsed
+}
+
+export async function savePassportPhoto(
+  request: ProfileRequest,
+  slot: PassportPhotoSlot,
+  image: MediaAttachment,
+  caption: string,
+  signal: AbortSignal,
+): Promise<PassportPhoto> {
+  const response = await requireSuccess(await request(`/api/feed/travel/me/photos/${slot}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image, caption: caption.trim() }),
+    signal,
+  }))
+  const raw: unknown = await response.json()
+  const parsed = parsePassportPhotos([raw])?.[0]
+  if (!parsed || parsed.slot !== slot) throw new Error('Invalid passport photo response')
+  return parsed
+}
+
+export async function deletePassportPhoto(request: ProfileRequest, slot: PassportPhotoSlot, signal: AbortSignal) {
+  const response = await requireSuccess(await request(`/api/feed/travel/me/photos/${slot}`, {
+    method: 'DELETE',
+    signal,
+  }))
+  if (response.status !== 204) throw new Error('Invalid delete acknowledgement')
 }
 
 export async function setTripStop(request: ProfileRequest, tripId: string, placeId: string, add: boolean, signal: AbortSignal) {

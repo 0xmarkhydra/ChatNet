@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/features/profile/data/country_stamps.dart';
 import 'package:soco/features/profile/data/travel_passport_themes.dart';
 import 'package:soco/features/profile/models/passport_book.dart';
 import 'package:soco/features/profile/presentation/screens/travel_passport_book_screen.dart';
@@ -134,6 +135,16 @@ void main() {
       final drawing = await rootBundle.loadString(theme.stampPath!);
       expect(drawing, contains('<title>${theme.name}</title>'));
     }
+  });
+
+  testWidgets('every listed country has a stamp drawing', (tester) async {
+    final files = Directory('assets/travel/stamps/world').listSync();
+    expect(files, hasLength(195));
+    for (final file in files) {
+      final code = file.uri.pathSegments.last.split('.').first;
+      await rootBundle.loadString(countryStampPath(code)!);
+    }
+    expect(countryStampPath('HK'), isNull);
   });
 
   test('a turning page starts and ends flat and stays above the book', () {

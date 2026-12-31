@@ -1,3 +1,5 @@
+import '../../../core/utils/locale_number.dart';
+
 /// Amounts travel as integer minor units, so nothing here uses a double.
 const _noDecimals = {'JPY', 'KRW', 'VND', 'CLP', 'ISK', 'XAF', 'XOF', 'XPF'};
 const _threeDecimals = {'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'};
@@ -39,20 +41,18 @@ int? parseMoney(String text, String currency) {
   return int.parse('$whole${fraction.padRight(digits, '0')}');
 }
 
-/// "142.800 JPY" in Vietnamese, "142,800 JPY" elsewhere.
+/// "142.800 JPY" in Vietnamese, "142,800 JPY" in English.
 String formatMoney(int minor, String currency, {required String locale}) {
   final digits = moneyDigits(currency);
   final raw = '${minor.abs()}'.padLeft(digits + 1, '0');
   final whole = raw.substring(0, raw.length - digits);
   final fraction = raw.substring(raw.length - digits);
-  final vietnamese = locale == 'vi';
-  final grouped = whole.replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+$)'),
-    (_) => vietnamese ? '.' : ',',
-  );
+  final format = numberFormatOf(locale);
+  final grouped = format.format(int.parse(whole));
   final decimals = int.parse('0$fraction') == 0
       ? ''
-      : '${vietnamese ? ',' : '.'}$fraction';
+      : format.symbols.DECIMAL_SEP +
+            fraction.split('').map((d) => format.format(int.parse(d))).join();
   return '${minor < 0 ? '-' : ''}$grouped$decimals $currency';
 }
 

@@ -49,6 +49,11 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
+      if (tab == 'profile') {
+        // The default trips tab is too short to scroll here; posts are not.
+        await tester.tap(key('profile-tab-posts').hitTestable());
+        await tester.pumpAndSettle();
+      }
 
       final list = find.byKey(scroller);
       expect(list, findsOneWidget, reason: tab);

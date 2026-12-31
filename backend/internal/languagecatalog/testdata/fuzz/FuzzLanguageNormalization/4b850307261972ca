@@ -1,0 +1,2 @@
+go test fuzz v1
+string("ҏ\xb8\xeb\xb7И\xfe\x8dԿ\x80")

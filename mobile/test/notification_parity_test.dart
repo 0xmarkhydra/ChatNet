@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/api.dart';
+import 'package:soco/features/profile/profile.dart';
 import 'package:soco/presentation/notification_store.dart';
 import 'package:soco/presentation/notification_presenter.dart';
 
@@ -125,11 +126,11 @@ void main() {
     String subtitle(int id) =>
         items.firstWhere((item) => item.key == 'mention:$id').subtitle;
     expect(subtitle(1), 'đã bắt đầu theo dõi bạn');
-    expect(subtitle(2), 'đã mời bạn vào một chuyến đi');
-    expect(subtitle(6), 'có cập nhật mới về đơn hàng');
-    expect(subtitle(7), 'có cập nhật mới về sự kiện');
+    expect(subtitle(2), 'đã mời bạn vào chuyến đi');
+    expect(subtitle(6), 'Bạn có thông báo mới');
+    expect(subtitle(7), 'Sự kiện sắp bắt đầu');
     expect(subtitle(8), 'Nội dung của bạn đã bị gỡ');
-    expect(subtitle(9), 'có cập nhật mới');
+    expect(subtitle(9), 'Bạn có thông báo mới');
     expect(items.where((item) => item.subtitle.contains('gắn thẻ')), isEmpty);
     expect(
       groupRelatedMobileNotifications(items).every((g) => g.length == 1),
@@ -155,7 +156,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(api.postMentions.single['readAt'], isNotNull);
-    expect(row, findsOneWidget);
+    expect(find.byType(TravelScreen), findsOneWidget);
     expect(
       find.byKey(const PageStorageKey('post-detail-content')),
       findsNothing,

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/searchx"
-	"github.com/jackc/pgx/v5"
 )
 
 type nearbyPostCursor struct {
@@ -62,7 +60,10 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid nearby post search")
 		return
 	}
-	query := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(input.Query))
+	query := strings.TrimSpace(input.Query)
+	if strings.ContainsAny(query, `\%_`) {
+		query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
+	}
 	var cursorDistance int64 = -1
 	var cursorID int64
 	if input.Cursor != nil {
@@ -135,25 +136,23 @@ func (s *server) nearbyPosts(w http.ResponseWriter, r *http.Request) {
 		last := posts[len(posts)-1]
 		next = &nearbyPostCursor{DistanceMeters: &last.DistanceMeters, ID: last.ID}
 	}
-	result := make([]nearbyPost, 0, len(posts))
-	for _, entry := range posts {
-		if err := s.attachPostReactions(ctx, &entry.post, claims.UserID); err != nil {
-			httpx.Error(w, 503, "nearby post reactions unavailable")
-			return
-		}
-		if err := s.attachCommentPreview(r.WithContext(ctx), &entry.post, claims.UserID); err != nil {
-			httpx.Error(w, 503, "nearby post comments unavailable")
-			return
-		}
-		entry.Attachments = s.postAttachments(ctx, entry.ID)
-		if err := s.attachRepost(ctx, &entry.post, entry.originalID, claims.UserID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
-			}
-			httpx.Error(w, 503, "nearby repost unavailable")
-			return
-		}
-		result = append(result, entry)
+	pagePosts := make([]*post, 0, len(posts))
+	for i := range posts {
+		pagePosts = append(pagePosts, &posts[i].post)
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"posts": result, "nextCursor": next})
+	if err := s.attachPagePostReactions(ctx, pagePosts, claims.UserID); err != nil {
+		httpx.Error(w, 503, "nearby post reactions unavailable")
+		return
+	}
+	page := indexFeedPage(pagePosts)
+	if err := s.attachPageComments(ctx, page, claims.UserID, true); err != nil {
+		httpx.Error(w, 503, "nearby post comments unavailable")
+		return
+	}
+	s.attachPageAttachments(ctx, pagePosts, page.ids)
+	if err := s.attachPageRootRepostCounts(ctx, page, claims.UserID); err != nil {
+		httpx.Error(w, 503, "nearby repost unavailable")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"posts": posts, "nextCursor": next})
 }

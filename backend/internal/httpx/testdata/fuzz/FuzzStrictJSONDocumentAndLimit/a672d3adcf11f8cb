@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\x1a\x1a\x1a\x1a\x1a\x1a\x1a\x1a旅行")
+byte('\x01')
+byte('\x01')

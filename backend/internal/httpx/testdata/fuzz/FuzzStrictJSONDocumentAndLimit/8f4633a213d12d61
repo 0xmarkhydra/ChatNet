@@ -1,0 +1,4 @@
+go test fuzz v1
+string("旌")
+byte('\x00')
+byte('[')

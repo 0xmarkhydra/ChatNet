@@ -7,9 +7,14 @@ import 'package:soco/demo.dart';
 
 class _DraftApi extends DemoApi {
   final writes = <String>[];
+  final discarded = <String>[];
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) {
+    if (path == '/api/media/discard') {
+      discarded.addAll(List<String>.from(body!['storageRefs'] as List));
+      return Future.value();
+    }
     if (method != 'GET' &&
         (path.contains('/messages') || path.contains('upload'))) {
       writes.add('$method $path');
@@ -95,6 +100,7 @@ void main() {
         'first-fixture',
       );
       expect(api.writes, isEmpty);
+      expect(api.discarded, ['second-fixture']);
 
       await tester.tap(find.byTooltip('Quay lại').hitTestable());
       await tester.pumpAndSettle();

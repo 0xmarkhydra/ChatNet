@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../localization.dart';
-import '../theme/soco_dark_theme.dart';
+import '../theme/sovo_colors.dart';
 import '../theme/soco_motion_preference.dart';
 import '../theme/soco_tokens.dart';
 
@@ -47,10 +47,8 @@ class _SocoSkeletonScopeState extends State<SocoSkeletonScope>
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = dark ? SocoDarkColors.skeletonBase : SocoTokens.skeletonBase;
-    final highlight = dark
-        ? SocoDarkColors.skeletonHighlight
-        : SocoTokens.skeletonHighlight;
+    final base = dark ? context.sovo.surface2 : SocoTokens.skeletonBase;
+    final highlight = dark ? context.sovo.line : SocoTokens.skeletonHighlight;
     return Semantics(
       label: tr(context, 'common.loadingContent'),
       child: ExcludeSemantics(
@@ -76,7 +74,7 @@ class _SkeletonColorScope extends InheritedWidget {
         .dependOnInheritedWidgetOfExactType<_SkeletonColorScope>();
     if (scope != null) return scope.color;
     return Theme.of(context).brightness == Brightness.dark
-        ? SocoDarkColors.skeletonBase
+        ? context.sovo.surface2
         : SocoTokens.skeletonBase;
   }
 

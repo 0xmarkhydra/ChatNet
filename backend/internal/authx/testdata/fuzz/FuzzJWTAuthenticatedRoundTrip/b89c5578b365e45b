@@ -1,0 +1,7 @@
+go test fuzz v1
+int64(-30)
+string("")
+string("\n\n\n\n")
+string("")
+byte('\f')
+byte('\n')

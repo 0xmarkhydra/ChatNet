@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,12 +31,22 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal("invalid disposable database configuration")
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
+		t.Fatal("requires disposable test database")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
 	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MigrateScheduledMessages(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr})
@@ -70,12 +81,24 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	user := func(name string) int64 {
 		name = fmt.Sprintf("%s_%d", name, stamp)
 		id := insert(`INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.invalid", name)
-		t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", id) })
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			if tag, err := db.Exec(cleanup, "DELETE FROM users WHERE id=$1", id); err != nil || tag.RowsAffected() != 1 {
+				t.Error("locked chat fixture user cleanup failed", err)
+			}
+		})
 		return id
 	}
 	owner, peer := user("lock_owner"), user("lock_peer")
 	group := insert(`INSERT INTO conversations(type,name,created_by) VALUES('group','secret group',$1) RETURNING id`, owner)
-	t.Cleanup(func() { db.Exec(context.Background(), "DELETE FROM conversations WHERE id=$1", group) })
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		if tag, err := db.Exec(cleanup, "DELETE FROM conversations WHERE id=$1", group); err != nil || tag.RowsAffected() != 1 {
+			t.Error("locked chat fixture conversation cleanup failed", err)
+		}
+	})
 	exec(`INSERT INTO conversation_members(conversation_id,user_id,role,locked_at) VALUES($1,$2,'owner',NOW()),($1,$3,'member',NULL)`, group, owner, peer)
 	msg := insert(`INSERT INTO messages(conversation_id,user_id,text) VALUES($1,$2,'secret text') RETURNING id`, group, owner)
 	attachment := insert(`INSERT INTO message_attachments(message_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,$2,'a.png','image/png',7,'image') RETURNING id`,
@@ -103,7 +126,13 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	}
 	mux.HandleFunc("GET /api/media/chat/{id}", s.serveChatMedia)
 	web := httptest.NewServer(mux)
-	defer web.Close()
+	var readers sync.WaitGroup
+	defer func() {
+		// Stop the SSE request before closing the server and database fixture.
+		cancel()
+		web.Close()
+		readers.Wait()
+	}()
 
 	type session struct{ id, token string }
 	newSession := func(userID int64, n int) session {
@@ -117,18 +146,25 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	}
 	open, closed := newSession(owner, 1), newSession(owner, 2)
 	key := chatLockSessionKey(owner, open.id)
+	presence := presenceKey(owner)
+	keys := []string{key, presence, presence + ":streams", presence + ":offlineSince"}
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("locked chat fixture Redis keys not empty", err)
+	}
 	unlock := func() {
 		t.Helper()
 		if err := rdb.Set(ctx, key, "1", time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	unlock()
 	t.Cleanup(func() {
-		c := redis.NewClient(&redis.Options{Addr: addr})
-		defer c.Close()
-		c.Del(context.Background(), key)
+		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("locked chat fixture key cleanup failed", err)
+		}
 	})
+	unlock()
 
 	call := func(as session, method, path, body string, want int) string {
 		t.Helper()
@@ -150,6 +186,35 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	call(closed, "PATCH", message, `{"text":"changed"}`, 423)
 	call(closed, "PUT", message+"/pin", "", 423)
 	call(closed, "DELETE", message, "", 423)
+	// Group tools and history go through the real routes.
+	routes := s.routes()
+	route := func(as session, method, path, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header.Set("Authorization", "Bearer "+as.token)
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: status %d want %d: %s", method, path, w.Code, want, w.Body.String())
+		}
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"DELETE", room + "/history", ""},
+		{"GET", room + "/members", ""},
+		{"GET", room + "/group-settings", ""},
+		{"PATCH", room + "/group-settings", `{}`},
+		{"GET", room + "/admin-audit", ""},
+		{"POST", room + "/activities", `{}`},
+		{"POST", room + "/activities/1/vote", `{}`},
+		{"PUT", room + "/activities/1/pin", ""},
+	} {
+		route(closed, c.method, c.path, c.body, 423)
+	}
+	route(open, "GET", room+"/members", "", 200)
+	var hidden bool
+	if err := db.QueryRow(ctx, `SELECT history_hidden FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, group, owner).Scan(&hidden); err != nil || hidden {
+		t.Fatal("locked session cleared the history", hidden, err)
+	}
 	common := fmt.Sprintf("/api/contacts/%d/common-groups", peer)
 	if body := call(closed, "GET", common, "", 200); strings.Contains(body, "secret group") {
 		t.Fatal("locked group named in common groups")
@@ -209,11 +274,18 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 		}
 		t.Cleanup(func() { resp.Body.Close() })
 		lines := make(chan string, 16)
+		readers.Add(1)
 		go func() {
+			defer readers.Done()
+			defer close(lines)
 			scanner := bufio.NewScanner(resp.Body)
 			for scanner.Scan() {
 				if data, ok := strings.CutPrefix(scanner.Text(), "data: "); ok {
-					lines <- data
+					select {
+					case lines <- data:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
 		}()
@@ -242,7 +314,10 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	next := func(events <-chan string) string {
 		t.Helper()
 		select {
-		case data := <-events:
+		case data, ok := <-events:
+			if !ok {
+				t.Fatal("event stream closed")
+			}
 			return data
 		case <-time.After(5 * time.Second):
 			t.Fatal("no event")
@@ -262,11 +337,17 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 	}
 	media(event.Message.Attachments[0].URL, 200)
 
-	// A failed lookup must not open the chat.
-	db.Close()
+	// A failed lookup must not open the chat. Close a separate pool so
+	// the original server and fixture cleanup still have a valid database.
+	failedDB, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedDB.Close()
+	failedServer := &server{db: failedDB, redis: rdb}
 	r := httptest.NewRequest("GET", room, nil).WithContext(ctx)
 	w := httptest.NewRecorder()
-	if !s.rejectIfConversationLocked(w, r, group, &authx.Claims{UserID: owner, SessionID: closed.id}) || w.Code != 503 {
+	if !failedServer.rejectIfConversationLocked(w, r, group, &authx.Claims{UserID: owner, SessionID: closed.id}) || w.Code != 503 {
 		t.Fatal("database failure opened a locked chat", w.Code)
 	}
 }

@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/api/entity_store.dart';
+
+void main() {
+  test('snapshot preserves order and rejects missing objects', () {
+    final rows = [
+      {'id': 2},
+      {'id': 1},
+    ];
+    expect(readSnapshot(rows, 'users', 'friends'), rows);
+    final snapshot = {
+      'has': {
+        'users:friends': [2, 1],
+      },
+      'object': {
+        'users': {'1': rows.last, '2': rows.first},
+      },
+    };
+    expect(readSnapshot(snapshot, 'users', 'friends'), rows);
+    expect(
+      () => readSnapshot({...snapshot, 'object': {}}, 'users', 'friends'),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'atomic updates, separate membership, tombstones and session isolation',
+    () {
+      final store = EntityStore();
+      var commits = 0;
+      store.watch(() => commits++);
+      const key = 'users:friends';
+      final users = {
+        '1': {'id': 1, 'version': 1},
+        '2': {'id': 2, 'version': 1},
+      };
+      final object = {'users': users};
+      store.applyResponse({
+        'object': object,
+        'has': {
+          key: [1],
+          'users:other': [1],
+        },
+      });
+      store.applyResponse({
+        'changes': {
+          key: {
+            'append': [1, 2],
+          },
+        },
+      });
+      expect(store.getList(key), [1, 2]);
+      store.applyResponse({
+        'changes': {
+          key: {
+            'remove': [1],
+          },
+        },
+      });
+      expect(store.get('users', 1), users['1']);
+      expect(
+        () => store.applyResponse({
+          'has': {
+            key: [99],
+          },
+          'removed': {
+            'users': [
+              {'id': 2, 'version': 2},
+            ],
+          },
+        }),
+        throwsFormatException,
+      );
+      expect(commits, 3);
+      expect(store.getList(key), [2]);
+      store.applyResponse({
+        'removed': {
+          'users': [
+            {'id': 1, 'version': 2},
+          ],
+        },
+      });
+      store.applyResponse({'object': object});
+      expect(store.getList('users:other'), isEmpty);
+      expect(store.getMany('users', [1, 2]), [null, users['2']]);
+      store.dispose();
+      expect(
+        () => store.applyResponse({'object': object}),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test('no retry on ambiguous remote failure or disposed session', () async {
+    final store = EntityStore();
+    var calls = 0;
+    final client = EntityClient(store, (action, input) async {
+      calls++;
+      if (action == EntityAction.remove) throw StateError('timeout');
+      expect(input['id'], 1);
+      return {
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 2},
+          },
+        },
+      };
+    });
+    await client.update(1, {'name': 'An'});
+    await expectLater(client.remove(1), throwsStateError);
+    expect(store.get('users', 1)?['version'], 2);
+    store.dispose();
+    await expectLater(client.remove(1), throwsFormatException);
+    expect(calls, 2);
+  });
+}

@@ -258,7 +258,7 @@ export default function JourneyNotes({
   return (
     <section className="@container grid min-w-0 gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 text-ui-display! font-bold">{t('profile.travelJournal')}</h2>
+        <h2 className="m-0 text-ui-display font-bold">{t('profile.travelJournal')}</h2>
         {!readOnly && !draft && (
           <Button size="lg" disabled={mutation.busy} onClick={() => start()}>
             <SquarePen />

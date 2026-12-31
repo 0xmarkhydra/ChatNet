@@ -64,6 +64,7 @@ ThemeData buildSocoDarkTheme({
       foregroundColor: SocoDarkColors.ink,
       surfaceTintColor: Colors.transparent,
     ),
+    dialogTheme: const DialogThemeData(backgroundColor: SocoDarkColors.surface),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: SocoDarkColors.surface,
       showDragHandle: true,
@@ -93,16 +94,28 @@ ThemeData buildSocoDarkTheme({
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         minimumSize: const Size.square(SocoTokens.touch),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         textStyle: socoButtonLabel,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(textStyle: socoButtonLabel),
+      style: OutlinedButton.styleFrom(
+        textStyle: socoButtonLabel,
+        foregroundColor: accent.accentTextDark,
+        minimumSize: const Size(48, 46),
+        side: const BorderSide(color: SocoDarkColors.line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: accent.accentTextDark,
         minimumSize: const Size.square(SocoTokens.touch),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),
   );

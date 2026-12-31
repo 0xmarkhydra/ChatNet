@@ -30,7 +30,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     return badge ? [{ code, ...badge }] : []
   })
   const trips = tripsOverride ?? data?.trips
-  const gridClass=list?'grid grid-cols-1 gap-4.5':compact?'grid grid-cols-1 @min-[350px]:grid-cols-2 @min-[530px]:grid-cols-3 gap-2.5':tripGrid
+  const gridClass=list?'grid grid-cols-1 gap-4.5':compact?'grid grid-cols-1 @collection-pair:grid-cols-2 @collection-trio:grid-cols-3 gap-2.5':tripGrid
   const available = badges ? data?.badges != null : trips != null
   const formatDate = (day: string) => {
     const date = new Date(day + 'T00:00:00Z')
@@ -88,12 +88,12 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
         const days=duration(trip.startDate,trip.endDate)
         const tripPhotos=photosFor?.(trip.destination,trip.startDate,trip.endDate) ?? []
         return <li key={trip.id} className={`group relative min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list ? index%2 ? 'grid rounded-ui-xl @min-[660px]:grid-cols-[minmax(0,1fr)_43%]' : 'grid rounded-ui-xl @min-[660px]:grid-cols-[43%_minmax(0,1fr)]' : ''}`}>
-          <div className={`relative overflow-hidden bg-muted ${list?index%2?'min-h-44 @min-[660px]:order-last @min-[660px]:min-h-[258px]':'min-h-44 @min-[660px]:min-h-[258px]':'aspect-[16/8.5]'}`}>
+          <div className={`relative overflow-hidden bg-muted ${list?index%2?'min-h-44 @min-[660px]:order-last @min-[660px]:min-h-64.5':'min-h-44 @min-[660px]:min-h-64.5':'aspect-[16/8.5]'}`}>
             <TravelCover src={tripPhotos[0]?.url} destination={trip.destination} className="absolute inset-0 size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
             <TravelPhotoOpener items={tripPhotos} className="absolute end-3 top-3 z-20" />
             {list && <span className="absolute start-4 top-4 flex items-center gap-2 rounded-full bg-black/55 px-3 py-2 text-ui-label text-white backdrop-blur-sm"><CalendarDays size={16}/>{compactRange(trip.startDate,trip.endDate)}</span>}
-            {!list&&days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
-            {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
+            {!list&&days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-ui-fine font-semibold leading-tight text-slate-800">{days}</span>}
+            {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-ui-fine font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
           </div>
           <div className={`grid min-w-0 content-start gap-1.5 px-3 py-3 ${list?"content-center gap-4 p-5 @min-[660px]:p-7":compact?["bg-emerald-50 dark:bg-emerald-950/30","bg-orange-50 dark:bg-orange-950/30","bg-pink-50 dark:bg-pink-950/30"][index%3]:""}`}>
             <h3 className={list ? "m-0 wrap-anywhere text-2xl font-bold" : "m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground"}>{onTrip?<button type="button" className="rounded-sm border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary focus-visible:outline-2 focus-visible:outline-primary after:absolute after:inset-0 after:rounded-ui-md after:content-[\'\']" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>

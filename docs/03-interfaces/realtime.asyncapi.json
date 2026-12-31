@@ -1,16 +1,16 @@
 {
   "asyncapi": "3.1.0",
   "info": {
-    "title": "ChatNet — Sự kiện SSE từ Chat",
-    "version": "0.2.1",
+    "title": "ChatNet SSE events from Chat",
+    "version": "0.3.0",
     "description": "Source-verified SSE event names and minimum payloads; nested objects and transport delivery guarantees are outside scope."
   },
-  "x-source-baseline": "16071abb866ca2483818fd154038063e6f3d56fd",
+  "x-source-baseline": "a868c2c7182a1fbb1321e57047820b256cd67005",
   "defaultContentType": "application/json",
   "channels": {
     "chatEvents": {
       "address": "/api/events",
-      "description": "Một stream HTTP SSE theo phiên, mang cập nhật Chat và tín hiệu Call. Xác thực bearer rồi kiểm phiên. Web dùng EventSource với query bearer; tránh ghi URL chứa token vào log. Không dùng hợp đồng này để suy ra độ bền hoặc replay.",
+      "description": "One HTTP SSE stream per connection carries Chat updates and Call signals. The server checks bearer credentials and session status. Web EventSource uses a query token. Redact URLs. Delivery and replay are outside this contract.",
       "x-transport": "sse",
       "messages": {
         "update": {
@@ -42,7 +42,7 @@
     "messages": {
       "ChatUpdate": {
         "name": "update",
-        "description": "Observed minimum SSE payload. presence.changed contains only type. All other observed types carry a conversationId; an unknown type can be handled without one. Nested objects are not fully specified.",
+        "description": "presence.changed contains only type. security.login signals newDevice. Other observed types carry conversationId, which can be zero. Future types may add fields.",
         "payload": {
           "type": "object",
           "properties": {
@@ -53,7 +53,7 @@
             "conversationId": {
               "type": "integer",
               "format": "int64",
-              "description": "Có thể bằng 0 với cập nhật không gắn hội thoại, ví dụ friend.updated."
+              "description": "May be zero for updates outside a conversation, such as friend.updated."
             },
             "categoryId": {
               "type": "integer",
@@ -75,11 +75,11 @@
             },
             "callId": {
               "type": "string",
-              "description": "Do Call phát trong các cập nhật call.*, không phải credential tham gia LiveKit."
+              "description": "Sent by Call in call.* events. This is not a LiveKit join credential."
             },
             "call": {
               "type": "object",
-              "description": "Ảnh chụp trạng thái chỉ có ở một số cập nhật Call. Các trường con nằm ngoài phạm vi hợp đồng này."
+              "description": "Optional snapshot on some Call updates. Nested fields are outside this contract."
             }
           },
           "required": [
@@ -110,19 +110,25 @@
                       "call.e2ee.key-request",
                       "call.e2ee.updated",
                       "call.ended",
+                      "call.reminder",
                       "call.updated",
                       "category.updated",
                       "conversation.created",
                       "conversation.read",
                       "conversation.removed",
+                      "conversation.typing",
                       "conversation.updated",
                       "feed.notification.updated",
                       "friend.updated",
                       "group.activity",
+                      "location.updated",
                       "message",
+                      "message.expired",
                       "message.updated",
                       "pins.updated",
-                      "privacy.updated"
+                      "privacy.updated",
+                      "travel.updated",
+                      "trusted-contact.updated"
                     ]
                   }
                 }
@@ -132,6 +138,25 @@
                   "conversationId"
                 ]
               }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "security.login"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "newDevice"
+                ],
+                "properties": {
+                  "newDevice": {
+                    "const": true
+                  }
+                }
+              }
             }
           ]
         },
@@ -140,25 +165,32 @@
           "call.e2ee.key-request",
           "call.e2ee.updated",
           "call.ended",
+          "call.reminder",
           "call.updated",
           "category.updated",
           "conversation.created",
           "conversation.read",
           "conversation.removed",
+          "conversation.typing",
           "conversation.updated",
           "feed.notification.updated",
           "friend.updated",
           "group.activity",
+          "location.updated",
           "message",
+          "message.expired",
           "message.updated",
           "pins.updated",
           "presence.changed",
-          "privacy.updated"
+          "privacy.updated",
+          "security.login",
+          "travel.updated",
+          "trusted-contact.updated"
         ]
       },
       "SessionRevoked": {
         "name": "session-revoked",
-        "description": "Session không còn hiệu lực. Server đóng stream sau event này. Lỗi backend có thể đóng stream mà không phát event.",
+        "description": "The session is no longer valid. The server closes the stream after this event. A backend error may also close the stream without sending it.",
         "payload": {
           "type": "object",
           "additionalProperties": false
@@ -166,8 +198,13 @@
       }
     }
   },
-  "x-last-updated": "2026-12-15",
+  "x-last-updated": "2026-12-30",
   "x-changelog": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-30",
+      "change": "Reconciled SSE events and documented login and travel updates."
+    },
     {
       "version": "0.2.1",
       "date": "2026-12-15",
@@ -180,24 +217,51 @@
     }
   ],
   "x-source-files": [
-    "backend/cmd/call/main.go",
+    "backend/cmd/auth/security_history.go",
+    "backend/cmd/call/call_e2ee.go",
+    "backend/cmd/call/call_expiry.go",
+    "backend/cmd/call/callback_reminders.go",
+    "backend/cmd/call/calls.go",
+    "backend/cmd/call/decline_reply.go",
+    "backend/cmd/call/invite.go",
     "backend/cmd/call/revocations.go",
     "backend/cmd/chat/categories.go",
+    "backend/cmd/chat/chat_lock.go",
     "backend/cmd/chat/chat_wallpaper.go",
     "backend/cmd/chat/communities.go",
+    "backend/cmd/chat/contact_cards.go",
+    "backend/cmd/chat/conversation_archive.go",
+    "backend/cmd/chat/conversation_translation.go",
+    "backend/cmd/chat/conversations.go",
+    "backend/cmd/chat/event_groups.go",
     "backend/cmd/chat/friends.go",
     "backend/cmd/chat/group_activities.go",
     "backend/cmd/chat/group_avatars.go",
+    "backend/cmd/chat/group_channel_private.go",
     "backend/cmd/chat/group_channel_settings.go",
     "backend/cmd/chat/group_channels.go",
     "backend/cmd/chat/group_governance.go",
+    "backend/cmd/chat/group_nicknames.go",
+    "backend/cmd/chat/group_polls.go",
+    "backend/cmd/chat/group_reminders_worker.go",
     "backend/cmd/chat/groups.go",
-    "backend/cmd/chat/main.go",
+    "backend/cmd/chat/message_expiry.go",
+    "backend/cmd/chat/message_mutations.go",
+    "backend/cmd/chat/message_send.go",
     "backend/cmd/chat/moderation.go",
     "backend/cmd/chat/pins.go",
     "backend/cmd/chat/presence.go",
     "backend/cmd/chat/read_state.go",
+    "backend/cmd/chat/realtime.go",
+    "backend/cmd/chat/safety_alerts.go",
+    "backend/cmd/chat/saved_messages.go",
     "backend/cmd/chat/scheduled_messages_worker.go",
-    "backend/cmd/feed/mentions.go"
+    "backend/cmd/chat/structured_locations.go",
+    "backend/cmd/chat/trip_cards.go",
+    "backend/cmd/chat/trusted_contacts.go",
+    "backend/cmd/chat/typing.go",
+    "backend/cmd/chat/user_follows.go",
+    "backend/cmd/feed/mentions.go",
+    "backend/cmd/feed/travel_realtime.go"
   ]
 }

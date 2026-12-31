@@ -21,8 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Intentionally opt-in: creates and removes fixture records on the local
-// development DB. Never use shared or production databases.
+// Intentionally opt-in: creates and removes records in a disposable test DB.
 func TestP008LocalIntegration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("P0-08 local integration test is opt-in")
@@ -30,14 +29,17 @@ func TestP008LocalIntegration(t *testing.T) {
 	if getenv := strings.TrimSpace(os.Getenv("CHATNET_P008_LOCAL_E2E")); getenv != "1" {
 		t.Skip("set CHATNET_P008_LOCAL_E2E=1 to exercise local PostgreSQL + S3 simulator")
 	}
-	dsn := envOr("CHATNET_TEST_DATABASE_URL", localComposeDSN)
+	cfg := requireDisposableChatDB(t, "CHATNET_TEST_DATABASE_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	db, err := database.Open(ctx, dsn)
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 
 	ids := make([]int64, 3)
 	stamp := time.Now().UnixNano()

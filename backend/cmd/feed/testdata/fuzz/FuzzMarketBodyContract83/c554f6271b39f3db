@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"quanti:y\"t1,\"key\":\"fixture\"}")

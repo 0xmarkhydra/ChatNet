@@ -1,0 +1,4 @@
+go test fuzz v1
+string("х\xa2ţơ\x80Ǻ\xbfǙբҙ\xafӀŶ\xb2ψ\xd4")
+string("0")
+string("0")

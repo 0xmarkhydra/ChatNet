@@ -1,7 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -48,6 +54,108 @@ func TestInterpretationPreservesSpeakerVoices(t *testing.T) {
 		if setup["model"] != "models/gemini-4-live-translate" || generation["speechConfig"] != nil {
 			t.Fatal("a fixed voice would replace every participant's voice")
 		}
+	}
+}
+
+func TestInterpretationVoiceRegistersOffline(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		hz, amplitude float64
+		samples       int
+		want          string
+	}{
+		{"low", 100, 3500, 3200, "Charon"},
+		{"lower_mid", 140, 3500, 3200, "Puck"},
+		{"upper_mid", 195, 3500, 3200, "Kore"},
+		{"high", 250, 3500, 3200, "Aoede"},
+		{"low_louder", 100, 12000, 3200, "Charon"},
+		{"silence", 100, 0, 3200, "Kore"},
+		{"short", 140, 3500, 640, "Kore"},
+		{"empty", 100, 3500, 0, "Kore"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Synthetic periodic PCM, not a voice recording or identity.
+			pcm := make([]byte, tc.samples*2)
+			for i := 0; i < tc.samples; i++ {
+				sample := int16(tc.amplitude * math.Sin(2*math.Pi*tc.hz*float64(i)/16000))
+				binary.LittleEndian.PutUint16(pcm[2*i:], uint16(sample))
+			}
+			before := bytes.Clone(pcm)
+			if got := interpretationVoice(pcm); got != tc.want || !bytes.Equal(pcm, before) {
+				t.Fatalf("register=%s, want %s; PCM changed=%t", got, tc.want, !bytes.Equal(pcm, before))
+			}
+		})
+	}
+}
+
+func TestInterpretationSpeechPCMOffline(t *testing.T) {
+	makeWAV := func(samples ...int16) []byte {
+		b := make([]byte, 44+2*len(samples))
+		copy(b, "RIFF")
+		copy(b[8:], "WAVEfmt ")
+		copy(b[36:], "data")
+		le := binary.LittleEndian
+		le.PutUint32(b[4:], uint32(len(b)-8))
+		le.PutUint32(b[16:], 16)
+		le.PutUint16(b[20:], 1)
+		le.PutUint16(b[22:], 1)
+		le.PutUint32(b[24:], 24000)
+		le.PutUint32(b[28:], 48000)
+		le.PutUint16(b[32:], 2)
+		le.PutUint16(b[34:], 16)
+		le.PutUint32(b[40:], uint32(2*len(samples)))
+		for i, sample := range samples {
+			le.PutUint16(b[44+2*i:], uint16(sample))
+		}
+		return b
+	}
+	for _, tc := range []struct {
+		name     string
+		samples  []int16
+		trailing bool
+		want     bool
+	}{
+		{"positive_boundary", []int16{0, 257, 0}, false, true},
+		{"negative_boundary", []int16{0, -257, 0}, false, true},
+		{"quiet_boundary", []int16{-256, 256, 0}, false, false},
+		{"zero", []int16{0, 0, 0}, false, false},
+		{"metadata_not_audio", []int16{-1000, 1000}, true, true},
+		{"quiet_with_metadata", []int16{0, 0}, true, false},
+		{"signed_limits", []int16{-32768, 32767}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wav := makeWAV(tc.samples...)
+			want := bytes.Clone(wav[44:])
+			if tc.trailing {
+				wav = append(wav, []byte("LIST\x04\x00\x00\x00INFO")...)
+				binary.LittleEndian.PutUint32(wav[4:], uint32(len(wav)-8))
+			}
+			got, err := speechPCM(wav)
+			if tc.want {
+				if err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("PCM mismatch: %v", err)
+				}
+			} else if err == nil || len(got) != 0 {
+				t.Fatal("quiet samples must not be playable")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name   string
+		update func([]byte) []byte
+	}{
+		{"stereo", func(b []byte) []byte { binary.LittleEndian.PutUint16(b[22:], 2); return b }},
+		{"wrong_rate", func(b []byte) []byte { binary.LittleEndian.PutUint32(b[24:], 16000); return b }},
+		{"wrong_bits", func(b []byte) []byte { binary.LittleEndian.PutUint16(b[34:], 8); return b }},
+		{"truncated", func(b []byte) []byte { return b[:len(b)-1] }},
+		{"no_data", func(b []byte) []byte { binary.LittleEndian.PutUint32(b[40:], 0); return b }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := speechPCM(tc.update(makeWAV(1000, -1000)))
+			if err == nil || len(got) != 0 {
+				t.Fatal("noncanonical PCM must not be playable")
+			}
+		})
 	}
 }
 
@@ -113,6 +221,56 @@ func TestInterpretationLanguageDecision(t *testing.T) {
 				t.Fatalf("%v %s: %q %v", pair, label, got, err)
 			}
 		}
+	}
+}
+
+func TestInterpretationDecisionBoundariesOffline(t *testing.T) {
+	ticket := interpretationTicket{Source: "vi", Target: "zh-Hant"}
+	response := func(text string) []byte {
+		b, err := json.Marshal(map[string]any{"candidates": []any{
+			map[string]any{"content": map[string]any{"parts": []any{map[string]string{"text": text}}}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	decision := func(label, original, translation string) []byte {
+		b, err := json.Marshal([]string{label, original, translation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response(string(b))
+	}
+	long := strings.Repeat("旅", 1333) + "x" // Exactly 4000 UTF-8 bytes.
+	for _, tc := range []struct {
+		name      string
+		raw       []byte
+		want      interpretedTurn
+		wantError bool
+	}{
+		{"forward_trim", decision(" A ", "  Đừng thêm đường!  ", " 不要加糖！ "), interpretedTurn{"vi", "zh-Hant", "Đừng thêm đường!", "不要加糖！"}, false},
+		{"reverse_exact", decision("zh-Hant", "兩張票 120 元", "Hai vé 120 tệ"), interpretedTurn{"zh-Hant", "vi", "兩張票 120 元", "Hai vé 120 tệ"}, false},
+		{"unicode_limit_source", decision("A", long, "Đã dịch"), interpretedTurn{"vi", "zh-Hant", long, "Đã dịch"}, false},
+		{"unicode_limit_target", decision("B", "明天", long), interpretedTurn{"zh-Hant", "vi", "明天", long}, false},
+		{"source_over_limit", decision("A", long+"x", "明天"), interpretedTurn{}, true},
+		{"target_over_limit", decision("B", "明天", long+"x"), interpretedTurn{}, true},
+		{"blank_source", decision("A", " \t\n ", "明天"), interpretedTurn{}, true},
+		{"blank_target", decision("B", "明天", " \t "), interpretedTurn{}, true},
+		{"no_speech", decision("X", "", ""), interpretedTurn{}, false},
+		{"no_candidates", []byte(`{"candidates":[]}`), interpretedTurn{}, true},
+		{"multiple_candidates", []byte(`{"candidates":[{},{}]}`), interpretedTurn{}, true},
+		{"missing_parts", []byte(`{"candidates":[{"content":{"parts":[]}}]}`), interpretedTurn{}, true},
+		{"not_a_decision", response("ordinary transcript"), interpretedTurn{}, true},
+		{"incomplete_decision", response(`["A","Xin chào"]`), interpretedTurn{}, true},
+		{"extra_decision_field", response(`["A","Xin chào","你好","extra"]`), interpretedTurn{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := detectedLanguage(bytes.NewReader(tc.raw), ticket)
+			if (err != nil) != tc.wantError || got != tc.want {
+				t.Fatalf("decision mismatch: direction=%s/%s, lengths=%d/%d, error=%v", got.source, got.target, len(got.original), len(got.translation), err)
+			}
+		})
 	}
 }
 
@@ -240,6 +398,83 @@ func TestInterpretationTextDoesNotWaitForAudio(t *testing.T) {
 	}
 }
 
+func TestInterpretationAudioChunkBoundariesOffline(t *testing.T) {
+	for _, size := range []int{2, 47998, 48000, 48002, 96002} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			turn := interpretedTurn{source: "vi", target: "ja", original: "Đã đến ga", translation: "駅に着きました"}
+			replies := make(chan routedReply, 1)
+			replies <- routedReply{interpretedTurn: turn}
+			events := make(chan any, 8)
+			synthesis := make(chan interpretedTurn, 2)
+			done := make(chan struct{})
+			pcm := make([]byte, size)
+			for i := range pcm {
+				pcm[i] = byte(i % 251)
+			}
+			before := bytes.Clone(pcm)
+			go func() {
+				defer close(done)
+				deliverReplies(ctx, replies, func(event any) error {
+					select {
+					case events <- event:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}, false, func(_ context.Context, got interpretedTurn, _ string) ([]byte, error) {
+					synthesis <- got
+					return pcm, nil
+				})
+			}()
+			next := func() any {
+				t.Helper()
+				select {
+				case e := <-events:
+					return e
+				case <-ctx.Done():
+					t.Fatal("missing interpretation event")
+					return nil
+				}
+			}
+			for _, want := range []interpretationEvent{
+				{"original", turn.source, turn.target, turn.original, true},
+				{"translated", turn.source, turn.target, turn.translation, true},
+			} {
+				if got, ok := next().(interpretationEvent); !ok || got != want {
+					t.Fatal("text or direction mismatch")
+				}
+			}
+			offset := 0
+			for offset < size {
+				n := min(48000, size-offset)
+				got, ok := next().(map[string]any)
+				if !ok || got["type"] != "audio" || got["source"] != turn.source || got["target"] != turn.target {
+					t.Fatal("audio direction mismatch")
+				}
+				data, ok := got["data"].([]byte)
+				if !ok || !bytes.Equal(data, before[offset:offset+n]) {
+					t.Fatalf("audio chunk mismatch at %d", offset)
+				}
+				offset += n
+			}
+			if boundary, ok := next().(interpretationEvent); !ok || boundary != (interpretationEvent{Type: "boundary", Source: turn.source, Target: turn.target}) {
+				t.Fatal("missing or incorrect boundary")
+			}
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("delivery did not stop")
+			}
+			if len(synthesis) != 1 || <-synthesis != turn || len(events) != 0 || !bytes.Equal(pcm, before) {
+				t.Fatal("duplicate synthesis, extra event or modified PCM")
+			}
+		})
+	}
+}
+
 func TestInterpretationQuotaFallsBackOnce(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -303,6 +538,42 @@ func TestInterpretationSteadyBackground(t *testing.T) {
 	}
 	if steadyBackground(pcm) {
 		t.Fatal("variable speech energy rejected")
+	}
+}
+
+// This transport cannot reach a provider, even if the noise gate regresses.
+type offlineNoiseTransport func(*http.Request) (*http.Response, error)
+
+func (f offlineNoiseTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestInterpretationSustainedNoiseSkipsProvider(t *testing.T) {
+	original := http.DefaultTransport
+	calls := 0
+	http.DefaultTransport = offlineNoiseTransport(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, fmt.Errorf("provider request is not permitted in this test")
+	})
+	defer func() { http.DefaultTransport = original }()
+	// Use synthetic PCM only. At 15 complete frames the steady-background
+	// gate should reject sustained energy for each language direction.
+	const frame = speakerPCMSecond / 25
+	for _, frames := range []int{15, 25, 125} {
+		for _, amplitude := range []int16{512, 2048, 32767} {
+			pcm := make([]byte, frame*frames)
+			for i := 0; i < len(pcm); i += 2 {
+				binary.LittleEndian.PutUint16(pcm[i:], uint16(amplitude))
+			}
+			for _, ticket := range []interpretationTicket{{Source: "vi", Target: "en"}, {Source: "en", Target: "vi"}, {Source: "ja", Target: "ko"}} {
+				ctx, stop := context.WithCancel(context.Background())
+				stop()
+				turn, err := spokenLanguage(ctx, ticket, pcm)
+				if err != nil || turn != (interpretedTurn{}) || calls != 0 {
+					t.Fatalf("%d frames amplitude %d: expected no interpretation or provider call, got %v", frames, amplitude, err)
+				}
+			}
+		}
 	}
 }
 

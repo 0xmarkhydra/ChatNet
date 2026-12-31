@@ -46,31 +46,30 @@ func Sign(secret string, userID int64, username, displayName string, sessionIDs 
 // Parse verifies raw with secret and, during a rotation installed for that
 // secret, with each retired secret still inside its handover window.
 func Parse(secret, raw string) (*Claims, error) {
-	for _, key := range VerificationSecrets(secret) {
-		claims, err := parseWith(key, raw)
-		if err == nil {
-			return claims, nil
-		}
-		if !errors.Is(err, jwt.ErrTokenSignatureInvalid) {
-			return nil, errors.New("invalid token")
+	// Snapshot the installed key set once, retaining the existing strict deadline.
+	// VerificationKeySet lets the JWT library decode and validate claims only once.
+	var key any
+	if installed := jwtRotation.Load(); installed != nil && installed.current == secret {
+		key = installed.currentKey
+		if len(installed.rotation.previous) > 0 && installed.now().Before(installed.rotation.until) {
+			key = installed.verificationKeys
 		}
 	}
-	return nil, errors.New("invalid token")
-}
-
-func parseWith(secret, raw string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(raw, &Claims{}, func(token *jwt.Token) (any, error) {
 		if token.Method != jwt.SigningMethodHS256 {
 			return nil, errors.New("unexpected signing method")
 		}
+		if key != nil {
+			return key, nil
+		}
 		return []byte(secret), nil
 	}, jwt.WithExpirationRequired())
 	if err != nil {
-		return nil, err
+		return nil, errors.New("invalid token")
 	}
 	claims, ok := token.Claims.(*Claims)
 	if !token.Valid || !ok || claims.UserID <= 0 {
-		return nil, errors.New("invalid claims")
+		return nil, errors.New("invalid token")
 	}
 	return claims, nil
 }

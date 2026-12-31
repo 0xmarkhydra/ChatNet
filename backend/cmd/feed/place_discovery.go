@@ -19,15 +19,35 @@ const placeAllowedSQL = `p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM pos
      AND NOT EXISTS (SELECT 1 FROM feed_reports f WHERE f.target_type='post' AND f.target_id=p.id
                      AND f.status IN ('pending','removed'))`
 
+// Reuse the normal visibility and moderation predicates with a single viewer block set.
+const discoveryPostAccessSQL = directPostStatusSQL + ` AND p.user_id NOT IN (SELECT id FROM viewer_blocks) AND ` + directPostVisibilitySQL + feedRepostAccessSQL
+
 var discoverPlacesSQL = `
-WITH visible AS MATERIALIZED (
+WITH viewer_blocks AS MATERIALIZED (
+ SELECT blocked_id AS id FROM user_blocks WHERE blocker_id=$2
+ UNION ALL SELECT blocker_id AS id FROM user_blocks WHERE blocked_id=$2
+), place_scope AS MATERIALIZED (
+ SELECT l.*,region.name AS province,
+    CASE WHEN target.id IS NULL THEN 0
+      WHEN l.id=target.id THEN -2 WHEN l.id='vn-'||target.province_code THEN -1
+      ELSE 1 - (sin(radians(l.latitude))*sin(radians(target.latitude)) +
+           cos(radians(l.latitude))*cos(radians(target.latitude))*cos(radians(l.longitude-target.longitude))) END AS proximity,
+    CASE WHEN $5='' OR ` + searchx.FoldSQL("l.name") + `=` + searchx.FoldSQL("$5") + ` THEN 0
+    WHEN strpos(` + searchx.FoldSQL("l.name||' '||l.aliases") + `,` + searchx.FoldSQL("$5") + `)>0 THEN 1 ELSE 2 END AS match_rank,sp.user_id IS NOT NULL AS saved
+ FROM places l JOIN places region ON region.id='vn-'||l.province_code
+ LEFT JOIN places target ON target.id=$9
+ LEFT JOIN saved_places sp ON sp.place_id=l.id AND sp.user_id=$2
+ WHERE ($5='' OR strpos(` + searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases") + `,` + searchx.FoldSQL("$5") + `)>0)
+ AND ($6='' OR l.province_code=$6) AND (NOT $7::boolean OR sp.user_id IS NOT NULL)
+ AND ($9='' OR (target.id IS NOT NULL AND (l.kind<>'province' OR l.id='vn-'||target.province_code)))
+), visible AS MATERIALIZED (
  SELECT l.id AS destination,p.*
- FROM places l CROSS JOIN LATERAL (
+ FROM place_scope l CROSS JOIN LATERAL (
    SELECT p.id,p.user_id,p.created_at,p.photo_source
    FROM posts p
    WHERE p.place_id=l.id AND p.visibility='public' AND p.community_id IS NULL
      AND p.repost_of IS NULL AND p.created_at >= now()-interval '90 days'
-     AND p.created_at <= now() AND ` + feedAccessSQL + `
+     AND p.created_at <= now() AND ` + discoveryPostAccessSQL + `
      AND ` + placeAllowedSQL + `
    ORDER BY p.id DESC LIMIT 60
  ) p
@@ -37,7 +57,7 @@ WITH visible AS MATERIALIZED (
  SELECT pt.topic_key, 6 FROM post_topics pt JOIN (
    SELECT p.id FROM saved_posts sp JOIN posts p ON p.id=sp.post_id
    WHERE sp.user_id=$2 AND p.visibility='public' AND p.community_id IS NULL
-     AND p.repost_of IS NULL AND ` + placeAllowedSQL + ` AND ` + feedAccessSQL + `
+     AND p.repost_of IS NULL AND ` + placeAllowedSQL + ` AND ` + discoveryPostAccessSQL + `
    ORDER BY p.id DESC LIMIT 100
  ) history ON history.id=pt.post_id
 ), signals AS MATERIALIZED (
@@ -48,9 +68,7 @@ WITH visible AS MATERIALIZED (
       SELECT DISTINCT a.user_id FROM (
         SELECT user_id FROM post_likes WHERE post_id=v.id
         UNION ALL SELECT user_id FROM comments WHERE post_id=v.id AND moderation_removed_at IS NULL
-      ) a WHERE a.user_id<>v.user_id AND NOT EXISTS (
-        SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=a.user_id)
-          OR (b.blocked_id=$2 AND b.blocker_id=a.user_id))
+      ) a WHERE a.user_id<>v.user_id AND a.user_id NOT IN (SELECT id FROM viewer_blocks)
       LIMIT 10
    ) engaged) AS interactions,
    EXISTS (SELECT 1 FROM post_likes WHERE post_id=v.id AND user_id=$2)
@@ -67,33 +85,21 @@ WITH visible AS MATERIALIZED (
           WHEN max(created_at)>=now()-interval '30 days' THEN 3 ELSE 1 END AS points
  FROM signals GROUP BY destination
 ), bookmarks AS (
- SELECT place_id, count(*) AS saves FROM saved_places s
+ SELECT place_id, count(*) AS saves FROM saved_places s JOIN place_scope scope ON scope.id=s.place_id
  WHERE created_at>=now()-interval '30 days' AND user_id<>$2
-   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=s.user_id)
-                   OR (b.blocked_id=$2 AND b.blocker_id=s.user_id))
+   AND s.user_id NOT IN (SELECT id FROM viewer_blocks)
  GROUP BY place_id
 ), candidates AS (
- SELECT l.*,region.name AS province,
-    CASE WHEN target.id IS NULL THEN 0
-      WHEN l.id=target.id THEN -2 WHEN l.id='vn-'||target.province_code THEN -1
-      ELSE 1 - (sin(radians(l.latitude))*sin(radians(target.latitude)) +
-           cos(radians(l.latitude))*cos(radians(target.latitude))*cos(radians(l.longitude-target.longitude))) END AS proximity,
-    CASE WHEN $5='' OR ` + searchx.FoldSQL("l.name") + `=` + searchx.FoldSQL("$5") + ` THEN 0
-    WHEN strpos(` + searchx.FoldSQL("l.name||' '||l.aliases") + `,` + searchx.FoldSQL("$5") + `)>0 THEN 1 ELSE 2 END AS match_rank,sp.user_id IS NOT NULL AS saved,
+ SELECT l.*,
     COALESCE(activity.points,0)
     + CASE WHEN bm.saves>=3 THEN LEAST(12,bm.saves) ELSE 0 END
-    + CASE WHEN sp.user_id IS NOT NULL THEN 8 ELSE 0 END
+    + CASE WHEN l.saved THEN 8 ELSE 0 END
     + CASE WHEN l.kind='province' THEN 0 ELSE 3 END
     + (hashtextextended(l.id,$1::bigint # $2::bigint) & 65535)/32768.0 AS score
- FROM places l JOIN places region ON region.id='vn-'||l.province_code
- LEFT JOIN places target ON target.id=$9
- LEFT JOIN saved_places sp ON sp.place_id=l.id AND sp.user_id=$2
+ FROM place_scope l
  LEFT JOIN activity ON activity.destination=l.id
  LEFT JOIN bookmarks bm ON bm.place_id=l.id
- WHERE ($5='' OR strpos(` + searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases") + `,` + searchx.FoldSQL("$5") + `)>0)
- AND ($6='' OR l.province_code=$6) AND (NOT $7::boolean OR sp.user_id IS NOT NULL)
- AND ($9='' OR (target.id IS NOT NULL AND (l.kind<>'province' OR l.id='vn-'||target.province_code)))
- AND (cardinality($8::text[])=0 OR EXISTS (
+ WHERE (cardinality($8::text[])=0 OR EXISTS (
    SELECT 1 FROM signals v JOIN post_topics pt ON pt.post_id=v.id JOIN topics t ON t.key=pt.topic_key
    WHERE v.destination=l.id AND t.category_key=ANY($8)))
 ), diverse AS (

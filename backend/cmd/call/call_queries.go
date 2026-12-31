@@ -10,6 +10,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
 )
 
 const currentCallsSQL = `
@@ -39,6 +40,7 @@ func (s *server) currentCalls(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []callView{}
+	configured := s.liveKitConfigured()
 	for rows.Next() {
 		var call callSession
 		var role, conversationType, memberRole string
@@ -52,9 +54,24 @@ func (s *server) currentCalls(w http.ResponseWriter, r *http.Request) {
 			Role:        role, Joined: joinedAt != nil,
 			Incoming:   call.CreatedBy != claims.UserID && joinedAt == nil,
 			CanEnd:     conversationType == "direct" || call.CreatedBy == claims.UserID || memberRole == "owner" || memberRole == "admin",
-			E2EEReady:  s.redis.Exists(r.Context(), publicKeyRedisKey(call.ID, claims.UserID)).Val() > 0,
-			Configured: s.liveKitConfigured(),
+			Configured: configured,
 		})
+	}
+	rows.Close()
+	// Read the same readiness keys after releasing the database connection.
+	// Keep the one-call path direct and preserve false on Redis read errors.
+	if len(items) == 1 {
+		items[0].E2EEReady = s.redis.Exists(r.Context(), publicKeyRedisKey(items[0].ID, claims.UserID)).Val() > 0
+	} else if len(items) > 1 {
+		pipe := s.redis.Pipeline()
+		commands := make([]*redis.IntCmd, len(items))
+		for i := range items {
+			commands[i] = pipe.Exists(r.Context(), publicKeyRedisKey(items[i].ID, claims.UserID))
+		}
+		_, _ = pipe.Exec(r.Context())
+		for i, command := range commands {
+			items[i].E2EEReady = command.Val() > 0
+		}
 	}
 	httpx.JSON(w, http.StatusOK, items)
 }

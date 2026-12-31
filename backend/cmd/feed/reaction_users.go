@@ -44,13 +44,13 @@ func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Reaction authors and both block endpoints are non-null; hash the viewer's block set once rather than probing each reaction.
 	rows, err := s.db.Query(r.Context(), `
     SELECT pl.user_id, u.username, u.display_name, pl.emoji
     FROM post_likes pl JOIN users u ON u.id=pl.user_id
-    WHERE pl.post_id=$1 AND ($4 = '' OR pl.emoji = $4) AND NOT EXISTS(
-      SELECT 1 FROM user_blocks b WHERE
-        (b.blocker_id=$2 AND b.blocked_id=pl.user_id) OR
-        (b.blocked_id=$2 AND b.blocker_id=pl.user_id))
+    WHERE pl.post_id=$1 AND ($4 = '' OR pl.emoji = $4) AND pl.user_id NOT IN (
+      SELECT blocked_id FROM user_blocks WHERE blocker_id=$2
+      UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2)
     ORDER BY pl.created_at DESC, pl.user_id DESC
     LIMIT 51 OFFSET $3
   `, id, claims.UserID, offset, emoji)
@@ -124,9 +124,9 @@ func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request
 			SELECT l.user_id, u.username, u.display_name
 			FROM comment_likes l JOIN users u ON u.id=l.user_id
 			WHERE l.comment_id=c.id AND ($5='' OR $5='❤️')
-			AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
-				(b.blocker_id=$2 AND b.blocked_id=l.user_id) OR
-				(b.blocked_id=$2 AND b.blocker_id=l.user_id))
+			AND l.user_id NOT IN (
+				SELECT blocked_id FROM user_blocks WHERE blocker_id=$2
+				UNION ALL SELECT blocker_id FROM user_blocks WHERE blocked_id=$2)
 			ORDER BY l.user_id DESC LIMIT 51 OFFSET $4
 		) participant ON true
 		WHERE p.id=$1 AND c.id=$3 AND `+feedAccessSQL+`
