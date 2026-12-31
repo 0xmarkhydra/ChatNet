@@ -61,6 +61,11 @@ export function readLiteral(text, start) {
       let depth = 1;
       i += 2;
       while (i < text.length && depth > 0) {
+        // Braces inside nested string literals are data, not expression delimiters.
+        if (text[i] === "'" || text[i] === '"' || text[i] === '`') {
+          i = readLiteral(text, i).end;
+          continue;
+        }
         if (text[i] === '{') depth += 1;
         else if (text[i] === '}') depth -= 1;
         i += 1;

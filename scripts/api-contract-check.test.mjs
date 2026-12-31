@@ -123,3 +123,20 @@ test('integrated gate blocks malformed OpenAPI input', (t) => {
   assert.equal(code, 2);
   assert.equal(report.status, 'BLOCKED');
 });
+
+test('quoted braces inside Dart interpolation do not terminate the route', () => {
+  const dart = "api.request('GET', '/api/example/${map['}']}/detail'); api.request('GET', '/api/example/next');";
+  assert.deepEqual([...extractClientPaths(dart, { dart: true })], ['/api/example/{}/detail', '/api/example/next']);
+});
+
+test('quoted braces inside TS template interpolation do not change depth', () => {
+  const ts = "fetch(`/api/example/${format({ key: '{' })}/detail`); fetch('/api/example/next');";
+  assert.deepEqual([...extractClientPaths(ts)], ['/api/example/{}/detail', '/api/example/next']);
+});
+
+test('nested templates and escaped delimiters preserve the next literal', () => {
+  const ts = "fetch(`/api/example/${format(`key=${map['}']}`)}/detail`); fetch('/api/example/next');";
+  assert.deepEqual([...extractClientPaths(ts)], ['/api/example/{}/detail', '/api/example/next']);
+  const dart = "api.request('GET', '/api/example/${map['\\'}']}/detail'); api.request('GET', '/api/example/next');";
+  assert.deepEqual([...extractClientPaths(dart, { dart: true })], ['/api/example/{}/detail', '/api/example/next']);
+});
