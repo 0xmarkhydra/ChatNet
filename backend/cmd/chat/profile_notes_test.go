@@ -1,6 +1,7 @@
 package main
 
 import (
+	profiledomain "chatnet/cmd/chat/internal/profile"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"context"
@@ -18,11 +19,11 @@ import (
 )
 
 func TestProfileNoteValidation(t *testing.T) {
-	if !validProfileNote(strings.Repeat("😀", 60), "friends") {
+	if !profiledomain.ValidNote(strings.Repeat("😀", 60), "friends") {
 		t.Fatal("60 Unicode characters rejected")
 	}
 	for _, x := range [][2]string{{"", "friends"}, {strings.Repeat("😀", 61), "public"}, {"a\x00b", "public"}, {"hi", "invalid"}} {
-		if validProfileNote(x[0], x[1]) {
+		if profiledomain.ValidNote(x[0], x[1]) {
 			t.Fatal("invalid note accepted")
 		}
 	}
