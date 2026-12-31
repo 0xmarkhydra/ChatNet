@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"chatnet/cmd/feed/internal/marketplace"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
@@ -341,36 +342,6 @@ func (s *server) marketDeleteCart(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-type marketQuoteLine struct {
-	ID       int64
-	Title    string
-	Price    int64
-	Unit     string
-	Stock    int
-	Quantity int
-}
-
-func marketQuote(lines []marketQuoteLine) (int64, string, error) {
-	if len(lines) == 0 {
-		return 0, "", errors.New("empty cart")
-	}
-	var total int64
-	unit := lines[0].Unit
-	for _, l := range lines {
-		if l.Price <= 0 || l.Quantity < 1 || l.Quantity > 99 || l.Quantity > l.Stock || l.Unit != unit {
-			return 0, "", errors.New("unavailable items")
-		}
-		if l.Price > math.MaxInt64/int64(l.Quantity) {
-			return 0, "", errors.New("overflow")
-		}
-		lineTotal := l.Price * int64(l.Quantity)
-		if total > math.MaxInt64-lineTotal {
-			return 0, "", errors.New("overflow")
-		}
-		total += lineTotal
-	}
-	return total, unit, nil
-}
 func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var b struct {
@@ -427,9 +398,9 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	lines := []marketQuoteLine{}
+	lines := []marketplace.QuoteLine{}
 	for rows.Next() {
-		var l marketQuoteLine
+		var l marketplace.QuoteLine
 		if err = rows.Scan(&l.ID, &l.Title, &l.Price, &l.Unit, &l.Stock, &l.Quantity); err != nil {
 			rows.Close()
 			httpx.Error(w, 503, "checkout unavailable")
@@ -443,7 +414,7 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	total, unit, err = marketQuote(lines)
+	total, unit, err = marketplace.Quote(lines)
 	if err != nil {
 		httpx.Error(w, 409, "invalid cart or price unit mismatch")
 		return
