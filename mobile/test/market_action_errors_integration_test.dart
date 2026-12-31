@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -24,7 +26,7 @@ class _TransactionBrowseFixture extends Api {
         '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
       ) =>
         {'orders': const []},
-      ('GET', '/api/marketplace/cart') => {
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
         'items': [
           {
             'id': 81,
@@ -84,7 +86,7 @@ class _MarketActionFailureFixture extends _TransactionBrowseFixture {
       };
     }
     final response = await super.request(method, path, body);
-    if (path == '/api/marketplace/cart') {
+    if (path == '/api/marketplace/cart?limit=200&versioned=1') {
       final data = object(response);
       final items = objects(data['items']);
       return {
@@ -109,7 +111,8 @@ class _MutableCheckoutFixture extends _MarketActionFailureFixture {
       return {'quantity': quantity};
     }
     final result = await super.request(method, path, body);
-    if (method == 'GET' && path == '/api/marketplace/cart') {
+    if (method == 'GET' &&
+        path == '/api/marketplace/cart?limit=200&versioned=1') {
       return {
         'items': [
           for (final item in objects(object(result)['items']))
@@ -134,6 +137,79 @@ class _RejectedCheckoutFixture extends _MutableCheckoutFixture {
     }
     return super.request(method, path, body);
   }
+}
+
+const _pagedCartFirst = '/api/marketplace/cart?limit=200&versioned=1';
+const _pagedCartNext = 'page/200';
+
+class _PagedCartFixture extends Api {
+  final deleted = <int>[];
+  final writes = <String>[];
+  final pageReads = <String>[];
+  final rows = List<Json>.generate(
+    201,
+    (index) => {
+      'id': index + 1,
+      'sellerId': 9,
+      'title': 'Fixture ${index + 1}',
+      'quantity': 1,
+      'priceAmount': 10,
+      'priceUnit': 'VND',
+    },
+  );
+  Completer<Json>? second;
+  bool failSecond = false;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'DELETE' && path.startsWith('/api/marketplace/cart/')) {
+      writes.add(path);
+      final id = int.parse(path.split('/').last);
+      deleted.add(id);
+      rows.removeWhere((row) => row['id'] == id);
+      return {};
+    }
+    if (method != 'GET') {
+      writes.add(path);
+      throw StateError('Unexpected write');
+    }
+    if (path == _pagedCartFirst) {
+      pageReads.add(path);
+      return {
+        'items': rows.take(200).toList(),
+        'nextCursor': rows.length > 200 ? _pagedCartNext : null,
+        'cartVersion': rows.isEmpty ? 'empty' : 'stable',
+      };
+    }
+    if (path ==
+        '$_pagedCartFirst&cursor=${Uri.encodeComponent(_pagedCartNext)}') {
+      pageReads.add(path);
+      if (failSecond) throw const ApiError('fixture page failed', 503);
+      if (second != null) return second!.future;
+      return {
+        'items': rows.skip(200).toList(),
+        'nextCursor': null,
+        'cartVersion': 'stable',
+      };
+    }
+    if (path.startsWith('/api/marketplace/products')) return {'products': []};
+    if (path.startsWith('/api/marketplace/orders')) return {'orders': []};
+    throw StateError('Unexpected read: $path');
+  }
+}
+
+Future<void> _openPagedCart(WidgetTester tester, _PagedCartFixture api) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(api.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: MarketScreen(api: api, initialSection: MarketSection.cart),
+      ),
+    ),
+  );
 }
 
 void main() {
@@ -412,7 +488,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.writes, hasLength(1));
       expect(
-        api.calls.where((row) => row == ('GET', '/api/marketplace/cart')),
+        api.calls.where(
+          (row) =>
+              row == ('GET', '/api/marketplace/cart?limit=200&versioned=1'),
+        ),
         hasLength(2),
       );
       expect(
@@ -432,4 +511,59 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('bulk clear covers all 201 rows, only after complete cart load', (
+    tester,
+  ) async {
+    final api = _PagedCartFixture();
+    await _openPagedCart(tester, api);
+    await tester.pumpAndSettle();
+    expect(api.pageReads, [
+      _pagedCartFirst,
+      '$_pagedCartFirst&cursor=${Uri.encodeComponent(_pagedCartNext)}',
+    ]);
+    final clear = find.byKey(const ValueKey('market-cart-clear'));
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(api.deleted, List.generate(201, (i) => i + 1));
+    expect(api.rows, isEmpty);
+    expect(find.byKey(const ValueKey('market-checkout-9')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed second page never exposes checkout or clear controls', (
+    tester,
+  ) async {
+    final api = _PagedCartFixture()..failSecond = true;
+    await _openPagedCart(tester, api);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-checkout-9')), findsNothing);
+    expect(find.byKey(const ValueKey('market-cart-clear')), findsNothing);
+    expect(api.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loading continuation does not expose partial cart controls', (
+    tester,
+  ) async {
+    final api = _PagedCartFixture()..second = Completer<Json>();
+    await _openPagedCart(tester, api);
+    await tester.pump();
+    expect(api.pageReads, [
+      _pagedCartFirst,
+      '$_pagedCartFirst&cursor=${Uri.encodeComponent(_pagedCartNext)}',
+    ]);
+    expect(find.byKey(const ValueKey('market-checkout-9')), findsNothing);
+    expect(find.byKey(const ValueKey('market-cart-clear')), findsNothing);
+    expect(api.writes, isEmpty);
+    api.second!.complete({
+      'items': api.rows.skip(200).toList(),
+      'nextCursor': null,
+      'cartVersion': 'stable',
+    });
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-checkout-9')), findsOneWidget);
+    expect(find.byKey(const ValueKey('market-cart-clear')), findsOneWidget);
+  });
 }

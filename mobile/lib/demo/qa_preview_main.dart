@@ -178,8 +178,9 @@ class _QaProfileApi extends DemoApi {
     }
     if (method == 'GET' &&
         (path == '/api/marketplace/cart' ||
+            path == '/api/marketplace/cart?limit=200&versioned=1' ||
             path == '/api/marketplace/orders')) {
-      return path.endsWith('/cart')
+      return path.startsWith('/api/marketplace/cart')
           ? {'items': <Json>[]}
           : {'orders': <Json>[]};
     }

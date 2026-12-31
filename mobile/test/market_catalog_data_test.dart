@@ -35,7 +35,9 @@ class _MarketBrowseFixture extends Api {
           },
         ],
       },
-      ('GET', '/api/marketplace/cart') => {'items': const []},
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
+        'items': const [],
+      },
       ('GET', '/api/marketplace/orders') => {'orders': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
       (
@@ -270,7 +272,7 @@ void main() {
     expect(find.text('Sổ tay'), findsOneWidget);
     expect(api.calls, [
       ('GET', '/api/marketplace/products'),
-      ('GET', '/api/marketplace/cart'),
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1'),
       ('GET', '/api/marketplace/orders'),
       ('GET', '/api/marketplace/products/mine'),
       (

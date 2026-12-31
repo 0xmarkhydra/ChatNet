@@ -65,7 +65,8 @@ class SellerFixture extends Api {
           ],
         };
       }
-      if (path == '/api/marketplace/cart') return {'items': []};
+      if (path == '/api/marketplace/cart?limit=200&versioned=1')
+        return {'items': []};
       if (path == '/api/marketplace/orders') return {'orders': []};
       if (path == '/api/marketplace/products' ||
           path == '/api/marketplace/products/mine') {

@@ -60,7 +60,7 @@ extension _MarketData on _MarketScreenState {
 
   Future<void> _addToCart(Json product, {int delta = 1}) async {
     final id = (product['id'] as num?)?.toInt();
-    if (id == null || busy) return;
+    if (id == null || busy || loading || _loadFailed) return;
     final existing = cart.where((item) => item['id'] == id).firstOrNull;
     final nextQty = (((existing?['quantity'] as num?)?.toInt() ?? 0) + delta)
         .clamp(1, 99);
@@ -79,26 +79,28 @@ extension _MarketData on _MarketScreenState {
   }
 
   Future<void> _clearCart() async {
-    if (busy) return;
+    if (busy || loading || _loadFailed) return;
+    final api = widget.api;
+    final generation = api.generation;
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == generation;
     _rebuild(() => busy = true);
     try {
       for (final line in List<Json>.of(cart)) {
-        await widget.api.request(
-          'DELETE',
-          '/api/marketplace/cart/${line['id']}',
-        );
+        if (!isCurrent()) return;
+        await api.request('DELETE', '/api/marketplace/cart/${line['id']}');
       }
-      await _loadAll();
+      if (isCurrent()) await _loadAll();
     } catch (_) {
-      _toastLocalized('market.actionClearFailed');
+      if (isCurrent()) _toastLocalized('market.actionClearFailed');
     } finally {
-      if (mounted) _rebuild(() => busy = false);
+      if (isCurrent()) _rebuild(() => busy = false);
     }
   }
 
   Future<void> _updateCartQty(Json item, int nextQty) async {
     final id = (item['id'] as num?)?.toInt();
-    if (id == null || busy) return;
+    if (id == null || busy || loading || _loadFailed) return;
     _rebuild(() => busy = true);
     try {
       if (nextQty <= 0) {
@@ -118,7 +120,7 @@ extension _MarketData on _MarketScreenState {
 
   /// The server turns the whole cart of one seller into one order.
   Future<void> _checkout(Iterable<int> sellerIds) async {
-    if (!mounted || busy) return;
+    if (!mounted || busy || loading || _loadFailed) return;
     final api = widget.api;
     final generation = api.generation;
     final basket = List<Json>.of(cart);

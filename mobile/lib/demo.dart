@@ -569,7 +569,8 @@ class DemoApi extends Api {
       }
       return <String, dynamic>{};
     }
-    if (path == '/api/marketplace/cart') {
+    if (path == '/api/marketplace/cart' ||
+        path == '/api/marketplace/cart?limit=200&versioned=1') {
       final all = object(await request('GET', '/api/marketplace/products'));
       return {
         'items': [

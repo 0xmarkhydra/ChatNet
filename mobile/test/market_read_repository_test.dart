@@ -10,7 +10,7 @@ const confirmedPath =
     '/api/marketplace/orders/seller?status=confirmed&limit=50';
 const baseReads = [
   '/api/marketplace/products',
-  '/api/marketplace/cart',
+  '/api/marketplace/cart?limit=200&versioned=1',
   '/api/marketplace/orders',
   '/api/marketplace/products/mine',
   pendingPath,
@@ -39,7 +39,7 @@ class _MarketApi extends Api {
                 ],
               }
             : products!.future,
-      '/api/marketplace/cart' => {
+      '/api/marketplace/cart?limit=200&versioned=1' => {
         'items': [
           {'id': 2, 'quantity': 3},
         ],
@@ -169,7 +169,8 @@ void main() {
   test(
     'mandatory read failure cannot masquerade as a partial successful snapshot',
     () async {
-      final api = _MarketApi()..errorPath = '/api/marketplace/cart';
+      final api = _MarketApi()
+        ..errorPath = '/api/marketplace/cart?limit=200&versioned=1';
       addTearDown(api.dispose);
       await expectLater(
         loadMarketSnapshot(
