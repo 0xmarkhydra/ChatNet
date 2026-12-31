@@ -557,11 +557,9 @@ class _TravelPassportSummaryScreenState
         title: tr(context, 'travelHub.title'),
         subtitle:
             '${tr(context, 'travelHub.itinerary')} · ${tr(context, 'travelHub.expenses')} · ${tr(context, 'travelHub.safety')}',
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: widget.travelHubBuilder,
-          ),
-        ),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: widget.travelHubBuilder)),
       ),
     );
   }

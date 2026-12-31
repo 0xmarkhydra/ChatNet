@@ -57,3 +57,30 @@ The full Flutter suite ran after the chat recovery tests in `57759311`. Later co
 | Mobile policy | PASS | Six policy tests passed. `node scripts/mobile-policy-check.mjs origin/main` found zero new findings. |
 
 These checks do not verify hosted CI, physical devices, release signing or deployment.
+
+## Solid integration recheck
+
+The merge combines C at `715f32ce` with `refactor/solid` at `12c77653`. The incoming backend change adds the current user's travel hub memberships to the draft export inventory. Mobile source did not change in this merge.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go tests | PASS | `go test ./...` passed. External-service integration tests require their separate test environment. |
+| Go vet | PASS | `go vet ./...` passed. |
+| Design trace links | PASS | All 140 requirement rows have the expected columns. Local links in the active matrix resolved. Linked tests cover only the stated partial scope. |
+
+## Passport navigation integration recheck
+
+The integrated source includes `41da9624`, which passes the travel hub builder through the profile screens. Formatting changed two affected files after the merge.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Passport and group screen tests | PASS | Four Flutter test files passed 39 tests, including navigation to the travel hub. |
+| Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,499 tests. |
+| Flutter analyze | PASS with existing info | `flutter analyze --no-pub --no-fatal-infos` reported 506 info findings and no errors or warnings. |
+| Mobile policy | PASS | Six policy tests passed. The policy check found zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` produced the APK. Gradle reported existing Kotlin plugin migration warnings. |
+| Web localization | PASS | `npm --prefix frontend run check:i18n` passed for all five catalogs. |
+
+IA-001 navigation tests cover the five tabs, the market entry and return to Explore. Device and release acceptance remain unverified.
+
+The subsequent Contacts contract check passed with `node frontend/scripts/contacts-api-check.mjs`. It covered current entity reads, legacy fallback, cancellation, request paths and response bodies.

@@ -169,9 +169,9 @@ class TravelPassportBookScreen extends StatelessWidget {
         countryStampPath,
       ),
       _NextPage(
-        onOpen: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: travelHubBuilder),
-        ),
+        onOpen: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: travelHubBuilder)),
       ),
     ];
   }
