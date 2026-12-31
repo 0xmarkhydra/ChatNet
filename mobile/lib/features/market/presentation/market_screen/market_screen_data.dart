@@ -118,28 +118,44 @@ extension _MarketData on _MarketScreenState {
 
   /// The server turns the whole cart of one seller into one order.
   Future<void> _checkout(Iterable<int> sellerIds) async {
-    if (busy) return;
+    if (!mounted || busy) return;
+    final api = widget.api;
+    final generation = api.generation;
+    final basket = List<Json>.of(cart);
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == generation;
+
     _rebuild(() => busy = true);
     var created = 0;
     try {
       for (final sellerId in sellerIds.toList()) {
-        await widget.api.request('POST', '/api/marketplace/orders', {
-          'sellerId': sellerId,
-          'idempotencyKey':
-              'soco_${sellerId}_${DateTime.now().millisecondsSinceEpoch}',
-        });
+        if (!isCurrent()) return;
+        await checkoutMarketSeller(
+          api,
+          sellerId: sellerId,
+          cart: basket,
+          isCurrent: isCurrent,
+        );
         created++;
       }
+      if (!isCurrent()) return;
       await _loadAll();
-      if (!mounted) return;
+      if (!isCurrent()) return;
       _rebuild(() => section = MarketSection.orders);
       _toastLocalized('market.ordersCreated');
-    } catch (_) {
+    } catch (error) {
+      if (!isCurrent()) return;
       // Drop the lines that are already ordered, so a retry can continue.
       if (created > 0) await _loadAll();
-      _toastLocalized('market.actionOrderUnconfirmed');
+      if (isCurrent()) {
+        _toastLocalized(
+          error is MarketCheckoutNeedsReview
+              ? 'market.checkoutNeedsReview'
+              : 'market.actionOrderUnconfirmed',
+        );
+      }
     } finally {
-      if (mounted) _rebuild(() => busy = false);
+      if (isCurrent()) _rebuild(() => busy = false);
     }
   }
 

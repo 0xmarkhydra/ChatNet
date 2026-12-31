@@ -98,6 +98,29 @@ class _MarketActionFailureFixture extends _TransactionBrowseFixture {
   }
 }
 
+class _MutableCheckoutFixture extends _MarketActionFailureFixture {
+  int quantity = 1;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'PUT' && path == '/api/marketplace/cart/81') {
+      quantity = body!['quantity'] as int;
+      writes.add((method, path, body));
+      return {'quantity': quantity};
+    }
+    final result = await super.request(method, path, body);
+    if (method == 'GET' && path == '/api/marketplace/cart') {
+      return {
+        'items': [
+          for (final item in objects(object(result)['items']))
+            {...item, 'quantity': quantity},
+        ],
+      };
+    }
+    return result;
+  }
+}
+
 void main() {
   for (final (action, section, method, path, message) in [
     (
@@ -240,5 +263,115 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+  }
+
+  testWidgets(
+    'explicit retry of an unconfirmed checkout keeps the original key',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _MarketActionFailureFixture();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MarketScreen(api: api, initialSection: MarketSection.cart),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final checkout = find.byKey(const ValueKey('market-checkout-9'));
+      await tester.ensureVisible(checkout);
+      await tester.pumpAndSettle();
+      expect(checkout.hitTestable(), findsOneWidget);
+      await tester.tap(checkout);
+      await tester.pumpAndSettle();
+      expect(api.writes, hasLength(1));
+      expect(api.writes.single.$3?['sellerId'], 9);
+      final key = api.writes.single.$3?['idempotencyKey'];
+      expect(key, isA<String>());
+      expect((key as String).isNotEmpty, isTrue);
+      // Ensure wall-clock key generation cannot accidentally reproduce the same
+      // millisecond. This is an explicit user retry, not a background retry.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.ensureVisible(checkout);
+      await tester.pumpAndSettle();
+      expect(checkout.hitTestable(), findsOneWidget);
+      await tester.tap(checkout);
+      await tester.pumpAndSettle();
+      expect(api.writes, hasLength(2));
+      expect(api.writes.map((row) => (row.$1, row.$2)), [
+        ('POST', '/api/marketplace/orders'),
+        ('POST', '/api/marketplace/orders'),
+      ]);
+      expect(api.writes.last.$3?['sellerId'], 9);
+      expect(api.writes.last.$3?['idempotencyKey'], key);
+      expect(find.byKey(const ValueKey('market-cart-list')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (locale, message) in [
+    (
+      'vi',
+      'Đơn trước chưa được xác nhận. Hãy kiểm tra Đơn hàng và khôi phục giỏ ban đầu trước khi thử lại.',
+    ),
+    (
+      'en',
+      'The previous order is unconfirmed. Check Orders and restore the original cart before retrying.',
+    ),
+    ('zh', '上一笔订单尚未确认。请查看订单，并恢复原购物车后再试。'),
+    ('ja', '前回の注文は未確認です。注文履歴を確認し、元のカートに戻してから再試行してください。'),
+    ('ko', '이전 주문이 확인되지 않았습니다. 주문 내역을 확인하고 원래 장바구니로 복원한 후 다시 시도하세요.'),
+  ]) {
+    testWidgets(
+      'changed cart is blocked until the unconfirmed checkout is reconciled ($locale)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _MutableCheckoutFixture();
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: locale,
+            messages: const {},
+            child: MaterialApp(
+              home: Scaffold(
+                body: MarketScreen(
+                  api: api,
+                  initialSection: MarketSection.cart,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final checkout = find.byKey(const ValueKey('market-checkout-9'));
+        await tester.ensureVisible(checkout);
+        await tester.pumpAndSettle();
+        await tester.tap(checkout);
+        await tester.pumpAndSettle();
+        expect(api.writes.where((row) => row.$1 == 'POST'), hasLength(1));
+        await tester.pump(const Duration(seconds: 5));
+        final plus = find.byIcon(LucideIcons.plus);
+        await tester.ensureVisible(plus);
+        await tester.pumpAndSettle();
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        expect(api.quantity, 2);
+        await tester.ensureVisible(checkout);
+        await tester.pumpAndSettle();
+        await tester.tap(checkout);
+        await tester.pumpAndSettle();
+        expect(api.writes.where((row) => row.$1 == 'POST'), hasLength(1));
+        expect(find.text(message), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }
