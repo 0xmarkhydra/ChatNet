@@ -36,6 +36,11 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Validate controlled document metadata and register
+        working-directory: .
+        run: |
+          node --test scripts/document-policy-check.test.mjs
+          node scripts/document-policy-check.mjs
       - run: npm ci --no-audit --no-fund
       - name: Enforce Tailwind-only CSS changes in pull requests
         if: github.event_name == 'pull_request'

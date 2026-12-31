@@ -107,7 +107,14 @@ test('a failed step stops the lane', () => {
   const deps = makeDeps({ exits: { 'npm --prefix frontend run -s lint': { status: 1 } } });
   const lane = laneOf(run(['--lanes', 'web'], deps).report, 'web');
   assert.equal(lane.state, 'FAIL');
-  assert.deepEqual(lane.commands.map((c) => c.command), ['frontend:check:i18n', 'frontend:lint']);
+  assert.deepEqual(lane.commands.map((c) => c.command), ['document-policy', 'frontend:check:i18n', 'frontend:lint']);
+});
+
+test('document policy failure stops the web lane before expensive checks', () => {
+  const deps = makeDeps({ exits: { 'scripts/document-policy-check.mjs': { status: 1 } } });
+  const lane = laneOf(run(['--lanes', 'web'], deps).report, 'web');
+  assert.equal(lane.state, 'FAIL');
+  assert.deepEqual(deps.state.calls, [['node', 'scripts/document-policy-check.mjs']]);
 });
 
 test('missing dependencies or tools block without running anything', () => {

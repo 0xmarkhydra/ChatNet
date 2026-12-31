@@ -1,10 +1,10 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.20
+version: 1.1.21
 status: Draft
 owner: Engineering Governance
-baseline_commit: 3a8264654e6b3cf62ba623b3e51f43814152b18c
+baseline_commit: a4d8a94e1c583b7a14ffa3b5d0e1666eb9455af8
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
@@ -72,6 +72,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-AGENT-001 | [Agent Workflow and File Ownership](../00-governance/AGENT_WORKFLOW.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-BASE-001 | [Documentation Baseline and Change Control](../00-governance/BASELINE_AND_CHANGE_CONTROL.md) | 2.0.1 | Engineering Governance | | | |
 | GOV-DOC-001 | [Document Control](../00-governance/DOCUMENT_CONTROL.md) | 2.0.1 | Engineering Governance | | | |
+| GOV-DOC-001 | [Document Control](../00-governance/DOCUMENT_CONTROL.md) | 2.0.2 | Engineering Governance | | | Draft; structural metadata gate documented |
 | GOV-TPL-001 | [Document and Verification Record Templates](../00-governance/DOCUMENT_TEMPLATE.md) | 1.0.2 | Engineering Governance | | | |
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.4 | Documentation Workstream | | | Historical mutation reports and active rule reference; review pending |
 | GOV-ARC-LEG-001 | [Legacy Document Register](../archive/README.md) | 1.0.1 | Engineering Governance | | | |
@@ -83,6 +84,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.18 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.19 | Engineering Governance | | | |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.20 | Engineering Governance | | | Draft, review pending |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.21 | Engineering Governance | | | Draft; document policy revision registered |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -188,6 +190,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.21 (2026-12-31) — Registered the draft document-control gate revision; prior approval records unchanged.
 
 - 1.1.20 (2026-12-31) — Recorded the reconciled Contacts traceability draft; prior rows and approval decisions remain unchanged.
 

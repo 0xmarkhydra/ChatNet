@@ -116,6 +116,14 @@ The integration includes `be746cab` and `a4d8a94e`.
 | Mobile policy | PASS | 13 policy tests passed. The dependency graph scanned 377 Dart files with zero findings. The policy reported zero new findings against `origin/main`. |
 | Web unit tests | PASS | 2,026 tests passed in 478 files. The Story grouping tests also passed without jsdom. |
 
+## Document policy recheck
+
+The integration includes `65d18fca`. The web CI lane now checks controlled document metadata before expensive checks.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Document and CI policy tests | PASS | 31 tests passed. The document policy scanned 73 controlled Markdown files with zero findings. |
+
 ## Contacts presence projection recheck
 
 The integration includes `f9bc3a2b`. Presence updates preserve unchanged contact rows and avoid rebuilding contact metadata.
