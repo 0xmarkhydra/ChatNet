@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import {
   Compass,
   Map as MapIcon,
@@ -16,12 +16,12 @@ import {
 import JourneyBadges from './JourneyBadges'
 import { earnedTravelBadges } from '../utils/travelBadgeLevels'
 import JourneyHighlights, { journeyEvents } from './JourneyHighlights'
-import { FootprintPlaces, groupFootprints } from './JourneyOverview'
+import { FootprintPlaces } from './JourneyOverview'
 import JourneyDashboard from './JourneyDashboard'
 import { JourneyContentSkeleton, JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
 import { useTravelAlbum } from '../hooks/useTravelAlbum'
 import { AddTravelMemory } from './TravelMemoryDialog'
-import { checkInEntries, matches } from '../utils/travelEntries'
+import { projectTravelCheckIns, matches } from '../utils/travelEntries'
 import JourneyPlaces from './JourneyPlaces'
 import JourneyNotes from './JourneyNotes'
 import { useSearchParams } from 'react-router-dom'
@@ -140,8 +140,7 @@ function TravelPassportBody({
     })
     if (pane.current) pane.current.scrollTop = 0
   }
-  const entries = checkInEntries(posts)
-  const footprints = groupFootprints(posts)
+  const { entries, footprints } = useMemo(() => projectTravelCheckIns(posts), [posts])
   const photos = entries.flatMap(entry => entry.media.flatMap(media =>
     media.kind === 'image' && media.url ? [{ ...media, url: media.url, location: entry.label, date: entry.date }] : []
   ))

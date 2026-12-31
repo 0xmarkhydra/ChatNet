@@ -26,3 +26,30 @@ export function matches(value: string, query: string) {
       .replaceAll('đ', 'd')
   return clean(value).includes(clean(query.trim()))
 }
+
+export type Footprint = { id: string; label: string; count: number; url?: string; posts: Post[] }
+
+// One card per recorded location label, one visit per unique check-in post.
+function groupFootprints(entries: ReadonlyArray<ReturnType<typeof checkInEntries>[number]>): Footprint[] {
+  const groups = new Map<string, Footprint>()
+  const seen = new Set<number>()
+  for (const entry of [...entries].sort((a, b) => b.date.localeCompare(a.date))) {
+    if (seen.has(entry.post.id)) continue
+    const label = entry.label.trim()
+    if (!label) continue
+    seen.add(entry.post.id)
+    const id = label.normalize('NFC').toLowerCase().replace(/\s+/g, ' ')
+    const group = groups.get(id) ?? { id, label, count: 0, posts: [] }
+    group.count++
+    group.posts.push(entry.post)
+    group.url ??= entry.media.find(item => item.kind === 'image')?.url
+    groups.set(id, group)
+  }
+  return [...groups.values()]
+}
+
+/** Derive both views from one set of parsed check-ins without reordering the source. */
+export function projectTravelCheckIns(posts: Post[]) {
+  const entries = checkInEntries(posts)
+  return { entries, footprints: groupFootprints(entries) }
+}

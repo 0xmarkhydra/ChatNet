@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { afterAll, expect, it, vi } from 'vitest'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { Post } from '../../feed'
-import { FootprintPlaces, groupFootprints } from './JourneyOverview'
+import { FootprintPlaces } from './JourneyOverview'
+import { projectTravelCheckIns } from '../utils/travelEntries'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 afterAll(() => vi.unstubAllGlobals())
@@ -17,13 +18,13 @@ const posts: Post[] = [
   { ...base, id: 4, content: 'No check-in', attachments: [photo('/not-a-checkin.jpg')] },
 ]
 it('groups distinct check-in posts, not individual photos, and chooses the newest photo', () => {
-  const groups = groupFootprints([...posts, posts[1]])
+  const groups = projectTravelCheckIns([...posts, posts[1]]).footprints
   expect(groups.map(p => [p.label, p.count, p.url])).toEqual([['Nha Trang', 2, '/new.jpg'], ['Hanoi', 1, undefined]])
 })
 it('shows a long address under the place name', () => {
   const host = document.createElement('div')
   const root = createRoot(host)
-  const places = groupFootprints([{ ...base, content: '\u{1f4cd} Cơm tấm, 21 Doan Tran Nghiep, Hanoi' }])
+  const places = projectTravelCheckIns([{ ...base, content: '\u{1f4cd} Cơm tấm, 21 Doan Tran Nghiep, Hanoi' }]).footprints
   act(() => root.render(<UiLocaleContext.Provider value={{ locale: 'vi' }}><FootprintPlaces places={places} target={null} onOpen={vi.fn()} more={false}/></UiLocaleContext.Provider>))
   expect(host.querySelector('strong')?.textContent).toBe('Cơm tấm')
   expect(host.textContent).toContain('21 Doan Tran Nghiep, Hanoi')
@@ -33,7 +34,7 @@ it('marks and focuses the targeted footprint card', () => {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const places = groupFootprints(posts)
+  const places = projectTravelCheckIns(posts).footprints
   const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
   const scroll = vi.fn()
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
