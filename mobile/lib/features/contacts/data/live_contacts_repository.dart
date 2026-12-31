@@ -105,7 +105,8 @@ class LiveContactsRepository {
 
   Future<bool> _snapshot(int generation) async {
     var page = await _page('limit=100');
-    if (page == null) return false;
+    // Stop obsolete snapshots before reading another page or applying data.
+    if (page == null || !isCurrent) return false;
     final meta = page['meta'] as Json;
     final revision = (meta['revisions'] as Json)[_list];
     final combined = <String, dynamic>{
@@ -146,7 +147,7 @@ class LiveContactsRepository {
       page = await _page(
         'limit=100&cursor=${Uri.encodeQueryComponent(cursor)}',
       );
-      if (page == null) return false;
+      if (page == null || !isCurrent) return false;
     }
     final next = ((combined['has'] as Json)[_list] as List<int>).toSet();
     final removed = (store.getList(_list) ?? const <int>[])

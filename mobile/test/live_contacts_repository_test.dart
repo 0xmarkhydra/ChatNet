@@ -270,4 +270,55 @@ void main() {
     expect(store.getList('contact:all'), isNull);
     expect(api.paths, hasLength(3));
   });
+
+  test(
+    'stops a paginated snapshot when its session is no longer current',
+    () async {
+      final first = Completer<Json>();
+      final api = _ContactsApi()
+        ..responses.addAll([
+          () => first.future,
+          () => _page(4, [2], append: true),
+        ]);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      final pending = live.sync();
+      expect(api.paths, hasLength(1));
+      api.generation++;
+      store.dispose();
+      first.complete(_page(4, [1], cursor: 'next'));
+      expect(await pending, isFalse);
+      expect(api.paths, hasLength(1));
+      expect(store.getList('contact:all'), isNull);
+    },
+  );
+
+  test(
+    'stops further pages when a session ends during a continuation read',
+    () async {
+      final second = Completer<Json>();
+      final api = _ContactsApi()
+        ..responses.addAll([
+          () => _page(4, [1], cursor: 'next'),
+          () => second.future,
+          () => _page(4, [3], append: true),
+        ]);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      final pending = live.sync();
+      await Future<void>.delayed(Duration.zero);
+      expect(api.paths, hasLength(2));
+      expect(api.paths.last, contains('cursor=next'));
+      api.generation++;
+      store.dispose();
+      second.complete(_page(4, [2], cursor: 'last', append: true));
+      expect(await pending, isFalse);
+      expect(api.paths, hasLength(2));
+      expect(store.getList('contact:all'), isNull);
+    },
+  );
 }
