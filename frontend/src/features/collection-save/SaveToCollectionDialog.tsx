@@ -165,7 +165,7 @@ function Picker({ request, reference, title, onClose, onSaved, username, session
           {boards.map(board => {
             const added = membership[board.id] === 'present'
             const checking = membership[board.id] === undefined
-            return <Button key={board.id} variant="outline" className="h-auto! min-h-control-touch justify-between gap-3 p-3 text-start disabled:opacity-100" disabled={busy || added || checking} onClick={() => void save(board)}>
+            return <Button key={board.id} variant="outline" size="content" className="min-h-control-touch justify-between gap-3 p-3 text-start disabled:opacity-100" disabled={busy || added || checking} onClick={() => void save(board)}>
               <span className="grid min-w-0 gap-1">
                 <span className="truncate">{board.title}</span>
                 <span className="flex items-center gap-1 text-ui-caption text-muted-foreground">
