@@ -107,6 +107,10 @@ The integration includes `2ce0eccd`, which ignores superseded market reads and t
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
 
+## Discover map marker integration recheck
+
+The C implementation already contained the marker anchor fix from `dbd64a8f`. The existing Chrome fixture passed 91 samples with a maximum drift below one pixel. The fixture blocks external requests.
+
 ## Main integration recheck
 
 The integration includes `52e4315d`. The existing C implementations retain navigation, notification and provider fixes. Marketplace checkout now removes only ordered cart quantities and validates the optional cart signature before creating an order.
