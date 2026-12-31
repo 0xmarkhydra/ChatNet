@@ -29,7 +29,8 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
   const video = useRef<HTMLVideoElement>(null)
   const scanner = useRef<QrScanner | null>(null)
   const [mode, setMode] = useState<'mine' | 'scan'>(initialMode)
-  const [image, setImage] = useState('')
+  const [qrResult, setQrResult] = useState<{ url: string; image: string } | null>(null)
+  const image = qrResult?.url === url ? qrResult.image : ''
   const [message, setMessage] = useState('')
   const [camera, setCamera] = useState(false)
   const [reading, setReading] = useState(false)
@@ -48,7 +49,7 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
   useEffect(() => {
     let cancelled = false
     QRCode.toDataURL(url, { width: 720, margin: 4, errorCorrectionLevel: 'M' })
-      .then((value) => { if (!cancelled) setImage(value) })
+      .then((value) => { if (!cancelled) setQrResult({ url, image: value }) })
       .catch(() => { if (!cancelled) setMessage('Chưa tạo được mã QR. Đóng rồi thử lại.') })
     return () => { cancelled = true }
   }, [url])
