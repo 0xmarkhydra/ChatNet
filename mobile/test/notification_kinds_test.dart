@@ -24,6 +24,7 @@ const _notices = [
   ({'kind': 'event_reminder', 'eventId': 7}, 'eventReminderSubtitle'),
   ({'kind': 'event_changed', 'eventId': 7}, 'eventChangedSubtitle'),
   ({'kind': 'event_cancelled', 'eventId': 7}, 'eventCancelledSubtitle'),
+  ({'kind': 'event_future', 'eventId': 7}, 'eventSubtitle'),
   ({'kind': 'travel_invite', 'tripId': 't'}, 'travelInviteSubtitle'),
   ({'kind': 'travel_accepted', 'tripId': 't'}, 'travelAcceptedSubtitle'),
   ({'kind': 'travel_stage_changed', 'tripId': 't'}, 'travelStageSubtitle'),
@@ -279,6 +280,25 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'event identity survives a shared trip without merging different events',
+    () {
+      final items = _build([
+        _notice({'kind': 'event_future', 'eventId': 7, 'tripId': 't'}, 1),
+        _notice({'kind': 'event_future', 'eventId': 8, 'tripId': 't'}, 2),
+        _notice({'kind': 'event_future', 'eventId': 7, 'tripId': 't'}, 3),
+      ]);
+      final groups = groupRelatedMobileNotifications(items);
+      expect(groups.length, 2);
+      final related = groups.singleWhere((group) => group.length == 2);
+      expect(related.map((item) => item.key).toSet(), {
+        'mention:1',
+        'mention:3',
+      });
+      expect(groups.expand((group) => group).length, items.length);
+    },
+  );
 
   for (final (fields, page) in <(Json, Type)>[
     ({'kind': 'event_changed', 'eventId': 7}, EventDetailScreen),

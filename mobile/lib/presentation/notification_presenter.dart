@@ -216,6 +216,10 @@ List<MobileNotification> buildMobileNotifications({
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',
             ),
+            final kind when kind.startsWith('event_') => label(
+              'notifications.eventSubtitle',
+              'có cập nhật mới về sự kiện',
+            ),
             _ => label('notifications.genericSubtitle', 'Bạn có thông báo mới'),
           },
           date: mention['createdAt']?.toString() ?? '',
