@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { EntityStore } from "../../../shared/api/entityStore";
 import { EntityStoreContext } from "../../../shared/context/EntityStoreContext";
 import type { AppDataContext } from "../../../shared/types/api";
@@ -231,5 +231,92 @@ it("presence completion preserves newer metadata and does not restore removed co
     expect(fixture.host.querySelector("span")!.getAttribute("data-metadata")).toBe("{}");
   } finally {
     await fixture.dispose();
+  }
+});
+
+it("expires the current presence locally without a request or metadata change", async () => {
+  vi.useFakeTimers();
+  const fixture = await mountContacts();
+  try {
+    const metadata = fixture.host.querySelector("span")!.getAttribute("data-metadata");
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_999); });
+    expect(fixture.host.textContent).toBe("4:true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fixture.host.textContent).toBe("4:false");
+    expect(fixture.calls).toHaveLength(1);
+    expect(fixture.host.querySelector("span")!.getAttribute("data-metadata")).toBe(metadata);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    await fixture.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it("renews the local deadline even if the presence value is unchanged", async () => {
+  vi.useFakeTimers();
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[1].resolve(presence(true)));
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_999); });
+    expect(fixture.host.textContent).toBe("4:true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fixture.host.textContent).toBe("4:false");
+    expect(fixture.calls).toHaveLength(2);
+  } finally {
+    await fixture.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it("clears the previous session's deadline and cancels on unmount", async () => {
+  vi.useFakeTimers();
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[0].resolve(presence(true)));
+    expect(vi.getTimerCount()).toBe(1);
+    await fixture.switchSession("new-session");
+    expect(fixture.host.textContent).toBe("4:false");
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => fixture.event());
+    await act(async () => fixture.calls[1].resolve(presence(true)));
+    expect(vi.getTimerCount()).toBe(1);
+    await fixture.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fixture.calls).toHaveLength(2);
+  } finally {
+    await fixture.dispose();
+    vi.useRealTimers();
+  }
+});
+it("schedules a normalized event's shorter deadline", async () => {
+  vi.useFakeTimers();
+  const fixture = await mountContacts();
+  try {
+    await act(async () => fixture.sendUpdate({
+      type: "contacts.changed", revision: 2, entities: {
+        schema: "chatnet.entities.v1", object: {},
+        changes: {"contact:all": {append: []}},
+        state: {"presence:4": {online: true, expiresAt: new Date(Date.now() + 4_000).toISOString()}},
+        meta: {revisions: {"contact:all": 2}},
+      },
+    }));
+    expect(fixture.host.textContent).toBe("4:true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+    expect(fixture.host.textContent).toBe("4:true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(fixture.host.textContent).toBe("4:false");
+    expect(fixture.calls).toHaveLength(0);
+  } finally {
+    await fixture.dispose();
+    vi.useRealTimers();
   }
 });

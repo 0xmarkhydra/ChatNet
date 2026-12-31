@@ -30,11 +30,15 @@ export function useContactData({
   const [friendSyncSessionId, setFriendSyncSessionId] = useScopedState(scope, '')
   const [friendSyncError, setFriendSyncError] = useScopedState(scope, '')
   const [friendSyncBusy, setFriendSyncBusy] = useScopedState(scope, false)
+  const liveProjection = useRef<LiveContacts | null>(null)
+  const schedulePresenceExpiry = useRef<(() => void) | null>(null)
   const publishLive = useCallback(() => {
     if (!live) return
     const { friends, metadata } = live.project()
     setFriends(friends)
     setContactMetadata(metadata)
+    liveProjection.current = live
+    schedulePresenceExpiry.current?.()
   }, [live, setFriends, setContactMetadata])
 
   const friendSyncFlight = useRef<{ sessionId: string; revision: number; promise: Promise<void>; pendingRevision?: number } | null>(null)
@@ -45,6 +49,8 @@ export function useContactData({
   const clearFriendConnections = useCallback(() => {
     friendSyncAbort.current?.abort()
     ++friendSyncRequest.current
+    liveProjection.current = null
+    schedulePresenceExpiry.current?.()
     setFriends([])
     setFriendRequests([])
     setContactMetadata({})
@@ -123,6 +129,8 @@ export function useContactData({
       const nextFriends: unknown = await friendsResponse.json()
       if (!Array.isArray(nextFriends)) throw new Error('Dữ liệu bạn bè từ máy chủ không hợp lệ.')
       if (!isCurrent()) return
+      liveProjection.current = null
+      schedulePresenceExpiry.current?.()
       setFriends(nextFriends as FriendConnection[])
       setFriendSyncSessionId(sessionId)
       setFriendSyncError('')
@@ -145,6 +153,25 @@ export function useContactData({
       sessionRef.current?.sessionId === scope && !entityStore.isClosed &&
       entityStore.getRevision('contact:all') !== undefined
 
+    // One local deadline per projection; no additional network reads.
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined
+    const scheduleExpiry = () => {
+      if (expiryTimer !== undefined) clearTimeout(expiryTimer)
+      expiryTimer = undefined
+      if (!isCurrent() || liveProjection.current !== live) return
+      const deadline = live.nextPresenceExpiry()
+      if (deadline === undefined) return
+      expiryTimer = setTimeout(() => {
+        expiryTimer = undefined
+        if (!isCurrent() || liveProjection.current !== live) return
+        live.expirePresence()
+        setFriends(current => live.projectPresence(current))
+        scheduleExpiry()
+      }, Math.max(0, deadline - Date.now()))
+    }
+    schedulePresenceExpiry.current = scheduleExpiry
+    scheduleExpiry()
+
     const refreshPresence = async () => {
       if (!isCurrent()) return
       if (presenceInFlight) {
@@ -158,6 +185,7 @@ export function useContactData({
         const friends: unknown = await response.json()
         if (!isCurrent() || !Array.isArray(friends)) return
         if (live.updatePresence(friends)) setFriends(current => live.projectPresence(current))
+        scheduleExpiry()
       } catch {
         // A failed presence read must not discard the current contacts.
       } finally {
@@ -196,6 +224,8 @@ export function useContactData({
     window.addEventListener('chatnet:sse-reconnected', onReconnect)
     return () => {
       presenceAbort.abort()
+      if (expiryTimer !== undefined) clearTimeout(expiryTimer)
+      if (schedulePresenceExpiry.current === scheduleExpiry) schedulePresenceExpiry.current = null
       window.removeEventListener('chatnet:realtime-update', onUpdate)
       window.removeEventListener('chatnet:sse-reconnected', onReconnect)
     }

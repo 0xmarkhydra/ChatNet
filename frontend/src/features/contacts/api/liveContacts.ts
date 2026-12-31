@@ -33,6 +33,13 @@ export class LiveContacts {
     return value
   }
 
+  expirePresence() {
+    const now = this.now()
+    for (const [id, value] of this.presence) {
+      if (value.expiresAt <= now) this.presence.delete(id)
+    }
+  }
+
   nextPresenceExpiry(): number | undefined {
     let next: number | undefined
     for (const value of this.presence.values()) {

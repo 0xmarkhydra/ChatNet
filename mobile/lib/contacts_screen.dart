@@ -108,6 +108,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   bool _refreshing = false;
   bool _checkingPresence = false;
   Timer? _presenceTimer;
+  Timer? _entityPresenceExpiry;
+  LiveContactsRepository? _liveProjection;
   Timer? _presenceDebounce;
   bool _presencePending = false;
 
@@ -160,6 +162,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   @override
   void dispose() {
     _presenceTimer?.cancel();
+    _entityPresenceExpiry?.cancel();
     _presenceDebounce?.cancel();
     _lifecycle.dispose();
     super.dispose();

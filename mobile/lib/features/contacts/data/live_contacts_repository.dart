@@ -32,6 +32,42 @@ class LiveContactsRepository {
     return value;
   }
 
+  ({bool online, int? offlineSince}) presenceFor(int id) {
+    final value = isCurrent
+        ? _presenceFor(id, _now().millisecondsSinceEpoch)
+        : null;
+    return (online: value?.online == true, offlineSince: value?.offlineSince);
+  }
+
+  void expirePresence() {
+    final now = _now().millisecondsSinceEpoch;
+    _presence.removeWhere((_, value) => value.expiresAt <= now);
+  }
+
+  // The caller supplies the existing, already-filtered directory projection.
+  void renewPresence(Map<int, ({bool online, int? offlineSince})> values) {
+    if (!hasSnapshot) return;
+    final expiresAt = _now().millisecondsSinceEpoch + _presenceTtlMs;
+    for (final entry in values.entries) {
+      if (entry.key <= 0 || entry.key > 9007199254740991) continue;
+      final since = entry.value.offlineSince;
+      _presence[entry.key] = (
+        online: entry.value.online,
+        offlineSince: since != null && since >= 0 && since <= 9007199254740991
+            ? since
+            : null,
+        expiresAt: expiresAt,
+      );
+    }
+  }
+
+  Duration? get timeUntilPresenceExpiry {
+    final expiresAt = nextPresenceExpiry;
+    if (expiresAt == null) return null;
+    final remaining = expiresAt - _now().millisecondsSinceEpoch;
+    return Duration(milliseconds: remaining > 0 ? remaining : 0);
+  }
+
   int? get nextPresenceExpiry {
     int? next;
     for (final value in _presence.values) {

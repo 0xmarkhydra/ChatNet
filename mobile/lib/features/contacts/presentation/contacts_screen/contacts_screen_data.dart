@@ -25,6 +25,8 @@ extension _ContactsData on _ContactsScreenState {
   void _syncPresence({bool refresh = true}) {
     _presenceTimer?.cancel();
     _presenceTimer = null;
+    _entityPresenceExpiry?.cancel();
+    _entityPresenceExpiry = null;
     if (!widget.visible ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
@@ -35,7 +37,48 @@ extension _ContactsData on _ContactsScreenState {
       }
       if (timer.tick % 3 == 0) unawaited(_refreshPresence());
     });
+    _scheduleEntityPresenceExpiry();
     if (refresh) unawaited(_refreshPresence());
+  }
+
+  // One local deadline, only while this screen is visible and current.
+  void _scheduleEntityPresenceExpiry() {
+    _entityPresenceExpiry?.cancel();
+    _entityPresenceExpiry = null;
+    final live = _liveProjection;
+    if (!mounted ||
+        _presenceTimer == null ||
+        live == null ||
+        !live.hasSnapshot) {
+      return;
+    }
+    final delay = live.timeUntilPresenceExpiry;
+    if (delay == null) return;
+    _entityPresenceExpiry = Timer(delay, () {
+      _entityPresenceExpiry = null;
+      if (!mounted ||
+          _presenceTimer == null ||
+          !identical(_liveProjection, live) ||
+          !live.hasSnapshot) {
+        return;
+      }
+      live.expirePresence();
+      var changed = false;
+      for (final person in friends) {
+        final id = person['id'];
+        if (id is! int) continue;
+        final presence = live.presenceFor(id);
+        if (person['online'] == presence.online &&
+            person['offlineSince'] == presence.offlineSince) {
+          continue;
+        }
+        person['online'] = presence.online;
+        person['offlineSince'] = presence.offlineSince;
+        changed = true;
+      }
+      if (changed) _rebuild(() {});
+      _scheduleEntityPresenceExpiry();
+    });
   }
 
   Future<void> _refreshPresence() async {
@@ -59,6 +102,10 @@ extension _ContactsData on _ContactsScreenState {
         for (final f in latest)
           if (f.blockedByMe != true && f.blockedByOther != true) f.id: f,
       };
+      final live = _liveProjection;
+      final renewed = live?.hasSnapshot == true
+          ? <int, ({bool online, int? offlineSince})>{}
+          : null;
       var changed = false;
       for (final person in friends) {
         final friend =
@@ -67,12 +114,20 @@ extension _ContactsData on _ContactsScreenState {
             : visible[person['id']];
         final active = friend?.online == true;
         final since = active ? null : friend?.offlineSince;
+        final id = person['id'];
+        if (renewed != null && id is int) {
+          renewed[id] = (online: active, offlineSince: since);
+        }
         if (person['online'] == active && person['offlineSince'] == since) {
           continue;
         }
         person['online'] = active;
         person['offlineSince'] = since;
         changed = true;
+      }
+      if (renewed != null) {
+        live!.renewPresence(renewed);
+        _scheduleEntityPresenceExpiry();
       }
       if (changed) _rebuild(() {});
     } catch (_) {
@@ -196,6 +251,8 @@ extension _ContactsData on _ContactsScreenState {
         loading = false;
         error = '';
       });
+      _liveProjection = liveLoaded ? live : null;
+      _scheduleEntityPresenceExpiry();
       await _loadGroups();
     } catch (value) {
       if (mounted) {
@@ -225,6 +282,8 @@ extension _ContactsData on _ContactsScreenState {
         };
       }).toList();
     });
+    _liveProjection = live;
+    _scheduleEntityPresenceExpiry();
   }
 
   Future<void> _refreshLiveContacts(LiveContactsRepository live) async {

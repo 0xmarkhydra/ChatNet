@@ -393,4 +393,38 @@ void main() {
       expect(api.paths, hasLength(1));
     },
   );
+
+  test(
+    'renews the deadline and purges expired presence without a request',
+    () async {
+      var now = DateTime.utc(2026, 12, 31);
+      final api = _ContactsApi()..responses.add(() => _page(1, [1, 2]));
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store, now: () => now);
+      expect(await live.sync(), isTrue);
+      live.renewPresence({1: (online: true, offlineSince: null)});
+      expect(live.timeUntilPresenceExpiry, const Duration(minutes: 1));
+      now = now.add(const Duration(seconds: 30));
+      live.renewPresence({2: (online: false, offlineSince: 42)});
+      expect(live.timeUntilPresenceExpiry, const Duration(seconds: 30));
+      now = now.add(const Duration(seconds: 30));
+      live.expirePresence();
+      expect(live.presenceFor(1).online, isFalse);
+      expect(live.presenceFor(2).offlineSince, 42);
+      expect(live.timeUntilPresenceExpiry, const Duration(seconds: 30));
+      live.renewPresence({2: (online: false, offlineSince: 42)});
+      expect(live.timeUntilPresenceExpiry, const Duration(minutes: 1));
+      now = now.add(const Duration(minutes: 1));
+      live.expirePresence();
+      expect(live.presenceFor(2).offlineSince, isNull);
+      expect(live.timeUntilPresenceExpiry, isNull);
+      expect(store.getRevision('contact:all'), 1);
+      expect(api.paths, hasLength(1));
+      api.generation++;
+      live.renewPresence({1: (online: true, offlineSince: null)});
+      expect(live.timeUntilPresenceExpiry, isNull);
+    },
+  );
 }

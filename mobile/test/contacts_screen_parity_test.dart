@@ -11,6 +11,10 @@ import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
+import 'package:soco/core/api/entity_store.dart';
+import 'package:soco/features/contacts/data/live_contacts_repository.dart';
+import 'package:soco/features/contacts/state/entity_store_providers.dart';
+import 'package:soco/widgets.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
 Future<void> openContacts(WidgetTester tester, DemoApi api) async {
@@ -71,7 +75,124 @@ class _IsolatedInvitesApi extends DemoApi {
   }
 }
 
+class _NormalizedPresenceFixtureApi extends Api {
+  _NormalizedPresenceFixtureApi(this.now);
+  final DateTime Function() now;
+  final paths = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    paths.add(path);
+    if (path.startsWith('/api/v1/entities/contacts?')) {
+      return {
+        'schema': 'chatnet.entities.v1',
+        'object': {
+          'user': {
+            '4': {
+              'id': 4,
+              'version': 1,
+              'username': 'fixture',
+              'displayName': 'Fixture',
+            },
+          },
+          'contact': {
+            '4': {'id': 4, 'version': 1, 'nickname': '', 'favorite': false},
+          },
+        },
+        'has': {
+          'contact:all': [4],
+        },
+        'state': {
+          'presence:4': {
+            'online': true,
+            'expiresAt': now()
+                .add(const Duration(seconds: 4))
+                .toIso8601String(),
+          },
+        },
+        'meta': {
+          'revisions': {'contact:all': 1},
+          'hasMore': false,
+        },
+      };
+    }
+    return <Json>[];
+  }
+}
+
 void main() {
+  for (final disposeEarly in [false, true]) {
+    testWidgets(
+      disposeEarly
+          ? 'unmount cancels the outstanding normalized presence deadline'
+          : 'normalized presence deadline updates the visible directory locally',
+      (tester) async {
+        final clock = tester.binding.clock;
+        final api = _NormalizedPresenceFixtureApi(clock.now);
+        final store = EntityStore();
+        final live = LiveContactsRepository(api, store, now: clock.now);
+        addTearDown(api.dispose);
+        addTearDown(store.dispose);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              apiProvider.overrideWithValue(api),
+              liveContactsRepositoryProvider.overrideWithValue(live),
+              sessionEventsProvider.overrideWithValue(
+                const Stream<Json>.empty(),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: ContactsScreen(
+                  api: api,
+                  query: '',
+                  onOpenConversation: (_) {},
+                  onAddFriend: () {},
+                  onCreateGroup: () {},
+                  onScanQr: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final row = find.byKey(const ValueKey('friend-row-4'));
+        for (var step = 0; step < 10 && row.evaluate().isEmpty; step++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(row, findsOneWidget);
+        final avatar = find.descendant(
+          of: row,
+          matching: find.byType(UserAvatar),
+        );
+        expect(tester.widget<UserAvatar>(avatar).online, isTrue);
+        final calls = api.paths.length;
+        final remaining = live.timeUntilPresenceExpiry!;
+        if (disposeEarly) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          // The test framework verifies that disposal leaves no pending timer.
+          expect(api.paths.length, calls);
+          return;
+        }
+        await tester.pump(remaining - const Duration(milliseconds: 1));
+        expect(tester.widget<UserAvatar>(avatar).online, isTrue);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(tester.widget<UserAvatar>(avatar).online, isFalse);
+        expect(api.paths.length, calls);
+        expect(store.getRevision('contact:all'), 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+  }
+
   testWidgets('friends controls slide while both tabs stay usable', (
     tester,
   ) async {
