@@ -154,17 +154,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
     if (query.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (routeContext) => GlobalSearchScreen(
+        // The search page closes itself before it calls back; popping here
+        // too would remove the shell.
+        builder: (_) => GlobalSearchScreen(
           api: widget.api,
           initialQuery: query,
-          onOpenConversation: (room) {
-            Navigator.of(routeContext).pop();
-            _openChat(room);
-          },
-          onOpenFeedPost: (postId) {
-            Navigator.of(routeContext).pop();
-            openFeedPost(postId);
-          },
+          onOpenConversation: _openChat,
+          onOpenFeedPost: openFeedPost,
         ),
       ),
     );

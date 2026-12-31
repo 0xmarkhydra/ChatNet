@@ -374,8 +374,9 @@ func marketQuote(lines []marketQuoteLine) (int64, string, error) {
 func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var b struct {
-		SellerID       int64  `json:"sellerId"`
-		IdempotencyKey string `json:"idempotencyKey"`
+		SellerID       int64   `json:"sellerId"`
+		IdempotencyKey string  `json:"idempotencyKey"`
+		CartSignature  *string `json:"cartSignature"`
 	}
 	if !marketBody(w, r, &b) {
 		return
@@ -443,6 +444,18 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
+	// A resumed request must never order a different cart if the first request
+	// did not reach the server. Existing orders were resolved above.
+	if b.CartSignature != nil {
+		parts := make([]string, 0, len(lines))
+		for _, line := range lines {
+			parts = append(parts, strconv.FormatInt(line.ID, 10)+":"+strconv.Itoa(line.Quantity))
+		}
+		if strings.Join(parts, "|") != *b.CartSignature {
+			httpx.Error(w, 409, "cart changed")
+			return
+		}
+	}
 	total, unit, err = marketQuote(lines)
 	if err != nil {
 		httpx.Error(w, 409, "invalid cart or price unit mismatch")
@@ -504,6 +517,12 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
+	}
+	// Remove only quantities included in this order. A changed cart line stays.
+	if _, err = tx.Exec(ctx, `DELETE FROM market_cart_items c USING market_order_items i
+		WHERE i.order_id=$1 AND c.buyer_id=$2 AND c.product_id=i.product_id AND c.quantity=i.quantity`, id, buyer); err != nil {
+		httpx.Error(w, 503, "checkout unavailable")
+		return
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil {
 		httpx.Error(w, 503, "checkout unavailable")

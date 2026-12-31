@@ -180,6 +180,10 @@ List<MobileNotification> buildMobileNotifications({
               'notifications.mentionSubtitle',
               'đã gắn thẻ bạn trong một bài viết',
             ),
+            final kind when kind.startsWith('event_') => label(
+              'notifications.eventSubtitle',
+              'có cập nhật mới về sự kiện',
+            ),
             _ => label('notifications.genericSubtitle', 'Bạn có thông báo mới'),
           },
           date: mention['createdAt']?.toString() ?? '',
@@ -243,8 +247,15 @@ List<List<MobileNotification>> groupRelatedMobileNotifications(
   final result = <String, List<MobileNotification>>{};
   for (final item in items) {
     final kind = item.data['kind'];
+    final target =
+        item.data['conversationId'] ??
+        item.data['tripId'] ??
+        item.data['orderId'] ??
+        item.data['eventId'] ??
+        item.data['moderationDecisionId'] ??
+        item.data['postId'];
     final key = item.kind == 'mention' && kind != null && kind != 'mention'
-        ? '$kind:${item.data['conversationId'] ?? item.data['eventId'] ?? item.data['tripId'] ?? item.data['orderId'] ?? item.data['moderationDecisionId'] ?? item.data['postId']}:${item.data['activityId'] ?? 0}'
+        ? '$kind:$target:${item.data['activityId'] ?? 0}'
         : item.key;
     result.putIfAbsent(key, () => []).add(item);
   }

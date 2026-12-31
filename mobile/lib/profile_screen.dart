@@ -410,9 +410,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _load() async {
+    // A failure from an earlier visit must not be shown again as current.
+    if (ref.read(profileProvider).hasError) ref.invalidate(profileProvider);
+    if (ref.read(preferencesProvider).hasError) {
+      ref.invalidate(preferencesProvider);
+    }
     try {
       final profileRequest = ref.read(profileProvider.future);
       final preferencesRequest = ref.read(preferencesProvider.future);
+      // Offline both fail; waiting together leaves no unhandled error behind.
+      await Future.wait<Object>([profileRequest, preferencesRequest]);
       final loadedProfile = await profileRequest;
       final loadedPreferences = await preferencesRequest;
       if (!mounted) return;
@@ -1637,6 +1644,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Future<void> _openSecurity() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SecuritySessionsScreen(
+          api: widget.api,
+          onOpenBlocked: () {
+            _changeSection('blocked');
+            unawaited(_loadBlocked());
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // Security saves privacy and translation settings too. Both endpoints
+    // replace the whole record, so an old copy here would undo its changes.
+    setState(() => privacy = null);
+    ref.invalidate(preferencesProvider);
+    unawaited(_loadPrivacy());
+    unawaited(_load());
+  }
+
   List<Widget> _settingsGroups() {
     final motion = SocoMotionScope.maybeOf(context);
     if (privacy == null && !privacyLoading && privacyError.isEmpty) {
@@ -1703,17 +1731,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           color: SovoTileColors.orange,
           title: tr(context, 'settings.security'),
           subtitle: tr(context, 'settings.securityHint'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => SecuritySessionsScreen(
-                api: widget.api,
-                onOpenBlocked: () {
-                  _changeSection('blocked');
-                  unawaited(_loadBlocked());
-                },
-              ),
-            ),
-          ),
+          onTap: _openSecurity,
         ),
       if (match(tr(context, 'settings.qr')))
         _settingRow(
@@ -1746,6 +1764,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final experience = <Widget>[
       if (match(tr(context, 'profile.autoTranslate')))
         _settingRow(
+          key: const ValueKey('profile-settings-auto-translate'),
           icon: LucideIcons.languages,
           color: SovoTileColors.blue,
           title: tr(context, 'profile.autoTranslate'),
@@ -1840,9 +1859,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           icon: LucideIcons.sparkles,
           color: SovoTileColors.violet,
           title: tr(context, 'settings.storyAudience'),
-          subtitle: tr(context, 'settings.storyAudienceHint'),
-          trailing: _valueTrailing(tr(context, 'settings.friendsOnly')),
-          onTap: soon,
+          // Stories are public; there is no audience choice to open yet.
+          trailing: Text(
+            tr(context, 'account.who.everyone'),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: _settingsMuted(context)),
+          ),
         ),
     ];
     final app = <Widget>[

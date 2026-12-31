@@ -171,15 +171,16 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	untouched(t)
 	takeEvent(false)
 	exec("ALTER TABLE market_order_items DROP CONSTRAINT " + constraint)
-	validate := func(o marketOrder) {
+	validate := func(actor int, o marketOrder) {
 		t.Helper()
 		if o.ID <= 0 || o.AmountTotal != total || o.PriceUnit != "VND" || o.Status != marketOrderPending || !o.InventoryReserved {
 			t.Fatal("invalid checkout result")
 		}
 		count(lineCount, "SELECT count(*) FROM market_order_items WHERE order_id=$1", o.ID)
 		count(lineCount, `SELECT count(*) FROM market_order_items i JOIN market_products p ON p.id=i.product_id
- JOIN market_cart_items c ON c.product_id=p.id AND c.buyer_id=$2
- WHERE i.order_id=$1 AND p.seller_id=$3 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=c.quantity AND p.stock=0`, o.ID, ids[1], ids[0])
+ WHERE i.order_id=$1 AND p.seller_id=$2 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=1+(p.price_amount-100)%5 AND p.stock=0`, o.ID, ids[0])
+		// Checkout empties the ordered lines from the buyer's cart.
+		count(0, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1", ids[actor])
 		count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", o.ID, marketOrderPending)
 		count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", o.ID, marketOrderPending)
 	}
@@ -206,7 +207,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	if accepted != 1 || unavailable != 1 {
 		t.Fatalf("accepted=%d unavailable=%d", accepted, unavailable)
 	}
-	validate(won.order)
+	validate(won.actor, won.order)
 	key := "batch-concurrent-a"
 	if won.actor == 2 {
 		key = "batch-concurrent-b"
@@ -217,6 +218,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	}
 	count(1, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
 	takeEvent(true)
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) SELECT $1,id,1+(price_amount-100)%5 FROM market_products WHERE seller_id=$2 ON CONFLICT DO NOTHING", ids[1], ids[0])
 	// Same buyer/key in parallel after replenishing all stock: one order, one
 	// use of each item's quantity and one notice, even when both responses succeed.
 	exec("UPDATE market_products p SET stock=c.quantity FROM market_cart_items c WHERE p.id=c.product_id AND p.seller_id=$1 AND c.buyer_id=$2", ids[0], ids[1])
@@ -230,7 +232,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		case r := <-out:
 			if r.status == 201 {
 				accepted++
-				validate(r.order)
+				validate(r.actor, r.order)
 			} else if r.status == 200 {
 				reused++
 			} else {

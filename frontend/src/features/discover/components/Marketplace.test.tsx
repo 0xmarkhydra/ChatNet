@@ -512,6 +512,80 @@ describe('Marketplace read fallback', () => {
     }
   })
 
+  it('settles a lost reply with the old key after the server emptied the cart', async () => {
+    const keys: string[] = []
+    const signatures: string[] = []
+    let items = [{ ...product, quantity: 1 }]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { idempotencyKey: string; cartSignature: string }
+        keys.push(body.idempotencyKey)
+        signatures.push(body.cartSignature)
+        if (keys.length === 1) {
+          items = []
+          throw new TypeError('ACK lost after commit')
+        }
+        return Response.json({ id: 82 })
+      }
+      if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label))
+      expect(button, label).toBeDefined()
+      await act(async () => button?.click())
+    }
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={79} request={request} />))
+      await click('Giỏ')
+      await click('Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      await click('Kiểm tra đơn hàng') // reloads the now empty cart
+      expect(keys).toHaveLength(1)
+      await click('Gửi lại để xác nhận')
+      expect(keys).toEqual([keys[0], keys[0]])
+      expect(signatures).toEqual([`${product.id}:1`, `${product.id}:1`])
+      expect(host.textContent).toContain('Đã lưu yêu cầu #82')
+      expect(host.textContent).not.toContain('đang chờ xác nhận')
+      expect(window.sessionStorage.getItem('chatnet.checkout-intent.v1:79:2')).toBeNull()
+    } finally {
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:79:2')
+    }
+  })
+
+  it('resends the original signature when the cart changed before an unconfirmed checkout', async () => {
+    const sent: string[] = []
+    let items = [{ ...product, quantity: 1 }]
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { cartSignature: string }
+        sent.push(body.cartSignature)
+        if (sent.length === 1) throw new TypeError('Request did not reach server')
+        return Response.json({ error: 'cart changed' }, { status: 409 })
+      }
+      if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label))
+      expect(button, label).toBeDefined()
+      await act(async () => button?.click())
+    }
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={96} request={request} />))
+      await click('Giỏ')
+      await click('Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      items = [{ ...product, quantity: 2 }]
+      await click('Kiểm tra đơn hàng')
+      await click('Gửi lại để xác nhận')
+      expect(sent).toEqual([product.id + ':1', product.id + ':1'])
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được yêu cầu đặt hàng')
+      expect(window.localStorage.getItem('chatnet:mutation-queue:v1:96')).toContain('"fingerprint":"' + product.id + ':1"')
+    } finally {
+      window.localStorage.removeItem('chatnet:mutation-queue:v1:96')
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:96:2')
+    }
+  })
+
   it.each(['localStorage', 'sessionStorage'] as const)('queues checkout in %s and explicitly resumes the same key after account switching', async (storeName) => {
     let online = false
     const network = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)

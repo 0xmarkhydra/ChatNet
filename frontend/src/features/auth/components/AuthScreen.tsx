@@ -207,7 +207,7 @@ export default function AuthScreen({
           </button>
         )}
         <dialog ref={dialogRef} tabIndex={-1} aria-labelledby="auth-dialog-title"
-          className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[410px] overflow-y-auto rounded-ui-lg border border-border bg-card px-0 pt-0 pb-3 text-foreground shadow-xl outline-none backdrop:bg-slate-950/35 [@media(max-height:650px)]:max-h-[calc(100dvh_-_1rem)] [@media(max-height:650px)]:pb-1"
+          className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-sm overflow-y-auto rounded-ui-lg border border-border bg-card px-0 pt-0 pb-3 text-foreground shadow-xl outline-none backdrop:bg-slate-950/35 [@media(max-height:650px)]:max-h-[calc(100dvh_-_1rem)] [@media(max-height:650px)]:pb-1"
           onCancel={event => { event.preventDefault(); closeDialog() }}>
           <div className="relative flex w-full flex-col items-center gap-3 [@media(max-height:650px)]:gap-2">
             <span id="auth-dialog-title" className="sr-only">
@@ -255,10 +255,10 @@ export default function AuthScreen({
             <p className="auth-otp-safety"><ShieldCheck size={14} />{trUi("auth.otpSafety")}</p>
           </form>
         ) : (
-          <form className={`auth-card auth-login-card auth-login-card--${authMode} [@media(max-height:650px)]:gap-2! [@media(max-height:650px)]:p-4!${showEmailError ? ' lg:[@media(max-height:820px)]:mx-auto' : ''}`} noValidate onSubmit={handleSubmit}>
-            <div className="auth-form-intro pr-10 max-md:block!">
+          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showEmailError ? ' lg:[@media(max-height:820px)]:mx-auto' : ''}`} noValidate onSubmit={handleSubmit}>
+            <div className="pr-10 [&>h2]:m-0 [&>h2]:text-ui-page [&>h2]:font-black [&>h2]:text-foreground [&>p]:mt-1 [&>p]:mb-2 [&>p]:text-ui-caption [&>p]:text-muted-foreground [@media(max-height:650px)]:[&>p]:mb-0">
               <h2>{authMode === 'login' ? trUi("auth.welcome") : trUi("auth.createSocco")}</h2>
-              <p className="[@media(max-height:650px)]:mb-0!">{authMode === 'login' ? trUi("auth.discoverCommunity") : trUi("auth.connectEmail")}</p>
+              <p>{authMode === 'login' ? trUi("auth.discoverCommunity") : trUi("auth.connectEmail")}</p>
             </div>
             <div className={`auth-tabs auth-tabs--${authMode}`} role="group" aria-label={trUi("auth.loginRegister")}>
               <button type="button" className={authMode === 'login' ? 'active' : ''} disabled={authLoading} onClick={() => switchMode('login')}>{trUi("auth.signIn")}</button>
@@ -272,8 +272,8 @@ export default function AuthScreen({
               {showEmailError && <span id="auth-email-error" className="auth-field-error text-danger font-semibold tracking-normal normal-case" role="alert">{emailError}</span>}
             </label>
 
-            <div className="auth-email-note [@media(max-height:650px)]:mb-0! [@media(max-height:650px)]:py-2!">
-              <LockKeyhole size={18} />
+            <div className="mb-2 flex items-start gap-2 rounded-ui-sm border border-border bg-secondary/60 px-3 py-2 text-ui-caption text-muted-foreground [@media(max-height:650px)]:mb-0">
+              <LockKeyhole size={18} className="hidden lg:block" aria-hidden="true" />
               <span>{authMode === 'register' ? trUi("auth.otpRegisterHint") : trUi("auth.otpLoginHint")}</span>
             </div>
             {authMode === 'login' && (
@@ -285,7 +285,7 @@ export default function AuthScreen({
               </div>
             )}
             {authError && <div className="auth-alert" role="alert">{displayAuthError}</div>}
-            <button className="auth-submit [@media(max-height:650px)]:mt-0!" type="submit" disabled={authLoading}>
+            <button className="auth-submit" type="submit" disabled={authLoading}>
               <span>{authLoading ? trUi("auth.sending") : authMode === 'register' ? trUi("auth.sendVerify") : trUi("auth.sendOTP")}</span>
               <ArrowRight size={18} />
             </button>

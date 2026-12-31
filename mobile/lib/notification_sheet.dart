@@ -59,16 +59,17 @@ Future<VoidCallback?> notificationTarget(
   VoidCallback? onOpenInvitations,
 }) async {
   final api = store.api;
+  final generation = api.generation;
   final navigator = Navigator.of(context);
   final kind = (notice['kind'] ?? notice['type'])?.toString() ?? '';
   int id(String key) => (notice[key] as num?)?.toInt() ?? 0;
   void openRoom(Json room) =>
       _leaveTo(navigator, () => onOpenConversation?.call(room));
   void openPost(int post) => _leaveTo(navigator, () => onOpenPost?.call(post));
-  VoidCallback page(WidgetBuilder builder) =>
-      () => unawaited(
-        navigator.push<void>(MaterialPageRoute<void>(builder: builder)),
-      );
+  VoidCallback page(WidgetBuilder builder) => () {
+    if (generation != api.generation || !navigator.mounted) return;
+    unawaited(navigator.push<void>(MaterialPageRoute<void>(builder: builder)));
+  };
 
   if (id('safetyAlertId') > 0) {
     return () => unawaited(
@@ -167,7 +168,8 @@ Future<VoidCallback?> notificationTarget(
   }
   // A removed post can no longer be read, not even by its author.
   if (id('postId') > 0 &&
-      (!isModerationNotice(notice) || kind == 'moderation_restored')) {
+      ((!isModerationNotice(notice) && !kind.startsWith('moderation_')) ||
+          kind == 'moderation_restored')) {
     return () => openPost(id('postId'));
   }
   return null;

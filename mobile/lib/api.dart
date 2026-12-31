@@ -319,11 +319,16 @@ class Api {
   Future<void> logout() async {
     final previous = session;
     final epoch = generation;
-    // Clear locally only after server acknowledges revocation.
     if (session != null) {
-      await request('POST', '/api/auth/logout', {
-        'refreshToken': session!['refreshToken'],
-      });
+      try {
+        await request('POST', '/api/auth/logout', {
+          'refreshToken': session!['refreshToken'],
+        });
+      } on ApiError {
+        // The app shows the sign-in page either way. Keeping the credential
+        // would sign this person in again on the next start, so it goes even
+        // when the server could not be told.
+      }
     }
     if (generation != epoch) return;
     final chatKey = chatStateStorageKey;
