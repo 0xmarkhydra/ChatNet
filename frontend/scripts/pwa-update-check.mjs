@@ -101,6 +101,51 @@ resumed.apply()
 assert.equal(reloads, 2, 'already activated update reloads on click')
 resumed.stop()
 
+// A long-running page may observe multiple worker lifecycles without reloading.
+class ObservedWorker extends EventTarget {
+  state = 'installing'
+  added = 0
+  removed = 0
+  addEventListener(name, handler, options) {
+    if (name === 'statechange') this.added++
+    super.addEventListener(name, handler, options)
+  }
+  removeEventListener(name, handler, options) {
+    if (name === 'statechange') this.removed++
+    super.removeEventListener(name, handler, options)
+  }
+}
+registration.installing = null
+registration.waiting = null
+const lifecycleWatcher = watchPWAUpdates(() => {})
+await flush()
+const finishedWorkers = []
+for (let i = 0; i < 20; i++) {
+  const worker = new ObservedWorker()
+  registration.installing = worker
+  registration.dispatchEvent(new Event('updatefound'))
+  registration.dispatchEvent(new Event('updatefound'))
+  assert.equal(worker.added, 1, 'duplicate updatefound must not attach twice')
+  worker.state = 'installed'
+  worker.dispatchEvent(new Event('statechange'))
+  assert.equal(worker.removed, 0, 'waiting worker still needs its listener')
+  worker.state = i % 2 === 0 ? 'activated' : 'redundant'
+  worker.dispatchEvent(new Event('statechange'))
+  assert.equal(worker.removed, 1, 'terminal worker must release its listener')
+  finishedWorkers.push(worker)
+}
+const alreadyFinished = new ObservedWorker()
+alreadyFinished.state = 'redundant'
+registration.installing = alreadyFinished
+registration.dispatchEvent(new Event('updatefound'))
+assert.equal(alreadyFinished.added, 0, 'already terminal worker must not attach a listener')
+const activeWorker = new ObservedWorker()
+registration.installing = activeWorker
+registration.dispatchEvent(new Event('updatefound'))
+lifecycleWatcher.stop()
+assert.equal(activeWorker.removed, 1, 'stop still removes an installing worker listener')
+assert.ok(finishedWorkers.every(worker => worker.removed === 1), 'finished workers must not remain in the cleanup set')
+
 let finishRegistration
 workers.register = () => new Promise((resolve) => { finishRegistration = resolve })
 const stopped = watchPWAUpdates(() => assert.fail('disposed watcher must not notify'))

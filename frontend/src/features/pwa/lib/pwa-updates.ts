@@ -6,7 +6,8 @@ export function watchPWAUpdates(onUpdate: () => void) {
   let hadController = Boolean(workers.controller)
   let applying = false
   let reloaded = false
-  const observed = new Set<ServiceWorker>()
+  const observed = new Map<ServiceWorker, () => void>()
+  const terminal = (worker: ServiceWorker) => worker.state === 'activated' || worker.state === 'redundant'
 
   const reload = () => {
     if (reloaded) return
@@ -18,9 +19,16 @@ export function watchPWAUpdates(onUpdate: () => void) {
   }
   const updateFound = () => {
     const worker = registration?.installing
-    if (!worker || observed.has(worker)) return
-    observed.add(worker)
-    worker.addEventListener('statechange', stateChanged)
+    if (!worker || observed.has(worker) || terminal(worker)) return
+    const workerStateChanged = () => {
+      if (terminal(worker)) {
+        worker.removeEventListener('statechange', workerStateChanged)
+        observed.delete(worker)
+      }
+      stateChanged()
+    }
+    observed.set(worker, workerStateChanged)
+    worker.addEventListener('statechange', workerStateChanged)
   }
   const controllerChanged = () => {
     if (applying) reload()
@@ -71,7 +79,8 @@ export function watchPWAUpdates(onUpdate: () => void) {
       document.removeEventListener('visibilitychange', check)
       workers.removeEventListener('controllerchange', controllerChanged)
       registration?.removeEventListener('updatefound', updateFound)
-      for (const worker of observed) worker.removeEventListener('statechange', stateChanged)
+      for (const [worker, listener] of observed) worker.removeEventListener('statechange', listener)
+      observed.clear()
     },
   }
 }
