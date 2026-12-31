@@ -20,14 +20,15 @@ List<JsonMap> filterFeedPosts(Iterable<JsonMap> posts, {String query = ''}) {
 /// original post stays in the feed so readers can still find it. Quotes remain
 /// separate posts.
 List<JsonMap> collapseQuickReposts(Iterable<JsonMap> items) {
-  final seen = <String>{};
+  final seenPosts = <int>{};
+  final seenReposts = <int>{};
   return [
     for (final post in items)
-      if (seen.add(
-        post['repostKind'] == 'quick' && post['originalPost'] is Map
-            ? 'repost:${((post['originalPost'] as Map)['id'] as num).toInt()}'
-            : 'post:${(post['id'] as num).toInt()}',
-      ))
+      if (post['repostKind'] == 'quick' && post['originalPost'] is Map
+          ? seenReposts.add(
+              ((post['originalPost'] as Map)['id'] as num).toInt(),
+            )
+          : seenPosts.add((post['id'] as num).toInt()))
         post,
   ];
 }
