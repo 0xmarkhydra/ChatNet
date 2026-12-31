@@ -14,28 +14,36 @@ List<Json> checkIns(List<Json> posts) => posts
     .toList();
 
 String placeName(Json post) => checkInDisplayName(namedPostCheckIn(post));
-List<Json> memories(List<Json> posts, List<Json> album) => [
-  for (final p in posts)
-    for (final m in objects(p['attachments']))
-      if (['image', 'video'].contains(m['kind']) &&
-          (m['url'] ?? '').toString().trim().isNotEmpty)
-        {
-          ...m,
-          'place': placeName(p),
-          'postId': p['id'],
-          'createdAt': p['createdAt'],
-        },
-  for (final item in album)
-    if (item['media'] is Json &&
-        ['image', 'video'].contains(object(item['media'])['kind']) &&
-        (object(item['media'])['url'] ?? '').toString().trim().isNotEmpty)
-      {
-        ...object(item['media']),
-        'place': item['place'],
-        'memoryId': item['id'],
-        'createdAt': item['createdAt'],
-      },
-];
+List<Json> memories(List<Json> posts, List<Json> album) {
+  final result = <Json>[];
+  for (final p in posts) {
+    String? place;
+    for (final m in objects(p['attachments'])) {
+      if (!_isMemoryMedia(m)) continue;
+      result.add({
+        ...m,
+        'place': place ??= placeName(p),
+        'postId': p['id'],
+        'createdAt': p['createdAt'],
+      });
+    }
+  }
+  for (final item in album) {
+    final media = item['media'];
+    if (media is! Json || !_isMemoryMedia(media)) continue;
+    result.add({
+      ...media,
+      'place': item['place'],
+      'memoryId': item['id'],
+      'createdAt': item['createdAt'],
+    });
+  }
+  return result;
+}
+
+bool _isMemoryMedia(Json media) =>
+    (media['kind'] == 'image' || media['kind'] == 'video') &&
+    (media['url'] ?? '').toString().trim().isNotEmpty;
 
 class JourneyAlbum {
   const JourneyAlbum(this.key, this.place, this.date, this.media);

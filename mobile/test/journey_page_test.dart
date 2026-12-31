@@ -27,6 +27,115 @@ void main() {
     expect(memories(places, []).single['postId'], 12);
   });
 
+  test('memory projection preserves order, metadata and source maps', () {
+    final image = Map<String, dynamic>.unmodifiable({
+      'kind': 'image',
+      'url': ' photo ',
+      'place': 'old place',
+      'postId': -1,
+      'createdAt': 'old date',
+    });
+    final video = <String, dynamic>{'kind': 'video', 'url': 'video'};
+    final post = <String, dynamic>{
+      'id': 12,
+      'content': '📍 Hội An [map:15.88,108.33]\nHello',
+      'createdAt': '2026-12-01',
+      'attachments': [
+        image,
+        {'kind': 'file', 'url': 'file'},
+        video,
+      ],
+    };
+    final upload = <String, dynamic>{
+      'kind': 'image',
+      'url': 'upload',
+      'memoryId': 'old',
+    };
+    expect(
+      memories(
+        [post],
+        [
+          {'id': 'saved', 'media': upload, 'place': 'Hà Nội'},
+          {'id': 'invalid', 'media': 'not an object'},
+        ],
+      ),
+      [
+        {...image, 'place': 'Hội An', 'postId': 12, 'createdAt': '2026-12-01'},
+        {...video, 'place': 'Hội An', 'postId': 12, 'createdAt': '2026-12-01'},
+        {...upload, 'place': 'Hà Nội', 'memoryId': 'saved', 'createdAt': null},
+      ],
+    );
+    expect(image['place'], 'old place');
+    expect(upload['memoryId'], 'old');
+  });
+
+  test('memory projection handles missing and invalid media', () {
+    expect(
+      memories(
+        [
+          {},
+          {'attachments': []},
+          {
+            'attachments': [
+              {'kind': 'image', 'url': '   '},
+              {'kind': 'video'},
+              {'kind': 'audio', 'url': 'sound'},
+              {'kind': null, 'url': 'photo'},
+            ],
+          },
+        ],
+        [
+          {},
+          {
+            'media': {'kind': 'video', 'url': ''},
+          },
+          {
+            'media': {'kind': 'file', 'url': 'file'},
+          },
+        ],
+      ),
+      isEmpty,
+    );
+    expect(
+      () => memories([
+        {'attachments': 'bad'},
+      ], []),
+      throwsFormatException,
+    );
+    expect(
+      () => memories([
+        {
+          'attachments': [null],
+        },
+      ], []),
+      throwsFormatException,
+    );
+  });
+
+  test('many memories retain per-post identity and check-in labels', () {
+    final posts = List.generate(
+      1000,
+      (i) => <String, dynamic>{
+        'id': i,
+        'content': '📍 Place $i [map:15,108]',
+        'attachments': List.generate(
+          8,
+          (j) => <String, dynamic>{
+            'kind': j.isEven ? 'image' : 'video',
+            'url': 'photo-$i-$j',
+          },
+        ),
+      },
+    );
+    final result = memories(posts, []);
+    expect(result, hasLength(8000));
+    for (var i = 0; i < result.length; i++) {
+      expect(result[i]['postId'], i ~/ 8);
+      expect(result[i]['place'], 'Place ${i ~/ 8}');
+      expect(result[i]['url'], 'photo-${i ~/ 8}-${i % 8}');
+    }
+  });
+
   testWidgets('overview works on narrow screens with no photos', (
     tester,
   ) async {
@@ -189,7 +298,11 @@ void main() {
 }
 
 class _JourneyApi extends Fake implements Api {
-  _JourneyApi({this.trip = false, this.memories = false, this.legacyTrips = false});
+  _JourneyApi({
+    this.trip = false,
+    this.memories = false,
+    this.legacyTrips = false,
+  });
   final bool trip, memories, legacyTrips;
   final requests = <String>[];
 
