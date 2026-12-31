@@ -1,10 +1,10 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.25
+version: 1.1.26
 status: Draft
 owner: Engineering Governance
-baseline_commit: e5022dd9f9a8830b5cabf5d072869121e8dc8740
+baseline_commit: 359041c5f208531a49d313a0d71fa5af271d970c
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
@@ -90,6 +90,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.23 | Engineering Governance | | | Draft; current CI and test catalog revisions listed |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.24 | Engineering Governance | | | Draft; Web/PWA and test documentation revisions |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.25 | Engineering Governance | | | Draft; registered ownership clarification |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.26 | Engineering Governance | | | Draft; registered pure domain boundary |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -114,6 +115,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.0 | System Architecture | | | Added front matter |
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.1.1 | System Architecture | | | Checked-in draft version; review pending |
 | ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.2.0 | System Architecture | | | Draft; ownership rule clarification and modular refactor proposal |
+| ARC-OWN-001 | [Table Ownership by Service](../02-architecture/SERVICE_DATA_OWNERSHIP.md) | 1.3.0 | System Architecture | | | Draft; pure domain dependency and shared-source guards |
 | API-ERR-001 | [ChatNet HTTP Error Catalog](../03-interfaces/ERROR_CATALOG.md) | 1.3.0 | API Architecture | | | |
 | EVT-CAT-001 | [ChatNet Realtime Event Catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) | 1.2.0 | Backend Engineering | | | |
 | EVT-CAT-001 | [ChatNet Realtime Event Catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) | 1.2.1 | Backend Engineering | | | |
@@ -203,6 +205,7 @@ This row records available evidence. The owner’s approval decision remains bla
 
 ## Change history
 
+- 1.1.26 (2026-12-31) — Registered the draft pure domain boundary; prior approval records unchanged.
 - 1.1.25 (2026-12-31) — Registered the draft ownership clarification; prior approval records unchanged.
 
 - 1.1.24 (2026-12-31) — Registered draft Web/PWA, CI and test catalog revisions; prior approval records unchanged.

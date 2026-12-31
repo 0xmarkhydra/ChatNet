@@ -1,10 +1,10 @@
 ---
 document_id: ARC-OWN-001
 title: Table ownership by service
-version: 1.2.0
+version: 1.3.0
 status: Draft
 owner: System Architecture
-baseline_commit: e5022dd9f9a8830b5cabf5d072869121e8dc8740
+baseline_commit: 359041c5f208531a49d313a0d71fa5af271d970c
 last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -23,7 +23,8 @@ Scope of SOCCO-231/SOCCO-237. Audience: backend engineers, architecture reviewer
 
 - Every referenced table must have one logical writing owner. Code outside the owning domain must not add direct SQL writes. The [ownership guard](../../backend/internal/database/ownership_test.go) records explicit overrides and otherwise infers an owner from source access; inferential ownership and shared helpers must be reviewed before independent deployment.
 - The guard separates documented read dependencies (`crossServiceReads`) from `legacyCrossServiceWrites`. Existing write exceptions are migration debt, not permission to create a new cross-domain writer. An addition requires an approved architecture decision; remove each retired exception when its SQL write is eliminated. No blanket exemptions or widened table grants.
-- Scan runtime Go source inside the service tree, including nested domain modules. Keep fixtures and test-only SQL separate. Shared runtime SQL helpers must be explicitly attributed and reviewed; static scanning does not prove physical grants or actual execution.
+- Scan runtime Go source inside the service tree, including nested domain modules. Keep fixtures and test-only SQL separate. Shared runtime SQL helpers must be explicitly attributed and reviewed by the [shared-source guard](../../backend/internal/database/ownership_shared_test.go); static scanning does not prove physical grants or actual execution.
+- The pure business-rule packages `backend/cmd/feed/internal/marketplace` and `backend/cmd/feed/internal/travel` may use only explicitly reviewed calculation dependencies. Keep HTTP handlers, persistence, session and external-service adapters outside these package roots. The [domain import guard](../../backend/cmd/feed/domain_boundaries_test.go) checks the current allowlist; review new imports explicitly rather than adding infrastructure to the pure domain. This does not imply a new service or runtime boundary.
 - Keep transactions, identity/session controls, authorization, data invariants, idempotency, ordering and cleanup intact when relocating a write. Do not replace an atomic operation with multiple uncoordinated remote calls. Test failure, retry, concurrent changes and rollback before retiring the exception.
 - Keep the existing database and deployments during module extraction. A module owner is not automatically a new process, schema or database. New service boundaries, schema grants and migration changes require a separate reviewed compatibility plan.
 
@@ -54,6 +55,8 @@ The [historical source inventory](../archive/engineering/SERVICE_OWNERSHIP_BASEL
 The source guard at this baseline was audited with the existing and recursive scanners. The recognized table, owner and cross-access inventory matched exactly; new tests cover runtime module traversal and separate read/write registries. No PostgreSQL grants, migration run, production topology or actual service isolation were verified. The earlier baseline citations remain historical; see the optional archive for counts and source-scan limitations.
 
 ## Change history
+
+- 1.3.0 (2026-12-31) — Recorded the pure domain dependency boundary and shared-source guard. No deployment or approval change.
 
 - 1.2.0 (2026-12-31) — Clarified logical ownership, separated legacy write debt from read dependencies, and documented a proposed modular refactor sequence. No deployment or approval change.
 
