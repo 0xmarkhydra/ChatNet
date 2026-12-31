@@ -91,6 +91,38 @@ class SellerFixture extends Api {
   }
 }
 
+class RacingSellerFixture extends SellerFixture {
+  final productReads = <Completer<Json>>[];
+  int confirmedReads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/marketplace/products') {
+      final read = Completer<Json>();
+      productReads.add(read);
+      return read.future;
+    }
+    if (method == 'GET' && path == sellerPath) {
+      final latest = productReads.length > 1;
+      return {
+        'orders': [
+          {
+            'id': latest ? 44 : 43,
+            'buyerName': latest ? 'Newer Buyer' : 'Older Buyer',
+            'status': 'pending_confirmation',
+            'items': <Json>[],
+          },
+        ],
+      };
+    }
+    if (method == 'GET' &&
+        path == '/api/marketplace/orders/seller?status=confirmed&limit=50') {
+      confirmedReads++;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> mount(
   WidgetTester tester,
   Api api, {
@@ -168,6 +200,66 @@ void main() {
       });
     }
   }
+  for (final invalidateSession in [false, true]) {
+    for (final oldFails in [false, true]) {
+      testWidgets(
+        'older catalog load cannot replace newer seller load, sessionChanged=$invalidateSession, error=$oldFails',
+        (tester) async {
+          final api = RacingSellerFixture();
+          addTearDown(api.dispose);
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            UiTranslations(
+              locale: 'vi',
+              messages: const {},
+              child: MaterialApp(
+                theme: buildSocoTheme(),
+                home: Scaffold(
+                  body: MarketScreen(
+                    api: api,
+                    initialSection: MarketSection.products,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(api.productReads, hasLength(1));
+          void completeOldRead() {
+            if (oldFails) {
+              api.productReads[0].completeError(const ApiError('offline', 503));
+            } else {
+              api.productReads[0].complete({'products': []});
+            }
+          }
+
+          if (invalidateSession) {
+            api.generation++;
+            completeOldRead();
+            await tester.pump();
+            expect(find.byType(CircularProgressIndicator), findsOneWidget);
+            expect(api.confirmedReads, 0);
+          }
+          await tester.tap(find.byKey(const ValueKey('market-tab-sell')));
+          await tester.pump();
+          expect(api.productReads, hasLength(2));
+          api.productReads[1].complete({'products': []});
+          await tester.pumpAndSettle();
+          expect(find.text('SC-44 · Newer Buyer'), findsOneWidget);
+          expect(api.confirmedReads, 1);
+          if (!invalidateSession) completeOldRead();
+          await tester.pumpAndSettle();
+          expect(find.text('SC-44 · Newer Buyer'), findsOneWidget);
+          expect(find.text('SC-43 · Older Buyer'), findsNothing);
+          expect(api.confirmedReads, 1);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   testWidgets('empty pending list hides section', (tester) async {
     await mount(tester, SellerFixture()..pending = false);
     expect(find.textContaining('Đơn cần xử lý'), findsNothing);

@@ -3,28 +3,40 @@ part of '../market_screen.dart';
 /// Loading, cart, checkout, drafts and the product list.
 extension _MarketData on _MarketScreenState {
   Future<void> _loadAll() async {
-    final generation = widget.api.generation;
+    if (!mounted) return;
+    final api = widget.api;
+    final generation = api.generation;
+    final revision = ++_loadRevision;
+    final loadingSell = section == MarketSection.sell;
+    final selected = loadingSell ? widget.initialSellerOrderId : null;
+    bool isCurrent() =>
+        mounted &&
+        identical(widget.api, api) &&
+        api.generation == generation &&
+        _loadRevision == revision;
+
     _rebuild(() {
       loading = true;
       _loadFailed = false;
     });
     try {
       final results = await Future.wait([
-        widget.api.request('GET', '/api/marketplace/products'),
-        widget.api.request('GET', '/api/marketplace/cart'),
-        widget.api.request('GET', '/api/marketplace/orders'),
-        widget.api.request('GET', '/api/marketplace/products/mine'),
-        widget.api.request(
+        api.request('GET', '/api/marketplace/products'),
+        api.request('GET', '/api/marketplace/cart'),
+        api.request('GET', '/api/marketplace/orders'),
+        api.request('GET', '/api/marketplace/products/mine'),
+        api.request(
           'GET',
           '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
         ),
       ]);
+      if (!isCurrent()) return;
       List<Json> confirmed = [];
       var confirmedFailed = false;
-      if (section == MarketSection.sell) {
+      if (loadingSell) {
         try {
           final result = object(
-            await widget.api.request(
+            await api.request(
               'GET',
               '/api/marketplace/orders/seller?status=confirmed&limit=50',
             ),
@@ -36,18 +48,16 @@ extension _MarketData on _MarketScreenState {
           confirmedFailed = true;
         }
       }
+      if (!isCurrent()) return;
       final sales = [
         ...objects(
           object(results[4])['orders'],
         ).where((order) => order['status'] == 'pending_confirmation'),
         ...confirmed,
       ];
-      final selected = section == MarketSection.sell
-          ? widget.initialSellerOrderId
-          : null;
       if (selected != null && !sales.any((order) => order['id'] == selected)) {
         final result = object(
-          await widget.api.request(
+          await api.request(
             'GET',
             '/api/marketplace/orders/seller?before=${selected + 1}&limit=1',
           ),
@@ -61,8 +71,7 @@ extension _MarketData on _MarketScreenState {
           ),
         );
       }
-      if (!mounted) return;
-      if (generation != widget.api.generation) return;
+      if (!isCurrent()) return;
       _rebuild(() {
         products = objects(object(results[0])['products']);
         cart = objects(object(results[1])['items']);
@@ -76,7 +85,7 @@ extension _MarketData on _MarketScreenState {
         loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       _rebuild(() {
         loading = false;
         _loadFailed = true;

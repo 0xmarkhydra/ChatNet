@@ -74,6 +74,7 @@ class _MarketScreenState extends State<MarketScreen> {
   bool busy = false;
   bool _loadFailed = false;
   bool _sellerConfirmedFailed = false;
+  int _loadRevision = 0;
 
   final _listingForm = GlobalKey();
   final titleController = TextEditingController();
