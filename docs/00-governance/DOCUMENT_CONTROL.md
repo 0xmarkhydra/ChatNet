@@ -1,11 +1,11 @@
 ---
 document_id: GOV-DOC-001
 title: Document Control
-version: 2.0.1
+version: 2.0.2
 status: Draft
 owner: Engineering Governance
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+baseline_commit: a4d8a94e1c583b7a14ffa3b5d0e1666eb9455af8
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019; ISO/IEC/IEEE 12207:2026; IEEE 730-2026"
 ---
 
@@ -134,9 +134,11 @@ Apply these requirements to every new feature or behavior change. A stage is com
 
 ## 9. Verification and limitations
 
-Check front matter by searching for `baseline_commit` and `document_id` under `docs/`. CI does not yet enforce this policy automatically.
+The document policy gate checks numbered controlled Markdown for required front matter, unique IDs, valid version and date syntax and matching approval-register metadata. It does not establish reviewer authority, validate implementation facts, approve documents or enforce all of this policy. Historical archive contents are outside this automated gate.
 
 ## Change history
+
+- 2.0.2 (2026-12-31) — Documented the structural document-policy gate; approval requirements remain unchanged.
 
 - 2.0.1 (2026-12-30) — Translated the policy into English and adopted English for project documentation.
 
