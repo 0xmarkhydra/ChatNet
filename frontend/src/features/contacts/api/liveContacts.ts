@@ -4,6 +4,8 @@ import type { FriendConnection } from '../types'
 import type { PersonalContactMetadata } from '../utils/contactMetadata'
 
 const key = 'contact:all'
+const presenceTtlMs = 60_000
+type Presence = { online: boolean; offlineSince?: number; expiresAt: number }
 type Row = Record<string, unknown>
 type Envelope = {
   schema: string
@@ -11,16 +13,33 @@ type Envelope = {
   has?: Record<string, number[]>
   changes?: Record<string, { append: number[] }>
   removed?: Record<string, { id: number; version: number }[]>
-  state?: Record<string, { online: boolean; offlineSince?: number }>
+  state?: Record<string, { online: boolean; offlineSince?: number; expiresAt?: string }>
   meta: { revisions: Record<string, number>; hasMore: boolean; nextCursor?: string }
 }
 
 // Short-lived presence never enters the versioned entity store.
 export class LiveContacts {
-  private presence = new Map<number, { online: boolean; offlineSince?: number }>()
+  private presence = new Map<number, Presence>()
   private pendingRevision = 0
 
-  constructor(private readonly store: EntityStore) {}
+  constructor(private readonly store: EntityStore, private readonly now: () => number = Date.now) {}
+
+  private presenceFor(id: number, now: number) {
+    const value = this.presence.get(id)
+    if (value && value.expiresAt <= now) {
+      this.presence.delete(id)
+      return undefined
+    }
+    return value
+  }
+
+  nextPresenceExpiry(): number | undefined {
+    let next: number | undefined
+    for (const value of this.presence.values()) {
+      if (next === undefined || value.expiresAt < next) next = value.expiresAt
+    }
+    return next
+  }
 
   private apply(envelope: Envelope, generation?: number) {
     const revision = envelope.meta?.revisions?.[key]
@@ -31,10 +50,21 @@ export class LiveContacts {
       : this.store.applyListResponse(key, generation, envelope)
     if (!applied) return false
     for (const item of envelope.removed?.contact ?? []) this.presence.delete(item.id)
+    const now = this.now()
     for (const [name, value] of Object.entries(envelope.state ?? {})) {
       const id = Number(name.slice('presence:'.length))
-      if (name.startsWith('presence:') && Number.isSafeInteger(id) && typeof value.online === 'boolean')
-        this.presence.set(id, value)
+      if (!name.startsWith('presence:') || !Number.isSafeInteger(id) || id <= 0 || !value || typeof value.online !== 'boolean') continue
+      // Older pilot payloads without an expiry get a bounded compatibility TTL.
+      const advertised = value.expiresAt === undefined ? now + presenceTtlMs
+        : typeof value.expiresAt === 'string' ? Date.parse(value.expiresAt) : NaN
+      if (!Number.isFinite(advertised)) continue
+      const expiresAt = Math.min(advertised, now + presenceTtlMs)
+      if (expiresAt <= now) this.presence.delete(id)
+      else {
+        const since = value.offlineSince
+        const offlineSince = typeof since === 'number' && Number.isSafeInteger(since) && since >= 0 ? since : undefined
+        this.presence.set(id, { online: value.online, offlineSince, expiresAt })
+      }
     }
     return true
   }
@@ -117,13 +147,19 @@ export class LiveContacts {
 
   updatePresence(friends: Row[]) {
     let changed = false
+    const now = this.now()
     for (const friend of friends) {
-      if (!Number.isSafeInteger(friend.id) || typeof friend.online !== 'boolean') continue
+      if (!Number.isSafeInteger(friend.id) || (friend.id as number) <= 0 || typeof friend.online !== 'boolean') continue
       const id = friend.id as number
-      const offlineSince = friend.offlineSince as number | undefined
-      const previous = this.presence.get(id)
-      if (previous?.online === friend.online && previous.offlineSince === offlineSince) continue
-      this.presence.set(id, { online: friend.online, offlineSince })
+      const since = friend.offlineSince
+      const offlineSince = typeof since === 'number' && Number.isSafeInteger(since) && since >= 0 ? since : undefined
+      const previous = this.presenceFor(id, now)
+      const expiresAt = now + presenceTtlMs
+      if (previous && previous.online === friend.online && previous.offlineSince === offlineSince) {
+        previous.expiresAt = expiresAt
+        continue
+      }
+      this.presence.set(id, { online: friend.online, offlineSince, expiresAt })
       changed = true
     }
     return changed
@@ -132,9 +168,10 @@ export class LiveContacts {
   // Presence does not modify list membership or durable contact metadata.
   projectPresence(friends: FriendConnection[]) {
     let next: FriendConnection[] | undefined
+    const now = this.now()
     for (let index = 0; index < friends.length; index++) {
       const friend = friends[index]
-      const online = this.presence.get(friend.id)?.online ?? false
+      const online = this.presenceFor(friend.id, now)?.online ?? false
       if (friend.online !== online) {
         next ??= friends.slice()
         next[index] = { ...friend, online }
@@ -146,11 +183,12 @@ export class LiveContacts {
   project() {
     const friends: FriendConnection[] = []
     const metadata: Record<number, PersonalContactMetadata> = {}
+    const now = this.now()
     for (const id of this.store.getList(key) ?? []) {
       const user = this.store.get('user', id), contact = this.store.get('contact', id)
       if (!user || !contact || typeof user.username !== 'string' || typeof user.displayName !== 'string')
         throw new Error('Invalid contact entity')
-      const presence = this.presence.get(id)
+      const presence = this.presenceFor(id, now)
       friends.push({ id, username: user.username, displayName: user.displayName, online: presence?.online ?? false,
         status: 'accepted', updatedAt: typeof contact.updatedAt === 'string' ? contact.updatedAt : '' })
       metadata[id] = { nickname: String(contact.nickname ?? ''), note: String(contact.note ?? ''), favorite: contact.favorite === true }

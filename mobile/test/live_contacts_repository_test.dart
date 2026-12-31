@@ -321,4 +321,76 @@ void main() {
       expect(store.getList('contact:all'), isNull);
     },
   );
+  test(
+    'expires normalized presence locally without rereading contacts',
+    () async {
+      var now = DateTime.utc(2026, 12, 31);
+      final page = _page(1, [1]);
+      (page['object']['contact']['1'] as Json)['nickname'] = 'Alias';
+      page['state'] = {
+        'presence:1': {
+          'online': true,
+          'offlineSince': 42,
+          'expiresAt': now.add(const Duration(seconds: 4)).toIso8601String(),
+        },
+      };
+      final api = _ContactsApi()..responses.add(() => page);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store, now: () => now);
+      expect(await live.sync(), isTrue);
+      expect(live.project().friends.single.online, isTrue);
+      expect(live.nextPresenceExpiry, now.millisecondsSinceEpoch + 4000);
+      now = now.add(const Duration(milliseconds: 3999));
+      expect(live.project().friends.single.online, isTrue);
+      now = now.add(const Duration(milliseconds: 1));
+      expect(live.project().friends.single.online, isFalse);
+      expect(live.project().friends.single.offlineSince, isNull);
+      expect(live.project().metadata[1]?['nickname'], 'Alias');
+      expect(store.getRevision('contact:all'), 1);
+      expect(live.nextPresenceExpiry, isNull);
+      expect(api.paths, hasLength(1));
+    },
+  );
+
+  test(
+    'bounds missing and excessive presence expiry and ignores invalid timestamps',
+    () async {
+      var now = DateTime.utc(2026, 12, 31);
+      final api = _ContactsApi()..responses.add(() => _page(1, [1, 2, 3]));
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store, now: () => now);
+      expect(await live.sync(), isTrue);
+      final delta = _page(2, [], append: true);
+      delta['state'] = {
+        'presence:1': {
+          'online': true,
+          'expiresAt': now.add(const Duration(hours: 1)).toIso8601String(),
+        },
+        'presence:2': {'online': true},
+        'presence:3': {'online': true, 'expiresAt': 'invalid'},
+      };
+      expect(
+        live.receive({
+          'type': 'contacts.changed',
+          'revision': 2,
+          'entities': delta,
+        }),
+        isTrue,
+      );
+      expect(live.project().friends.map((f) => f.online), [true, true, false]);
+      expect(live.nextPresenceExpiry, now.millisecondsSinceEpoch + 60000);
+      now = now.add(const Duration(minutes: 1));
+      expect(live.project().friends.map((f) => f.online), [
+        false,
+        false,
+        false,
+      ]);
+      expect(live.nextPresenceExpiry, isNull);
+      expect(api.paths, hasLength(1));
+    },
+  );
 }

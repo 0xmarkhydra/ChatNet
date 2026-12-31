@@ -129,3 +129,51 @@ it('updates only visible presence fields and shares unchanged rows', async () =>
     expect(live.project().metadata).toEqual(initial.metadata)
   } finally { store.dispose() }
 })
+
+it('expires normalized presence locally without rereading durable contacts', async () => {
+  const store = new EntityStore()
+  let now = Date.parse('2026-12-31T00:00:00Z')
+  const live = new LiveContacts(store, () => now)
+  const snapshot = { ...page(1, [1]), object: { user: { 1: user(1) }, contact: { 1: contact(1, 2, 'Alias') } },
+    state: { 'presence:1': { online: true, expiresAt: new Date(now + 4000).toISOString() } },
+  }
+  const request = vi.fn().mockResolvedValue(Response.json(snapshot))
+  expect(await live.sync(request, new AbortController().signal)).toBe(true)
+  const before = live.project()
+  expect(before.friends[0].online).toBe(true)
+  expect(live.nextPresenceExpiry()).toBe(now + 4000)
+  now += 3999
+  expect(live.projectPresence(before.friends)).toBe(before.friends)
+  now++
+  expect(live.projectPresence(before.friends)[0].online).toBe(false)
+  expect(live.project().metadata[1].nickname).toBe('Alias')
+  expect(store.getRevision(key)).toBe(1)
+  expect(live.nextPresenceExpiry()).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(1)
+  store.dispose()
+})
+
+it('bounds missing and excessive presence expiry and ignores invalid timestamps', async () => {
+  const store = new EntityStore()
+  let now = Date.parse('2026-12-31T00:00:00Z')
+  const live = new LiveContacts(store, () => now)
+  const request = vi.fn().mockResolvedValue(Response.json(page(1, [1, 2, 3])))
+  expect(await live.sync(request, new AbortController().signal)).toBe(true)
+  expect(live.receive({ type: 'contacts.changed', revision: 2, entities: {
+    schema: 'chatnet.entities.v1', object: {}, changes: { [key]: { append: [] } },
+    state: {
+      'presence:1': { online: true, expiresAt: new Date(now + 3600000).toISOString() },
+      'presence:2': { online: true },
+      'presence:3': { online: true, expiresAt: 'invalid' },
+    }, meta: { revisions: { [key]: 2 } },
+  } })).toBe(true)
+  expect(live.project().friends.map(row => row.online)).toEqual([true, true, false])
+  expect(live.nextPresenceExpiry()).toBe(now + 60000)
+  now += 60000
+  expect(live.project().friends.map(row => row.online)).toEqual([false, false, false])
+  expect(live.updatePresence([{ id: 1, online: true }])).toBe(true)
+  now += 60000
+  expect(live.project().friends[0].online).toBe(false)
+  expect(request).toHaveBeenCalledTimes(1)
+  store.dispose()
+})

@@ -3,20 +3,42 @@ import '../../../core/api/entity_store.dart';
 import '../../../models/models.dart';
 
 const _list = 'contact:all';
+const _presenceTtlMs = 60000;
+typedef _Presence = ({bool online, int? offlineSince, int expiresAt});
 
 /// Keeps Contacts in the session store. Presence is short-lived and separate.
 class LiveContactsRepository {
-  LiveContactsRepository(this.api, this.store) : _generation = api.generation;
+  LiveContactsRepository(this.api, this.store, {DateTime Function()? now})
+    : _generation = api.generation,
+      _now = now ?? DateTime.now;
 
   final Api api;
   final EntityStore store;
   final int _generation;
-  final _presence = <int, Json>{};
+  final DateTime Function() _now;
+  final _presence = <int, _Presence>{};
   int _pendingRevision = 0;
   Future<bool>? _flight;
 
   bool get isCurrent => api.generation == _generation && !store.isClosed;
   bool get hasSnapshot => isCurrent && store.getRevision(_list) != null;
+
+  _Presence? _presenceFor(int id, int now) {
+    final value = _presence[id];
+    if (value != null && value.expiresAt <= now) {
+      _presence.remove(id);
+      return null;
+    }
+    return value;
+  }
+
+  int? get nextPresenceExpiry {
+    int? next;
+    for (final value in _presence.values) {
+      if (next == null || value.expiresAt < next) next = value.expiresAt;
+    }
+    return next;
+  }
 
   bool _apply(Json data, [int? generation]) {
     if (!isCurrent) return false;
@@ -40,12 +62,41 @@ class LiveContactsRepository {
     }
     final state = data['state'];
     if (state is Json) {
+      final now = _now().millisecondsSinceEpoch;
       for (final entry in state.entries) {
-        final id = int.tryParse(entry.key.replaceFirst('presence:', ''));
-        if (entry.key.startsWith('presence:') &&
-            id != null &&
-            entry.value is Json) {
-          _presence[id] = entry.value as Json;
+        if (!entry.key.startsWith('presence:')) continue;
+        final id = int.tryParse(entry.key.substring('presence:'.length));
+        final value = entry.value;
+        if (id == null ||
+            id <= 0 ||
+            id > 9007199254740991 ||
+            value is! Json ||
+            value['online'] is! bool) {
+          continue;
+        }
+        // Older pilot payloads without an expiry get a bounded compatibility TTL.
+        final rawExpiry = value['expiresAt'];
+        final advertised = !value.containsKey('expiresAt')
+            ? now + _presenceTtlMs
+            : rawExpiry is String
+            ? DateTime.tryParse(rawExpiry)?.millisecondsSinceEpoch
+            : null;
+        if (advertised == null) continue;
+        final expiresAt = advertised < now + _presenceTtlMs
+            ? advertised
+            : now + _presenceTtlMs;
+        if (expiresAt <= now) {
+          _presence.remove(id);
+        } else {
+          final since = value['offlineSince'];
+          _presence[id] = (
+            online: value['online'] as bool,
+            offlineSince:
+                since is int && since >= 0 && since <= 9007199254740991
+                ? since
+                : null,
+            expiresAt: expiresAt,
+          );
         }
       }
     }
@@ -199,17 +250,19 @@ class LiveContactsRepository {
   ({List<FriendConnection> friends, Map<int, Json> metadata}) project() {
     final friends = <FriendConnection>[];
     final metadata = <int, Json>{};
+    final now = _now().millisecondsSinceEpoch;
     for (final id in store.getList(_list) ?? const <int>[]) {
       final user = store.get('user', id), contact = store.get('contact', id);
       if (user == null || contact == null) {
         throw const FormatException('Missing contact');
       }
+      final presence = _presenceFor(id, now);
       friends.add(
         FriendConnection.fromJson({
           ...user,
           'status': 'accepted',
-          'online': _presence[id]?['online'] == true,
-          'offlineSince': _presence[id]?['offlineSince'],
+          'online': presence?.online == true,
+          'offlineSince': presence?.offlineSince,
           'updatedAt': contact['updatedAt'],
           'favorite': contact['favorite'],
         }),
