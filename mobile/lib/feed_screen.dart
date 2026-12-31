@@ -148,7 +148,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   String communityError = '';
   bool morePosts = false;
   bool moreSaved = false;
-  bool loadingMore = false;
+  bool _timelineRefreshing = false;
+  bool _timelinePageLoading = false;
+  bool _savedPageLoading = false;
+  bool get loadingMore => showingSaved
+      ? _savedPageLoading
+      : _timelineRefreshing || _timelinePageLoading;
   bool _autoPageBlocked = false;
   bool _pageScheduled = false;
   String postVisibility = 'public';

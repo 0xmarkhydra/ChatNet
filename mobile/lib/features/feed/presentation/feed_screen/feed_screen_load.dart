@@ -48,7 +48,6 @@ extension _FeedLoad on _FeedScreenState {
           posts = [];
           morePosts = false;
           loading = true;
-          loadingMore = false;
         });
         _load();
       }
@@ -137,11 +136,17 @@ extension _FeedLoad on _FeedScreenState {
     final revision = ++_feedRevision;
     final friendsOnly = _friendsOnly;
     _autoPageBlocked = false;
-    // Translation controls also need preferences after a failed load.
-    if (ref.read(preferencesProvider).hasError) {
-      ref.invalidate(preferencesProvider);
-    }
+    // A fresh timeline owns the pagination state. In-flight pages from the
+    // previous revision are ignored and cannot keep the new cursor busy.
+    _rebuild(() {
+      _timelineRefreshing = true;
+      _timelinePageLoading = false;
+    });
     try {
+      // Translation controls also need preferences after a failed load.
+      if (ref.read(preferencesProvider).hasError) {
+        ref.invalidate(preferencesProvider);
+      }
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
       final snapshot = await ref.read(feedProvider.future);
@@ -203,6 +208,10 @@ extension _FeedLoad on _FeedScreenState {
             SnackBar(content: Text(tr(context, 'feed.refreshFailed'))),
           );
         }
+      }
+    } finally {
+      if (mounted && revision == _feedRevision) {
+        _rebuild(() => _timelineRefreshing = false);
       }
     }
   }
@@ -460,9 +469,9 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _loadSaved({bool append = false}) async {
-    if (loadingMore) return;
+    if (_savedPageLoading) return;
     if (!append) _autoPageBlocked = false;
-    _rebuild(() => loadingMore = true);
+    _rebuild(() => _savedPageLoading = true);
     try {
       final before = append && savedPosts.isNotEmpty
           ? '&before=${savedPosts.last['id']}'
@@ -485,7 +494,7 @@ extension _FeedLoad on _FeedScreenState {
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
-      if (mounted) _rebuild(() => loadingMore = false);
+      if (mounted) _rebuild(() => _savedPageLoading = false);
     }
   }
 
@@ -556,7 +565,7 @@ extension _FeedLoad on _FeedScreenState {
     if (posts.isEmpty || !morePosts) return;
     final revision = _feedRevision;
     final scope = _connections ? '&scope=following' : '';
-    _rebuild(() => loadingMore = true);
+    _rebuild(() => _timelinePageLoading = true);
     try {
       final before = posts.last['id'];
       final items = objects(
@@ -578,7 +587,7 @@ extension _FeedLoad on _FeedScreenState {
       _show(err.toString());
     } finally {
       if (mounted && revision == _feedRevision) {
-        _rebuild(() => loadingMore = false);
+        _rebuild(() => _timelinePageLoading = false);
       }
     }
   }
