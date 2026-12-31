@@ -180,35 +180,43 @@ extension _ExploreData on _ExploreScreenState {
   }
 
   Future<void> _loadCommunities() async {
-    if (mounted) {
-      _rebuild(() {
-        loading = true;
-        communitiesLoadFailed = false;
-      });
-    }
+    if (!mounted) return;
+    // The latest directory read owns its own set of joins acknowledged while
+    // it was pending. Older reads cannot overwrite its result or error state.
+    final exclusions = <int>{};
+    _communityReadExclusions = exclusions;
+    bool current() =>
+        mounted && identical(_communityReadExclusions, exclusions);
+    _rebuild(() {
+      loading = true;
+      communitiesLoadFailed = false;
+    });
     try {
       final response = objects(
         await widget.api.request('GET', '/api/groups/public?limit=30&q='),
       );
-      if (!mounted) return;
+      if (!current()) return;
       _rebuild(() {
         communities = response
             .where(
               (e) =>
                   e['id'] is num &&
                   e['name'] is String &&
-                  e['visibility'] == 'public',
+                  e['visibility'] == 'public' &&
+                  !exclusions.contains((e['id'] as num).toInt()),
             )
             .toList();
         loading = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (current()) {
         _rebuild(() {
           communitiesLoadFailed = true;
           loading = false;
         });
       }
+    } finally {
+      if (current()) _communityReadExclusions = null;
     }
   }
 
@@ -224,6 +232,9 @@ extension _ExploreData on _ExploreScreenState {
         await widget.api.request('POST', '/api/groups/$id/join'),
       );
       if (!mounted) return;
+      // Do not let an earlier directory response restore a confirmed join.
+      // A new read started after this acknowledgment remains authoritative.
+      _communityReadExclusions?.add(id);
       _rebuild(() {
         communities.removeWhere((entry) => entry['id'] == id);
         final selectedTopic = topic;

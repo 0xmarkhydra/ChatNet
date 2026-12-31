@@ -118,6 +118,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
   final topicPreviewKey = GlobalKey<ExploreTopicCommunitiesState>();
   List<Json> communities = [];
+  Set<int>? _communityReadExclusions;
   List<Json> nearbyUsers = [];
   List<Json> suggestedUsers = [];
   bool suggestionsLoading = false;
