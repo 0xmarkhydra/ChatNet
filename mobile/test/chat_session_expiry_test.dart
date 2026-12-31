@@ -4,7 +4,8 @@ import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 
-/// API trả lỗi khi tải danh sách hội thoại (mô phỏng phiên hết hạn / lỗi mạng).
+/// UI-only fixture: a final 401 after the API layer has failed to refresh.
+/// Actual request/refresh behavior is covered by session_revocation_api_test.dart.
 class _SessionExpiryApi extends DemoApi {
   final conversationRequests = <String>[];
   bool failConversations = false;
@@ -51,27 +52,24 @@ void main() {
     },
   );
 
-  testWidgets(
-    'lỗi API liên tục giữ EmptyState và không mất cuộc hội thoại đã cache',
-    (tester) async {
-      final api = _SessionExpiryApi()..failConversations = true;
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(SocoApp(api: api));
-      await tester.pumpAndSettle();
+  testWidgets('lỗi API liên tục giữ EmptyState và không crash', (tester) async {
+    final api = _SessionExpiryApi()..failConversations = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Không tải được hội thoại'), findsOneWidget);
-      expect(find.text('Thử lại'), findsOneWidget);
+    expect(find.text('Không tải được hội thoại'), findsOneWidget);
+    expect(find.text('Thử lại'), findsOneWidget);
 
-      await tester.tap(find.text('Thử lại'));
-      await tester.pumpAndSettle();
-      // Vẫn lỗi: EmptyState vẫn hiện, không crash.
-      expect(find.text('Không tải được hội thoại'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    // Vẫn lỗi: EmptyState vẫn hiện, không crash.
+    expect(find.text('Không tải được hội thoại'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

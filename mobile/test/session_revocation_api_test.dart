@@ -146,6 +146,78 @@ void main() {
     },
   );
 
+  test(
+    'inbox read refreshes once and repeats only after successful rotation',
+    () async {
+      final initial = _session(1, 'inbox');
+      final rotated = _session(1, 'inbox', version: 'rotated');
+      final calls = <(String, String)>[];
+      var reads = 0;
+      final api = Api(
+        dio: _rest((options) {
+          calls.add((options.method, options.uri.path));
+          if (options.uri.path.endsWith('/auth/refresh')) {
+            expect(options.method, 'POST');
+            return (status: 200, body: rotated);
+          }
+          expect(options.uri.path.endsWith('/conversations'), isTrue);
+          expect(options.uri.queryParameters['limit'], '25');
+          reads++;
+          if (reads == 1) {
+            expect(
+              options.headers['Authorization'],
+              'Bearer ${initial['token']}',
+            );
+            return (status: 401, body: {'error': 'fixture expired'});
+          }
+          expect(
+            options.headers['Authorization'],
+            'Bearer ${rotated['token']}',
+          );
+          return (
+            status: 200,
+            body: [
+              {'id': 2, 'name': 'Fixture room'},
+            ],
+          );
+        }),
+      );
+      addTearDown(api.dispose);
+      await api.authenticate(initial);
+      final result = await api.request('GET', '/api/conversations?limit=25');
+      expect(result, [
+        {'id': 2, 'name': 'Fixture room'},
+      ]);
+      expect(calls.map((c) => c.$1), ['GET', 'POST', 'GET']);
+      expect(api.session?['token'], rotated['token']);
+      expect(api.sessionRevocations.value, 0);
+    },
+  );
+
+  test(
+    'failed refresh does not repeat the inbox read or replace session',
+    () async {
+      final initial = _session(1, 'inbox');
+      final calls = <String>[];
+      final api = Api(
+        dio: _rest((options) {
+          calls.add(options.method);
+          return options.uri.path.endsWith('/auth/refresh')
+              ? (status: 503, body: {'error': 'fixture unavailable'})
+              : (status: 401, body: {'error': 'fixture expired'});
+        }),
+      );
+      addTearDown(api.dispose);
+      await api.authenticate(initial);
+      await expectLater(
+        api.request('GET', '/api/conversations?limit=25'),
+        throwsA(isA<ApiError>()),
+      );
+      expect(calls, ['GET', 'POST']);
+      expect(api.session?['token'], initial['token']);
+      expect(api.sessionRevocations.value, 0);
+    },
+  );
   test('verified refresh 401 is terminal; service failure is not', () async {
     var status = 503;
     final api = Api(
