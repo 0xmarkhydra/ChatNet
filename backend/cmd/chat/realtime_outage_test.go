@@ -90,7 +90,8 @@ func TestRealtimeHeartbeatDatabaseOutageIntegration(t *testing.T) {
 	active := fmt.Sprintf("chatnet:auth:session:active:%d:%s", ids[0], sid)
 	revoked := fmt.Sprintf("chatnet:auth:session:revoked:%d:%s", ids[0], sid)
 	presence := presenceKey(ids[0])
-	keys := []string{active, revoked, presence, presence + ":streams", presence + ":offlineSince"}
+	streamKey := realtimeStreamKey(ids[0])
+	keys := []string{active, revoked, presence, presence + ":streams", presence + ":offlineSince", streamKey}
 	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
 		t.Fatal("fixture Redis keys not empty", err)
 	}
@@ -205,6 +206,12 @@ func TestRealtimeHeartbeatDatabaseOutageIntegration(t *testing.T) {
 	}
 	// A recovered healthy pool accepts the same session. A real revocation
 	// must instead produce the explicit event signal and terminate the stream.
+	// A fresh connection starts at the latest replay ID; seed a synthetic
+	// historical event so the terminal frame must carry a nonzero cursor.
+	cursor, err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: streamKey, Values: map[string]any{"data": `{"type":"presence.changed"}`}}).Result()
+	if err != nil || cursor == "0-0" {
+		t.Fatal("fixture replay cursor", err)
+	}
 	web, resp, reader = connect(db)
 	checkPresence(1)
 	if _, err = db.Exec(ctx, "DELETE FROM auth_sessions WHERE session_id=$1::uuid AND user_id=$2", sid, ids[0]); err != nil {
@@ -217,7 +224,7 @@ func TestRealtimeHeartbeatDatabaseOutageIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	rest, err = io.ReadAll(reader)
-	if err != nil || ctx.Err() != nil || string(rest) != "event: session-revoked\ndata: {}\n\n" {
+	if err != nil || ctx.Err() != nil || string(rest) != fmt.Sprintf("id: %s\nevent: session-revoked\ndata: {}\n\n", cursor) {
 		t.Fatal("actual revocation did not close stream with explicit signal", err)
 	}
 	resp.Body.Close()
