@@ -12,39 +12,8 @@ extension _PostDetailComments on _FeedPostDetailState {
     _update(updated);
   }
 
-  List<List<Json>> _commentThreads(List<Json> comments) {
-    int id(Json comment) => (comment['id'] as num?)?.toInt() ?? 0;
-
-    final threads = <int, List<Json>>{};
-    final rootsById = <int, int>{};
-    final ordered = [...comments]..sort((a, b) => id(a).compareTo(id(b)));
-    for (final comment in ordered) {
-      final commentId = id(comment);
-      final parentId = (comment['parentId'] as num?)?.toInt();
-      final rootId = rootsById[parentId] ?? commentId;
-      rootsById[commentId] = rootId;
-      (threads[rootId] ??= []).add(comment);
-    }
-    return threads.values.toList()..sort((left, right) {
-      final a = left.first;
-      final b = right.first;
-      if (commentSort == 'engagement') {
-        int score(List<Json> thread) =>
-            ((thread.first['likes'] as num?)?.toInt() ?? 0) +
-            ((thread.first['threadReplyCount'] as num?)?.toInt() ??
-                thread.length - 1);
-        final difference = score(right) - score(left);
-        if (difference != 0) return difference;
-      }
-      final aDate = DateTime.tryParse(a['createdAt']?.toString() ?? '');
-      final bDate = DateTime.tryParse(b['createdAt']?.toString() ?? '');
-      final byDate = aDate != null && bDate != null
-          ? aDate.compareTo(bDate)
-          : 0;
-      final order = byDate == 0 ? id(a).compareTo(id(b)) : byDate;
-      return newestFirst ? -order : order;
-    });
-  }
+  List<List<Json>> _commentThreads(List<Json> comments) =>
+      groupFeedCommentThreads(comments, sort: commentSort);
 
   Widget _commentTile(
     Json comment, {

@@ -122,4 +122,64 @@ void main() {
       expect(flattenFeedCommentBranch(root, {}, ordered), expected);
     }
   });
+
+  test('thread sorting preserves legacy grouping, date fallbacks and ties', () {
+    List<List<JsonMap>> legacy(List<JsonMap> comments, String sort) {
+      int id(JsonMap comment) => (comment['id'] as num?)?.toInt() ?? 0;
+
+      final threads = <int, List<JsonMap>>{};
+      final rootsById = <int, int>{};
+      final ordered = [...comments]..sort((a, b) => id(a).compareTo(id(b)));
+      for (final comment in ordered) {
+        final commentId = id(comment);
+        final parentId = (comment['parentId'] as num?)?.toInt();
+        final rootId = rootsById[parentId] ?? commentId;
+        rootsById[commentId] = rootId;
+        (threads[rootId] ??= []).add(comment);
+      }
+      return threads.values.toList()..sort((left, right) {
+        final a = left.first;
+        final b = right.first;
+        if (sort == 'engagement') {
+          int score(List<JsonMap> thread) =>
+              ((thread.first['likes'] as num?)?.toInt() ?? 0) +
+              ((thread.first['threadReplyCount'] as num?)?.toInt() ??
+                  thread.length - 1);
+          final difference = score(right) - score(left);
+          if (difference != 0) return difference;
+        }
+        final aDate = DateTime.tryParse(a['createdAt']?.toString() ?? '');
+        final bDate = DateTime.tryParse(b['createdAt']?.toString() ?? '');
+        final byDate = aDate != null && bDate != null
+            ? aDate.compareTo(bDate)
+            : 0;
+        final order = byDate == 0 ? id(a).compareTo(id(b)) : byDate;
+        return sort != 'oldest' ? -order : order;
+      });
+    }
+
+    final comments = <JsonMap>[
+      {'id': 1, 'createdAt': '2026-12-31T12:00:00Z', 'likes': 4},
+      {'id': 2, 'createdAt': '2026-12-31T19:00:00+07:00', 'likes': 3},
+      {'id': 3, 'createdAt': 'invalid', 'likes': 4},
+      {'id': 4, 'createdAt': '2026-12-31T12:00:01Z'},
+      {'id': 5, 'createdAt': null},
+      {'id': 6, 'parentId': 2, 'createdAt': '2026-12-31T12:00:03Z'},
+      {'id': 7, 'parentId': 6},
+      {'id': 8, 'parentId': 99, 'threadReplyCount': 8},
+      {'id': 9, 'createdAt': '2026-12-30T12:00:00Z'},
+    ];
+    for (var offset = 0; offset < comments.length; offset++) {
+      final rotated = [...comments.skip(offset), ...comments.take(offset)];
+      for (final sort in ['newest', 'oldest', 'engagement']) {
+        expect(
+          groupFeedCommentThreads(rotated, sort: sort),
+          legacy(rotated, sort),
+        );
+      }
+    }
+    for (final sort in ['newest', 'oldest', 'engagement']) {
+      expect(groupFeedCommentThreads([], sort: sort), isEmpty);
+    }
+  });
 }
