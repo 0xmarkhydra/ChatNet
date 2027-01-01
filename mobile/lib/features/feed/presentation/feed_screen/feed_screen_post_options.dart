@@ -3,7 +3,9 @@ part of '../../../../feed_screen.dart';
 /// Post options, reports and the composer pickers.
 extension _FeedPostOptions on _FeedScreenState {
   Future<void> _showPostOptions(Json post) async {
-    final mine = post['author'] == widget.api.user['username'];
+    if (!mounted) return;
+    final visit = _captureFeedVisit();
+    final mine = post['author'] == visit.api.user['username'];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     await showModalBottomSheet<void>(
@@ -34,7 +36,7 @@ extension _FeedPostOptions on _FeedScreenState {
             minTileHeight: 52,
             onTap: () {
               Navigator.pop(sheetContext);
-              _postAction(post, key);
+              if (visit.isCurrent()) _postAction(post, key);
             },
           );
         }
@@ -91,6 +93,8 @@ extension _FeedPostOptions on _FeedScreenState {
   }
 
   Future<void> _postAction(Json post, String action) async {
+    if (!mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
     final id = (post['id'] as num).toInt();
     switch (action) {
       case 'share':
@@ -108,7 +112,7 @@ extension _FeedPostOptions on _FeedScreenState {
             ),
           );
         } catch (err) {
-          _show(tr(context, 'feedx.shareFailed'));
+          if (mounted && isCurrent()) _show(tr(context, 'feedx.shareFailed'));
         }
         return;
       case 'copy':
@@ -117,13 +121,14 @@ extension _FeedPostOptions on _FeedScreenState {
           username: post['author']?.toString(),
         ).toString();
         await Clipboard.setData(ClipboardData(text: link));
-        _show(tr(context, 'feedx.linkCopied'));
+        if (mounted && isCurrent()) _show(tr(context, 'feedx.linkCopied'));
         return;
       case 'save':
         try {
           final updated = object(
-            await widget.api.request('POST', '/api/posts/$id/save'),
+            await api.request('POST', '/api/posts/$id/save'),
           );
+          if (!mounted || !isCurrent()) return;
           _applyUpdatedPost(updated);
           _show(
             updated['saved'] == true
@@ -131,7 +136,7 @@ extension _FeedPostOptions on _FeedScreenState {
                 : tr(context, 'feedx.unsaved'),
           );
         } catch (err) {
-          _show(err.toString());
+          if (isCurrent()) _show(err.toString());
         }
         return;
       case 'delete':
@@ -166,24 +171,23 @@ extension _FeedPostOptions on _FeedScreenState {
               ),
             ) ??
             false;
-        if (!yes) return;
+        if (!yes || !isCurrent()) return;
         try {
-          await widget.api.request('DELETE', '/api/posts/$id');
-          if (mounted) {
-            _rebuild(() {
-              posts.removeWhere((item) => item['id'] == id);
-              communityPosts.removeWhere((item) => item['id'] == id);
-              savedPosts.removeWhere((item) => item['id'] == id);
-            });
-          }
+          await api.request('DELETE', '/api/posts/$id');
+          if (!mounted || !isCurrent()) return;
+          _rebuild(() {
+            posts.removeWhere((item) => item['id'] == id);
+            communityPosts.removeWhere((item) => item['id'] == id);
+            savedPosts.removeWhere((item) => item['id'] == id);
+          });
           _show(
             post['repostKind'] == 'quick'
                 ? tr(context, 'feedx.repostRemoved')
                 : tr(context, 'feedx.deleted'),
           );
-          if (post['repostKind'] == 'quick') await _load();
+          if (post['repostKind'] == 'quick' && isCurrent()) await _load();
         } catch (err) {
-          _show(err.toString());
+          if (isCurrent()) _show(err.toString());
         }
         return;
       case 'report':
@@ -304,11 +308,14 @@ extension _FeedPostOptions on _FeedScreenState {
                         onPressed: busy
                             ? null
                             : () async {
+                                if (!isCurrent()) return;
                                 final result = await choosePostMapLocation(
                                   ctx,
                                   editCheckIn,
                                 );
-                                if (result != null && ctx.mounted) {
+                                if (result != null &&
+                                    ctx.mounted &&
+                                    isCurrent()) {
                                   setSheetState(() => editCheckIn = result);
                                 }
                               },
@@ -340,6 +347,7 @@ extension _FeedPostOptions on _FeedScreenState {
                       onPressed: busy
                           ? null
                           : () async {
+                              if (!ctx.mounted || !isCurrent()) return;
                               setSheetState(() {
                                 busy = true;
                                 locationDenied = false;
@@ -350,9 +358,9 @@ extension _FeedPostOptions on _FeedScreenState {
                                         requiresLocationForPublic
                                     ? await capturePublicPostLocation()
                                     : null;
-                                if (!ctx.mounted) return;
+                                if (!ctx.mounted || !isCurrent()) return;
                                 final updated = object(
-                                  await widget.api.request(
+                                  await api.request(
                                     'PATCH',
                                     '/api/posts/$id',
                                     {
@@ -369,18 +377,19 @@ extension _FeedPostOptions on _FeedScreenState {
                                     },
                                   ),
                                 );
+                                if (!mounted || !isCurrent()) return;
                                 _applyUpdatedPost(updated);
                                 if (ctx.mounted) Navigator.pop(ctx);
                                 _show(tr(context, 'feedx.updated'));
                               } on PublicPostLocationPermissionDenied {
-                                if (ctx.mounted) {
+                                if (ctx.mounted && isCurrent()) {
                                   setSheetState(() {
                                     locationDenied = true;
-                                    busy = false;
                                   });
                                 }
                               } catch (err) {
-                                _show(err.toString());
+                                if (isCurrent()) _show(err.toString());
+                              } finally {
                                 if (ctx.mounted) {
                                   setSheetState(() => busy = false);
                                 }

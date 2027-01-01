@@ -1,0 +1,174 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:soco/api.dart';
+import 'package:soco/core/theme/soco_shad_theme.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/feed_screen.dart';
+import 'package:soco/state/app_providers.dart';
+import 'package:soco/theme.dart';
+
+class _OptionsApi extends DemoApi {
+  _OptionsApi() {
+    final post = {
+      ...posts.first,
+      'id': 1,
+      'author': user['username'],
+      'content': 'Original fixture',
+      'visibility': 'private',
+      'saved': false,
+      'attachments': <Json>[],
+    };
+    posts
+      ..clear()
+      ..add(post);
+  }
+
+  int saves = 0;
+  int deletes = 0;
+  int edits = 0;
+  Completer<Json>? pendingSave;
+  Json get savedPost => {...posts.first, 'saved': true};
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method == 'POST' && path == '/api/posts/1/save') {
+      saves++;
+      return pendingSave?.future ?? Future.value(savedPost);
+    }
+    if (method == 'DELETE' && path == '/api/posts/1') {
+      deletes++;
+      return Future.value(<String, dynamic>{});
+    }
+    if (method == 'PATCH' && path == '/api/posts/1') {
+      edits++;
+      return Future.value({...posts.first, ...?body});
+    }
+    return super.request(method, path, body);
+  }
+}
+
+final options = find.byKey(const ValueKey('feed-post-options-1'));
+final sheet = find.byKey(const ValueKey('feed-post-options-sheet'));
+final dialog = find.byType(AlertDialog);
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  expect(target.hitTestable(), findsOneWidget);
+  await tester.tap(target.hitTestable());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _open(WidgetTester tester, _OptionsApi api) async {
+  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(api.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [apiProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: buildSocoTheme(),
+        builder: (_, child) => ShadTheme(
+          data: socoShadTheme,
+          child: ShadAppBuilder(child: child),
+        ),
+        home: Scaffold(
+          body: FeedScreen(api: api, query: ''),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await _tap(tester, options);
+  expect(sheet, findsOneWidget);
+}
+
+Future<void> _close(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump(const Duration(milliseconds: 300));
+  expect(tester.takeException(), isNull);
+}
+
+void main() {
+  testWidgets('current post save updates the visible option once', (
+    tester,
+  ) async {
+    final api = _OptionsApi();
+    await _open(tester, api);
+    await _tap(tester, find.text('Lưu bài viết'));
+    expect(api.saves, 1);
+    await _tap(tester, options);
+    expect(find.text('Bỏ lưu bài viết'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('old post menu cannot start a save in a different visit', (
+    tester,
+  ) async {
+    final api = _OptionsApi();
+    await _open(tester, api);
+    api.generation++;
+    await _tap(tester, find.text('Lưu bài viết'));
+    expect(api.saves, 0);
+    await _close(tester);
+  });
+
+  testWidgets('late save response cannot change the active post snapshot', (
+    tester,
+  ) async {
+    final api = _OptionsApi()..pendingSave = Completer<Json>();
+    await _open(tester, api);
+    await _tap(tester, find.text('Lưu bài viết'));
+    expect(api.saves, 1);
+    api.generation++;
+    api.pendingSave!.complete(api.savedPost);
+    await tester.pumpAndSettle();
+    await _tap(tester, options);
+    expect(find.text('Lưu bài viết'), findsOneWidget);
+    expect(find.text('Bỏ lưu bài viết'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('delete confirmation only belongs to the original visit', (
+    tester,
+  ) async {
+    final api = _OptionsApi();
+    await _open(tester, api);
+    await _tap(
+      tester,
+      find.descendant(of: sheet, matching: find.byType(ListTile)).last,
+    );
+    expect(dialog, findsOneWidget);
+    api.generation++;
+    await _tap(
+      tester,
+      find.descendant(of: dialog, matching: find.byType(FilledButton)),
+    );
+    expect(api.deletes, 0);
+    expect(find.byKey(const ValueKey('feed-post-1')), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('old edit form cannot apply its local draft to a new visit', (
+    tester,
+  ) async {
+    final api = _OptionsApi();
+    await _open(tester, api);
+    await _tap(tester, find.text('Chỉnh sửa bài viết'));
+    final field = find.widgetWithText(TextField, 'Nội dung bài viết');
+    final submit = find.widgetWithText(FilledButton, 'Lưu thay đổi');
+    await tester.enterText(field, 'Edited fixture');
+    await tester.pumpAndSettle();
+    api.generation++;
+    await _tap(tester, submit);
+    expect(api.edits, 0);
+    expect(field, findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, 'Edited fixture');
+    await _close(tester);
+  });
+}
