@@ -465,12 +465,19 @@ extension _FeedPostOptions on _FeedScreenState {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _chooseTags(StateSetter refreshSheet) async {
+  Future<void> _chooseTags(
+    BuildContext composerContext,
+    StateSetter refreshSheet,
+  ) async {
+    if (!mounted || !composerContext.mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
+    bool canUse() => isCurrent() && composerContext.mounted;
+    final failedText = tr(context, 'feedx.friendsFailed');
     try {
-      final friends = objects(await widget.api.request('GET', '/api/friends'));
-      if (!mounted) return;
+      final friends = objects(await api.request('GET', '/api/friends'));
+      if (!composerContext.mounted || !isCurrent()) return;
       await showModalBottomSheet<void>(
-        context: context,
+        context: composerContext,
         isScrollControlled: true,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, refreshTags) => SafeArea(
@@ -481,7 +488,7 @@ extension _FeedPostOptions on _FeedScreenState {
                   Padding(
                     padding: EdgeInsets.all(14),
                     child: Text(
-                      tr(context, 'feedx.tagFriends'),
+                      tr(ctx, 'feedx.tagFriends'),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -500,9 +507,10 @@ extension _FeedPostOptions on _FeedScreenState {
                           ),
                           subtitle: Text('@$username'),
                           value: taggedUsernames.contains(username),
-                          onChanged: username.isEmpty
+                          onChanged: username.isEmpty || !canUse()
                               ? null
                               : (checked) {
+                                  if (!canUse() || !ctx.mounted) return;
                                   _rebuild(() {
                                     if (checked == true) {
                                       if (!taggedUsernames.contains(username)) {
@@ -529,8 +537,8 @@ extension _FeedPostOptions on _FeedScreenState {
           ),
         ),
       );
-    } catch (error) {
-      _show(tr(context, 'feedx.friendsFailed'));
+    } catch (_) {
+      if (canUse()) _show(failedText);
     }
   }
 

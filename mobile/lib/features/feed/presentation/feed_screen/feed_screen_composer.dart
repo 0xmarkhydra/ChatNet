@@ -452,7 +452,7 @@ extension _FeedComposer on _FeedScreenState {
                             option(
                               LucideIcons.userRoundPlus,
                               tr(context, 'feedx.tag'),
-                              () => _chooseTags(refreshSheet),
+                              () => _chooseTags(sheetContext, refreshSheet),
                               active: taggedUsernames.isNotEmpty,
                             ),
                             option(
