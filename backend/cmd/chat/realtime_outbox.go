@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"math/rand/v2"
 	"time"
 
 	"chatnet/internal/redisx"
@@ -105,28 +106,71 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (bool, error) {
 	return true, tx.Commit(ctx)
 }
 
+const (
+	realtimeOutboxPollInterval  = 250 * time.Millisecond
+	realtimeOutboxMaxRetryDelay = 2 * time.Second
+)
+
+// Equal jitter bounds the wait while spreading retries across workers.
+func jitterRealtimeOutboxDelay(delay time.Duration) time.Duration {
+	lower := max(realtimeOutboxPollInterval, delay/2)
+	if lower >= delay {
+		return delay
+	}
+	return lower + time.Duration(rand.Int64N(int64(delay-lower)+1))
+}
+
+func waitRealtimeOutboxRetry(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(jitterRealtimeOutboxDelay(delay))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
 func (s *server) runRealtimeOutbox(ctx context.Context) {
-	ticker := time.NewTicker(250 * time.Millisecond)
+	ticker := time.NewTicker(realtimeOutboxPollInterval)
 	defer ticker.Stop()
+	runRealtimeOutboxLoop(ctx, s.drainRealtimeOutbox, ticker.C, waitRealtimeOutboxRetry)
+}
+
+// Back off only on failed drain attempts. The normal polling and 100-row
+// batch budget remain unchanged; failed rows are neither dropped nor reordered.
+func runRealtimeOutboxLoop(ctx context.Context, drain func(context.Context) (bool, error), ticks <-chan time.Time, wait func(context.Context, time.Duration) bool) {
+	var retryDelay time.Duration
 	for {
+		failed := false
 		for i := 0; i < 100 && ctx.Err() == nil; i++ {
 			work, cancel := context.WithTimeout(ctx, 10*time.Second)
-			drained, err := s.drainRealtimeOutbox(work)
+			drained, err := drain(work)
 			cancel()
 			if err != nil {
-				if ctx.Err() == nil {
-					log.Printf("realtime outbox: %v", err)
+				if ctx.Err() != nil {
+					return
 				}
+				retryDelay = min(max(realtimeOutboxPollInterval, retryDelay*2), realtimeOutboxMaxRetryDelay)
+				log.Printf("realtime outbox: retry within %s: %v", retryDelay, err)
+				failed = true
 				break
 			}
+			retryDelay = 0
 			if !drained {
 				break
 			}
 		}
+		if failed {
+			if !wait(ctx, retryDelay) {
+				return
+			}
+			continue
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticks:
 		}
 	}
 }
