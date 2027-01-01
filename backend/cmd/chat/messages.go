@@ -304,7 +304,9 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, visible)
 }
 
-func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (message, error) {
+// loadMessageRecord loads the viewer-scoped row without attachments or reactions.
+// Use loadMessage for the complete message returned to a client.
+func (s *server) loadMessageRecord(ctx context.Context, messageID, viewerID int64) (message, error) {
 	var m message
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
@@ -340,6 +342,14 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	}
 	if m.Deleted {
 		m.Text = ""
+	}
+	return m, nil
+}
+
+func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (message, error) {
+	m, err := s.loadMessageRecord(ctx, messageID, viewerID)
+	if err != nil {
+		return message{}, err
 	}
 	items := []message{m}
 	if err := s.attachMessageMedia(ctx, items, viewerID); err != nil {

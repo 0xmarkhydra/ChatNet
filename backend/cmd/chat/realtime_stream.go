@@ -187,7 +187,11 @@ func (s *server) renderRealtimeChecked(ctx context.Context, payload string, clai
 		}
 	}
 	if event.Message == nil && event.MessageID > 0 && (event.Type == "message" || event.Type == "message.updated") {
-		message, err := s.loadMessage(ctx, event.MessageID, claims.UserID)
+		// This preliminary row is replaced by the full projection after access checks.
+		message, err := s.loadMessageRecord(ctx, event.MessageID, claims.UserID)
+		if err == nil && message.ExpiresAt != nil && !time.Now().Before(*message.ExpiresAt) {
+			err = pgx.ErrNoRows
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", false, nil
 		}
