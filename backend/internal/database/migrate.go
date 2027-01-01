@@ -347,6 +347,9 @@ var contactEntityPagesSQL string
 //go:embed migrations/111_contact_sync.sql
 var contactSyncSQL string
 
+//go:embed migrations/112_contact_sync_batch.sql
+var contactSyncBatchSQL string
+
 //go:embed migrations/099_notification_indexes.sql
 var notificationIndexesSQL string
 
@@ -736,6 +739,9 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, contactSyncSQL); err != nil {
 		return fmt.Errorf("migration 111 contact sync: %w", err)
+	}
+	if _, err = tx.Exec(ctx, contactSyncBatchSQL); err != nil {
+		return fmt.Errorf("migration 112 contact sync batch: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
