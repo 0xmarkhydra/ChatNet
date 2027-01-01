@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeGoTestLines } from './go-test-summary.mjs';
+import { reconcileGoTestCoverage, summarizeGoTestLines } from './go-test-summary.mjs';
 
 const pkg = 'chatnet/example';
 const event = (Action, Test, Package = pkg) => ({ Action, Package, ...(Test ? { Test } : {}) });
@@ -72,4 +72,55 @@ test('interleaving packages and BOM do not change test counts', async () => {
   assert.equal(result.ok, true);
   assert.deepEqual(result.tests, { pass: 1, fail: 0, skip: 1 });
   assert.deepEqual(result.packages, { pass: 2, fail: 0, skip: 0 });
+});
+
+const coverage = (names, ...runs) => reconcileGoTestCoverage({ [pkg]: names }, runs.map(run => run.map(value => JSON.stringify(value))));
+
+test('coverage resumes timed-out inventories without counting duplicates as additional tests', async () => {
+  const result = await coverage(['TestA', 'TestB', 'TestC'],
+    [event('start'), event('run','TestA'), event('pass','TestA'), event('run','TestB'), event('fail')],
+    [event('start'), event('run','TestB'), event('pass','TestB'), event('run','TestC'), event('pass','TestC'), event('pass')]);
+  assert.deepEqual(result.outcomes, { pass: 3, fail: 0, skip: 0, incomplete: 0, notRun: 0 });
+  assert.equal(result.attempts, 4);
+  assert.equal(result.allExpectedTestsPassed, true);
+  assert.deepEqual(result.historicalFailedPackages, [pkg]);
+});
+
+test('coverage exposes unrun, failed, skipped and interrupted tests independently', async () => {
+  const result = await coverage(['TestA','TestB','TestC','TestD','TestE'],
+    [event('run','TestA'), event('pass','TestA'), event('run','TestB'), event('fail','TestB'),
+      event('run','TestC'), event('skip','TestC'), event('run','TestD')]);
+  assert.deepEqual(result.outcomes, { pass: 1, fail: 1, skip: 1, incomplete: 1, notRun: 1 });
+  assert.equal(result.complete, false);
+  assert.equal(result.allExpectedTestsPassed, false);
+});
+
+test('latest incomplete retry and latest skipped subtest never produce a complete green result', async () => {
+  const result = await coverage(['TestA','TestB'],
+    [event('run','TestA'), event('pass','TestA'), event('run','TestB'), event('pass','TestB')],
+    [event('run','TestA'), event('run','TestB'), event('run','TestB/child'), event('skip','TestB/child'), event('pass','TestB')]);
+  assert.equal(result.outcomes.incomplete, 1);
+  assert.equal(result.skippedSubtests, 1);
+  assert.equal(result.allExpectedTestsPassed, false);
+});
+
+test('coverage rejects terminal fragments and unknown tests, ignores nonselected packages', async () => {
+  const result = await coverage(['TestA'], [event('pass','TestA'), event('run','TestOther'), event('pass','TestOther'), event('run','TestX','other'), event('pass','TestX','other')]);
+  assert.equal(result.unmatchedTerminals, 1);
+  assert.deepEqual(result.unexpectedTests, [pkg+'::TestOther']);
+  assert.equal(result.outcomes.notRun, 1);
+  assert.equal(result.complete, false);
+});
+
+test('coverage distinguishes top-level passes and skipped subcases', async () => {
+  const result = await coverage(['TestA'], [event('run','TestA'), event('run','TestA/child'), event('skip','TestA/child'), event('pass','TestA')]);
+  assert.equal(result.allExpectedTopLevelPassed, true);
+  assert.equal(result.allExpectedTestsPassed, false);
+});
+
+test('coverage never treats a parent terminal with unfinished subcases as complete', async () => {
+  const result = await coverage(['TestA'], [event('run','TestA'), event('run','TestA/child'), event('pass','TestA')]);
+  assert.equal(result.incompleteSubtests, 1);
+  assert.equal(result.complete, false);
+  assert.equal(result.allExpectedTestsPassed, false);
 });

@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
@@ -97,7 +98,124 @@ export async function summarizeGoTestLines(lines) {
   return summary.result();
 }
 
+/**
+ * Reconcile the latest attempt for each inventoried top-level test across
+ * separate (possibly timed-out) runs. This is coverage, not a package/CI verdict.
+ */
+export async function reconcileGoTestCoverage(inventory, runs) {
+  const ledger = new Map();
+  const selectedPackages = new Set(Object.keys(inventory ?? {}));
+  for (const [pkg, names] of Object.entries(inventory ?? {})) {
+    if (!pkg || !Array.isArray(names)) throw new Error('invalid test inventory');
+    for (const name of names) {
+      const key = pkg + '::' + name;
+      if (typeof name !== 'string' || !name || name.includes('/') || ledger.has(key)) {
+        throw new Error('invalid or duplicate inventoried test');
+      }
+      ledger.set(key, { outcome: 'notRun', attempts: 0, skippedSubtests: 0, failedSubtests: 0, incompleteSubtests: 0 });
+    }
+  }
+  if (!ledger.size) throw new Error('empty test inventory');
+
+  const unexpectedTests = new Set();
+  const historicalFailedPackages = new Set();
+  const historicalBuildFailures = new Set();
+  let invalidLines = 0;
+  let unmatchedTerminals = 0;
+  for await (const lines of runs) {
+    const active = new Map();
+    for await (const raw of lines) {
+      const line = String(raw).replace(/^\uFEFF/, '').trim();
+      if (!line) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { invalidLines++; continue; }
+      if (!event || typeof event.Action !== 'string') { invalidLines++; continue; }
+      const { Action: action, Package: pkg, Test: test } = event;
+      if (action === 'build-fail' && selectedPackages.has(event.ImportPath ?? pkg)) {
+        historicalBuildFailures.add(event.ImportPath ?? pkg);
+      }
+      if (!selectedPackages.has(pkg)) continue;
+      if (!test) {
+        if (action === 'fail') historicalFailedPackages.add(pkg);
+        continue;
+      }
+      const parent = test.split('/', 1)[0];
+      const key = pkg + '::' + parent;
+      const entry = ledger.get(key);
+      if (!entry) {
+        if (action === 'run' || terminal.has(action)) unexpectedTests.add(key);
+        continue;
+      }
+      if (parent !== test) {
+        const subtests = active.get(key);
+        if (action === 'run') {
+          if (!subtests || subtests.has(test)) { unmatchedTerminals++; continue; }
+          subtests.add(test);
+        } else if (terminal.has(action)) {
+          if (!subtests?.delete(test)) { unmatchedTerminals++; continue; }
+          if (action === 'skip') entry.skippedSubtests++;
+          if (action === 'fail') entry.failedSubtests++;
+        }
+        continue;
+      }
+      if (action === 'run') {
+        if (active.has(key)) unmatchedTerminals++;
+        active.set(key, new Set());
+        entry.attempts++;
+        entry.outcome = 'incomplete';
+        entry.skippedSubtests = 0;
+        entry.failedSubtests = 0;
+        entry.incompleteSubtests = 0;
+      } else if (terminal.has(action)) {
+        const subtests = active.get(key);
+        if (!active.delete(key)) { unmatchedTerminals++; continue; }
+        entry.incompleteSubtests = subtests.size;
+        entry.outcome = action;
+      }
+    }
+  }
+
+  const outcomes = { pass: 0, fail: 0, skip: 0, incomplete: 0, notRun: 0 };
+  const pending = [];
+  let attempts = 0;
+  let skippedSubtests = 0;
+  let failedSubtests = 0;
+  let incompleteSubtests = 0;
+  for (const [test, entry] of ledger) {
+    outcomes[entry.outcome]++;
+    attempts += entry.attempts;
+    skippedSubtests += entry.skippedSubtests;
+    failedSubtests += entry.failedSubtests;
+    incompleteSubtests += entry.incompleteSubtests;
+    if (entry.outcome !== 'pass' || entry.skippedSubtests || entry.failedSubtests || entry.incompleteSubtests) pending.push({ test, ...entry });
+  }
+  const complete = outcomes.incomplete === 0 && outcomes.notRun === 0 && incompleteSubtests === 0 &&
+    invalidLines === 0 && unmatchedTerminals === 0 && unexpectedTests.size === 0;
+  return {
+    expected: ledger.size, outcomes, attempts, skippedSubtests, failedSubtests, incompleteSubtests,
+    complete,
+    allExpectedTopLevelPassed: complete && outcomes.pass === ledger.size,
+    allExpectedTestsPassed: complete && outcomes.pass === ledger.size && skippedSubtests === 0 && failedSubtests === 0,
+    invalidLines, unmatchedTerminals, unexpectedTests: [...unexpectedTests].sort(),
+    historicalFailedPackages: [...historicalFailedPackages].sort(), historicalBuildFailures: [...historicalBuildFailures].sort(), pending,
+  };
+}
+
+async function runCoverage(inventoryPath, paths) {
+  if (!inventoryPath || paths.length === 0) throw new Error('usage: --coverage inventory.json log.jsonl ...');
+  const inventory = JSON.parse(await readFile(inventoryPath, 'utf8'));
+  async function* runs() {
+    for (const path of paths) {
+      yield createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
+    }
+  }
+  const result = await reconcileGoTestCoverage(inventory, runs());
+  console.log(JSON.stringify(result, null, 2));
+  process.exitCode = result.allExpectedTestsPassed ? 0 : 1;
+}
+
 async function run() {
+  if (process.argv[2] === '--coverage') return runCoverage(process.argv[3], process.argv.slice(4));
   const input = process.argv[2] ? createReadStream(process.argv[2], { encoding: 'utf8' }) : process.stdin;
   const lines = createInterface({ input, crlfDelay: Infinity });
   const result = await summarizeGoTestLines(lines);
