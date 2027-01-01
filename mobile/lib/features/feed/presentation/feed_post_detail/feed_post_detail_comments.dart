@@ -3,12 +3,13 @@ part of '../../../../feed_post_detail.dart';
 /// Comment threads and comment tiles.
 extension _PostDetailComments on _FeedPostDetailState {
   Future<void> _commentAction(Json comment, String action) async {
+    if (!_draftCurrent) return;
     if (action == 'translate') {
       await _toggleCommentTranslation(comment);
       return;
     }
     final updated = await widget.onCommentAction(post, comment, action);
-    if (!mounted || updated == null) return;
+    if (!_draftCurrent || updated == null) return;
     _update(updated);
   }
 

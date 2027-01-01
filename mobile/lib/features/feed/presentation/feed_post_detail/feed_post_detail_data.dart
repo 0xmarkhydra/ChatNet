@@ -168,8 +168,11 @@ extension _PostDetailData on _FeedPostDetailState {
 
   Future<void> _toggleCommentLike(Json comment) async {
     final id = (comment['id'] as num?)?.toInt();
-    if (id == null || _pendingCommentLikes.containsKey(id)) return;
+    if (!_draftCurrent || id == null || _pendingCommentLikes.containsKey(id)) {
+      return;
+    }
     final desired = comment['liked'] != true;
+    final failedText = tr(context, 'feedx.commentLikeFailed');
     _rebuild(() => _pendingCommentLikes[id] = desired);
     try {
       final updated = object(
@@ -178,11 +181,12 @@ extension _PostDetailData on _FeedPostDetailState {
           '/api/posts/$postId/comments/$id/like',
         ),
       );
+      if (!_draftCurrent) return;
       final fresh = objects(
         updated['comments'],
       ).where((item) => item['id'] == id);
       if (fresh.isEmpty || fresh.first['liked'] != desired) {
-        throw ApiError(tr(context, 'feedx.commentLikeFailed'));
+        throw ApiError(failedText);
       }
       _update({
         ...post,
@@ -194,8 +198,8 @@ extension _PostDetailData on _FeedPostDetailState {
               item,
         ],
       });
-    } catch (error) {
-      _show(tr(context, 'feedx.commentLikeFailed'));
+    } catch (_) {
+      if (_draftCurrent) _show(failedText);
     } finally {
       if (mounted) _rebuild(() => _pendingCommentLikes.remove(id));
     }
