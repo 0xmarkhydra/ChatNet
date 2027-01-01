@@ -175,11 +175,7 @@ extension _FeedPostOptions on _FeedScreenState {
         try {
           await api.request('DELETE', '/api/posts/$id');
           if (!mounted || !isCurrent()) return;
-          _rebuild(() {
-            posts.removeWhere((item) => item['id'] == id);
-            communityPosts.removeWhere((item) => item['id'] == id);
-            savedPosts.removeWhere((item) => item['id'] == id);
-          });
+          _removePostFromSnapshots(id);
           _show(
             post['repostKind'] == 'quick'
                 ? tr(context, 'feedx.repostRemoved')

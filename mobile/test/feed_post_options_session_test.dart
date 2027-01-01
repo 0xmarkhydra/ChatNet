@@ -29,18 +29,31 @@ class _OptionsApi extends DemoApi {
 
   int saves = 0;
   int deletes = 0;
+  bool failDelete = false;
   int edits = 0;
   Completer<Json>? pendingSave;
   Json get savedPost => {...posts.first, 'saved': true};
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) {
+    final uri = Uri.parse(path);
+    if (method == 'GET' &&
+        uri.path == '/api/posts' &&
+        uri.queryParameters.containsKey('q')) {
+      return Future.value(<Json>[
+        posts.first,
+        {...posts.first, 'id': 2, 'content': 'Second fixture'},
+      ]);
+    }
     if (method == 'POST' && path == '/api/posts/1/save') {
       saves++;
       return pendingSave?.future ?? Future.value(savedPost);
     }
     if (method == 'DELETE' && path == '/api/posts/1') {
       deletes++;
+      if (failDelete) {
+        return Future.error(const ApiError('fixture delete failed'));
+      }
       return Future.value(<String, dynamic>{});
     }
     if (method == 'PATCH' && path == '/api/posts/1') {
@@ -63,7 +76,11 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _open(WidgetTester tester, _OptionsApi api) async {
+Future<void> _open(
+  WidgetTester tester,
+  _OptionsApi api, {
+  String query = '',
+}) async {
   tester.view.physicalSize = const Size(390, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -78,11 +95,12 @@ Future<void> _open(WidgetTester tester, _OptionsApi api) async {
           child: ShadAppBuilder(child: child),
         ),
         home: Scaffold(
-          body: FeedScreen(api: api, query: ''),
+          body: FeedScreen(api: api, query: query),
         ),
       ),
     ),
   );
+  if (query.isNotEmpty) await tester.pump(const Duration(milliseconds: 500));
   await tester.pumpAndSettle();
   await _tap(tester, options);
   expect(sheet, findsOneWidget);
@@ -171,4 +189,29 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'Edited fixture');
     await _close(tester);
   });
+
+  for (final fails in [false, true]) {
+    testWidgets('search removes only a server-confirmed deleted row ($fails)', (
+      tester,
+    ) async {
+      final api = _OptionsApi()..failDelete = fails;
+      await _open(tester, api, query: 'fixture');
+      final first = find.byKey(const ValueKey('feed-row-1'));
+      final second = find.byKey(const ValueKey('feed-row-2'));
+      expect(first, findsOneWidget);
+      expect(second, findsOneWidget);
+      await _tap(
+        tester,
+        find.descendant(of: sheet, matching: find.byType(ListTile)).last,
+      );
+      await _tap(
+        tester,
+        find.descendant(of: dialog, matching: find.byType(FilledButton)),
+      );
+      expect(api.deletes, 1);
+      expect(first, fails ? findsOneWidget : findsNothing);
+      expect(second, findsOneWidget);
+      await _close(tester);
+    });
+  }
 }

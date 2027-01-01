@@ -43,6 +43,15 @@ extension _FeedActions on _FeedScreenState {
     });
   }
 
+  void _removePostFromSnapshots(int id) {
+    if (!mounted) return;
+    _rebuild(() {
+      for (final rows in [posts, communityPosts, _searchResults, savedPosts]) {
+        rows.removeWhere((row) => row['id'] == id);
+      }
+    });
+  }
+
   Future<Json?> _pickAndUpload(
     String scope, {
     bool multiple = false,
