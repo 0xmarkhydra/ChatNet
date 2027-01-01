@@ -101,6 +101,58 @@ describe('SSE reconnect backfill signal', () => {
       expect(TestEventSource.instances[2].url).toContain('after=124-0')
     } finally { await app.close(); vi.useRealTimers() }
   })
+  it('ignores a resync that finishes during the reconnect delay', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    let finish!: () => void
+    vi.mocked(app.opts.reconcileConversationMemberships).mockReturnValueOnce(
+      new Promise<void>(resolve => { finish = resolve }),
+    )
+    try {
+      await act(async () => app.transport.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      await act(async () => app.transport.onerror?.())
+      await act(async () => finish())
+      await act(async () => vi.advanceTimersByTimeAsync(2000))
+      expect(TestEventSource.instances[1].url).toContain('after=0-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
+
+  it.each(['resolve', 'reject'] as const)('ignores a superseded resync that completes with %s', async (outcome) => {
+    vi.useFakeTimers()
+    const app = await setup()
+    let completeOld!: () => void
+    let finishCurrent!: () => void
+    vi.mocked(app.opts.reconcileConversationMemberships)
+      .mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+        completeOld = outcome === 'resolve' ? resolve : () => reject(new Error('old refresh failed'))
+      }))
+      .mockReturnValueOnce(new Promise<void>(resolve => { finishCurrent = resolve }))
+    try {
+      await act(async () => app.transport.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      await act(async () => app.transport.replay('id: 125-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      await act(async () => completeOld())
+      expect(app.transport.closed).toBe(false)
+      await act(async () => app.transport.replay('id: 126-0\nevent: update\ndata: {"type":"conversation.typing"}\n\n'))
+      await act(async () => app.transport.onerror?.())
+      await act(async () => finishCurrent())
+      await act(async () => vi.advanceTimersByTimeAsync(2000))
+      expect(TestEventSource.instances[1].url).toContain('after=0-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
+
+  it('ignores resync frames from a closed connection before reconnect', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    try {
+      await act(async () => app.transport.onerror?.())
+      const refreshCount = vi.mocked(app.opts.refreshConversations).mock.calls.length
+      await act(async () => app.transport.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      expect(app.opts.refreshConversations).toHaveBeenCalledTimes(refreshCount)
+      await act(async () => vi.advanceTimersByTimeAsync(2000))
+      expect(TestEventSource.instances[1].url).toContain('after=0-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
+
   it('does not refetch history on initial open but signals on actual reopen', async () => {
     const app = await setup()
     try {

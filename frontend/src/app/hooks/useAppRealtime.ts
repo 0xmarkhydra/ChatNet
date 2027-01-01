@@ -437,6 +437,7 @@ export function useAppRealtime({
     let reconnectTimer: number | undefined
     let lastAppliedId: string | undefined
     let resyncing = false
+    let resyncGeneration = 0
     const queued: MessageEvent[] = []
     const remember = (event: MessageEvent) => {
       if (/^\d+-\d+$/.test(event.lastEventId || '')) lastAppliedId = event.lastEventId
@@ -510,7 +511,10 @@ export function useAppRealtime({
         if (source === events && reconnectTimer === undefined) applyUpdate(event as MessageEvent)
       })
       events.addEventListener('resync', (event) => {
-        if (!isCurrent() || source !== events) return
+        if (!isCurrent() || source !== events || reconnectTimer !== undefined) return
+        const generation = ++resyncGeneration
+        const isCurrentResync = () =>
+          isCurrent() && source === events && reconnectTimer === undefined && generation === resyncGeneration
         resyncing = true
         queued.length = 0
         window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId } }))
@@ -519,12 +523,12 @@ export function useAppRealtime({
           handlers.current.refreshPosts(), handlers.current.refreshStories(),
           handlers.current.reconcileConversationMemberships(),
         ]).then(() => {
-          if (!isCurrent() || source !== events) return
+          if (!isCurrentResync()) return
           remember(event as MessageEvent)
           resyncing = false
           for (const update of queued.splice(0)) applyUpdate(update)
         }).catch(() => {
-          if (!isCurrent() || source !== events) return
+          if (!isCurrentResync()) return
           resyncing = false
           queued.length = 0
           lastAppliedId = '0-0'
