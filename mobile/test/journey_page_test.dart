@@ -256,6 +256,60 @@ void main() {
     expect(rows.map((stage) => stage['id']), ['today', 'later']);
   });
 
+  testWidgets('check-in count and album list share the refreshed snapshot', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Json post(int id, String place) => {
+      'id': id,
+      'content': '📍 $place [map:15.88,108.33]',
+      'createdAt': '2026-12-01',
+      'attachments': [
+        {'kind': 'video', 'url': 'https://example.org/$id'},
+      ],
+    };
+    final api = _JourneyApi()
+      ..posts = [
+        post(12, 'Hội An'),
+        {...post(13, 'Repost'), 'repostKind': 'repost'},
+        {'id': 14, 'content': 'GPS only', 'latitude': 15},
+      ];
+    await tester.pumpWidget(MaterialApp(home: TravelScreen(api: api)));
+    await tester.pumpAndSettle();
+    final count = find.byKey(const ValueKey('journey-stat-Checkins'));
+    expect(
+      find.descendant(of: count, matching: find.text('1')),
+      findsOneWidget,
+    );
+    JourneyMemoryRail rail() =>
+        tester.widget<JourneyMemoryRail>(find.byType(JourneyMemoryRail));
+    expect(rail().albums.map((a) => a.key), ['post:12']);
+
+    api.posts = [post(21, 'Đà Nẵng'), post(22, 'Hà Nội')];
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: count, matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(rail().albums.map((a) => a.key), ['post:21', 'post:22']);
+
+    final requests = api.requests.length;
+    final tab = find.byKey(const ValueKey('journey-tab-4'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('post:21')), findsOneWidget);
+    expect(find.byKey(const ValueKey('post:22')), findsOneWidget);
+    expect(find.byKey(const ValueKey('post:12')), findsNothing);
+    expect(api.requests, hasLength(requests));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('returning travelers see albums without an active trip', (
     tester,
   ) async {
@@ -361,6 +415,7 @@ class _JourneyApi extends Fake implements Api {
   });
   final bool trip, memories, legacyTrips;
   final requests = <String>[];
+  List<Json> posts = [];
 
   @override
   int get generation => 1;
@@ -378,7 +433,7 @@ class _JourneyApi extends Fake implements Api {
         if (trip) 'currentTrip': {'id': 'active', 'title': 'Hạ Long'},
       };
     }
-    if (path.contains('/api/posts?')) return <Json>[];
+    if (path.contains('/api/posts?')) return posts;
     if (path.endsWith('/me/memories')) {
       return {
         'items': [

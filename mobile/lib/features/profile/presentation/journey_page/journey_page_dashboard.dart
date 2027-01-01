@@ -227,7 +227,7 @@ extension _JourneyDashboard on _JourneyPageState {
   Widget dashboard(BuildContext context) {
     final p = data.passport;
     final places = data.places;
-    final media = data.media;
+    final media = data.mediaFor(places);
     final trips = data.rows('trips');
     final badges = (p['badges'] as List?) ?? [];
     final badgeLevels = TravelBadgeLevel.parse(p['badgeLevels']);

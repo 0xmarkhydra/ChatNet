@@ -160,7 +160,8 @@ extension _JourneyOverview on _JourneyPageState {
     final current = data.passport['currentTrip'];
     final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
     final next = upcomingJourneyStages(data.stages, today).firstOrNull;
-    final albums = journeyAlbums(data.media).take(8).toList();
+    final places = data.places;
+    final albums = journeyAlbums(data.mediaFor(places)).take(8).toList();
     final passportReady = data.pages.containsKey('passport');
     final p = data.passport;
     final upcoming =
@@ -267,7 +268,7 @@ extension _JourneyOverview on _JourneyPageState {
                           : '${p['provincesVisited'] ?? 0}/${p['provincesTotal']}',
                     ),
                     ('Countries', '${p['countriesCount'] ?? 0}'),
-                    ('Checkins', '${data.places.length}'),
+                    ('Checkins', '${places.length}'),
                   ].indexed) ...[
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(

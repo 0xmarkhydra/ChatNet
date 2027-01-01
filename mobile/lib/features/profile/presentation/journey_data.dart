@@ -105,7 +105,7 @@ class JourneyData {
   Json get passport => pages['passport'] ?? {};
   List<Json> rows(String key) => objects(pages[key]?[key]);
   List<Json> get places => checkIns(rows('posts'));
-  List<Json> get media => memories(places, rows('items'));
+  List<Json> mediaFor(List<Json> places) => memories(places, rows('items'));
   String? stagesTrip;
   List<Json> stages = const [];
 
