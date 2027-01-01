@@ -110,6 +110,38 @@
       "revisions": { "users:friends": 3, "users:recent": 1 }
     },
     {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "users": { "3": { "id": 3, "version": 2 } } },
+        "changes": { "users:unloaded": { "append": [3] } },
+        "meta": { "revisions": { "users:unloaded": 7 } }
+      },
+      "rows": { "3": 2 },
+      "lists": { "users:unloaded": null },
+      "revisions": { "users:unloaded": null }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:unloaded": [1, 3] },
+        "meta": { "revisions": { "users:unloaded": 6 } }
+      },
+      "lists": { "users:unloaded": [1, 3] },
+      "revisions": { "users:unloaded": 6 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:unloaded": { "append": [4] } },
+        "meta": { "revisions": { "users:unloaded": 7 } }
+      },
+      "lists": { "users:unloaded": [1, 3, 4] },
+      "revisions": { "users:unloaded": 7 }
+    },
+    {
       "action": "error",
       "payload": { "error": "invalid cursor", "code": "INVALID_CURSOR", "requestId": "fixture-request" }
     },

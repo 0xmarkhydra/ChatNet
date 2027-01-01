@@ -107,9 +107,11 @@ class EntityStore {
       } else if (_record(
             data['has'] ?? <String, dynamic>{},
           ).containsKey(item.key) ||
-          _record(
-            data['changes'] ?? <String, dynamic>{},
-          ).containsKey(item.key)) {
+          (_record(
+                data['changes'] ?? <String, dynamic>{},
+              ).containsKey(item.key) &&
+              lists.containsKey(item.key))) {
+        // An unknown list cannot apply a delta or advance its revision.
         revisions[item.key] = value;
       }
     }

@@ -89,7 +89,9 @@ export class EntityStore {
     for (const [key, revision] of Object.entries(incomingRevisions)) {
       check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0)
       if (revision < (revisions.get(key) ?? 0)) stale.add(key)
-      else if (key in record(data.has ?? {}) || key in record(data.changes ?? {})) revisions.set(key, revision)
+      // An unknown list cannot apply a delta. Its revision must remain unknown.
+      else if (key in record(data.has ?? {}) ||
+               (key in record(data.changes ?? {}) && lists.has(key))) revisions.set(key, revision)
     }
     const section = (key: string) => Object.entries(record(key in data ? data[key] : {}))
     for (const [kind, group] of section('object')) {
