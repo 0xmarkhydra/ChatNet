@@ -199,4 +199,38 @@ void main() {
       expect(replaceFeedRows(nullRows, update), [update, update, nullRows[2]]);
     },
   );
+
+  test('removals affect only overlapping reads and retain unrelated rows', () {
+    final reconciliation = FeedReadReconciliation();
+    final first = reconciliation.begin();
+    final second = reconciliation.begin();
+    expect(first.hasRemovals, isFalse);
+    reconciliation.removed(7);
+    reconciliation.removed(7);
+    final raw = <JsonMap>[
+      {'id': 8},
+      {'id': 7},
+      {'id': 6},
+      {'id': 7},
+    ];
+    expect(
+      uniqueFeedPageRows(raw, acceptsId: first.accepts).map((row) => row['id']),
+      [8, 6],
+    );
+    expect(raw.last['id'], 7); // Raw cursor is not changed by projection.
+    expect(second.accepts(7), isFalse);
+    reconciliation.end(first);
+    final next = reconciliation.begin();
+    expect(next.accepts(7), isTrue);
+    reconciliation.removed(8);
+    expect(first.accepts(8), isTrue);
+    expect(second.accepts(8), isFalse);
+    expect(next.accepts(8), isFalse);
+    expect(next.accepts(7), isTrue);
+    reconciliation.end(second);
+    reconciliation.end(next);
+    final fresh = reconciliation.begin();
+    expect(fresh.hasRemovals, isFalse);
+    reconciliation.end(fresh);
+  });
 }

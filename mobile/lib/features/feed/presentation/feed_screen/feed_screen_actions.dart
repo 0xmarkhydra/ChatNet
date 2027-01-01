@@ -34,6 +34,7 @@ extension _FeedActions on _FeedScreenState {
 
   void _removePostFromSnapshots(int id) {
     if (!mounted) return;
+    _feedReadReconciliation.removed(id);
     _rebuild(() {
       for (final rows in [posts, communityPosts, _searchResults, savedPosts]) {
         rows.removeWhere((row) => row['id'] == id);

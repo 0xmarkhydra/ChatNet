@@ -176,6 +176,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool posting = false;
   bool uploading = false;
   final _pendingReactions = <int>{};
+  final _feedReadReconciliation = FeedReadReconciliation();
 
   /// When the user last turned a post's heart on, by post id.
   final _likeBursts = <int, DateTime>{};

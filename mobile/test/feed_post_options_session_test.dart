@@ -30,6 +30,9 @@ class _OptionsApi extends DemoApi {
   int saves = 0;
   int deletes = 0;
   bool failDelete = false;
+  bool pagedSearch = false;
+  final searchAnchors = <String?>[];
+  final pendingSearchPage = Completer<List<Json>>();
   int edits = 0;
   Completer<Json>? pendingSave;
   Json get savedPost => {...posts.first, 'saved': true};
@@ -40,6 +43,20 @@ class _OptionsApi extends DemoApi {
     if (method == 'GET' &&
         uri.path == '/api/posts' &&
         uri.queryParameters.containsKey('q')) {
+      if (pagedSearch) {
+        final before = uri.queryParameters['before'];
+        searchAnchors.add(before);
+        if (before == '7') return pendingSearchPage.future;
+        if (before == '3') {
+          return Future.value(<Json>[
+            {...posts.first, 'id': 2},
+          ]);
+        }
+        return Future.value(<Json>[
+          posts.first,
+          for (final id in [10, 9, 8, 7]) {...posts.first, 'id': id},
+        ]);
+      }
       return Future.value(<Json>[
         posts.first,
         {...posts.first, 'id': 2, 'content': 'Second fixture'},
@@ -80,8 +97,9 @@ Future<void> _open(
   WidgetTester tester,
   _OptionsApi api, {
   String query = '',
+  double height = 1600,
 }) async {
-  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.physicalSize = Size(390, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   addTearDown(api.dispose);
@@ -214,4 +232,38 @@ void main() {
       await _close(tester);
     });
   }
+
+  testWidgets('pending search page cannot resurrect a confirmed removed row', (
+    tester,
+  ) async {
+    final api = _OptionsApi()..pagedSearch = true;
+    await _open(tester, api, query: 'fixture', height: 5500);
+    Navigator.of(tester.element(sheet)).pop();
+    await tester.pumpAndSettle();
+    final more = find.widgetWithText(OutlinedButton, 'Tải thêm bài viết');
+    await _tap(tester, more);
+    expect(api.searchAnchors, [null, '7']);
+    await _tap(tester, options);
+    await _tap(
+      tester,
+      find.descendant(of: sheet, matching: find.byType(ListTile)).last,
+    );
+    await _tap(
+      tester,
+      find.descendant(of: dialog, matching: find.byType(FilledButton)),
+    );
+    expect(api.deletes, 1);
+    expect(find.byKey(const ValueKey('feed-row-1')), findsNothing);
+    api.pendingSearchPage.complete([
+      api.posts.first,
+      for (final id in [6, 5, 4, 3]) {...api.posts.first, 'id': id},
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-row-1')), findsNothing);
+    expect(find.byKey(const ValueKey('feed-row-6')), findsOneWidget);
+    await _tap(tester, more);
+    expect(api.searchAnchors, [null, '7', '3']);
+    expect(find.byKey(const ValueKey('feed-row-2')), findsOneWidget);
+    await _close(tester);
+  });
 }

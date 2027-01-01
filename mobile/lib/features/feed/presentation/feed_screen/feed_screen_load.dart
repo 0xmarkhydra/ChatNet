@@ -180,6 +180,7 @@ extension _FeedLoad on _FeedScreenState {
       _timelineRefreshing = true;
       _timelinePageLoading = false;
     });
+    final read = _feedReadReconciliation.begin();
     try {
       // Translation controls also need preferences after a failed load.
       if (ref.read(preferencesProvider).hasError) {
@@ -235,7 +236,12 @@ extension _FeedLoad on _FeedScreenState {
       if (!current()) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
-        posts = uniqueFeedPageRows(timeline, acceptsId: _validTimelineId);
+        posts = uniqueFeedPageRows(
+          timeline,
+          acceptsId: read.hasRemovals
+              ? (id) => _validTimelineId(id) && read.accepts(id)
+              : _validTimelineId,
+        );
         _rankedHome = ranked;
         _rankedHomeCursor = _rankedHome ? nextCursor : null;
         _followingBefore = following ? _followingCursor(timeline) : null;
@@ -273,6 +279,7 @@ extension _FeedLoad on _FeedScreenState {
         }
       }
     } finally {
+      _feedReadReconciliation.end(read);
       if (current()) {
         _rebuild(() => _timelineRefreshing = false);
       }
@@ -366,6 +373,7 @@ extension _FeedLoad on _FeedScreenState {
         _communityPostsBefore = null;
       }
     });
+    final read = _feedReadReconciliation.begin();
     try {
       final result = objects(
         await visit.api.request(
@@ -378,6 +386,7 @@ extension _FeedLoad on _FeedScreenState {
         final fresh = uniqueFeedPageRows(
           result,
           existing: append ? communityPosts : const [],
+          acceptsId: read.hasRemovals ? read.accepts : null,
         );
         // Page by the raw server cursor, even when every row was already seen.
         final next = result.lastOrNull?['id'];
@@ -396,6 +405,7 @@ extension _FeedLoad on _FeedScreenState {
         });
       }
     } finally {
+      _feedReadReconciliation.end(read);
       if (mounted && revision == communityRevision) {
         _rebuild(() {
           communityPostsBusy = false;
@@ -564,32 +574,43 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _loadSaved({bool append = false}) async {
-    if (_savedPageLoading) return;
+    if (!mounted || _savedPageLoading) return;
+    final visit = _captureFeedVisit();
     if (!append) _autoPageBlocked = false;
     _rebuild(() => _savedPageLoading = true);
+    final read = _feedReadReconciliation.begin();
     try {
       final before = append && savedPosts.isNotEmpty
           ? '&before=${savedPosts.last['id']}'
           : '';
-      final response = await widget.api.request(
+      final response = await visit.api.request(
         'GET',
         '/api/posts?scope=saved&limit=15$before',
       );
       final result = objects(response);
-      if (!mounted) return;
+      if (!visit.isCurrent()) return;
       final fresh = uniqueFeedPageRows(
         result,
         existing: append ? savedPosts : const [],
+        acceptsId: read.hasRemovals ? read.accepts : null,
       );
       _rebuild(() {
         savedPosts = append ? [...savedPosts, ...fresh] : fresh;
         moreSaved = result.length == 15 && fresh.isNotEmpty;
       });
     } catch (err) {
-      _autoPageBlocked = true;
-      _show(err.toString());
+      if (visit.isCurrent()) {
+        _autoPageBlocked = true;
+        _show(err.toString());
+      }
     } finally {
-      if (mounted) _rebuild(() => _savedPageLoading = false);
+      _feedReadReconciliation.end(read);
+      if (mounted) {
+        _rebuild(() {
+          _savedPageLoading = false;
+          if (!visit.isCurrent()) moreSaved = false;
+        });
+      }
     }
   }
 
@@ -628,6 +649,7 @@ extension _FeedLoad on _FeedScreenState {
       _searchError = '';
       _searchRetryAppend = false;
     });
+    final read = _feedReadReconciliation.begin();
     try {
       final items = objects(
         await visit.api.request(
@@ -639,6 +661,7 @@ extension _FeedLoad on _FeedScreenState {
       final fresh = uniqueFeedPageRows(
         items,
         existing: append ? _searchResults : const [],
+        acceptsId: read.hasRemovals ? read.accepts : null,
       );
       // The legacy search endpoint pages by descending server IDs, not visible rows.
       final next = items.lastOrNull?['id'];
@@ -657,6 +680,7 @@ extension _FeedLoad on _FeedScreenState {
         });
       }
     } finally {
+      _feedReadReconciliation.end(read);
       if (mounted && revision == _searchRevision) {
         _rebuild(() {
           _searching = false;
@@ -701,6 +725,7 @@ extension _FeedLoad on _FeedScreenState {
     bool current() => visit.isCurrent() && revision == _feedRevision;
     final scope = following ? '&scope=following' : '';
     _rebuild(() => _timelinePageLoading = true);
+    final read = _feedReadReconciliation.begin();
     try {
       final List<Json> items;
       String? nextRanked;
@@ -722,7 +747,9 @@ extension _FeedLoad on _FeedScreenState {
       final fresh = uniqueFeedPageRows(
         items,
         existing: posts,
-        acceptsId: _validTimelineId,
+        acceptsId: read.hasRemovals
+            ? (id) => _validTimelineId(id) && read.accepts(id)
+            : _validTimelineId,
       );
       _rebuild(() {
         posts = [...posts, ...fresh];
@@ -744,6 +771,7 @@ extension _FeedLoad on _FeedScreenState {
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
+      _feedReadReconciliation.end(read);
       if (current()) {
         _rebuild(() => _timelinePageLoading = false);
       }

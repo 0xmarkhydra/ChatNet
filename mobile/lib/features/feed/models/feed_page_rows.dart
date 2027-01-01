@@ -32,3 +32,34 @@ List<JsonMap> replaceFeedRows(List<JsonMap> rows, JsonMap updated) {
   }
   return result ?? rows;
 }
+
+/// Track server-confirmed removals for reads that were already in flight.
+/// New reads remain authoritative; completed reads retain no shared history.
+class FeedReadReconciliation {
+  final _active = <FeedReadWindow>{};
+
+  FeedReadWindow begin() {
+    final window = FeedReadWindow._();
+    _active.add(window);
+    return window;
+  }
+
+  void removed(Object? id) {
+    for (final window in _active) {
+      (window._removed ??= <Object?>{}).add(id);
+    }
+  }
+
+  void end(FeedReadWindow window) {
+    _active.remove(window);
+  }
+}
+
+class FeedReadWindow {
+  FeedReadWindow._();
+
+  Set<Object?>? _removed;
+
+  bool get hasRemovals => _removed != null;
+  bool accepts(Object? id) => !(_removed?.contains(id) ?? false);
+}
