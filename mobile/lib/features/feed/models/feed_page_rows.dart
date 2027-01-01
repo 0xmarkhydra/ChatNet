@@ -19,3 +19,16 @@ List<JsonMap> uniqueFeedPageRows(
       if (acceptsId(row['id']) && seen.add(row['id'])) row,
   ];
 }
+
+/// Keep the accepted snapshot when it does not contain the updated ID.
+/// Copy once on the first match, then replace all matching entries in order.
+List<JsonMap> replaceFeedRows(List<JsonMap> rows, JsonMap updated) {
+  final id = updated['id'];
+  List<JsonMap>? result;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i]['id'] != id) continue;
+    result ??= List<JsonMap>.of(rows);
+    result[i] = updated;
+  }
+  return result ?? rows;
+}

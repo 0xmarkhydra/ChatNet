@@ -18,25 +18,14 @@ extension _FeedActions on _FeedScreenState {
     if (!mounted) return;
     final id = updated['id'];
     _rebuild(() {
-      posts = [
-        for (final p in posts)
-          if (p['id'] == id) updated else p,
-      ];
-      communityPosts = [
-        for (final p in communityPosts)
-          if (p['id'] == id) updated else p,
-      ];
-      _searchResults = [
-        for (final p in _searchResults)
-          if (p['id'] == id) updated else p,
-      ];
+      posts = replaceFeedRows(posts, updated);
+      communityPosts = replaceFeedRows(communityPosts, updated);
+      _searchResults = replaceFeedRows(_searchResults, updated);
       if (updated['saved'] == true) {
-        savedPosts = savedPosts.any((p) => p['id'] == id)
-            ? [
-                for (final p in savedPosts)
-                  if (p['id'] == id) updated else p,
-              ]
-            : [updated, ...savedPosts];
+        final replacement = replaceFeedRows(savedPosts, updated);
+        savedPosts = identical(replacement, savedPosts)
+            ? [updated, ...savedPosts]
+            : replacement;
       } else {
         savedPosts.removeWhere((p) => p['id'] == id);
       }

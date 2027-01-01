@@ -129,4 +129,74 @@ void main() {
     expect(actual.length, 5000);
     expect(identical(actual.first, page[5001]), isTrue);
   });
+
+  test('replacement skips copying snapshots with no matching ID', () {
+    final rows = <JsonMap>[
+      {'id': 1},
+      {'id': 2},
+    ];
+    expect(identical(replaceFeedRows(rows, {'id': 3}), rows), isTrue);
+    final empty = <JsonMap>[];
+    expect(identical(replaceFeedRows(empty, {'id': 9}), empty), isTrue);
+  });
+
+  test(
+    'replacement preserves raw ID equality and all matching occurrences',
+    () {
+      final rows = <JsonMap>[
+        {'id': 7, 'content': 'a'},
+        {'id': '7', 'content': 'b'},
+        {'id': 7.0, 'content': 'c'},
+        {'id': 9},
+      ];
+      final updated = <String, dynamic>{'id': 7, 'content': 'new'};
+      final result = replaceFeedRows(rows, updated);
+      expect(identical(result, rows), isFalse);
+      expect(identical(result[0], updated), isTrue);
+      expect(identical(result[2], updated), isTrue);
+      expect(identical(result[1], rows[1]), isTrue);
+      expect(identical(result[3], rows[3]), isTrue);
+      expect(rows[0]['content'], 'a');
+      result.removeAt(0);
+      expect(rows, hasLength(4));
+    },
+  );
+
+  test(
+    'matched row still yields independent list even if the object is identical',
+    () {
+      final row = <String, dynamic>{'id': 1};
+      final rows = <JsonMap>[row];
+      final replaced = replaceFeedRows(rows, row);
+      expect(identical(replaced, rows), isFalse);
+      expect(identical(replaced.single, row), isTrue);
+    },
+  );
+
+  test(
+    'replacement matches legacy projection on large and duplicate snapshots',
+    () {
+      final rows = <JsonMap>[
+        for (var i = 0; i < 10000; i++) {'id': i % 5000, 'row': i},
+      ];
+      for (final id in [0, 1000, 4999, 5000, -1]) {
+        final updated = <String, dynamic>{'id': id, 'saved': true};
+        final expected = <JsonMap>[
+          for (final row in rows)
+            if (row['id'] == id) updated else row,
+        ];
+        final actual = replaceFeedRows(rows, updated);
+        for (var i = 0; i < rows.length; i++) {
+          expect(identical(actual[i], expected[i]), isTrue);
+        }
+      }
+      final nullRows = <JsonMap>[
+        {},
+        {'id': null},
+        {'id': 0},
+      ];
+      final update = <String, dynamic>{'content': 'new'};
+      expect(replaceFeedRows(nullRows, update), [update, update, nullRows[2]]);
+    },
+  );
 }
