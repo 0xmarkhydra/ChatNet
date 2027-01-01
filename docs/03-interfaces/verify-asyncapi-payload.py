@@ -41,6 +41,23 @@ def main() -> int:
                 ("login signal", "ChatUpdate", {"type": kind, "newDevice": True}, True),
                 ("missing newDevice", "ChatUpdate", {"type": kind}, False),
             ])
+        elif kind == "contacts.changed":
+            envelope = {"schema": "chatnet.entities.v1", "has": {"friendConnections:friends": []}}
+            cases.extend([
+                ("Contacts change with revision and envelope", "ChatUpdate", {"type": kind, "revision": 7, "entities": envelope}, True),
+                ("Contacts change missing revision", "ChatUpdate", {"type": kind, "entities": envelope}, False),
+                ("Contacts change missing envelope", "ChatUpdate", {"type": kind, "revision": 7}, False),
+                ("Contacts change non-object envelope", "ChatUpdate", {"type": kind, "revision": 7, "entities": []}, False),
+                ("Contacts change negative revision", "ChatUpdate", {"type": kind, "revision": -1, "entities": envelope}, False),
+            ])
+        elif kind == "contacts.resync":
+            cases.extend([
+                ("Contacts resync with revision", "ChatUpdate", {"type": kind, "revision": 7}, True),
+                ("Contacts resync from zero", "ChatUpdate", {"type": kind, "revision": 0}, True),
+                ("Contacts resync missing revision", "ChatUpdate", {"type": kind}, False),
+                ("Contacts resync negative revision", "ChatUpdate", {"type": kind, "revision": -1}, False),
+                ("Contacts resync non-integer revision", "ChatUpdate", {"type": kind, "revision": "7"}, False),
+            ])
         elif kind != "presence.changed":
             cases.extend([
                 (f"{kind} accepts an integer conversation ID", "ChatUpdate", {"type": kind, "conversationId": 7}, True),
