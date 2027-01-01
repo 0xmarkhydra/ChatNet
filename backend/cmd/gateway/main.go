@@ -38,29 +38,11 @@ func run() error {
 
 	healthClient := &http.Client{Timeout: 1200 * time.Millisecond}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		components := map[string]bool{
-			"auth":      healthy(healthClient, authURL+"/health"),
-			"chat":      healthy(healthClient, chatURL+"/health"),
-			"feed":      healthy(healthClient, feedURL+"/health"),
-			"translate": healthy(healthClient, translateURL+"/health"),
-			"call":      healthy(healthClient, callURL+"/health"),
-		}
-		status := "ok"
-		code := http.StatusOK
-		for _, ok := range components {
-			if !ok {
-				status = "degraded"
-				code = http.StatusServiceUnavailable
-				break
-			}
-		}
-		writeJSON(w, code, map[string]any{
-			"status":     status,
-			"service":    "backend",
-			"components": components,
-		})
-	})
+	mux.HandleFunc("GET /api/health", upstreamHealth(healthClient, map[string]string{
+		"auth": authURL + "/health", "chat": chatURL + "/health",
+		"feed": feedURL + "/health", "translate": translateURL + "/health",
+		"call": callURL + "/health",
+	}))
 	mux.HandleFunc("GET /ready", upstreamReadiness(healthClient, []string{authURL, chatURL, feedURL, translateURL, callURL}))
 	mux.Handle("GET /__chatnet_copy_image", mediax.ClipboardImageHandler(nil))
 	mux.Handle("/api/auth/", authProxy)
@@ -152,8 +134,41 @@ func upstreamReadiness(client *http.Client, upstreams []string) http.HandlerFunc
 	}
 }
 
-func healthy(client *http.Client, endpoint string) bool {
-	resp, err := client.Get(endpoint)
+func upstreamHealth(client *http.Client, endpoints map[string]string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		type result struct {
+			name string
+			ok   bool
+		}
+		// There are five configured upstreams. Start each probe once and collect
+		// all outcomes, so independently slow components do not extend one another.
+		results := make(chan result, len(endpoints))
+		for name, endpoint := range endpoints {
+			go func() {
+				results <- result{name: name, ok: healthy(r.Context(), client, endpoint)}
+			}()
+		}
+		components := make(map[string]bool, len(endpoints))
+		status, code := "ok", http.StatusOK
+		for range endpoints {
+			outcome := <-results
+			components[outcome.name] = outcome.ok
+			if !outcome.ok {
+				status, code = "degraded", http.StatusServiceUnavailable
+			}
+		}
+		writeJSON(w, code, map[string]any{
+			"status": status, "service": "backend", "components": components,
+		})
+	}
+}
+
+func healthy(ctx context.Context, client *http.Client, endpoint string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}

@@ -104,13 +104,13 @@ func TestGatewayHealthyContract(t *testing.T) {
 			c := &http.Client{Transport: readinessTransport(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: code, Header: make(http.Header), Body: observedBody{strings.NewReader("ok"), &closed}}, nil
 			})}
-			if got := healthy(c, "http://fixture.invalid/health"); got != (code >= 200 && code < 300) || closed != 1 {
+			if got := healthy(context.Background(), c, "http://fixture.invalid/health"); got != (code >= 200 && code < 300) || closed != 1 {
 				t.Fatalf("code=%d healthy=%v closed=%d", code, got, closed)
 			}
 		})
 	}
 	c := &http.Client{Transport: readinessTransport(func(*http.Request) (*http.Response, error) { return nil, errors.New("fixture transport failure") })}
-	if healthy(c, "http://fixture.invalid/health") {
+	if healthy(context.Background(), c, "http://fixture.invalid/health") {
 		t.Fatal("network failure marked healthy")
 	}
 }
