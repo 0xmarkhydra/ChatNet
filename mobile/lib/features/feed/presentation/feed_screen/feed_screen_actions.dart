@@ -477,6 +477,8 @@ extension _FeedActions on _FeedScreenState {
   }
 
   void _showStory(Json story) {
+    if (!mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
     final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
     final snapshot = _storyGroups(seen).expand((group) => group).toList();
     final index = snapshot.indexWhere((item) => item['id'] == story['id']);
@@ -485,27 +487,27 @@ extension _FeedActions on _FeedScreenState {
       context: context,
       barrierColor: Colors.black,
       builder: (_) => FeedStoryViewer(
-        api: widget.api,
+        api: api,
         stories: snapshot,
         initialIndex: index,
         onSeen: (id) {
-          if (mounted) {
+          if (isCurrent()) {
             unawaited(ref.read(seenStoriesProvider.notifier).markSeen(id));
           }
         },
         onDelete: (story) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _deleteStory(story);
+            if (isCurrent()) _deleteStory(story);
           });
         },
         onProfile: (author) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _openVisitor(author);
+            if (isCurrent()) _openVisitor(author);
           });
         },
         onConversation: (room) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.onOpenConversation?.call(room);
+            if (isCurrent()) widget.onOpenConversation?.call(room);
           });
         },
       ),
@@ -513,6 +515,8 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<void> _deleteStory(Json story) async {
+    if (!mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
     final confirmed =
         await showDialog<bool>(
           context: context,
@@ -532,17 +536,17 @@ extension _FeedActions on _FeedScreenState {
           ),
         ) ??
         false;
-    if (!confirmed) return;
+    if (!confirmed || !isCurrent()) return;
     try {
-      await widget.api.request('DELETE', '/api/stories/${story['id']}');
-      if (mounted) {
+      await api.request('DELETE', '/api/stories/${story['id']}');
+      if (isCurrent()) {
         _rebuild(
           () => stories.removeWhere((item) => item['id'] == story['id']),
         );
         ref.invalidate(storiesProvider);
       }
     } catch (value) {
-      _show(value.toString());
+      if (isCurrent()) _show(value.toString());
     }
   }
 

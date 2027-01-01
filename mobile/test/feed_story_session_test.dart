@@ -11,6 +11,7 @@ import 'package:soco/core/theme/soco_shad_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_screen.dart';
 import 'package:soco/feed_story_create_sheet.dart';
+import 'package:soco/feed_story_viewer.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
 
@@ -31,7 +32,11 @@ final class _StoryFile extends PlatformFile {
 }
 
 class _StoryApi extends DemoApi {
-  _StoryApi({this.deferUpload = false, this.deferPublish = false}) {
+  _StoryApi({
+    this.deferUpload = false,
+    this.deferPublish = false,
+    this.deferDelete = false,
+  }) {
     stories.clear();
     for (final post in posts) {
       post['attachments'] = <Json>[];
@@ -39,10 +44,13 @@ class _StoryApi extends DemoApi {
   }
   final bool deferUpload;
   final bool deferPublish;
+  final bool deferDelete;
+  final pendingDelete = Completer<Json>();
   final pendingUpload = Completer<Json>();
   final pendingPublish = Completer<Json>();
   var uploads = 0;
   var publishes = 0;
+  var deletes = 0;
   Json get uploaded => {
     'kind': 'image',
     'name': 'fixture.png',
@@ -69,6 +77,12 @@ class _StoryApi extends DemoApi {
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method == 'DELETE' && path == '/api/stories/9001') {
+      deletes++;
+      if (deferDelete) return pendingDelete.future;
+      stories.removeWhere((item) => item['id'] == 9001);
+      return Future.value(<String, dynamic>{});
+    }
     if (method == 'POST' && path == '/api/stories') {
       publishes++;
       return deferPublish ? pendingPublish.future : Future.value(story);
@@ -78,7 +92,7 @@ class _StoryApi extends DemoApi {
 }
 
 void main() {
-  Future<FeedStoryCreateSheet> open(WidgetTester tester, _StoryApi api) async {
+  Future<void> mountFeed(WidgetTester tester, _StoryApi api) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -99,6 +113,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  Future<FeedStoryCreateSheet> open(WidgetTester tester, _StoryApi api) async {
+    await mountFeed(tester, api);
     final create = find.byKey(const ValueKey('story-create-card'));
     await tester.ensureVisible(create);
     await tester.pumpAndSettle();
@@ -205,6 +223,91 @@ void main() {
     expect(await result, isFalse);
     expect(api.uploads, 0);
     expect(api.publishes, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<FeedStoryViewer> openViewer(WidgetTester tester, _StoryApi api) async {
+    api.stories.add(api.story);
+    await mountFeed(tester, api);
+    final card = find.byKey(ValueKey('story-group-${api.user['username']}'));
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final viewer = find.byType(FeedStoryViewer);
+    final callbacks = tester.widget<FeedStoryViewer>(viewer);
+    Navigator.of(tester.element(viewer)).pop();
+    return callbacks;
+  }
+
+  final dialog = find.byType(AlertDialog);
+  Future<void> confirmDelete(WidgetTester tester) async {
+    final button = find.descendant(
+      of: dialog,
+      matching: find.byType(FilledButton),
+    );
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('current story deletion completes after explicit confirmation', (
+    tester,
+  ) async {
+    final api = _StoryApi();
+    final viewer = await openViewer(tester, api);
+    viewer.onDelete(api.story);
+    await tester.pumpAndSettle();
+    expect(dialog, findsOneWidget);
+    await confirmDelete(tester);
+    expect(api.deletes, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'previous story viewer callback does not open a new confirmation',
+    (tester) async {
+      final api = _StoryApi();
+      final viewer = await openViewer(tester, api);
+      api.generation++;
+      viewer.onDelete(api.story);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(api.deletes, 0);
+    },
+  );
+
+  testWidgets('story confirmation is scoped to the visit that opened it', (
+    tester,
+  ) async {
+    final api = _StoryApi();
+    final viewer = await openViewer(tester, api);
+    viewer.onDelete(api.story);
+    await tester.pumpAndSettle();
+    expect(dialog, findsOneWidget);
+    api.generation++;
+    await confirmDelete(tester);
+    expect(api.deletes, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('late confirmed deletion does not mutate a different visit', (
+    tester,
+  ) async {
+    final api = _StoryApi(deferDelete: true);
+    final viewer = await openViewer(tester, api);
+    viewer.onDelete(api.story);
+    await tester.pumpAndSettle();
+    await confirmDelete(tester);
+    expect(api.deletes, 1);
+    api.generation++;
+    api.pendingDelete.complete({});
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('story-group-${api.user['username']}')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }
