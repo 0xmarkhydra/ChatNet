@@ -19,11 +19,12 @@ import (
 )
 
 type server struct {
-	db        *pgxpool.Pool
-	redis     *redis.Client
-	jwtSecret string
-	push      *onesignalx.Client
-	storage   *objectstore.Client
+	db           *pgxpool.Pool
+	redis        *redis.Client
+	streamReader *redis.Client
+	jwtSecret    string
+	push         *onesignalx.Client
+	storage      *objectstore.Client
 	// Tests can exercise the disabled state; production enables with verified forwarding.
 	messageExpiryEnabled bool
 }
@@ -53,10 +54,13 @@ func run() error {
 		return err
 	}
 	defer rdb.Close()
+	streamReader := newRealtimeStreamReader(rdb)
+	defer streamReader.Close()
 
 	s := &server{
 		db:                   db,
 		redis:                rdb,
+		streamReader:         streamReader,
 		jwtSecret:            config.Env("JWT_SECRET", "dev-secret-change-me"),
 		push:                 onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:              objectstore.NewFromEnv(),

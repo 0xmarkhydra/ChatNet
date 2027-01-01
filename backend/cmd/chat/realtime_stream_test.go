@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"os"
 	"strconv"
 	"testing"
@@ -155,4 +156,73 @@ func TestWriteReplayFrameAcknowledgesOnlyRenderedEvents(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
+	addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("isolated Redis required")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
+		t.Fatal("requires loopback disposable Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	regular := redis.NewClient(&redis.Options{Addr: addr, DB: 15, PoolSize: 1, MaxActiveConns: 1, ContextTimeoutEnabled: true})
+	defer regular.Close()
+	reader := newRealtimeStreamReader(regular)
+	defer reader.Close()
+	if reader == regular || reader.Options().DB != regular.Options().DB || reader.Options().PoolSize != regular.Options().PoolSize || reader.Options().MaxActiveConns != regular.Options().MaxActiveConns {
+		t.Fatal("blocking reader must use an independent pool with the same connection settings")
+	}
+	user := time.Now().UnixNano()
+	key := realtimeStreamKey(user)
+	if n, err := regular.Exists(ctx, key).Result(); err != nil || n != 0 {
+		t.Fatalf("fixture key must be absent: n=%d err=%v", n, err)
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		if err := regular.Del(cleanup, key).Err(); err != nil {
+			t.Errorf("cleanup own stream: %v", err)
+		}
+	}()
+	s := &server{redis: regular, streamReader: reader}
+	if err := redisx.PublishRealtime(ctx, regular, user, "first"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.latestStreamID(ctx, key)
+	if err != nil || first == "0-0" {
+		t.Fatalf("first cursor: %v", err)
+	}
+	streamCtx, stopStream := context.WithCancel(ctx)
+	defer stopStream()
+	frames := s.readRealtimeStream(streamCtx, key, first)
+	deadline := time.Now().Add(time.Second)
+	for {
+		stats := reader.PoolStats()
+		if stats.TotalConns > stats.IdleConns {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("blocking read did not use the dedicated pool")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := regular.Ping(ctx).Err(); err != nil {
+		t.Fatalf("ordinary Redis operation unavailable: %v", err)
+	}
+	if err := redisx.PublishRealtime(ctx, regular, user, "second"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case frame, ok := <-frames:
+		if !ok || frame.resync || frame.id == first || frame.payload != "second" {
+			t.Fatal("dedicated reader did not preserve replay behavior")
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	stopStream()
 }
