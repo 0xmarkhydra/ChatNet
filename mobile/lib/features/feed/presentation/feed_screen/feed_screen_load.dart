@@ -260,11 +260,18 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
-    if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
-    final revision = ++communityRevision;
     final id = room['id'];
     final switching = activeCommunity?['id'] != id;
-    final before = append ? '&before=${communityPosts.last['id']}' : '';
+    final previousCursor = append ? _communityPostsBefore : null;
+    if (append &&
+        (switching ||
+            communityPostsBusy ||
+            !communityPostsMore ||
+            previousCursor == null)) {
+      return;
+    }
+    final revision = ++communityRevision;
+    final before = previousCursor == null ? '' : '&before=$previousCursor';
     _rebuild(() {
       activeCommunity = room;
       communityPostsBusy = true;
@@ -273,6 +280,7 @@ extension _FeedLoad on _FeedScreenState {
       if (switching) {
         communityPosts = [];
         communityPostsMore = false;
+        _communityPostsBefore = null;
       }
     });
     try {
@@ -288,8 +296,14 @@ extension _FeedLoad on _FeedScreenState {
             ? communityPosts.map((p) => p['id']).toSet()
             : <Object?>{};
         final fresh = result.where((p) => known.add(p['id'])).toList();
+        // Page by the raw server cursor, even when every row was already seen.
+        final next = result.lastOrNull?['id'];
+        final advances =
+            next is int && next > 0 &&
+            (previousCursor == null || next < previousCursor);
         communityPosts = append ? [...communityPosts, ...fresh] : fresh;
-        communityPostsMore = result.length == 15 && fresh.isNotEmpty;
+        _communityPostsBefore = advances ? next : null;
+        communityPostsMore = result.length == 15 && advances;
       });
     } catch (_) {
       if (mounted && revision == communityRevision) {
@@ -310,6 +324,8 @@ extension _FeedLoad on _FeedScreenState {
     _rebuild(() {
       activeCommunity = null;
       communityPosts = [];
+      communityPostsMore = false;
+      _communityPostsBefore = null;
       communityPostsBusy = false;
     });
   }

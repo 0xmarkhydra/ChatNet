@@ -142,6 +142,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> communityPosts = [];
   bool communityPostsBusy = false;
   bool communityPostsMore = false;
+  int? _communityPostsBefore;
   bool communityPostsFailed = false;
   bool _retryCommunityPostsAppend = false;
   int communityRevision = 0;
@@ -219,6 +220,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       communityRevision++;
       activeCommunity = null;
       communityPosts = [];
+      communityPostsMore = false;
+      _communityPostsBefore = null;
       communityPostsBusy = false;
     }
     if (widget.showCommunities && !oldWidget.showCommunities) {
