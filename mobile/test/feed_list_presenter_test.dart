@@ -224,4 +224,28 @@ void main() {
       same(stories.first),
     );
   });
+
+  test('direct display projection preserves prior copied list behavior', () {
+    final rows = <Map<String, dynamic>>[
+      for (var i = 1; i <= 10000; i++)
+        if (i % 3 == 0)
+          {
+            'id': i,
+            'repostKind': 'quick',
+            'originalPost': {'id': i % 100 + 1},
+          }
+        else
+          {'id': i, 'repostKind': i % 2 == 0 ? 'quote' : null},
+    ];
+    for (final size in [0, 1, 15, 1000, 10000]) {
+      final input = List<Map<String, dynamic>>.unmodifiable(rows.take(size));
+      final old = collapseQuickReposts(filterFeedPosts(input));
+      final direct = collapseQuickReposts(input);
+      expect(direct.length, old.length);
+      for (var i = 0; i < direct.length; i++) {
+        expect(direct[i], same(old[i]));
+      }
+      expect(input.length, size);
+    }
+  });
 }

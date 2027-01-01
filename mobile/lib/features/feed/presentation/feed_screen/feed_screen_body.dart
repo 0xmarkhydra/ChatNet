@@ -121,7 +121,7 @@ extension _FeedBody on _FeedScreenState {
     final visible = collapseQuickReposts(
       _searchActive
           ? _searchResults
-          : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
+          : (showingSaved ? savedPosts : _filterTimeline(posts)),
     );
     final theme = Theme.of(context);
     final canvas = theme.scaffoldBackgroundColor;
