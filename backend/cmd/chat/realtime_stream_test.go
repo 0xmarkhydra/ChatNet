@@ -167,7 +167,7 @@ func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
 	if err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
 		t.Fatal("requires loopback disposable Redis")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	t.Setenv("REDIS_URL", "redis://"+addr+"/15?pool_size=1&max_active_conns=1")
 	regular, err := redisx.Open(ctx)
@@ -203,20 +203,48 @@ func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
 	if err != nil || first == "0-0" {
 		t.Fatalf("first cursor: %v", err)
 	}
+	waitForBlockingRead := func() {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for {
+			stats := reader.PoolStats()
+			if stats.TotalConns > stats.IdleConns {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("blocking read did not use the dedicated pool")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	waitForClosedReader := func(frames <-chan realtimeFrame) {
+		t.Helper()
+		select {
+		case _, open := <-frames:
+			if open {
+				t.Fatal("unexpected frame after cancellation")
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("canceled reader did not close within its blocking read window")
+		}
+		stats := reader.PoolStats()
+		if stats.TotalConns != stats.IdleConns {
+			t.Fatal("reader pool still busy after cancellation")
+		}
+	}
+	// Idle disconnects must release the only reader connection before reuse.
+	for i := 0; i < 3; i++ {
+		streamCtx, stopStream := context.WithCancel(ctx)
+		frames := s.readRealtimeStream(streamCtx, key, first)
+		waitForBlockingRead()
+		stopStream()
+		waitForClosedReader(frames)
+	}
+
 	streamCtx, stopStream := context.WithCancel(ctx)
 	defer stopStream()
 	frames := s.readRealtimeStream(streamCtx, key, first)
-	deadline := time.Now().Add(time.Second)
-	for {
-		stats := reader.PoolStats()
-		if stats.TotalConns > stats.IdleConns {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("blocking read did not use the dedicated pool")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitForBlockingRead()
 	if err := regular.Ping(ctx).Err(); err != nil {
 		t.Fatalf("ordinary Redis operation unavailable: %v", err)
 	}
@@ -232,4 +260,5 @@ func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	stopStream()
+	waitForClosedReader(frames)
 }
