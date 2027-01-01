@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -129,5 +130,32 @@ func TestGatewaySPAFallback(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), tc.want) {
 			t.Fatalf("path=%s status=%d body=%s", tc.path, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestGatewayProbeDoesNotFollowRedirect(t *testing.T) {
+	var followed atomic.Int32
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		followed.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer destination.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, destination.URL, http.StatusFound)
+	}))
+	defer origin.Close()
+	client := healthProbeClient()
+	for _, handler := range []http.Handler{
+		upstreamReadiness(client, []string{origin.URL}),
+		upstreamHealth(client, map[string]string{"fixture": origin.URL + "/health"}),
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if w.Code != http.StatusServiceUnavailable {
+			t.Errorf("redirected dependency marked available: %d", w.Code)
+		}
+	}
+	if n := followed.Load(); n != 0 {
+		t.Errorf("probe contacted redirected fixture: %d", n)
 	}
 }

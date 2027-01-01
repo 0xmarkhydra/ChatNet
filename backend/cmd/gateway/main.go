@@ -36,7 +36,7 @@ func run() error {
 	translateProxy := mustProxy(translateURL)
 	callProxy := mustProxy(callURL)
 
-	healthClient := &http.Client{Timeout: 1200 * time.Millisecond}
+	healthClient := healthProbeClient()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", upstreamHealth(healthClient, map[string]string{
 		"auth": authURL + "/health", "chat": chatURL + "/health",
@@ -106,6 +106,16 @@ func run() error {
 	}
 	log.Printf("gateway listening on :%s", port)
 	return httpx.RunServer(server)
+}
+
+func healthProbeClient() *http.Client {
+	return &http.Client{
+		Timeout: 1200 * time.Millisecond,
+		// Probe the configured service itself, not a redirect destination.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 func upstreamReadiness(client *http.Client, upstreams []string) http.HandlerFunc {
