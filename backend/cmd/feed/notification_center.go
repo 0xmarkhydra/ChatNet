@@ -65,6 +65,23 @@ var notificationSources = []struct{ source, table string }{
 	{"safety", "safety_alert_recipients"}, {"moderation", "moderation_decisions"}, {"friend", "friend_request_events"},
 }
 
+var notificationCenterMarkReadSQL = buildNotificationCenterMarkReadSQL()
+
+// The source descriptors and filter are static. Build the same statement once
+// instead of reconstructing nine identical clauses on every read request.
+// Fixed table names and source-plus-ID joins still use the scoped visible snapshot.
+func buildNotificationCenterMarkReadSQL() string {
+	clauses := make([]string, 0, len(notificationSources))
+	sums := make([]string, 0, len(notificationSources))
+	filter := strings.ReplaceAll(strings.ReplaceAll(notificationCenterFilter, "read_at", "v.read_at"), "source", "v.source")
+	for i, v := range notificationSources {
+		c := fmt.Sprintf("marked%d", i)
+		clauses = append(clauses, fmt.Sprintf("%s AS (UPDATE %s n SET read_at=COALESCE(n.read_at,NOW()) FROM accessible v WHERE v.source='%s' AND n.id=v.id AND ($3='' OR v.source=$3) AND ($4::bigint=0 OR v.id=$4) AND %s RETURNING n.id)", c, v.table, v.source, filter))
+		sums = append(sums, "(SELECT count(*) FROM "+c+")")
+	}
+	return notificationCenterVisible + ", " + strings.Join(clauses, ",") + " SELECT " + strings.Join(sums, "+")
+}
+
 type notificationCursor struct {
 	CreatedAt time.Time
 	Source    string
@@ -249,16 +266,8 @@ func (s *server) readNotificationCenter(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	// Only fixed table names; join on source plus ID and the scoped visible snapshot.
-	clauses := []string{}
-	sums := []string{}
-	for i, v := range notificationSources {
-		c := fmt.Sprintf("marked%d", i)
-		clauses = append(clauses, fmt.Sprintf("%s AS (UPDATE %s n SET read_at=COALESCE(n.read_at,NOW()) FROM accessible v WHERE v.source='%s' AND n.id=v.id AND ($3='' OR v.source=$3) AND ($4::bigint=0 OR v.id=$4) AND %s RETURNING n.id)", c, v.table, v.source, strings.ReplaceAll(strings.ReplaceAll(notificationCenterFilter, "read_at", "v.read_at"), "source", "v.source")))
-		sums = append(sums, "(SELECT count(*) FROM "+c+")")
-	}
 	var n int64
-	e := s.db.QueryRow(r.Context(), notificationCenterVisible+", "+strings.Join(clauses, ",")+" SELECT "+strings.Join(sums, "+"), filter, claims.UserID, source, id).Scan(&n)
+	e := s.db.QueryRow(r.Context(), notificationCenterMarkReadSQL, filter, claims.UserID, source, id).Scan(&n)
 	if e != nil {
 		httpx.Error(w, 503, "cannot update notification")
 		return
