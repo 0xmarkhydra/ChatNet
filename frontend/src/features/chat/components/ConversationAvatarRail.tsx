@@ -197,7 +197,7 @@ export default function ConversationAvatarRail({
               </span>
               {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</span>}
               <span className={`${prefix}-meta-bottom`}>
-                <small>{conversation.lastMessage && (conversation.lastMessageSender || (currentUserId != null && conversation.lastMessageSenderId === currentUserId)) && <b className="chat-inbox-sender">{currentUserId != null && conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
+                <small>{conversation.lastMessage && (conversation.lastMessageSender || (currentUserId != null && conversation.lastMessageSenderId === currentUserId)) && <b className="chat-inbox-sender">{currentUserId != null && conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage, trUi('chat.stickerLabel')) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
               </span>
             </span>
             {hasUnread && (

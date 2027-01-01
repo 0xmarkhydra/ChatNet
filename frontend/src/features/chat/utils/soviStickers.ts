@@ -228,7 +228,7 @@ export function normalizeStickerQuery(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/đ/g, 'd')
-    .replace(/[^a-z0-9/]+/g, ' ')
+    .replace(/[^\p{L}\p{N}/]+/gu, ' ')
     .trim()
 }
 
@@ -239,46 +239,59 @@ export function matchCatalogSticker(sticker: CatalogSticker, query: string): boo
   return normalizeStickerQuery(haystack).includes(needle)
 }
 
+// Short and ambiguous words do not identify a sticker on their own.
+const ambiguousStickerWords = new Set([
+  'ha', 'cho', 'doi', 'tim', 'bay', 'sang', 'ai', 'em', 'anh', 'ban', 'qua', 'roi', 'day',
+  'the', 'is', 'to', 'an', 'me', 'no', 'on', 'do', 'lu', 'co', 'di', 'la', 'lo', 'ra', 've', 'nao', 'meo',
+])
+const stickerPhrases = new WeakMap<CatalogSticker, string[]>()
+
+function suggestionPhrases(item: CatalogSticker): string[] {
+  let phrases = stickerPhrases.get(item)
+  if (!phrases) {
+    phrases = [...(item.suggestPhrases ?? '').split(','), ...Object.values(item.labels)]
+      .map(normalizeStickerQuery).filter(Boolean)
+    stickerPhrases.set(item, phrases)
+  }
+  return phrases
+}
+
+function stickerPhraseMatches(query: string, phrase: string): boolean {
+  if (!phrase || ambiguousStickerWords.has(phrase)) return false
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(phrase)) {
+    return Array.from(phrase).length === 1 ? query === phrase : query.includes(phrase)
+  }
+  if (phrase.length < 3 && phrase !== 'hi' && phrase !== 'ok') return false
+  return (' ' + query + ' ').includes(' ' + phrase + ' ')
+}
+
 export function suggestCatalogStickers(
-  packs: StickerPack[],
-  rawText: string,
-  favoriteSlugs: ReadonlySet<string> = new Set(),
-  limit = 6,
+  packs: StickerPack[], rawText: string, favoriteSlugs: ReadonlySet<string> = new Set(), limit = 6,
 ): CatalogSticker[] {
-  const normQ = normalizeStickerQuery(rawText)
-  if (!normQ || normQ.length < 2 || rawText.trim().startsWith('/') || limit <= 0) return []
-  const paddedQ = ` ${normQ} `
-  const tokens = normQ.split(' ').filter(t => t.length >= 2)
+  const query = normalizeStickerQuery(rawText)
+  if (!query || rawText.trim().startsWith('/') || limit <= 0) return []
   const scored: Array<{ item: CatalogSticker; score: number }> = []
   for (const pack of packs) {
     for (const item of pack.stickers) {
       let score = 0
-      if (item.suggestPhrases) {
-        for (const rawPhrase of item.suggestPhrases.split(',')) {
-          const p = normalizeStickerQuery(rawPhrase)
-          if (!p) continue
-          if (p === normQ) score += 100
-          else if (paddedQ.includes(` ${p} `)) score += 70 + p.split(' ').length * 10
-          else if (p.startsWith(normQ)) score += 40
-        }
-      }
-      const kwNorm = ` ${normalizeStickerQuery(item.keywords)} `
-      for (const tok of tokens) {
-        if (kwNorm.includes(` ${tok} `)) score += 20
-      }
-      for (const label of Object.values(item.labels)) {
-        const nl = normalizeStickerQuery(label)
-        if (nl === normQ) score += 80
-        else if (nl.includes(normQ)) score += 25
+      for (const phrase of suggestionPhrases(item)) {
+        if (stickerPhraseMatches(query, phrase)) score = Math.max(score, (phrase === query ? 100 : 50) + phrase.length)
       }
       if (score > 0) {
-        if (item.favorite || favoriteSlugs.has(item.slug)) score += 15
+        if (item.favorite || favoriteSlugs.has(item.slug)) score++
         scored.push({ item, score })
       }
     }
   }
   scored.sort((a, b) => b.score - a.score)
   return scored.slice(0, limit).map(entry => entry.item)
+}
+
+export function bundledSticker(slug: string): CatalogSticker | undefined {
+  for (const pack of defaultStickerPacks) {
+    const item = pack.stickers.find(sticker => sticker.slug === slug)
+    if (item) return item
+  }
 }
 
 export async function fetchStickerFile(url: string, slug: string): Promise<File> {

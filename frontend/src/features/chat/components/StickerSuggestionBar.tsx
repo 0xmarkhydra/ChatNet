@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { ApiRequest } from '@/shared/types/api'
-import { fetchStickerPacks, fetchStickerSuggestions } from '../api/stickers'
+import { fetchStickerPacks } from '../api/stickers'
 import {
   defaultStickerPacks,
+  bundledSticker,
   fetchStickerFile,
   resolveStickerImage,
   resolveStickerLabel,
@@ -17,7 +18,7 @@ type Props = {
   request?: ApiRequest
   text: string
   disabled: boolean
-  onSelect: (file: File) => void
+  onSelect: (selection: File | { stickerSlug: string; captionVi?: boolean }) => void
 }
 
 export default function StickerSuggestionBar({ request, text, disabled, onSelect }: Props) {
@@ -26,7 +27,6 @@ export default function StickerSuggestionBar({ request, text, disabled, onSelect
   const useMemeVi = locale.startsWith('vi')
   const [packs, setPacks] = useState<StickerPack[]>(defaultStickerPacks)
   const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([])
-  const [remoteItems, setRemoteItems] = useState<{ query: string; items: CatalogSticker[] } | null>(null)
   const [dismissedFor, setDismissedFor] = useState<string | null>(null)
   const [busySlug, setBusySlug] = useState<string | null>(null)
   const mountedRef = useRef(true)
@@ -49,25 +49,10 @@ export default function StickerSuggestionBar({ request, text, disabled, onSelect
 
   const trimmed = text.trim()
   const favSet = useMemo(() => new Set(favoriteSlugs), [favoriteSlugs])
-  const localItems = useMemo(
+  const suggestions = useMemo(
     () => suggestCatalogStickers(packs, trimmed, favSet, 6),
     [packs, trimmed, favSet],
   )
-
-  useEffect(() => {
-    if (!request || trimmed.length < 2 || trimmed.startsWith('/')) return
-    let active = true
-    const timer = window.setTimeout(() => {
-      void fetchStickerSuggestions(request, trimmed, 6).then(items => {
-        if (active) setRemoteItems({ query: trimmed, items })
-      }, () => { /* Keep instant local suggestions on error. */ })
-    }, 220)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [request, trimmed])
-
-  const suggestions = (remoteItems?.query === trimmed && remoteItems.items.length > 0)
-    ? remoteItems.items
-    : localItems
 
   if (disabled || !trimmed || dismissedFor === trimmed || suggestions.length === 0) {
     return null
@@ -75,6 +60,10 @@ export default function StickerSuggestionBar({ request, text, disabled, onSelect
 
   async function sendSuggestion(item: CatalogSticker) {
     if (disabled || busySlug) return
+    if (bundledSticker(item.slug)) {
+      onSelect({ stickerSlug: item.slug, captionVi: Boolean(item.memeViUrl && useMemeVi) })
+      return
+    }
     setBusySlug(item.slug)
     try {
       const file = await fetchStickerFile(resolveStickerImage(item, useMemeVi), item.slug)
@@ -90,7 +79,7 @@ export default function StickerSuggestionBar({ request, text, disabled, onSelect
     <div
       role="region"
       aria-label={trUi('chat.stickerSuggestTitle')}
-      className="col-span-full flex items-center gap-ui-2 rounded-ui-lg border border-border bg-card/95 px-ui-2 py-ui-1 shadow-sm backdrop-blur-md"
+      className="order-first flex w-full basis-full min-w-0 items-center gap-ui-2 rounded-ui-lg border border-border bg-card px-ui-2 py-ui-1"
     >
       <div className="flex shrink-0 items-center gap-ui-1 pl-ui-1 text-ui-caption font-semibold text-primary">
         <Sparkles size={14} aria-hidden="true" />

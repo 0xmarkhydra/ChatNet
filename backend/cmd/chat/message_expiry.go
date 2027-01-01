@@ -380,12 +380,12 @@ func withForwardSourceFingerprint(base string, sourceID *int64) string {
 // A forward that names its source is a server-side copy of an accessible
 // ordinary message; the client cannot change its text or files.
 // Never copy any message with a configured TTL, even while it remains visible.
-func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool, destinationChannel int64) (string, []mediax.Attachment, error) {
-	var text string
-	err := tx.QueryRow(ctx, `SELECT m.text FROM active_chat_messages m
+func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, viewer int64, unlocked bool, destinationChannel int64) (string, string, []mediax.Attachment, error) {
+	var text, kind string
+	err := tx.QueryRow(ctx, `SELECT m.text,m.kind FROM active_chat_messages m
  JOIN conversations c ON c.id=m.conversation_id
  JOIN conversation_members cm ON cm.conversation_id=c.id AND cm.user_id=$2
- WHERE m.id=$1 AND m.deleted_at IS NULL AND m.expires_at IS NULL AND m.kind='text'
+ WHERE m.id=$1 AND m.deleted_at IS NULL AND m.expires_at IS NULL AND m.kind IN ('text','sticker','sticker_vi')
  AND m.id>cm.cleared_through_message_id AND (cm.locked_at IS NULL OR $3::boolean)
  AND (c.saved_owner_id IS NULL OR c.saved_owner_id=$2)
  AND chat_channel_visible(m.conversation_id,m.channel_id,$2) AND (COALESCE(m.channel_id,0)=$4 OR NOT EXISTS(SELECT 1 FROM group_channels gc WHERE gc.id=m.channel_id AND gc.private))
@@ -393,22 +393,22 @@ func (s *server) loadForwardSource(ctx context.Context, tx pgx.Tx, sourceID, vie
  AND (c.type<>'direct' OR NOT EXISTS(SELECT 1 FROM conversation_members peer JOIN user_blocks b ON
  (b.blocker_id=$2 AND b.blocked_id=peer.user_id) OR (b.blocked_id=$2 AND b.blocker_id=peer.user_id)
  WHERE peer.conversation_id=c.id AND peer.user_id<>$2))
- FOR SHARE OF m,cm`, sourceID, viewer, unlocked, destinationChannel).Scan(&text)
+ FOR SHARE OF m,cm`, sourceID, viewer, unlocked, destinationChannel).Scan(&text, &kind)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	rows, err := tx.Query(ctx, "SELECT storage_ref,original_name,content_type,size_bytes,kind FROM message_attachments WHERE message_id=$1 ORDER BY position,id FOR SHARE", sourceID)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	defer rows.Close()
 	attachments := []mediax.Attachment{}
 	for rows.Next() {
 		var a mediax.Attachment
 		if err = rows.Scan(&a.StorageRef, &a.Name, &a.ContentType, &a.SizeBytes, &a.Kind); err != nil {
-			return "", nil, err
+			return "", "", nil, err
 		}
 		attachments = append(attachments, a)
 	}
-	return text, attachments, rows.Err()
+	return text, kind, attachments, rows.Err()
 }

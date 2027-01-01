@@ -9,6 +9,8 @@ import { isGiphyMedia } from "../api/giphy";
 import { getConversationEncryptionStatus } from "../api/messages";
 import type { Message, MessageDraft } from "../types";
 
+type StickerSelection = string | File | { stickerSlug: string; captionVi?: boolean; replaceDraft?: boolean };
+
 export type UseMessageSenderDeps = {
   activeConversationId: number | null;
   canSend: boolean;
@@ -58,14 +60,15 @@ export function useMessageSender({
   const { apiFetch } = useApi();
   const { session, sessionRef } = useSession();
   const activeAttempt = useRef<object | null>(null);
-  async function sendMessage(event: FormEvent | null, sticker?: string | File) {
+  async function sendMessage(event: FormEvent | null, sticker?: StickerSelection) {
     event?.preventDefault();
     await queueMessage(false, sticker);
   }
   async function sendLike() { await queueMessage(true); }
-  async function queueMessage(quickLike: boolean, sticker?: string | File) {
+  async function queueMessage(quickLike: boolean, sticker?: StickerSelection) {
     const immediate = sticker !== undefined;
     if (typeof sticker === 'string' && (!isGiphyMedia(sticker) || /\s/.test(sticker))) return;
+    if (sticker && typeof sticker === 'object' && !(sticker instanceof File) && !/^[a-z0-9_-]{1,64}$/.test(sticker.stickerSlug)) return;
     if (!(quickLike ? canSendLike : immediate ? canSendSticker : canSend) || !activeConversationId || sendingRef.current || !session ||
         sessionRef.current !== session)
       return;
@@ -87,7 +90,7 @@ export function useMessageSender({
     const submittedDraft = draft;
     const reply = quickLike ? null : replyingTo;
     let attachments = immediate || quickLike ? [] : messageAttachments.map(attachmentRequestBody);
-    if (sticker && typeof sticker !== 'string') {
+    if (sticker instanceof File) {
       let uploaded: MediaAttachment[];
       try {
         uploaded = await uploadMediaFiles([sticker], 'chat');
@@ -107,13 +110,14 @@ export function useMessageSender({
       ...(channelId > 0 ? { channelId } : {}),
       clientId: crypto.randomUUID(),
       conversationId,
-      text: quickLike ? '👍' : immediate ? (typeof sticker === 'string' ? sticker : '') : messageText.trim(),
+      text: quickLike ? '👍' : immediate ? (typeof sticker === 'string' ? sticker : sticker instanceof File ? '' : sticker?.stickerSlug ?? '') : messageText.trim(),
+      ...(sticker && typeof sticker === 'object' && !(sticker instanceof File) ? { kind: sticker.captionVi ? 'sticker_vi' as const : 'sticker' as const } : {}),
       attachments,
       ...(reply
         ? {
             replyToMessageId: reply.id,
             replyToSender: reply.sender,
-            replyToText: reply.text,
+            replyToText: reply.kind === 'sticker' || reply.kind === 'sticker_vi' ? '[Sticker]' : reply.text,
           }
         : {}),
       createdAt: new Date().toISOString(),
@@ -129,22 +133,23 @@ export function useMessageSender({
     }
     ownSendScrollConversationRef.current = conversationId;
     if (!quickLike) {
-    if (!immediate && channelId > 0) {
-      setChannelDrafts(current => {
-        if (current[draftKey] !== submittedDraft) return current;
-        const next = { ...current };
-        delete next[draftKey];
-        return next;
-      });
-    } else if (!immediate) {
-      setMessageDrafts((current) => {
-        if (current[conversationId] !== submittedDraft) return current;
-        const updated = { ...current };
-        delete updated[conversationId];
-        return updated;
-      });
-    }
-    setReplyingTo((current) => (current === reply ? null : current));
+      const replaceDraft = !immediate || (sticker && typeof sticker === 'object' && !(sticker instanceof File) && sticker.replaceDraft)
+      if (replaceDraft && channelId > 0) {
+        setChannelDrafts(current => {
+          if (current[draftKey] !== submittedDraft) return current;
+          const next = { ...current };
+          delete next[draftKey];
+          return next;
+        });
+      } else if (replaceDraft) {
+        setMessageDrafts((current) => {
+          if (current[conversationId] !== submittedDraft) return current;
+          const updated = { ...current };
+          delete updated[conversationId];
+          return updated;
+        });
+      }
+      setReplyingTo((current) => (current === reply ? null : current));
     }
     if (navigator.onLine) void retryQueuedChatMessages();
     else setChatOnline(false);

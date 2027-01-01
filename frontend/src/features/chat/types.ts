@@ -7,6 +7,7 @@ export type MessageReaction = {
 }
 
 export type Message = {
+  kind?: string
   id: number
   clientId?: string
   conversationId: number

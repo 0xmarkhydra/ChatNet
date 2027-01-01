@@ -51,4 +51,13 @@ describe('soviStickers', () => {
     expect(resolveStickerImage(cat[0]!, true)).toBe('/stickers/cats/meme-vi/cat-04-blank.webp')
     expect(suggestCatalogStickers(defaultStickerPacks, '/help', new Set(), 4)).toEqual([])
   })
+
+  it('requires a complete, relevant phrase', () => {
+    for (const draft of ['em đang ở nhà', 'cho mình hỏi', 'doi', 'hungr', '/hello', 'xyz']) {
+      expect(suggestCatalogStickers(defaultStickerPacks, draft)).toEqual([])
+    }
+    expect(suggestCatalogStickers(defaultStickerPacks, 'mình đói bụng quá').map(item => item.slug))
+      .toContain('daily-hungry')
+    expect(suggestCatalogStickers(defaultStickerPacks, '你好').map(item => item.slug)).toContain('sovi-hi')
+  })
 })

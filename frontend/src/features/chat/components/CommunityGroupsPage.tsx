@@ -279,7 +279,7 @@ export default function CommunityGroupsPage({
       <header className="cg-card-head"><h3>{trUi("feed.yourCommunities")}</h3><small>{shownGroups.length} nhóm đã tham gia</small></header>
       <label className="cg-search"><Search size={18}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={trUi("chat.groupSearch")} aria-label={trUi("common.ui.findGroup")}/></label>
       <div className="cg-group-list">{shownGroups.map(group=><div className="cg-group-row" key={group.id}>
-        <span className="cg-group-icon"><Users size={23}/></span><div><strong>{group.name}</strong><small>{group.memberCount} thành viên · {group.unreadCount} tin chưa đọc</small><p>{conversationPreview(group.lastMessage)||'Bắt đầu trao đổi với nhóm của bạn.'}</p></div>
+        <span className="cg-group-icon"><Users size={23}/></span><div><strong>{group.name}</strong><small>{group.memberCount} thành viên · {group.unreadCount} tin chưa đọc</small><p>{conversationPreview(group.lastMessage, trUi('chat.stickerLabel'))||'Bắt đầu trao đổi với nhóm của bạn.'}</p></div>
         <button type="button" className="cg-secondary" onClick={()=>select(group.id,'manage')}><Settings size={16}/>Quản trị</button>
         <button type="button" className="cg-primary" onClick={()=>select(group.id,'channel')}>Thảo luận<ArrowRight size={16}/></button>
       </div>)}{shownGroups.length===0&&<p className="cg-empty">{query?'Không tìm thấy nhóm phù hợp.':'Chưa có nhóm. Hãy tạo cộng đồng mới hoặc tải thêm.'}</p>}</div>

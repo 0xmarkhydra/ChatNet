@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { conversationPreview, replyPreview, stickerPreviewUrl } from './conversationPreview'
 
 describe('conversationPreview', () => {
+  it('localizes catalog sticker markers without exposing slugs', () => {
+    expect(conversationPreview('[Sticker]', 'Nhãn dán')).toBe('Nhãn dán')
+    expect(replyPreview('[Sticker]', 'Nhãn dán')).toBe('Nhãn dán')
+    expect(conversationPreview('cat-16-glare')).toBe('cat-16-glare')
+  })
   it('replaces a standalone GIPHY media URL with a sticker summary', () => {
     expect(conversationPreview('https://media3.giphy.com/media/abc/giphy.gif?cid=123')).toBe('Đã gửi một sticker')
   })

@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
+	"chatnet/internal/onesignalx"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestStickerSlugValidation(t *testing.T) {
@@ -82,6 +86,113 @@ func TestRankStickerSuggestions(t *testing.T) {
 	}
 	if empty := rankStickerSuggestions(items, "   ", 4); len(empty) != 0 {
 		t.Fatalf("expected empty result for blank query, got %#v", empty)
+	}
+	for _, query := range []string{"em đang ở nhà", "cho mình hỏi", "doi", "hungr", "/hello", "xyz"} {
+		if got := rankStickerSuggestions(items, query, 4); len(got) != 0 {
+			t.Errorf("unexpected suggestions for %q: %#v", query, got)
+		}
+	}
+}
+
+func TestStickerMessageFingerprint(t *testing.T) {
+	base := messageRequestFingerprint(1, "sovi-hi", nil, nil)
+	if withMessageKindFingerprint(base, "") != base || withMessageKindFingerprint(base, "text") != base {
+		t.Fatal("ordinary message fingerprint changed")
+	}
+	if withMessageKindFingerprint(base, "sticker") == base ||
+		withMessageKindFingerprint(base, "sticker_vi") == withMessageKindFingerprint(base, "sticker") {
+		t.Fatal("text and sticker variants must have different fingerprints")
+	}
+}
+
+func TestStickerMessageIntegration(t *testing.T) {
+	addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("disposable Redis required")
+	}
+	db := newChatVolumeFixturePool(t, nil)
+	ctx := context.Background()
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	defer rdb.Close()
+	s := &server{db: db, redis: rdb, push: onesignalx.New("", "")}
+	var users [3]int64
+	for i := range users {
+		name := fmt.Sprintf("sticker_user_%d", i)
+		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
+			VALUES($1,$2,'!',$2) RETURNING id`, name+"@example.invalid", name).Scan(&users[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var room int64
+	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,direct_key,created_by)
+		VALUES('direct',$1,$2) RETURNING id`, directKey(users[0], users[1]), users[0]).Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range users[:2] {
+		if _, err := db.Exec(ctx, "INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2)", room, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send := func(user int64, body string) (int, message) {
+		t.Helper()
+		token, err := authx.Sign("test", user, "tester", "Tester")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/conversations/%d/messages", room), strings.NewReader(body))
+		req.SetPathValue("id", fmt.Sprint(room))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		authx.Middleware("test", http.HandlerFunc(s.createMessage)).ServeHTTP(rec, req)
+		var result message
+		_ = json.Unmarshal(rec.Body.Bytes(), &result)
+		return rec.Code, result
+	}
+	const body = `{"clientId":"sticker-001","kind":"sticker_vi","text":"sovi-hi","attachments":[]}`
+	status, original := send(users[0], body)
+	if status != http.StatusCreated || original.Kind != "sticker_vi" || original.Text != "sovi-hi" || len(original.Attachments) != 0 {
+		t.Fatalf("sticker send: %d %+v", status, original)
+	}
+	if status, replay := send(users[0], body); status != http.StatusOK || replay.ID != original.ID {
+		t.Fatalf("sticker retry: %d %+v", status, replay)
+	}
+	if status, _ := send(users[0], `{"clientId":"sticker-001","text":"sovi-hi"}`); status != http.StatusConflict {
+		t.Fatalf("kind collision: %d", status)
+	}
+	if status, _ := send(users[0], `{"kind":"sticker","text":"unknown-sticker"}`); status != http.StatusBadRequest {
+		t.Fatalf("unknown sticker: %d", status)
+	}
+	if status, _ := send(users[2], body); status != http.StatusForbidden {
+		t.Fatalf("non-member send: %d", status)
+	}
+	loaded, err := s.loadMessage(ctx, original.ID, users[1])
+	if err != nil || loaded.Kind != original.Kind || loaded.Text != original.Text {
+		t.Fatalf("sticker history: %+v %v", loaded, err)
+	}
+	token, err := authx.Sign("test", users[1], "tester", "Tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations?id=%d", room), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	authx.Middleware("test", http.HandlerFunc(s.listConversations)).ServeHTTP(rec, req)
+	var rooms []conversation
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &rooms) != nil || len(rooms) != 1 || rooms[0].LastMessage != "[Sticker]" {
+		t.Fatalf("sticker conversation preview: HTTP %d, %+v", rec.Code, rooms)
+	}
+	forward := fmt.Sprintf(`{"clientId":"sticker-forward","forwarded":true,"forwardSourceMessageId":%d}`, original.ID)
+	if status, copied := send(users[0], forward); status != http.StatusCreated || copied.Kind != original.Kind || copied.Text != original.Text {
+		t.Fatalf("sticker forward: %d %+v", status, copied)
+	}
+	reply := fmt.Sprintf(`{"clientId":"sticker-reply","text":"hello","replyToMessageId":%d}`, original.ID)
+	status, quoted := send(users[0], reply)
+	if status != http.StatusCreated || quoted.ReplyToText != "[Sticker]" {
+		t.Fatalf("sticker reply: %d %+v", status, quoted)
+	}
+	quoted, err = s.loadMessage(ctx, quoted.ID, users[1])
+	if err != nil || quoted.ReplyToText != "[Sticker]" {
+		t.Fatalf("sticker reply history: %+v %v", quoted, err)
 	}
 }
 

@@ -2616,12 +2616,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     List<Json> attachments = const [],
     bool quickLike = false,
     String? sharedText,
+    String? stickerSlug,
+    bool stickerCaptionVi = false,
+    bool replaceDraft = false,
   }) async {
     final text = quickLike
         ? '👍'
-        : (sharedText ?? messageController.text.trim());
-    final ownsDraft = !quickLike && sharedText == null;
-    final outgoingAttachments = quickLike
+        : (stickerSlug ?? sharedText ?? messageController.text.trim());
+    final ownsDraft =
+        (!quickLike && sharedText == null && stickerSlug == null) ||
+        replaceDraft;
+    final outgoingAttachments = quickLike || stickerSlug != null
         ? <Json>[]
         : [...pendingAttachments, ...attachments];
     if (active == null ||
@@ -2650,6 +2655,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (ownsDraft && replyingTo != null) 'reply': {...replyingTo!},
       'body': <String, dynamic>{
         'text': text,
+        if (stickerSlug != null)
+          'kind': stickerCaptionVi ? 'sticker_vi' : 'sticker',
         'clientId': id,
         if (room['type'] == 'group') 'channelId': channel,
         if (ownsDraft && replyingTo != null)
@@ -2720,7 +2727,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             'createdAt': row['createdAt'],
             if (row['reply'] is Map) ...{
               'replyToSender': object(row['reply'])['sender'],
-              'replyToText': object(row['reply'])['text'],
+              'replyToText':
+                  object(row['reply'])['kind'] == 'sticker' ||
+                      object(row['reply'])['kind'] == 'sticker_vi'
+                  ? '[Sticker]'
+                  : object(row['reply'])['text'],
             },
             '_outboxRow': row,
           },
@@ -2866,6 +2877,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _canTranslateMessage(Json message) {
     final text = message['text']?.toString().trim() ?? '';
     return message['senderId'] != widget.api.user['id'] &&
+        message['kind'] != 'sticker' &&
+        message['kind'] != 'sticker_vi' &&
         message['deleted'] != true &&
         !isStructuredMessage(message) &&
         !isGiphyMedia(text) &&
@@ -3588,12 +3601,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final api = widget.api;
     final epoch = api.generation;
     final structured = isStructuredMessage(message);
+    final sticker =
+        message['kind'] == 'sticker' || message['kind'] == 'sticker_vi';
     final action = await showMessageContextMenu(
       context,
       preview: preview,
       position: position,
       mine: message['senderId'] == api.user['id'],
-      canCopy: !structured && (message['text']?.toString().isNotEmpty ?? false),
+      canCopy:
+          !structured &&
+          !sticker &&
+          (message['text']?.toString().isNotEmpty ?? false),
       // The server would forward only the fixed text of a card.
       canForward: !structured,
       canReport: message['senderId'] != api.user['id'] && !api.isDemo,
@@ -7838,12 +7856,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final isPinned = _isMessagePinned(message);
     final rawText = message['text']?.toString().trim() ?? '';
     final gif = !deleted && isGiphyMedia(rawText);
+    final stickerMessage =
+        message['kind'] == 'sticker' || message['kind'] == 'sticker_vi';
+    final sticker = !deleted && stickerMessage ? bundledSticker(rawText) : null;
     final emojiOnly = !deleted && _emojiOnlyText.hasMatch(rawText);
     final contactUser = deleted ? null : contactCardUsername(rawText);
     final structured =
         !deleted && pending == null && isStructuredMessage(message);
     final hasTextBubble =
         !gif &&
+        (!stickerMessage || deleted) &&
         !structured &&
         contactUser == null &&
         (deleted || rawText.isNotEmpty);
@@ -7941,7 +7963,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ? CrossAxisAlignment.end
                       : CrossAxisAlignment.start,
                   children: [
-                    if (gif)
+                    if (sticker != null)
+                      Image.asset(
+                        stickerAssetPath(
+                          sticker.imageFor(
+                            memeCaptionVi: message['kind'] == 'sticker_vi',
+                          ),
+                        )!,
+                        width: 144,
+                        height: 144,
+                        fit: BoxFit.contain,
+                        semanticLabel: sticker.labelFor(_composerLocale()),
+                      )
+                    else if (stickerMessage && !deleted)
+                      Text(tr(context, 'chat.composerMenu.sticker'))
+                    else if (gif)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: Image.network(
@@ -8661,6 +8697,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return _openComposerPanel(choice.substring(5), current);
     }
     if (tab == 'sticker') {
+      final bundled = bundledStickerForSelection(choice);
+      if (bundled != null) {
+        await _send(
+          stickerSlug: bundled.slug,
+          stickerCaptionVi:
+              bundled.memeViUrl != null &&
+              choice == 'asset:assets${bundled.memeViUrl}',
+        );
+        return;
+      }
       if (choice.startsWith('asset:') || choice.startsWith('url:')) {
         await _addGeneratedMedia(
           'sticker.webp',
@@ -8957,7 +9003,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               sender: (reply['senderDisplayName'] ?? reply['sender'] ?? '')
                   .toString()
                   .trim(),
-              quote: reply['text']?.toString().trim() ?? '',
+              quote: reply['kind'] == 'sticker' || reply['kind'] == 'sticker_vi'
+                  ? tr(context, 'chat.composerMenu.sticker')
+                  : reply['text']?.toString().trim() ?? '',
               onClear: () {
                 setState(() => replyingTo = null);
                 _saveDraftSoon();
@@ -9045,6 +9093,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final draft = messageController.text.trim();
     if (draft.isEmpty ||
         draft == _dismissedStickerDraft ||
+        pendingAttachments.isNotEmpty ||
         uploading ||
         conversationBlocked ||
         !localReady) {
@@ -9056,8 +9105,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       items: items,
       onDismiss: () => setState(() => _dismissedStickerDraft = draft),
       onSelect: (selection) async {
-        messageController.clear();
-        setState(() => _dismissedStickerDraft = null);
+        final bundled = bundledStickerForSelection(selection);
+        if (bundled != null) {
+          await _send(
+            stickerSlug: bundled.slug,
+            stickerCaptionVi:
+                bundled.memeViUrl != null &&
+                selection == 'asset:assets${bundled.memeViUrl}',
+            replaceDraft: true,
+          );
+          return;
+        }
         await _addGeneratedMedia(
           'sticker.webp',
           'image/webp',

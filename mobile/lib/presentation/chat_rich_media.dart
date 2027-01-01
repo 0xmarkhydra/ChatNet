@@ -39,6 +39,7 @@ String conversationMessagePreview(String text, {bool reply = false}) {
 String roomMessagePreview(BuildContext context, String text) {
   final value = text.trim();
   final key = switch (value) {
+    '[Sticker]' => 'chat.composerMenu.sticker',
     '[Ảnh]' => 'chat.composerMenu.media',
     '[Video]' => 'chat.info.video',
     '[Âm thanh]' => 'chat.voiceRecord.title',

@@ -412,7 +412,7 @@ export function useAppRealtime({
               ? {
                   ...item,
                   ...(advancePreview ? {
-                    lastMessage: incoming.text || attachmentLabel(incoming.attachments),
+                    lastMessage: incoming.kind === 'sticker' || incoming.kind === 'sticker_vi' ? '[Sticker]' : incoming.text || attachmentLabel(incoming.attachments),
                     lastMessageSender: incoming.senderDisplayName?.trim() || incoming.sender,
                     lastMessageSenderId: incoming.senderId,
                     lastMessageAt: incoming.createdAt,

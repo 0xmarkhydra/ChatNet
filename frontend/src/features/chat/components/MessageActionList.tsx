@@ -11,6 +11,7 @@ export default function MessageActionList({
   const trUi = useUiTranslation()
 
  const mine = activeMessageAction.senderId === userId
+ const sticker = activeMessageAction.kind === 'sticker' || activeMessageAction.kind === 'sticker_vi'
  const image = !activeMessageAction.deleted ? (copyTarget?.kind === 'image' && copyTarget.attachment.url
    ? copyTarget.attachment : activeMessageAction.attachments?.find(item => item.kind === 'image' && item.url)) : undefined
  return <>
@@ -36,7 +37,7 @@ export default function MessageActionList({
             </button>
           )}
 
-          {copyTarget && (
+          {copyTarget && !sticker && (
             <button type="button" onClick={() => void copyMessageContent(activeMessageAction, copyTarget)}>
               <span aria-hidden="true"><Copy size={20} strokeWidth={2} /></span>
               <b>{trUi("common.copy")}</b>
@@ -55,7 +56,7 @@ export default function MessageActionList({
 
           {image && <ImageDownloadButton key={`${activeMessageAction.id}:${image.storageRef}`} image={image} menu onComplete={() => setMessageActionId(null)} />}
 
-          {!mine && Boolean(activeMessageAction.text.trim()) && (
+          {!mine && !sticker && Boolean(activeMessageAction.text.trim()) && (
             <button
               type="button"
               onClick={() => {
@@ -68,7 +69,7 @@ export default function MessageActionList({
             </button>
           )}
 
-          {mine && Boolean(activeMessageAction.text.trim()) && (
+          {mine && !sticker && Boolean(activeMessageAction.text.trim()) && (
             <button
               type="button"
               onClick={() => {

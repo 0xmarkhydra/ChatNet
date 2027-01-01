@@ -147,8 +147,8 @@ func (s *server) saveSourceMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,saved_kind,saved_source_id)
- VALUES($1,$2,$3,$4,$5) ON CONFLICT(conversation_id,saved_source_id) WHERE saved_source_id IS NOT NULL AND deleted_at IS NULL DO NOTHING RETURNING id`, c.ID, claims.UserID, text, kind, source).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO messages(conversation_id,user_id,text,saved_kind,saved_source_id,kind)
+ VALUES($1,$2,$3,$4,$5,CASE WHEN $6 IN ('sticker','sticker_vi') THEN $6 ELSE 'text' END) ON CONFLICT(conversation_id,saved_source_id) WHERE saved_source_id IS NOT NULL AND deleted_at IS NULL DO NOTHING RETURNING id`, c.ID, claims.UserID, text, kind, source, sourceKind).Scan(&id)
 	status := 201
 	if errors.Is(err, pgx.ErrNoRows) {
 		status = 200

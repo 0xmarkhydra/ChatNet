@@ -118,7 +118,7 @@ export default function GroupChannelSidebar({
       <nav className="group-channel-sidebar-list" aria-label={trUi("common.ui.switchChannel")}>
         {filtered.length === 0 && <p className="group-channel-sidebar-empty">Không tìm thấy kênh phù hợp.</p>}
         {filtered.map(channel => {
-          const preview = conversationPreview(channel.lastMessage);
+          const preview = conversationPreview(channel.lastMessage, trUi('chat.stickerLabel'));
           const sender = preview ? (channel.lastMessageSenderId != null && channel.lastMessageSenderId === actions?.userId ? trUi('common.you') : channel.lastMessageSender) : undefined;
           return (
           <div className="group-channel-sidebar-item" key={channel.id}>

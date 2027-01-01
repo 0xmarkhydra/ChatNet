@@ -76,7 +76,7 @@ SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_
   ) m
     WHERE m.user_id<>$2 AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)
   ) unread_count,
-  COALESCE(CASE WHEN BTRIM(latest.text)<>'' THEN latest.text
+  COALESCE(CASE WHEN latest.kind IN ('sticker','sticker_vi') THEN '[Sticker]' WHEN BTRIM(latest.text)<>'' THEN latest.text
     WHEN EXISTS(SELECT 1 FROM message_attachments ma WHERE ma.message_id=latest.id)
     THEN '[Tệp đính kèm]' ELSE '' END,'') last_message,
   latest.created_at last_message_at,
@@ -87,14 +87,14 @@ JOIN conversation_members cm ON cm.conversation_id=$1 AND cm.user_id=$2
 LEFT JOIN group_channel_reads gcr ON gcr.conversation_id=$1 AND gcr.user_id=$2 AND gcr.channel_id=rooms.id
 LEFT JOIN LATERAL (
   -- Separate the default channel's NULL IDs from explicit channel IDs to use the channel index.
-  SELECT candidate.id,candidate.text,candidate.created_at,candidate.user_id FROM (
-    (SELECT m.id,m.text,m.created_at,m.user_id
+  SELECT candidate.id,candidate.text,candidate.kind,candidate.created_at,candidate.user_id FROM (
+    (SELECT m.id,m.text,m.kind,m.created_at,m.user_id
      FROM active_chat_messages m WHERE m.conversation_id=$1 AND m.channel_id=rooms.id
        AND m.id>cm.cleared_through_message_id
        AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)
      ORDER BY m.id DESC LIMIT 1)
     UNION ALL
-    (SELECT m.id,m.text,m.created_at,m.user_id
+    (SELECT m.id,m.text,m.kind,m.created_at,m.user_id
      FROM active_chat_messages m WHERE rooms.id=0 AND m.conversation_id=$1 AND m.channel_id IS NULL
        AND m.id>cm.cleared_through_message_id
        AND NOT EXISTS(SELECT 1 FROM blocked_users b WHERE b.id=m.user_id)

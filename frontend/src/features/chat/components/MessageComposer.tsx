@@ -58,6 +58,7 @@ export default function MessageComposer({ activeConversation, activeConversation
       userId={session.user.id}
       onSelectGiphy={url => { void sendMessage(null, url) }}
       onSelectSticker={file => { void sendMessage(null, file) }}
+      onSelectCatalogSticker={(stickerSlug, captionVi) => { void sendMessage(null, { stickerSlug, captionVi }) }}
       onSchedule={onSchedule}
       onQuickReplies={quickReplies.open}
       onGroupActivity={activeConversation.type === 'group' ? setGroupActivityCreateKind : undefined}
@@ -68,7 +69,7 @@ export default function MessageComposer({ activeConversation, activeConversation
   const hasMessageContent = messageText.trim().length > 0 || messageAttachments.length > 0;
 
   return (
-    <form className="composer media-composer compact-chat-composer" onSubmit={(event) => {
+    <form className="composer media-composer compact-chat-composer flex-wrap" onSubmit={(event) => {
                     void sendMessage(event)
                     if (isDesktopBuild) messageInputRef.current?.focus()
                   }}>
@@ -89,7 +90,7 @@ export default function MessageComposer({ activeConversation, activeConversation
                         {replySticker && <img src={replySticker} alt="" referrerPolicy="no-referrer" className="size-10 shrink-0 object-contain" />}
                         <div className="min-w-0 flex-1">
                           <strong>{trUi("chat.replying") + ' '}{userLabel(replyingTo.senderDisplayName, replyingTo.sender)}</strong>
-                          <span>{replyingTo.deleted ? trUi("chat.recalled") : (replyPreview(replyingTo.text) || attachmentLabel(replyingTo.attachments))}</span>
+                          <span>{replyingTo.deleted ? trUi("chat.recalled") : ((replyingTo.kind === 'sticker' || replyingTo.kind === 'sticker_vi') ? trUi('chat.stickerLabel') : replyPreview(replyingTo.text, trUi('chat.stickerLabel')) || attachmentLabel(replyingTo.attachments))}</span>
                         </div>
                         <button type="button" className="ghost-action chat-reply-cancel shrink-0 items-center justify-center self-center" onClick={() => setReplyingTo(null)} aria-label={trUi("chat.cancelReply")} title={trUi("chat.cancelReply")}><X size={18} aria-hidden="true" /></button>
                       </div>
@@ -106,10 +107,9 @@ export default function MessageComposer({ activeConversation, activeConversation
                     <StickerSuggestionBar
                       request={apiFetch}
                       text={messageText}
-                      disabled={Boolean(mediaUploading) || messageSending}
-                      onSelect={file => {
-                        setMessageText('')
-                        void sendMessage(null, file)
+                      disabled={Boolean(mediaUploading) || messageSending || messageAttachments.length > 0}
+                      onSelect={selection => {
+                        void sendMessage(null, selection instanceof File ? selection : { ...selection, replaceDraft: true })
                       }}
                     />
                     <QuickReplyPanel key={`quick-replies:${session.sessionId}:${activeConversation.id}:${selectedChannelId}`} request={apiFetch} query={quickReplies.query} managing={quickReplies.managing} onClose={quickReplies.close} onSelect={text => { if (/^\/[a-z0-9_-]*$/i.test(messageText)) setMessageText(text); else insertEmoji(text); }} />

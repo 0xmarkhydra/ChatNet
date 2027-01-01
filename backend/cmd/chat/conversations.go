@@ -161,7 +161,7 @@ func buildConversationListSQL(searching, frequent bool) string {
 	return queryPrefix + `
 SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' ELSE c.type END,COALESCE(peer.display_name,c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,(archive.user_id IS NOT NULL),cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
-		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
+               COALESCE(CASE WHEN latest.kind IN ('sticker','sticker_vi') THEN '[Sticker]' WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
 		           SELECT CASE ma.kind
 		               WHEN 'image' THEN '[Ảnh]'
 		               WHEN 'video' THEN '[Video]'
@@ -192,7 +192,7 @@ SELECT ca.category_id,c.id,CASE WHEN c.saved_owner_id IS NOT NULL THEN 'saved' E
 
  ` + from + `
  LEFT JOIN LATERAL (
-          SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
+          SELECT m.id,m.text,m.kind,m.created_at,m.user_id,m.channel_id
           FROM active_chat_messages m
           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
             AND ` + visible("m") + `

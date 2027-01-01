@@ -6,6 +6,7 @@ import { fetchStickerPacks, setStickerFavorite } from '../api/stickers'
 import type { ApiRequest } from '@/shared/types/api'
 import {
   defaultStickerPacks,
+  bundledSticker,
   fetchStickerFile,
   matchCatalogSticker,
   resolvePackName,
@@ -17,7 +18,7 @@ import {
 import CreateStickerPanel from './CreateStickerPanel'
 import PersonalStickerPanel from './PersonalStickerPanel'
 
-type Props = { request?: ApiRequest; onSelect: (file: File) => void; onSelectOnline?: (url: string) => void; disabled: boolean; userId?: number }
+type Props = { request?: ApiRequest; onSelect: (file: File) => void; onSelectCatalog?: (slug: string, captionVi: boolean) => void; onSelectOnline?: (url: string) => void; disabled: boolean; userId?: number }
 type Library = { recent: string[]; favorites: string[] }
 type Tab = 'sovi' | 'discover' | 'recent' | 'favorites' | 'personal' | 'create'
 type KindFilter = 'all' | 'sticker' | 'meme'
@@ -34,7 +35,7 @@ function readLibrary(key: string): Library {
   } catch { return { recent: [], favorites: [] } }
 }
 
-export default function ChatStickerPicker({ request, onSelect, onSelectOnline, disabled, userId }: Props) {
+export default function ChatStickerPicker({ request, onSelect, onSelectCatalog, onSelectOnline, disabled, userId }: Props) {
   const trUi = useUiTranslation()
   const locale = useUiLocale()
   const onlineEnabled = giphyConfigured && Boolean(onSelectOnline)
@@ -121,6 +122,12 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
 
   async function selectCatalogSticker(item: CatalogSticker) {
     if (disabled || busySlug) return
+    if (onSelectCatalog && bundledSticker(item.slug)) {
+      remember(item.slug)
+      setPreviewSticker(null)
+      onSelectCatalog(item.slug, Boolean(item.memeViUrl && memeCaptionVi))
+      return
+    }
     setBusySlug(item.slug)
     setSendError('')
     try {

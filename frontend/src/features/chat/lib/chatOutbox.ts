@@ -9,6 +9,7 @@ export type QueuedChatAttachment = {
 }
 
 export type QueuedChatMessage = {
+  kind?: 'sticker' | 'sticker_vi'
   clientId: string
   conversationId: number
   channelId?: number
@@ -53,6 +54,7 @@ function validItem(value: unknown): value is QueuedChatMessage {
   return validClientID(m.clientId) && validID(m.conversationId) &&
     (m.channelId === undefined || (Number.isSafeInteger(m.channelId) && m.channelId >= 0)) &&
     typeof m.text === 'string' && m.text.length <= 4000 &&
+    (m.kind === undefined || ((m.kind === 'sticker' || m.kind === 'sticker_vi') && /^[a-z0-9_-]{1,64}$/.test(m.text) && m.attachments?.length === 0)) &&
     typeof m.createdAt === 'string' && !Number.isNaN(Date.parse(m.createdAt)) &&
     (m.replyToStoryId === undefined || (validID(m.replyToStoryId) && m.replyToMessageId === undefined && !m.channelId)) &&
     (m.replyToMessageId === undefined || validID(m.replyToMessageId)) &&
@@ -74,6 +76,7 @@ function safeItem(item: QueuedChatMessage): QueuedChatMessage {
     conversationId: item.conversationId,
     ...(item.channelId ? { channelId: item.channelId } : {}),
     text: item.text,
+    ...(item.kind ? { kind: item.kind } : {}),
     attachments: item.attachments.map(({ storageRef, name, sizeBytes, contentType, kind }) =>
       ({ storageRef, name, sizeBytes, contentType, kind })),
     ...(item.replyToStoryId ? { replyToStoryId: item.replyToStoryId } : {}),

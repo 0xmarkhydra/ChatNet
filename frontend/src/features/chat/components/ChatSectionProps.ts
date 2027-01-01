@@ -138,7 +138,7 @@ export type ChatSectionProps = {
   };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
-  sendMessage: (event: FormEvent | null, sticker?: string | File) => void;
+  sendMessage: (event: FormEvent | null, sticker?: string | File | { stickerSlug: string; captionVi?: boolean; replaceDraft?: boolean }) => void;
   sendLike: () => Promise<void>;
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
