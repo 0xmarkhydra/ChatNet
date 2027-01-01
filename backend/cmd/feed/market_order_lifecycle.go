@@ -4,20 +4,18 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
+	"chatnet/cmd/feed/internal/marketplace"
 	"chatnet/internal/httpx"
 	"github.com/jackc/pgx/v5"
 )
 
 const (
-	marketOrderPending   = "pending_confirmation"
-	marketOrderConfirmed = "confirmed"
-	marketOrderShipping  = "shipping"
-	marketOrderReceived  = "received"
-	marketOrderCancelled = "cancelled"
+	marketOrderPending   = marketplace.OrderPending
+	marketOrderConfirmed = marketplace.OrderConfirmed
+	marketOrderShipping  = marketplace.OrderShipping
+	marketOrderReceived  = marketplace.OrderReceived
+	marketOrderCancelled = marketplace.OrderCancelled
 )
 
 type marketOrderItem struct {
@@ -127,11 +125,7 @@ func (s *server) marketOrderDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func validOrderAction(status string) bool {
-	switch status {
-	case marketOrderConfirmed, marketOrderShipping, marketOrderReceived, marketOrderCancelled:
-		return true
-	}
-	return false
+	return marketplace.ValidOrderAction(status)
 }
 func (s *server) marketOrderStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -147,12 +141,12 @@ func (s *server) marketOrderStatus(w http.ResponseWriter, r *http.Request) {
 	if !marketBody(w, r, &in) {
 		return
 	}
-	in.TrackingCode = strings.TrimSpace(in.TrackingCode)
-	if !validOrderAction(in.Status) || utf8.RuneCountInString(in.TrackingCode) > 120 || strings.IndexFunc(in.TrackingCode, unicode.IsControl) >= 0 ||
-		(in.Status == marketOrderShipping) != (in.TrackingCode != "") {
+	tracking, validAction := marketplace.NormalizeOrderAction(in.Status, in.TrackingCode)
+	if !validAction {
 		httpx.Error(w, 400, "invalid order status or tracking code")
 		return
 	}
+	in.TrackingCode = tracking
 	viewer := marketUser(r)
 	ctx := r.Context()
 	tx, e := s.db.Begin(ctx)
@@ -192,10 +186,7 @@ func (s *server) marketOrderStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, 200, o)
 		return
 	}
-	valid := (o.Status == marketOrderPending && (in.Status == marketOrderConfirmed || in.Status == marketOrderCancelled)) ||
-		(o.Status == marketOrderConfirmed && (in.Status == marketOrderShipping || in.Status == marketOrderCancelled)) ||
-		(o.Status == marketOrderShipping && in.Status == marketOrderReceived)
-	if !valid {
+	if !marketplace.ValidOrderTransition(o.Status, in.Status) {
 		httpx.Error(w, 409, "invalid order transition")
 		return
 	}
