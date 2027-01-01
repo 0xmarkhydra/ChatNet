@@ -9,9 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
@@ -27,11 +26,7 @@ type privateTravelNote struct {
 }
 
 func validTravelNote(content string) bool {
-	return utf8.ValidString(content) && utf8.RuneCountInString(content) >= 1 &&
-		utf8.RuneCountInString(content) <= 2000 && strings.TrimSpace(content) != "" &&
-		strings.IndexFunc(content, func(r rune) bool {
-			return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
-		}) < 0
+	return traveldomain.ValidNote(content)
 }
 
 func validTravelWish(code string) bool {

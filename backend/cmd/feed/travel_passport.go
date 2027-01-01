@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
@@ -321,12 +319,10 @@ func (s *server) updateTravelVisibility(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, 200, body)
 }
 func validTravelText(v string, max int) bool {
-	return utf8.ValidString(v) && utf8.RuneCountInString(v) > 0 && utf8.RuneCountInString(v) <= max && strings.IndexFunc(v, unicode.IsControl) < 0
+	return traveldomain.ValidText(v, max)
 }
 func validTravelTrip(t travelTrip) bool {
-	a, e1 := time.Parse("2006-01-02", t.StartDate)
-	b, e2 := time.Parse("2006-01-02", t.EndDate)
-	return validTravelText(t.Title, 120) && validTravelText(t.Destination, 160) && e1 == nil && e2 == nil && a.Year() >= 1900 && b.Year() <= 2100 && !b.Before(a) && (!t.LookingForCompanion || t.Current)
+	return traveldomain.ValidTrip(t.Title, t.Destination, t.StartDate, t.EndDate, t.Current, t.LookingForCompanion)
 }
 func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

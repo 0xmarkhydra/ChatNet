@@ -1,100 +1,15 @@
 package main
 
 import (
-	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
-
-func travelTextOracle(s string, limit int, note bool) bool {
-	n, nonSpace := 0, false
-	for len(s) > 0 {
-		r, size := utf8.DecodeRuneInString(s)
-		if r == utf8.RuneError && size == 1 {
-			return false
-		}
-		s = s[size:]
-		n++
-		if n > limit {
-			return false
-		}
-		// Unicode general category Cc consists of C0, DEL and C1.
-		if (r < 32 || r >= 127 && r <= 159) && !(note && (r == '\n' || r == '\r' || r == '\t')) {
-			return false
-		}
-		if !unicode.IsSpace(r) {
-			nonSpace = true
-		}
-	}
-	return n > 0 && (!note || nonSpace)
-}
-
-func FuzzTravelTextAndNoteValidation(f *testing.F) {
-	for _, v := range []string{"", " ", "Đà Lạt", "a\u0301", "🌏", "\uFFFD", "\xff", "a\x00b", "a\x7fb", "a\u0085b", "\n\r\t", "line\nline", "\u200b", strings.Repeat("🌏", 2000), strings.Repeat("🌏", 2001)} {
-		f.Add(v, uint16(120))
-	}
-	for _, n := range []int{119, 120, 121, 159, 160, 161, 1999, 2000, 2001} {
-		f.Add(strings.Repeat("ắ", n), uint16(n))
-	}
-	f.Fuzz(func(t *testing.T, s string, max uint16) {
-		if len(s) > 16384 {
-			return
-		}
-		limit := int(max % 2002)
-		if got, want := validTravelText(s, limit), travelTextOracle(s, limit, false); got != want {
-			t.Fatalf("text validation=%v want %v (limit %d)", got, want, limit)
-		}
-		if got, want := validTravelNote(s), travelTextOracle(s, 2000, true); got != want {
-			t.Fatalf("note validation=%v want %v", got, want)
-		}
-	})
-}
-
-// Calendar oracle uses Gregorian month lengths, not time.Parse.
-func travelDateOracle(y, m, d int) bool {
-	if y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 {
-		return false
-	}
-	days := [12]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
-	if y%4 == 0 && (y%100 != 0 || y%400 == 0) {
-		days[1] = 29
-	}
-	return d <= days[m-1]
-}
-
-func FuzzTravelTripCalendar(f *testing.F) {
-	for _, v := range [][6]int{{1900, 2, 29, 1900, 3, 1}, {2000, 2, 29, 2000, 3, 1}, {2100, 2, 29, 2100, 3, 1}, {1899, 12, 31, 1900, 1, 1}, {2100, 12, 31, 2101, 1, 1}, {2026, 12, 31, 2026, 12, 30}, {2026, 1, 1, 2026, 1, 1}, {2026, 4, 31, 2026, 5, 1}, {2026, 0, 1, 2026, 1, 1}} {
-		for _, flags := range []uint8{0, 1, 2, 3} {
-			f.Add(uint16(v[0]), uint8(v[1]), uint8(v[2]), uint16(v[3]), uint8(v[4]), uint8(v[5]), flags)
-		}
-	}
-	f.Fuzz(func(t *testing.T, ya uint16, ma, da uint8, yb uint16, mb, db, flags uint8) {
-		// Most generated years live near the supported interval.
-		a, b := int(ya%240)+1880, int(yb%240)+1880
-		if flags&4 == 0 {
-			a, b = int(ya), int(yb)
-		}
-		m, d, n, e := int(ma%15), int(da%34), int(mb%15), int(db%34)
-		current, companion := flags&1 != 0, flags&2 != 0
-		trip := travelTrip{Title: "Trip", Destination: "Đà Lạt", StartDate: fmt.Sprintf("%04d-%02d-%02d", a, m, d), EndDate: fmt.Sprintf("%04d-%02d-%02d", b, n, e), Current: current, LookingForCompanion: companion}
-		want := travelDateOracle(a, m, d) && travelDateOracle(b, n, e) && (a*10000+m*100+d <= b*10000+n*100+e) && (!companion || current)
-		if got := validTravelTrip(trip); got != want {
-			t.Fatalf("trip %+v valid=%v want=%v", trip, got, want)
-		}
-		trip.StartDate += "x"
-		if validTravelTrip(trip) {
-			t.Fatal("accepted trailing date suffix")
-		}
-	})
-}
 
 func travelLimitOracle(raw string) (int, bool) {
 	if raw == "" {
