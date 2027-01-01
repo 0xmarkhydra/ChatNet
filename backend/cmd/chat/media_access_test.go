@@ -53,7 +53,7 @@ func TestChatMediaTicketsAreScopedAndExpire(t *testing.T) {
 }
 
 func TestOrphanCleanupRetention(t *testing.T) {
-	now := time.Now().UTC()
+	now := time.Date(2027, time.January, 2, 0, 0, 0, 0, time.UTC)
 	if eligibleChatOrphan(now.Add(-time.Hour), now) {
 		t.Fatal("new upload marked orphan")
 	}
@@ -62,6 +62,12 @@ func TestOrphanCleanupRetention(t *testing.T) {
 	}
 	if !eligibleChatOrphan(now.Add(-8*24*time.Hour), now) {
 		t.Fatal("old orphan not eligible")
+	}
+	boundary := now.Add(-7 * 24 * time.Hour)
+	if eligibleChatOrphan(boundary.Add(time.Nanosecond), now) ||
+		eligibleChatOrphan(boundary, now) ||
+		!eligibleChatOrphan(boundary.Add(-time.Nanosecond), now) {
+		t.Fatal("retention boundary must be strictly older than seven days")
 	}
 	if eligibleChatOrphan(time.Time{}, now) {
 		t.Fatal("zero timestamp accepted")

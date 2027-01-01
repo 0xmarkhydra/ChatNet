@@ -142,6 +142,16 @@ func TestOrphanChatMediaRecoveryIntegration(t *testing.T) {
 		}
 	}
 
+	t.Setenv("MEDIA_ORPHAN_CLEANUP_ENABLED", "false")
+	disabled, stopDisabled := context.WithTimeout(ctx, 2*time.Second)
+	s.cleanupOrphanChatMedia(disabled)
+	disabledErr := disabled.Err()
+	stopDisabled()
+	if disabledErr != nil {
+		t.Fatal("disabled cleanup did not return immediately")
+	}
+	check(nil, true, true)
+
 	// A storage listing error must end the sweep before any mutation.
 	s.sweepOrphanChatMedia(ctx)
 	check([]string{"list:"}, true, true)
