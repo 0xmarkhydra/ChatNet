@@ -15,6 +15,7 @@ import 'package:soco/theme.dart';
 class _CommunityFeedApi extends DemoApi {
   final anchors = <String?>[];
   final pages = <String?, List<int>>{};
+  Completer<List<Json>>? delayedPage;
   static const backendDetail = 'fixture-community-internal';
 
   Json _post(int id) => {
@@ -35,6 +36,7 @@ class _CommunityFeedApi extends DemoApi {
         uri.queryParameters['communityId'] == '1') {
       final before = uri.queryParameters['before'];
       anchors.add(before);
+      if (before != null && delayedPage != null) return delayedPage!.future;
       if (pages.isNotEmpty) {
         return (pages[before] ?? const <int>[]).map(_post).toList();
       }
@@ -296,6 +298,57 @@ void main() {
     await tester.scrollUntilVisible(finalPost, 500, scrollable: _scroller);
     expect(find.byKey(const ValueKey('feed-post-101')), findsOneWidget);
     expect(finalPost, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets(
+    'directory visit ignores a delayed page after refresh scope changes',
+    (tester) async {
+      final api = _DirectoryApi();
+      final oldPage = Completer<List<Json>>();
+      api.pages[0] = api.page(List.generate(100, (i) => i + 1));
+      api.pages[100] = oldPage.future;
+      await _openDirectory(tester, api);
+      await tester.tap(_directoryMore);
+      await tester.pump();
+      expect(api.offsets, [0, 100]);
+      api.generation++;
+      oldPage.complete(api.page([101]));
+      await tester.pumpAndSettle();
+      expect(_group(101), findsNothing);
+      expect(_group(1), findsOneWidget);
+      await tester.pumpWidget(_directoryScreen(api, false));
+      api.pages[0] = api.page([201]);
+      await tester.pumpWidget(_directoryScreen(api, true));
+      await tester.pumpAndSettle();
+      expect(_group(201), findsOneWidget);
+      expect(api.offsets, [0, 100, 0]);
+      await _close(tester);
+    },
+  );
+
+  testWidgets('community timeline ignores delayed page after its visit ends', (
+    tester,
+  ) async {
+    final api = _CommunityFeedApi();
+    final pending = Completer<List<Json>>();
+    api.delayedPage = pending;
+    await _open(tester, api);
+    await tester.scrollUntilVisible(_more, 500, scrollable: _scroller);
+    await Scrollable.ensureVisible(tester.element(_more), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(_more.hitTestable(), findsOneWidget);
+    await tester.tap(_more.hitTestable());
+    await tester.pump();
+    expect(api.anchors, [null, '101']);
+    api.generation++;
+    pending.complete([api._post(100)]);
+    await tester.pumpAndSettle();
+    final position = tester.state<ScrollableState>(_scroller).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-post-100')), findsNothing);
     expect(tester.takeException(), isNull);
     await _close(tester);
   });

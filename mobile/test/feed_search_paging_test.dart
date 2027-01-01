@@ -274,4 +274,46 @@ void main() {
     expect(_row(25), findsOneWidget);
     await _close(tester);
   });
+
+  testWidgets('search ignores a delayed page after its visit ends', (
+    tester,
+  ) async {
+    final api = _SearchApi();
+    final pending = Completer<List<Json>>();
+    api.pages[('beach', null)] = api.page([10, 9, 8, 7, 6]);
+    api.pages[('beach', '6')] = pending.future;
+    await _open(tester, api);
+    await tester.ensureVisible(_more);
+    await tester.tap(_more);
+    await tester.pump();
+    expect(api.queries.last, ('beach', '6'));
+    api.generation++;
+    pending.complete(api.page([5, 4]));
+    await tester.pumpAndSettle();
+    expect(_row(5), findsNothing);
+    expect(_row(6), findsOneWidget);
+    api.pages[('mountain', null)] = api.page([30]);
+    await tester.pumpWidget(_screen(api, 'mountain'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(_row(30), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets(
+    'search debounce from the previous visit cannot start a request',
+    (tester) async {
+      final api = _SearchApi();
+      addTearDown(api.dispose);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_screen(api, 'beach'));
+      api.generation++;
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(api.queries, isEmpty);
+      await _close(tester);
+    },
+  );
 }

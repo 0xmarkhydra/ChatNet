@@ -288,10 +288,11 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _loadCommunities({bool append = false}) async {
-    if (loadingCommunities || (append && !moreCommunities)) return;
+    if (!mounted || loadingCommunities || (append && !moreCommunities)) return;
+    final visit = _captureFeedVisit();
     final revision = ++_communitiesRevision;
     final offset = append ? _communitiesOffset : 0;
-    bool current() => mounted && revision == _communitiesRevision;
+    bool current() => visit.isCurrent() && revision == _communitiesRevision;
     _rebuild(() {
       loadingCommunities = true;
       communityError = '';
@@ -299,7 +300,7 @@ extension _FeedLoad on _FeedScreenState {
     });
     try {
       final result = objects(
-        await widget.api.request(
+        await visit.api.request(
           'GET',
           '/api/conversations?type=group&limit=100&offset=$offset',
         ),
@@ -325,7 +326,12 @@ extension _FeedLoad on _FeedScreenState {
         });
       }
     } finally {
-      if (current()) _rebuild(() => loadingCommunities = false);
+      if (mounted && revision == _communitiesRevision) {
+        _rebuild(() {
+          loadingCommunities = false;
+          if (!visit.isCurrent()) moreCommunities = false;
+        });
+      }
     }
   }
 
@@ -334,6 +340,8 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
+    if (!mounted) return;
+    final visit = _captureFeedVisit();
     final id = room['id'];
     final switching = activeCommunity?['id'] != id;
     final previousCursor = append ? _communityPostsBefore : null;
@@ -345,6 +353,7 @@ extension _FeedLoad on _FeedScreenState {
       return;
     }
     final revision = ++communityRevision;
+    bool current() => visit.isCurrent() && revision == communityRevision;
     final before = previousCursor == null ? '' : '&before=$previousCursor';
     _rebuild(() {
       activeCommunity = room;
@@ -359,12 +368,12 @@ extension _FeedLoad on _FeedScreenState {
     });
     try {
       final result = objects(
-        await widget.api.request(
+        await visit.api.request(
           'GET',
           '/api/posts?communityId=$id&limit=15&comments=preview$before',
         ),
       );
-      if (!mounted || revision != communityRevision) return;
+      if (!current()) return;
       _rebuild(() {
         final fresh = uniqueFeedPageRows(
           result,
@@ -380,7 +389,7 @@ extension _FeedLoad on _FeedScreenState {
         communityPostsMore = result.length == 15 && advances;
       });
     } catch (_) {
-      if (mounted && revision == communityRevision) {
+      if (current()) {
         _rebuild(() {
           communityPostsFailed = true;
           _retryCommunityPostsAppend = append;
@@ -388,7 +397,13 @@ extension _FeedLoad on _FeedScreenState {
       }
     } finally {
       if (mounted && revision == communityRevision) {
-        _rebuild(() => communityPostsBusy = false);
+        _rebuild(() {
+          communityPostsBusy = false;
+          if (!visit.isCurrent()) {
+            communityPostsMore = false;
+            _communityPostsBefore = null;
+          }
+        });
       }
     }
   }
@@ -588,13 +603,21 @@ extension _FeedLoad on _FeedScreenState {
     _searchRetryAppend = false;
     _searching = _searchActive;
     if (!_searchActive) return;
+    final visit = _captureFeedVisit();
     _searchDebounce = Timer(const Duration(milliseconds: 500), () {
-      if (mounted && revision == _searchRevision) _searchPosts(revision);
+      if (!mounted || revision != _searchRevision) return;
+      if (visit.isCurrent()) {
+        _searchPosts(revision);
+      } else {
+        _rebuild(() => _searching = false);
+      }
     });
   }
 
   Future<void> _searchPosts(int revision, {bool append = false}) async {
     if (!mounted || revision != _searchRevision || !_searchActive) return;
+    final visit = _captureFeedVisit();
+    bool current() => visit.isCurrent() && revision == _searchRevision;
     final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
     final scope = showingSaved ? '&scope=saved' : '';
     final previousCursor = append ? _searchBefore : null;
@@ -607,12 +630,12 @@ extension _FeedLoad on _FeedScreenState {
     });
     try {
       final items = objects(
-        await widget.api.request(
+        await visit.api.request(
           'GET',
           '/api/posts?limit=5$scope&q=$query$before',
         ),
       );
-      if (!mounted || revision != _searchRevision) return;
+      if (!current()) return;
       final fresh = uniqueFeedPageRows(
         items,
         existing: append ? _searchResults : const [],
@@ -627,7 +650,7 @@ extension _FeedLoad on _FeedScreenState {
         _searchMore = items.length == 5 && advances;
       });
     } catch (_) {
-      if (mounted && revision == _searchRevision) {
+      if (mounted && current()) {
         _rebuild(() {
           _searchError = tr(context, 'feedx.searchFailed');
           _searchRetryAppend = append;
@@ -635,7 +658,13 @@ extension _FeedLoad on _FeedScreenState {
       }
     } finally {
       if (mounted && revision == _searchRevision) {
-        _rebuild(() => _searching = false);
+        _rebuild(() {
+          _searching = false;
+          if (!visit.isCurrent()) {
+            _searchMore = false;
+            _searchBefore = null;
+          }
+        });
       }
     }
   }
