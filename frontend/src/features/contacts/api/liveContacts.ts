@@ -108,14 +108,18 @@ export class LiveContacts {
     const snapshot = async () => {
       let page = await fetchPage('limit=100')
       if (!page || !active()) return false
-      if (!page.has?.[key]) throw new Error('Invalid contacts snapshot')
       const combined = { ...page, object: { user: {}, contact: {} }, has: { [key]: [] as number[] }, state: {} } as Envelope
       const revision = page.meta.revisions[key]
       const cursors = new Set<string>()
       for (;;) {
         if (page.meta.revisions[key] !== revision) throw new Error('contacts-expired')
-        const ids = page.has?.[key] ?? page.changes?.[key]?.append
-        if (!Array.isArray(ids)) throw new Error('Invalid contacts page')
+        const first = cursors.size === 0
+        const replacement = page.has?.[key], change = page.changes?.[key]
+        const ids = first ? replacement : change?.append
+        if (!Array.isArray(ids) || (first ? change !== undefined
+          : replacement !== undefined || !change || Object.keys(change).length !== 1)) {
+          throw new Error('Invalid contacts page')
+        }
         combined.has![key].push(...ids)
         for (const kind of ['user', 'contact']) Object.assign(combined.object[kind], page.object[kind])
         Object.assign(combined.state!, page.state)

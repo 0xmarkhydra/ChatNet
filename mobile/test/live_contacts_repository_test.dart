@@ -427,4 +427,89 @@ void main() {
       expect(live.timeUntilPresenceExpiry, isNull);
     },
   );
+
+  for (final scenario in <String, List<Json>>{
+    'append instead of the head': [
+      _page(2, [2], append: true),
+    ],
+    'both operations on the head': [
+      {
+        ..._page(2, [2]),
+        'changes': {
+          'contact:all': {
+            'append': [2],
+          },
+        },
+      },
+    ],
+    'replacement on a continuation': [
+      _page(2, [2], cursor: 'next'),
+      _page(2, [3]),
+    ],
+    'both operations on a continuation': [
+      _page(2, [2], cursor: 'next'),
+      {
+        ..._page(2, [3]),
+        'changes': {
+          'contact:all': {
+            'append': [3],
+          },
+        },
+      },
+    ],
+    'multiple changes on a continuation': [
+      _page(2, [2], cursor: 'next'),
+      {
+        ..._page(2, [3], append: true),
+        'changes': {
+          'contact:all': {
+            'append': [3],
+            'remove': [2],
+          },
+        },
+      },
+    ],
+  }.entries) {
+    test('rejects ${scenario.key} without a partial snapshot', () async {
+      final api = _ContactsApi()
+        ..responses.addAll(
+          scenario.value.map(
+            (p) =>
+                () => p,
+          ),
+        );
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      await expectLater(live.sync(), throwsFormatException);
+      expect(store.getList('contact:all'), isNull);
+      expect(store.get('contact', 2), isNull);
+      expect(api.paths, hasLength(scenario.value.length));
+    });
+  }
+
+  test(
+    'retains accepted snapshot after an expired delta and malformed continuation',
+    () async {
+      final api = _ContactsApi()
+        ..responses.addAll([
+          () => _page(1, [1]),
+          () => throw const ApiError('Expired', 400),
+          () => _page(2, [2], cursor: 'next'),
+          () => _page(2, [3]),
+        ]);
+      final store = EntityStore();
+      addTearDown(api.dispose);
+      addTearDown(store.dispose);
+      final live = LiveContactsRepository(api, store);
+      expect(await live.sync(), isTrue);
+      final accepted = store.getList('contact:all');
+      await expectLater(live.sync(), throwsFormatException);
+      expect(store.getList('contact:all'), same(accepted));
+      expect(store.getRevision('contact:all'), 1);
+      expect(store.get('contact', 2), isNull);
+      expect(api.paths, hasLength(4));
+    },
+  );
 }

@@ -214,3 +214,34 @@ it('does not restart an expired Contacts snapshot after cancellation', async () 
   expect(request).toHaveBeenCalledTimes(2)
   expect(store.getList(key)).toBeUndefined()
 })
+
+it.each([
+  { name: 'append instead of the head', pages: [page(2, [2], undefined, true)] },
+  { name: 'both operations on the head', pages: [{ ...page(2, [2]), changes: { [key]: { append: [2] } } }] },
+  { name: 'replacement on a continuation', pages: [page(2, [2], 'next'), page(2, [3])] },
+  { name: 'both operations on a continuation', pages: [page(2, [2], 'next'), { ...page(2, [3]), changes: { [key]: { append: [3] } } }] },
+  { name: 'multiple changes on a continuation', pages: [page(2, [2], 'next'), { ...page(2, [3], undefined, true), changes: { [key]: { append: [3], remove: [2] } } }] },
+])('rejects $name without publishing a partial snapshot', async ({pages}) => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  const request = vi.fn()
+  for (const envelope of pages) request.mockResolvedValueOnce(Response.json(envelope))
+  await expect(live.sync(request, new AbortController().signal)).rejects.toThrow()
+  expect(store.getList(key)).toBeUndefined()
+  expect(store.get('contact', 2)).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(pages.length)
+})
+
+it('retains the accepted snapshot when an expired delta leads to a malformed continuation', async () => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  await live.sync(vi.fn().mockResolvedValueOnce(Response.json(page(1, [1]))), new AbortController().signal)
+  const accepted = store.getList(key)
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ code: 'CURSOR_EXPIRED' }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json(page(2, [2], 'next')))
+    .mockResolvedValueOnce(Response.json(page(2, [3])))
+  await expect(live.sync(request, new AbortController().signal)).rejects.toThrow()
+  expect(store.getList(key)).toBe(accepted)
+  expect(store.getRevision(key)).toBe(1)
+  expect(store.get('contact', 2)).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(3)
+})

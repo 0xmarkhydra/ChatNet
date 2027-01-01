@@ -212,10 +212,20 @@ class LiveContactsRepository {
       if ((pageMeta['revisions'] as Json)[_list] != revision) {
         throw const ApiError('Contacts changed', 400);
       }
-      final ids =
-          (page['has'] as Json?)?[_list] ??
-          ((page['changes'] as Json?)?[_list] as Json?)?['append'];
-      if (ids is! List) throw const FormatException('Invalid contacts page');
+      final first = cursors.isEmpty;
+      final has = page['has'] as Json?, changes = page['changes'] as Json?;
+      final change = changes?[_list];
+      final ids = first
+          ? (has?[_list])
+          : (change is Json ? change['append'] : null);
+      if (ids is! List ||
+          (first
+              ? changes?.containsKey(_list) == true
+              : has?.containsKey(_list) == true ||
+                    change is! Json ||
+                    change.length != 1)) {
+        throw const FormatException('Invalid contacts page');
+      }
       ((combined['has'] as Json)[_list] as List<int>).addAll(ids.cast<int>());
       final objects = page['object'] as Json;
       for (final kind in ['user', 'contact']) {
