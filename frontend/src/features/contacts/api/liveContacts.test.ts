@@ -177,3 +177,40 @@ it('bounds missing and excessive presence expiry and ignores invalid timestamps'
   expect(request).toHaveBeenCalledTimes(1)
   store.dispose()
 })
+
+it.each([
+  { mode: 'abort', stoppedAt: 0 },
+  { mode: 'abort', stoppedAt: 1 },
+  { mode: 'abort', stoppedAt: 2 },
+  { mode: 'dispose', stoppedAt: 1 },
+  { mode: 'dispose', stoppedAt: 2 },
+])('stops Contacts pagination on $mode after $stoppedAt reads', async ({mode, stoppedAt}) => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  const controller = new AbortController()
+  let calls = 0
+  const stop = () => mode === 'abort' ? controller.abort() : store.dispose()
+  const request = vi.fn(async () => {
+    calls++
+    if (calls === stoppedAt) stop()
+    return Response.json(page(1, [calls], calls < 3 ? `cursor${calls}` : undefined, calls > 1))
+  })
+  if (stoppedAt === 0) stop()
+  expect(await live.sync(request, controller.signal)).toBe(false)
+  expect(request).toHaveBeenCalledTimes(stoppedAt)
+  expect(store.getList(key)).toBeUndefined()
+})
+
+it('does not restart an expired Contacts snapshot after cancellation', async () => {
+  const store = new EntityStore(), live = new LiveContacts(store)
+  const controller = new AbortController()
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json(page(1, [1], 'expired')))
+    .mockImplementationOnce(async () => {
+      controller.abort()
+      return Response.json({ code: 'CURSOR_EXPIRED' }, { status: 400 })
+    })
+    .mockResolvedValueOnce(Response.json(page(2, [2])))
+  expect(await live.sync(request, controller.signal)).toBe(false)
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(store.getList(key)).toBeUndefined()
+})

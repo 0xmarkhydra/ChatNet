@@ -89,10 +89,12 @@ export class LiveContacts {
   }
 
   async sync(request: ContactsRequest, signal: AbortSignal) {
+    const active = () => !signal.aborted && !this.store.isClosed
+    if (!active()) return false
     const generation = this.store.beginList(key)
     const fetchPage = async (query: string) => {
       const response = await request('/api/v1/entities/contacts?sync=1&' + query, { cache: 'no-store', signal })
-      if (response.status === 404) return null
+      if (!active() || response.status === 404) return null
       if (response.status === 400) {
         const error = await response.json().catch(() => null) as { code?: string } | null
         if (error?.code === 'CURSOR_EXPIRED') throw new Error('contacts-expired')
@@ -105,7 +107,7 @@ export class LiveContacts {
     }
     const snapshot = async () => {
       let page = await fetchPage('limit=100')
-      if (!page) return false
+      if (!page || !active()) return false
       if (!page.has?.[key]) throw new Error('Invalid contacts snapshot')
       const combined = { ...page, object: { user: {}, contact: {} }, has: { [key]: [] as number[] }, state: {} } as Envelope
       const revision = page.meta.revisions[key]
@@ -122,9 +124,10 @@ export class LiveContacts {
         if (!cursor || cursors.has(cursor)) throw new Error('Invalid contacts cursor')
         cursors.add(cursor)
         page = await fetchPage('limit=100&cursor=' + encodeURIComponent(cursor))
+        if (!active()) return false
         if (!page) throw new Error('contacts-expired')
       }
-      if (signal.aborted) return false
+      if (!active()) return false
       const next = new Set(combined.has![key])
       const removed = (this.store.getList(key) ?? []).filter(id => !next.has(id))
       if (removed.length) combined.removed = { contact: removed.map(id => ({ id, version: revision + 1 })) }
@@ -137,19 +140,20 @@ export class LiveContacts {
       } else {
         const delta = await fetchPage('since=' + revision)
         if (!delta) return false
-        if (signal.aborted) return false
+        if (!active()) return false
         if (!this.apply(delta, generation) && (this.store.getRevision(key) ?? -1) < delta.meta.revisions[key]) return false
       }
     } catch (error) {
+      if (!active()) return false
       if (!(error instanceof Error) || error.message !== 'contacts-expired') throw error
       if (!await snapshot()) return false
     }
     revision = this.store.getRevision(key)
-    if (revision !== undefined && this.pendingRevision > revision && !signal.aborted) {
+    if (revision !== undefined && this.pendingRevision > revision && active()) {
       const delta = await fetchPage('since=' + revision)
-      if (delta && !signal.aborted) this.apply(delta, generation)
+      if (delta && active()) this.apply(delta, generation)
     }
-    return !signal.aborted && !this.store.isClosed
+    return active()
   }
 
   updatePresence(friends: Row[]) {
