@@ -86,6 +86,12 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	for _, buyer := range ids[1:] {
 		exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) SELECT $1,id,stock FROM market_products WHERE seller_id=$2", buyer, ids[0])
 	}
+	// A different seller's cart line must survive every checkout of ids[0].
+	var unrelated int64
+	if err = db.QueryRow(ctx, `INSERT INTO market_products(seller_id,title,price_amount,price_unit,stock,status) VALUES($1,'unrelated fixture',50,'VND',5,'published') RETURNING id`, ids[2]).Scan(&unrelated); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,1)", ids[1], unrelated)
 	var total int64
 	if err = db.QueryRow(ctx, "SELECT sum(p.price_amount*c.quantity) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0]).Scan(&total); err != nil {
 		t.Fatal(err)
@@ -171,6 +177,21 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	untouched(t)
 	takeEvent(false)
 	exec("ALTER TABLE market_order_items DROP CONSTRAINT " + constraint)
+	// Force a commit-time failure after cart removal has already run.
+	commitFailure := fmt.Sprintf("fixture_checkout_commit_%d", stamp)
+	exec(fmt.Sprintf(`CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $f$
+ BEGIN IF EXISTS(SELECT 1 FROM market_orders WHERE id=NEW.order_id AND seller_id=%d)
+ THEN RAISE EXCEPTION 'fixture checkout commit failure'; END IF; RETURN NEW; END $f$`, commitFailure, ids[0]))
+	exec(fmt.Sprintf("CREATE CONSTRAINT TRIGGER %s AFTER INSERT ON market_order_history DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION %s()", commitFailure, commitFailure))
+	defer db.Exec(context.Background(), "DROP TRIGGER IF EXISTS "+commitFailure+" ON market_order_history; DROP FUNCTION IF EXISTS "+commitFailure+"()")
+	if r := call(1, "batch-commit-rollback"); r.status != 503 {
+		t.Fatalf("commit failure status=%d", r.status)
+	}
+	untouched(t)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
+	takeEvent(false)
+	exec("DROP TRIGGER " + commitFailure + " ON market_order_history")
+	exec("DROP FUNCTION " + commitFailure + "()")
 	validate := func(o marketOrder) {
 		t.Helper()
 		if o.ID <= 0 || o.AmountTotal != total || o.PriceUnit != "VND" || o.Status != marketOrderPending || !o.InventoryReserved {
@@ -178,8 +199,7 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		}
 		count(lineCount, "SELECT count(*) FROM market_order_items WHERE order_id=$1", o.ID)
 		count(lineCount, `SELECT count(*) FROM market_order_items i JOIN market_products p ON p.id=i.product_id
- JOIN market_cart_items c ON c.product_id=p.id AND c.buyer_id=$2
- WHERE i.order_id=$1 AND p.seller_id=$3 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=c.quantity AND p.stock=0`, o.ID, ids[1], ids[0])
+ WHERE i.order_id=$1 AND p.seller_id=$2 AND i.title=p.title AND i.unit_price=p.price_amount AND i.quantity=1+(p.price_amount-100)%5 AND p.stock=0`, o.ID, ids[0])
 		count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", o.ID, marketOrderPending)
 		count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", o.ID, marketOrderPending)
 	}
@@ -207,6 +227,9 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatalf("accepted=%d unavailable=%d", accepted, unavailable)
 	}
 	validate(won.order)
+	count(0, "SELECT count(*) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[won.actor], ids[0])
+	count(lineCount, "SELECT count(*) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[3-won.actor], ids[0])
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
 	key := "batch-concurrent-a"
 	if won.actor == 2 {
 		key = "batch-concurrent-b"
@@ -219,7 +242,8 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	takeEvent(true)
 	// Same buyer/key in parallel after replenishing all stock: one order, one
 	// use of each item's quantity and one notice, even when both responses succeed.
-	exec("UPDATE market_products p SET stock=c.quantity FROM market_cart_items c WHERE p.id=c.product_id AND p.seller_id=$1 AND c.buyer_id=$2", ids[0], ids[1])
+	exec("UPDATE market_products p SET stock=i.quantity FROM market_order_items i WHERE p.id=i.product_id AND i.order_id=$1", won.order.ID)
+	exec(`INSERT INTO market_cart_items(buyer_id,product_id,quantity) SELECT $1,id,stock FROM market_products WHERE seller_id=$2 ON CONFLICT(buyer_id,product_id) DO UPDATE SET quantity=EXCLUDED.quantity`, ids[1], ids[0])
 	go func() { out <- call(1, "batch-same-key-75") }()
 	go func() { out <- call(1, "batch-same-key-75") }()
 	var firstID int64
@@ -249,5 +273,33 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatalf("created=%d reused=%d", accepted, reused)
 	}
 	count(2, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	count(0, "SELECT count(*) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0])
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
+	takeEvent(true)
+
+	// Deterministically simulate edits after the quote and before cleanup.
+	var changed, refreshed int64
+	if err = db.QueryRow(ctx, "SELECT min(id),max(id) FROM market_products WHERE seller_id=$1", ids[0]).Scan(&changed, &refreshed); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE market_products SET stock=5 WHERE id IN ($1,$2)", changed, refreshed)
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,1),($1,$3,1)", ids[1], changed, refreshed)
+	editFixture := fmt.Sprintf("fixture_checkout_edits_%d", stamp)
+	exec(fmt.Sprintf(`CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $f$
+ BEGIN IF EXISTS(SELECT 1 FROM market_orders WHERE id=NEW.order_id AND buyer_id=%d AND seller_id=%d) THEN
+ IF NEW.product_id=%d THEN UPDATE market_cart_items SET quantity=2,updated_at=updated_at+interval '1 second' WHERE buyer_id=%d AND product_id=NEW.product_id;
+ ELSIF NEW.product_id=%d THEN UPDATE market_cart_items SET updated_at=updated_at+interval '1 second' WHERE buyer_id=%d AND product_id=NEW.product_id; END IF;
+ END IF; RETURN NEW; END $f$`, editFixture, ids[1], ids[0], changed, ids[1], refreshed, ids[1]))
+	exec(fmt.Sprintf("CREATE TRIGGER %s AFTER INSERT ON market_order_items FOR EACH ROW EXECUTE FUNCTION %s()", editFixture, editFixture))
+	defer db.Exec(context.Background(), "DROP TRIGGER IF EXISTS "+editFixture+" ON market_order_items; DROP FUNCTION IF EXISTS "+editFixture+"()")
+	third := call(1, "batch-preserve-edits")
+	if third.status != 201 {
+		t.Fatalf("checkout with changed cart status=%d", third.status)
+	}
+	count(2, "SELECT count(*) FROM market_order_items WHERE order_id=$1 AND quantity=1", third.order.ID)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=2", ids[1], changed)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], refreshed)
+	count(2, "SELECT count(*) FROM market_products WHERE id IN ($1,$2) AND stock=4", changed, refreshed)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
 	takeEvent(true)
 }

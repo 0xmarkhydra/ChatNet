@@ -390,7 +390,7 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity
+	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity,c.updated_at
  FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
  WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published' AND p.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
  ORDER BY p.id FOR UPDATE OF p`, buyer, b.SellerID)
@@ -399,14 +399,19 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lines := []marketplace.QuoteLine{}
+	var productIDs []int64
+	var cartUpdatedAt []time.Time
 	for rows.Next() {
 		var l marketplace.QuoteLine
-		if err = rows.Scan(&l.ID, &l.Title, &l.Price, &l.Unit, &l.Stock, &l.Quantity); err != nil {
+		var updatedAt time.Time
+		if err = rows.Scan(&l.ID, &l.Title, &l.Price, &l.Unit, &l.Stock, &l.Quantity, &updatedAt); err != nil {
 			rows.Close()
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
 		lines = append(lines, l)
+		productIDs = append(productIDs, l.ID)
+		cartUpdatedAt = append(cartUpdatedAt, updatedAt)
 	}
 	err = rows.Err()
 	rows.Close()
@@ -444,12 +449,11 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		productIDs := make([]int64, len(lines))
 		titles := make([]string, len(lines))
 		prices := make([]int64, len(lines))
 		quantities := make([]int32, len(lines))
 		for i, l := range lines {
-			productIDs[i], titles[i], prices[i], quantities[i] = l.ID, l.Title, l.Price, int32(l.Quantity)
+			titles[i], prices[i], quantities[i] = l.Title, l.Price, int32(l.Quantity)
 		}
 		var reservedCount, itemCount int64
 		err = tx.QueryRow(ctx, `WITH cart AS MATERIALIZED (
@@ -475,6 +479,15 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "checkout unavailable")
 			return
 		}
+	}
+	// Remove only the exact cart snapshot ordered by this transaction. A line
+	// changed since the quote or belonging to another seller stays in the cart.
+	if _, err = tx.Exec(ctx, `DELETE FROM market_cart_items c USING market_order_items i,
+ unnest($3::bigint[],$4::timestamptz[]) AS snapshot(product_id,updated_at)
+ WHERE i.order_id=$1 AND c.buyer_id=$2 AND c.product_id=i.product_id AND c.quantity=i.quantity
+ AND snapshot.product_id=c.product_id AND snapshot.updated_at=c.updated_at`, id, buyer, productIDs, cartUpdatedAt); err != nil {
+		httpx.Error(w, 503, "checkout unavailable")
+		return
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO market_order_history(order_id,status,actor_role) VALUES($1,$2,'buyer')", id, marketOrderPending); err != nil {
 		httpx.Error(w, 503, "checkout unavailable")
