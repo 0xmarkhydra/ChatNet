@@ -243,10 +243,8 @@ extension _FeedActions on _FeedScreenState {
     if (_pendingReactions.contains(id)) return;
     final previous = postReactionFields(current);
     final optimistic = optimisticPostReaction(current, emoji);
-    final api = widget.api;
-    final epoch = api.generation;
-    bool isCurrent() =>
-        mounted && identical(widget.api, api) && api.generation == epoch;
+    final (:api, :isCurrent) = _captureFeedVisit();
+    final failedText = tr(context, 'feedx.reactionFailed');
     void apply(Json fields) {
       if (!isCurrent()) return;
       _applyUpdatedPost({..._latestReactionPost(current), ...fields});
@@ -278,7 +276,7 @@ extension _FeedActions on _FeedScreenState {
       if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
-        throw ApiError(tr(context, 'feedx.reactionFailed'));
+        throw ApiError(failedText);
       }
       apply(postReactionFields(updated));
     } catch (error) {
@@ -290,6 +288,7 @@ extension _FeedActions on _FeedScreenState {
         onPatch?.call(postReactionFields(latest));
       }
       // Read back the canonical state; never replay a non-idempotent toggle.
+      if (!isCurrent()) return;
       try {
         final fresh = object(await api.request('GET', '/api/posts/$id'));
         if (fresh['id'] == id &&
