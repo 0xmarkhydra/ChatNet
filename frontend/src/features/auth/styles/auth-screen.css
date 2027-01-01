@@ -1244,7 +1244,8 @@
 
 .auth-login-bottom-mobile,
 .auth-footer-brand-mobile,
-.auth-mobile-language {
+.auth-mobile-language,
+.auth-action-icon-mobile {
   display: none;
 }
 
