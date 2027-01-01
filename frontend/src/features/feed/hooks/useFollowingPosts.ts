@@ -4,6 +4,7 @@ import type { ApiRequest } from '../../../shared/types/api'
 import { FEED_PAGE_SIZE, type Post } from '../types'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { appendUniquePosts } from '../utils/feedRequestState'
+import { patchPostList } from '../utils/postCacheMutation'
 
 type State = {
   sessionId: string
@@ -123,7 +124,11 @@ export function useFollowingPosts({
       : previous)
   }
   function patchPost(id: number, update: (post: Post) => Post) {
-    setState(previous => previous.sessionId === sessionId ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+    setState(previous => {
+      if (previous.sessionId !== sessionId) return previous
+      const posts = patchPostList(previous.posts, id, update)
+      return posts === previous.posts ? previous : { ...previous, posts }
+    })
   }
   function removePost(id: number) {
     setState(previous => previous.sessionId === sessionId

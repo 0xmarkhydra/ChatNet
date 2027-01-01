@@ -3,6 +3,7 @@ import { useScopedState } from "../../../shared/hooks/useScopedState";
 import type { ApiRequest } from "../../../shared/types/api";
 import type { Post } from "../types";
 import { useLatest } from "../../../shared/hooks/useLatest";
+import { patchPostList } from "../utils/postCacheMutation";
 
 const SEARCH_PAGE_SIZE = 5;
 
@@ -212,8 +213,21 @@ export function usePostSearch({
   }
 
   function patchPost(id: number, update: (post: Post) => Post) {
-    setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.map(post => post.id === id ? update(post) : post) }])));
-    setState(previous => previous.key === key ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+    setCache(previous => {
+      let next = previous;
+      for (const [k, value] of Object.entries(previous)) {
+        const posts = patchPostList(value.posts, id, update);
+        if (posts === value.posts) continue;
+        if (next === previous) next = { ...previous };
+        next[k] = { ...value, posts };
+      }
+      return next;
+    });
+    setState(previous => {
+      if (previous.key !== key) return previous;
+      const posts = patchPostList(previous.posts, id, update);
+      return posts === previous.posts ? previous : { ...previous, posts };
+    });
   }
   function removePost(id: number) {
     setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.filter(post => post.id !== id) }])));

@@ -3,11 +3,68 @@ import { act, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { usePostSearch } from './usePostSearch'
+import { useFollowingPosts } from './useFollowingPosts'
 import type { Post } from '../types'
 
 afterEach(() => vi.useRealTimers())
 
 describe('post search pagination lifecycle', () => {
+  it('patches only affected lists and retains an updated inactive query without requesting again', async () => {
+    vi.useFakeTimers()
+    const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const previousAct = actEnvironment.IS_REACT_ACT_ENVIRONMENT
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const makePost = (id: number): Post => ({ id, author: 'alice', content: 'beach', likes: 0, liked: false, comments: [], createdAt: '' })
+    const request = vi.fn(async (path: string) => {
+      const params = new URL('https://example.test' + path).searchParams
+      return Response.json([makePost(params.get('scope') === 'following' ? 100 : params.get('q') === 'beach' ? 1 : 2)])
+    })
+    const latest: { search?: ReturnType<typeof usePostSearch>; following?: ReturnType<typeof useFollowingPosts> } = {}
+    function Probe({ query }: { query: string }) {
+      const search = usePostSearch({ query, scope: 'all', enabled: true, sessionId: 'sid', request })
+      const following = useFollowingPosts({ sessionId: 'sid', enabled: true, request })
+      useLayoutEffect(() => { latest.search = search; latest.following = following })
+      return <div>{search.posts.map(post => post.likes).join(',')}</div>
+    }
+    try {
+      await act(async () => root.render(<Probe query="beach" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      const beach = latest.search!.posts
+      const following = latest.following!.posts
+      expect(beach.map(p => p.id)).toEqual([1])
+      expect(following.map(p => p.id)).toEqual([100])
+      const absent = vi.fn((p: Post) => p)
+      await act(async () => {
+        latest.search!.patchPost(999, absent)
+        latest.following!.patchPost(999, absent)
+      })
+      expect(absent).not.toHaveBeenCalled()
+      expect(latest.search!.posts).toBe(beach)
+      expect(latest.following!.posts).toBe(following)
+      await act(async () => root.render(<Probe query="other" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      const other = latest.search!.posts
+      const calls = request.mock.calls.length
+      await act(async () => {
+        latest.search!.patchPost(1, p => ({ ...p, likes: 9 }))
+        latest.following!.patchPost(1, p => ({ ...p, likes: 9 }))
+      })
+      expect(latest.search!.posts).toBe(other)
+      expect(latest.following!.posts).toBe(following)
+      await act(async () => root.render(<Probe query="beach" />))
+      expect(latest.search!.posts[0].likes).toBe(9)
+      expect(request).toHaveBeenCalledTimes(calls)
+      await act(async () => latest.following!.patchPost(100, p => ({ ...p, likes: 5 })))
+      expect(latest.following!.posts[0].likes).toBe(5)
+      expect(latest.search!.posts[0].likes).toBe(9)
+    } finally {
+      await act(async () => root.unmount())
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousAct
+    }
+  })
+
   it.each(['query', 'account'])('aborts an old page request when the %s changes', async change => {
     vi.useFakeTimers()
     const previousAct = (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
