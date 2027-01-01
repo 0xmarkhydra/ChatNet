@@ -505,6 +505,7 @@ extension _FeedLoad on _FeedScreenState {
     _searchBefore = null;
     _searchMore = false;
     _searchError = '';
+    _searchRetryAppend = false;
     _searching = _searchActive;
     if (!_searchActive) return;
     _searchDebounce = Timer(const Duration(milliseconds: 500), () {
@@ -522,6 +523,7 @@ extension _FeedLoad on _FeedScreenState {
     _rebuild(() {
       _searching = true;
       _searchError = '';
+      _searchRetryAppend = false;
     });
     try {
       final items = objects(
@@ -546,13 +548,21 @@ extension _FeedLoad on _FeedScreenState {
       });
     } catch (_) {
       if (mounted && revision == _searchRevision) {
-        _rebuild(() => _searchError = tr(context, 'feedx.searchFailed'));
+        _rebuild(() {
+          _searchError = tr(context, 'feedx.searchFailed');
+          _searchRetryAppend = append;
+        });
       }
     } finally {
       if (mounted && revision == _searchRevision) {
         _rebuild(() => _searching = false);
       }
     }
+  }
+
+  void _retrySearch() {
+    if (_searching) return;
+    _searchPosts(++_searchRevision, append: _searchRetryAppend);
   }
 
   Future<void> _loadMore() async {
@@ -624,6 +634,7 @@ extension _FeedLoad on _FeedScreenState {
             !_autoPageBlocked &&
             !loadingMore &&
             !_searching &&
+            _searchError.isEmpty &&
             _hasNextPage) {
           unawaited(_loadMore());
         }

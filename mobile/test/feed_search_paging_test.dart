@@ -84,7 +84,81 @@ Future<void> _close(WidgetTester tester) async {
   await tester.pump();
 }
 
+Finder get _retry => find.widgetWithText(
+  TextButton,
+  'Không thể tìm kiếm bài viết. Hãy thử lại.',
+);
+
 void main() {
+  testWidgets('failed search page retains rows and retries the same cursor', (
+    tester,
+  ) async {
+    final api = _SearchApi();
+    final failed = Completer<List<Json>>();
+    api.pages[('beach', null)] = api.page([10, 9, 8, 7, 6]);
+    api.pages[('beach', '6')] = failed.future;
+    await _open(tester, api);
+    await tester.ensureVisible(_more);
+    await tester.tap(_more);
+    await tester.pump();
+    expect(api.queries.last, ('beach', '6'));
+    failed.completeError(StateError('fixture network failure'));
+    await tester.pumpAndSettle();
+    expect(_retry, findsOneWidget);
+    expect(_row(10), findsOneWidget);
+    expect(_row(6), findsOneWidget);
+    expect(_more, findsNothing);
+    api.pages[('beach', '6')] = api.page([5, 4]);
+    await tester.ensureVisible(_retry);
+    await tester.tap(_retry);
+    await tester.pumpAndSettle();
+    expect(api.queries, [('beach', null), ('beach', '6'), ('beach', '6')]);
+    for (final id in [10, 9, 8, 7, 6, 5, 4]) {
+      expect(_row(id), findsOneWidget);
+    }
+    expect(_retry, findsNothing);
+    expect(_more, findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('a new query retries its failed first page, not an old cursor', (
+    tester,
+  ) async {
+    final api = _SearchApi();
+    final oldFailure = Completer<List<Json>>();
+    final newFailure = Completer<List<Json>>();
+    api.pages[('beach', null)] = api.page([10, 9, 8, 7, 6]);
+    api.pages[('beach', '6')] = oldFailure.future;
+    api.pages[('mountain', null)] = newFailure.future;
+    await _open(tester, api);
+    await tester.ensureVisible(_more);
+    await tester.tap(_more);
+    await tester.pump();
+    oldFailure.completeError(StateError('fixture network failure'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(_screen(api, 'mountain'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(api.queries.last, ('mountain', null));
+    newFailure.completeError(StateError('fixture network failure'));
+    await tester.pumpAndSettle();
+    expect(_row(10), findsNothing);
+    expect(_retry, findsOneWidget);
+    api.pages[('mountain', null)] = api.page([30, 29]);
+    await tester.ensureVisible(_retry);
+    await tester.tap(_retry);
+    await tester.pumpAndSettle();
+    expect(api.queries, [
+      ('beach', null),
+      ('beach', '6'),
+      ('mountain', null),
+      ('mountain', null),
+    ]);
+    expect(_row(30), findsOneWidget);
+    expect(_retry, findsNothing);
+    await _close(tester);
+  });
+
   testWidgets('search cursor follows the raw last ID, not deduplicated rows', (
     tester,
   ) async {

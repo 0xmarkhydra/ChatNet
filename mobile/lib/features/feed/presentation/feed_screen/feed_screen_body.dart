@@ -256,16 +256,17 @@ extension _FeedBody on _FeedScreenState {
                     SliverToBoxAdapter(
                       child: _feedWidth(
                         TextButton(
-                          onPressed: () => _searchPosts(++_searchRevision),
+                          onPressed: _retrySearch,
                           child: Text(_searchError),
                         ),
                       ),
-                    )
-                  else if (_searchActive && _searching && visible.isEmpty)
+                    ),
+                  if (_searchActive && _searching && visible.isEmpty)
                     const SliverToBoxAdapter(
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (visible.isEmpty)
+                  else if (visible.isEmpty &&
+                      (!_searchActive || _searchError.isEmpty))
                     SliverToBoxAdapter(
                       child: EmptyState(
                         icon: LucideIcons.newspaper,
@@ -273,7 +274,7 @@ extension _FeedBody on _FeedScreenState {
                         description: tr(context, 'feed.emptyHint'),
                       ),
                     )
-                  else
+                  else if (visible.isNotEmpty)
                     SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => KeyedSubtree(
@@ -289,7 +290,7 @@ extension _FeedBody on _FeedScreenState {
                         },
                       ),
                     ),
-                  if (_hasNextPage)
+                  if (_hasNextPage && (!_searchActive || _searchError.isEmpty))
                     SliverToBoxAdapter(
                       child: _feedWidth(
                         Padding(

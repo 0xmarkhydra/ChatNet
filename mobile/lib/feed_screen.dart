@@ -175,6 +175,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   int? _searchBefore;
   bool _searching = false, _searchMore = false;
   String _searchError = '';
+  bool _searchRetryAppend = false;
 
   @override
   void initState() {
