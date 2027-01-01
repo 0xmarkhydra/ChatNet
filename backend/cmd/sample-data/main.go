@@ -317,6 +317,22 @@ func remove(ctx context.Context, tx pgx.Tx, f fixture) error {
 	if foreign {
 		return errors.New("sample users have other expense relations; no data removed")
 	}
+	// Friendship removal creates journal entries in the same transaction.
+	// The contact ID is deliberately not a foreign key: explicitly reject
+	// any history crossing the fixture boundary before clearing owned rows.
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM contact_sync_changes
+ WHERE (owner_id=ANY($1::bigint[])) <> (contact_id=ANY($1::bigint[])))`, u).Scan(&foreign); err != nil {
+		return err
+	}
+	if foreign {
+		return errors.New("sample users have other contact journal relations; no data removed")
+	}
+	if err := deleteRows(ctx, tx, "contact_sync_changes", "p.owner_id=ANY($1::bigint[]) AND p.contact_id=ANY($1::bigint[])", -1, u); err != nil {
+		return err
+	}
+	if err := deleteRows(ctx, tx, "contact_sync_heads", "p.owner_id=ANY($1::bigint[])", -1, u); err != nil {
+		return err
+	}
 	return deleteRows(ctx, tx, "users", "p.id=ANY($1::bigint[]) AND p.bio=$2", 4, u, marker)
 }
 func applySample(ctx context.Context, db *pgxpool.Pool, action, password string) (string, error) {
