@@ -9,6 +9,83 @@ import type { Post } from '../types'
 afterEach(() => vi.useRealTimers())
 
 describe('post search pagination lifecycle', () => {
+  it('deduplicates the first page and continues a duplicate-only advancing page', async () => {
+    vi.useFakeTimers()
+    const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const previousAct = actEnvironment.IS_REACT_ACT_ENVIRONMENT
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    const root = createRoot(document.createElement('div'))
+    const cursors: Array<string | null> = []
+    const request = async (path: string) => {
+      const before = new URL('https://example.test' + path).searchParams.get('before')
+      cursors.push(before)
+      // Synthetic overlap: the raw tail differs from the deduplicated list.
+      const ids = before === '9' ? [8, 7, 7, 7, 7] : before === '7' ? [6, 5] : [10, 9, 8, 7, 9]
+      return Response.json(ids.map(id => ({ id })))
+    }
+    const latest: { current?: ReturnType<typeof usePostSearch> } = {}
+    function Probe() {
+      const result = usePostSearch({ query: 'beach', scope: 'all', enabled: true, sessionId: 'sid', request })
+      useLayoutEffect(() => { latest.current = result })
+      return null
+    }
+    try {
+      await act(async () => root.render(<Probe />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7])
+      await act(async () => { await latest.current?.loadMore() })
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7])
+      expect(latest.current?.hasMore).toBe(true)
+      await act(async () => { await latest.current?.loadMore() })
+      expect(cursors).toEqual([null, '9', '7'])
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7, 6, 5])
+      expect(latest.current?.hasMore).toBe(false)
+    } finally {
+      await act(async () => root.unmount())
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousAct
+    }
+  })
+
+  it.each([6, 7])('stops a full page whose raw cursor does not decrease (%s)', async tail => {
+    vi.useFakeTimers()
+    const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const previousAct = actEnvironment.IS_REACT_ACT_ENVIRONMENT
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    const root = createRoot(document.createElement('div'))
+    const requests: Array<[string | null, string | null]> = []
+    const request = async (path: string) => {
+      const params = new URL('https://example.test' + path).searchParams
+      const query = params.get('q')
+      const before = params.get('before')
+      requests.push([query, before])
+      const ids = query === 'other' ? [20] : before ? [5, 5, 5, 5, tail] : [10, 9, 8, 7, 6]
+      return Response.json(ids.map(id => ({ id })))
+    }
+    const latest: { current?: ReturnType<typeof usePostSearch> } = {}
+    function Probe({ query }: { query: string }) {
+      const result = usePostSearch({ query, scope: 'all', enabled: true, sessionId: 'sid', request })
+      useLayoutEffect(() => { latest.current = result })
+      return null
+    }
+    try {
+      await act(async () => root.render(<Probe query="beach" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      await act(async () => { await latest.current?.loadMore() })
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7, 6, 5])
+      expect(latest.current?.hasMore).toBe(false)
+      await act(async () => { await latest.current?.loadMore() })
+      await act(async () => root.render(<Probe query="other" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      await act(async () => root.render(<Probe query="beach" />))
+      expect(latest.current?.hasMore).toBe(false)
+      await act(async () => { await latest.current?.loadMore() })
+      expect(requests).toEqual([['beach', null], ['beach', '6'], ['other', null]])
+    } finally {
+      await act(async () => root.unmount())
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousAct
+    }
+  })
+
   it('patches only affected lists and retains an updated inactive query without requesting again', async () => {
     vi.useFakeTimers()
     const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }

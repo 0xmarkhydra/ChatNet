@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Post } from '../types'
-import { appendUniquePosts } from './feedRequestState'
+import { appendUniquePosts, nextLegacyPostBefore } from './feedRequestState'
 
 const post = (id: number, content = '') => ({ id, content } as Post)
 
@@ -31,5 +31,22 @@ describe('appendUniquePosts', () => {
     const quick = { ...post(5), repostKind: 'quick', originalPost: original } as Post
     const quote = { ...post(6), repostKind: 'quote', originalPost: original } as Post
     expect(appendUniquePosts([original], [quick, quote, quick])).toEqual([original, quick, quote])
+  })
+})
+
+describe('nextLegacyPostBefore', () => {
+  it('uses the last raw ID rather than min or deduped IDs', () => {
+    expect(nextLegacyPostBefore([post(10), post(8), post(9)])).toBe(9)
+    expect(nextLegacyPostBefore([post(8), post(7), post(8)], 9)).toBe(8)
+    expect(nextLegacyPostBefore([post(8), post(7), post(8)], 8)).toBeNull()
+    expect(nextLegacyPostBefore([post(9)], 8)).toBeNull()
+  })
+
+  it('rejects missing, zero, negative, fractional and unsafe IDs', () => {
+    expect(nextLegacyPostBefore([])).toBeNull()
+    for (const id of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(nextLegacyPostBefore([post(id)])).toBeNull()
+    }
+    expect(nextLegacyPostBefore([post(Number.MAX_SAFE_INTEGER)])).toBe(Number.MAX_SAFE_INTEGER)
   })
 })

@@ -9,6 +9,13 @@ export function appendUniquePosts(current: Post[], incoming: Post[]): Post[] {
   })]
 }
 
+/** Raw cursor for legacy descending-ID pages (not ranked or locally sorted lists). */
+export function nextLegacyPostBefore(posts: readonly Pick<Post, 'id'>[], previous: number | null = null): number | null {
+  const next = posts.at(-1)?.id
+  return typeof next === 'number' && Number.isSafeInteger(next) && next > 0 &&
+    (previous === null || next < previous) ? next : null
+}
+
 type FeedRequestState = {
   sessionId: string | undefined
   revision: number

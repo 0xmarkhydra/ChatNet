@@ -4,7 +4,7 @@ import type { ApiRequest } from "../../../shared/types/api";
 import type { Post } from "../types";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { patchPostList } from "../utils/postCacheMutation";
-import { appendUniquePosts } from "../utils/feedRequestState";
+import { appendUniquePosts, nextLegacyPostBefore } from "../utils/feedRequestState";
 
 const SEARCH_PAGE_SIZE = 5;
 
@@ -108,13 +108,14 @@ export function usePostSearch({
         const posts = (await response.json()) as Post[];
         if (abort.signal.aborted || currentKey.current !== key) return;
         loadedKey.current = visit;
+        const before = nextLegacyPostBefore(posts);
         const result = {
           key,
-          posts,
-          before: posts[posts.length - 1]?.id ?? null,
+          posts: appendUniquePosts([], posts),
+          before,
           loading: false,
           loadingMore: false,
-          hasMore: posts.length === SEARCH_PAGE_SIZE,
+          hasMore: posts.length === SEARCH_PAGE_SIZE && before !== null,
           error: "",
         };
         setState(result);
@@ -169,10 +170,11 @@ export function usePostSearch({
       if (!response.ok) throw new Error("Không thể tải thêm kết quả.");
       const posts = (await response.json()) as Post[];
       if (abort.signal.aborted || currentKey.current !== key) return;
+      const nextBefore = nextLegacyPostBefore(posts, before);
       const append = (previous: SearchState): SearchState => {
         return { ...previous, posts: appendUniquePosts(previous.posts, posts),
-          before: posts[posts.length - 1]?.id ?? null,
-          hasMore: posts.length === SEARCH_PAGE_SIZE, loadingMore: false, error: "" };
+          before: nextBefore,
+          hasMore: posts.length === SEARCH_PAGE_SIZE && nextBefore !== null, loadingMore: false, error: "" };
       };
       setState(previous => previous.key === key ? append(previous) : previous);
       setCache(previous => previous[key] ? rememberSearch(previous, key, append(previous[key])) : previous);
