@@ -245,3 +245,75 @@ func TestTravelBadgeLevelBoundaryMatrix(t *testing.T) {
 		})
 	}
 }
+
+func legacyTetDayForTest(c travelBadgeCheckin) string {
+	if c.country != "VN" {
+		return ""
+	}
+	day := badgeDay(c)
+	tet, err := time.Parse(time.DateOnly, tetDates[c.at.In(travelBadgeZone).Year()])
+	if err != nil || day < tet.AddDate(0, 0, -3).Format(time.DateOnly) || day > tet.AddDate(0, 0, 6).Format(time.DateOnly) {
+		return ""
+	}
+	return day
+}
+
+func TestTravelBadgeTetWindowParity(t *testing.T) {
+	start := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2037, 1, 1, 0, 0, 0, 0, time.UTC)
+	for day := start; day.Before(end); day = day.AddDate(0, 0, 1) {
+		// Offsets deliberately bracket the ICT midnight across UTC years.
+		for _, offset := range []time.Duration{0, 16*time.Hour + 59*time.Minute + 59*time.Second, 17 * time.Hour, 23*time.Hour + 59*time.Minute} {
+			for _, country := range []string{"VN", "JP", ""} {
+				c := travelBadgeCheckin{at: day.Add(offset), country: country}
+				if got, want := tetDay(c), legacyTetDayForTest(c); got != want {
+					t.Fatalf("%s %s: got %q, want %q", c.at, country, got, want)
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkTravelBadgeTetWindow(b *testing.B) {
+	rows := make([]travelBadgeCheckin, 10000)
+	base := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range rows {
+		country := "VN"
+		if i%7 == 0 {
+			country = "JP"
+		}
+		rows[i] = travelBadgeCheckin{at: base.Add(time.Duration(i) * 53 * time.Minute), country: country}
+	}
+	for _, size := range []int{100, 1000, 10000} {
+		want := 0
+		for _, c := range rows[:size] {
+			if legacyTetDayForTest(c) != "" {
+				want++
+			}
+		}
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			for _, variant := range []struct {
+				name string
+				run  func(travelBadgeCheckin) string
+			}{
+				{"original_a", legacyTetDayForTest}, {"candidate_b", tetDay},
+				{"candidate_c", tetDay}, {"original_d", legacyTetDayForTest},
+			} {
+				b.Run(variant.name, func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						count := 0
+						for _, c := range rows[:size] {
+							if variant.run(c) != "" {
+								count++
+							}
+						}
+						if count != want {
+							b.Fatal(count)
+						}
+					}
+				})
+			}
+		})
+	}
+}

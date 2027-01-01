@@ -259,17 +259,29 @@ var tetDates = map[int]string{
 	2032: "2032-02-11", 2033: "2033-01-31", 2034: "2034-02-19", 2035: "2035-02-08",
 }
 
-// tetDay counts check-ins in Vietnam from three days before Tết to six days after.
+// Precompute local midnight bounds once for the fixed calendar.
+var tetWindows = func() map[int][2]time.Time {
+	windows := make(map[int][2]time.Time, len(tetDates))
+	for year, date := range tetDates {
+		tet, err := time.ParseInLocation(time.DateOnly, date, travelBadgeZone)
+		if err == nil {
+			windows[year] = [2]time.Time{tet.AddDate(0, 0, -3), tet.AddDate(0, 0, 7)}
+		}
+	}
+	return windows
+}()
+
+// tetDay counts local check-ins from three days before Lunar New Year to six days after.
 func tetDay(c travelBadgeCheckin) string {
 	if c.country != "VN" {
 		return ""
 	}
-	day := badgeDay(c)
-	tet, err := time.Parse(time.DateOnly, tetDates[c.at.In(travelBadgeZone).Year()])
-	if err != nil || day < tet.AddDate(0, 0, -3).Format(time.DateOnly) || day > tet.AddDate(0, 0, 6).Format(time.DateOnly) {
+	at := c.at.In(travelBadgeZone)
+	window, ok := tetWindows[at.Year()]
+	if !ok || at.Before(window[0]) || !at.Before(window[1]) {
 		return ""
 	}
-	return day
+	return at.Format(time.DateOnly)
 }
 
 type travelBadgeTally map[string]map[string]struct{}
