@@ -3,11 +3,14 @@ package httpx
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -168,5 +171,95 @@ func TestReadyIntegration(t *testing.T) {
 	Ready(db, unresponsive).ServeHTTP(w, req)
 	if w.Code != 503 || time.Since(start) > 2*time.Second {
 		t.Fatalf("unresponsive Redis: %d after %v", w.Code, time.Since(start))
+	}
+}
+
+func TestReadyCanceledProbeDoesNotOverlapIntegration(t *testing.T) {
+	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("isolated PostgreSQL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// A test-only dialer models a dependency call that cannot honor cancellation.
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	var openOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	cache := redis.NewClient(&redis.Options{
+		Addr:       "127.0.0.1:0",
+		MaxRetries: -1,
+		Dialer: func(context.Context, string, string) (net.Conn, error) {
+			calls.Add(1)
+			openOnce.Do(func() { close(entered) })
+			<-release
+			return nil, errors.New("synthetic unavailable dependency")
+		},
+	})
+	defer cache.Close()
+	defer unblock()
+	ready := Ready(db, cache)
+	probe := func(ctx context.Context) int {
+		w := httptest.NewRecorder()
+		ready.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ready", nil).WithContext(ctx))
+		if w.Header().Get("Cache-Control") != "no-store" ||
+			w.Body.String() != "{\"status\":\"unavailable\"}\n" {
+			t.Error("unexpected readiness response")
+		}
+		return w.Code
+	}
+
+	firstCtx, stopFirst := context.WithCancel(ctx)
+	defer stopFirst()
+	first := make(chan int, 1)
+	go func() { first <- probe(firstCtx) }()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("dependency probe did not start")
+	}
+	stopFirst()
+	select {
+	case code := <-first:
+		if code != http.StatusServiceUnavailable {
+			t.Fatalf("canceled probe returned %d", code)
+		}
+	case <-ctx.Done():
+		t.Fatal("canceled request waited for dependency")
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if code := probe(ctx); code != http.StatusServiceUnavailable {
+				t.Errorf("overlapping probe returned %d", code)
+			}
+		}()
+	}
+	wg.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("stalled dependency received %d overlapping attempts", calls.Load())
+	}
+	unblock()
+
+	// The next probe must be admitted after the stalled dialer exits.
+	for calls.Load() < 2 && ctx.Err() == nil {
+		if code := probe(ctx); code != http.StatusServiceUnavailable {
+			t.Fatalf("second probe returned %d", code)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("expected slot reuse once, got %d attempts", calls.Load())
 	}
 }
