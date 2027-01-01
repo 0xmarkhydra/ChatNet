@@ -168,17 +168,21 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     }
   }
 
-  List<Json> get visiblePosts => posts
-      .where(
-        (post) =>
-            "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
-                .toLowerCase()
-                .contains(widget.query.trim().toLowerCase()),
-      )
-      .toList();
+  List<Json> get visiblePosts {
+    if (posts.isEmpty) return const [];
+    final query = widget.query.trim().toLowerCase();
+    return posts
+        .where(
+          (post) =>
+              "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+  }
 
-  List<(Json, Json)> get media => [
-    for (final post in visiblePosts)
+  List<(Json, Json)> _mediaFor(List<Json> visible) => [
+    for (final post in visible)
       for (final item in objects(post['attachments']))
         if (item['kind'] == tab &&
             (item['url']?.toString().isNotEmpty ?? false))
@@ -188,6 +192,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   @override
   Widget build(BuildContext context) {
     final sovo = context.sovo;
+    // Evaluate each projection once, and only for the active tab.
+    late final visible = visiblePosts;
+    late final media = _mediaFor(visible);
     return Container(
       key: const ValueKey('profile-timeline'),
       color: sovo.bg,
@@ -408,11 +415,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
             if (loading) const Center(child: CircularProgressIndicator()),
             if (error.isNotEmpty)
               Text(error, style: TextStyle(color: sovo.text2)),
-            if (!loading && visiblePosts.isEmpty && error.isEmpty)
+            if (!loading && visible.isEmpty && error.isEmpty)
               _empty(
                 widget.savedOnly ? 'profile.savedEmpty' : 'profile.postsEmpty',
               ),
-            for (final post in visiblePosts)
+            for (final post in visible)
               if (widget.savedOnly && widget.onOpenPost != null)
                 _savedPostRow(post, widget.onOpenPost!)
               else
@@ -530,7 +537,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 tab == 'image' ? 'profile.photosEmpty' : 'profile.videosEmpty',
               )
             else
-              ..._mediaByMonth(context),
+              ..._mediaByMonth(context, media),
           ],
           if ((tab == 'posts' || tab == 'image' || tab == 'video') && hasMore)
             TextButton(
@@ -584,7 +591,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   );
 
   /// Photos in a three-column grid per month; videos in two tall columns.
-  List<Widget> _mediaByMonth(BuildContext context) {
+  List<Widget> _mediaByMonth(BuildContext context, List<(Json, Json)> media) {
     final photos = tab == 'image';
     final groups = <String, List<(Json, Json)>>{};
     for (final entry in media) {

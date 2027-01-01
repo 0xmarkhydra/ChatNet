@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/api.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'package:soco/presentation/profile_timeline.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/demo.dart';
 
@@ -21,7 +24,125 @@ Future<void> openTab(WidgetTester tester, String id) async {
   await tester.pumpAndSettle();
 }
 
+class _ProjectionApi extends DemoApi {
+  final requests = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    requests.add('$method $path');
+    return [
+      {
+        'id': 301,
+        'author': 'reader',
+        'authorDisplayName': 'Bình',
+        'content': 'First post',
+        'createdAt': '2026-12-19T00:00:00Z',
+        'attachments': [
+          {
+            'kind': 'image',
+            'url': 'https://fixture.invalid/a.png',
+            'name': 'ẢNH ĐẸP',
+          },
+          {'kind': 'image', 'url': '', 'name': 'empty'},
+          {
+            'kind': 'video',
+            'url': 'https://fixture.invalid/a.mp4',
+            'name': 'video',
+          },
+        ],
+      },
+      {
+        'id': 302,
+        'author': 'reader',
+        'authorDisplayName': 'Ánh',
+        'content': 'Second post',
+        'createdAt': '2026-12-19T00:00:00Z',
+        'attachments': [
+          {
+            'kind': 'image',
+            'url': 'https://fixture.invalid/b.png',
+            'name': 'ảnh đẹp',
+          },
+        ],
+      },
+      {'id': 303, 'author': 'reader', 'content': 'No media'},
+    ];
+  }
+}
+
+Widget _projectionScreen(_ProjectionApi api, String query, String tab) =>
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ProfileTimeline(
+            api: api,
+            username: 'reader',
+            displayName: 'Reader',
+            bio: '',
+            city: '',
+            email: '',
+            query: query,
+            selectedTab: tab,
+            onOpenPost: (_) {},
+          ),
+        ),
+      ),
+    );
+
 void main() {
+  testWidgets('profile projection retains attachment name and author search', (
+    tester,
+  ) async {
+    final api = _ProjectionApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(_projectionScreen(api, '  ẢNH ĐẸP ', 'posts'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-post-301')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-post-302')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-post-303')), findsNothing);
+    await tester.pumpWidget(_projectionScreen(api, 'ÁNH', 'posts'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-post-301')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-post-302')), findsOneWidget);
+    await tester.pumpWidget(_projectionScreen(api, '', 'posts'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('profile-post-303')), findsOneWidget);
+    expect(api.requests, ['GET /api/posts?scope=mine&limit=15']);
+  });
+
+  testWidgets('profile media projection preserves attachment order and kind', (
+    tester,
+  ) async {
+    final api = _ProjectionApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(_projectionScreen(api, 'ảnh đẹp', 'image'));
+    await tester.pumpAndSettle();
+    final grid = find.byKey(const ValueKey('profile-media-grid'));
+    final images = find.descendant(
+      of: grid,
+      matching: find.byType(FeedAttachmentImage),
+    );
+    expect(images, findsNWidgets(2));
+    expect(
+      tester
+          .widgetList<FeedAttachmentImage>(images)
+          .map((w) => w.attachment['url']),
+      ['https://fixture.invalid/a.png', 'https://fixture.invalid/b.png'],
+    );
+    await tester.pumpWidget(_projectionScreen(api, 'ảnh đẹp', 'video'));
+    await tester.pumpAndSettle();
+    expect(grid, findsOneWidget);
+    expect(
+      find.descendant(of: grid, matching: find.byType(InkWell)),
+      findsOneWidget,
+    );
+    expect(images, findsNothing);
+    await tester.pumpWidget(_projectionScreen(api, 'not found', 'image'));
+    await tester.pumpAndSettle();
+    expect(grid, findsNothing);
+    expect(api.requests, ['GET /api/posts?scope=mine&limit=15']);
+  });
+
   testWidgets('own profile has PWA sections and preserves account settings', (
     tester,
   ) async {
