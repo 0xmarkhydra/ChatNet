@@ -95,7 +95,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   final reply = TextEditingController();
   final replyFocus = FocusNode();
   String? replyClientId;
-  late final _replyState = ChatLocalState.shared(widget.api);
+  late final Api _viewerApi;
+  late final int _viewerEpoch;
+  late final String? _viewerScope;
+  bool get _currentVisit =>
+      mounted &&
+      identical(widget.api, _viewerApi) &&
+      _viewerApi.generation == _viewerEpoch &&
+      _viewerApi.chatStateStorageKey == _viewerScope;
+  late final _replyState = ChatLocalState.shared(_viewerApi);
 
   StreamSubscription<Json?>? _replyChanges;
   bool sendingReply = false;
@@ -112,6 +120,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   @override
   void initState() {
     super.initState();
+    _viewerApi = widget.api;
+    _viewerEpoch = _viewerApi.generation;
+    _viewerScope = _viewerApi.chatStateStorageKey;
     motion = AnimationController(vsync: this, duration: SocoTokens.motionNormal)
       ..addListener(() {
         final value =

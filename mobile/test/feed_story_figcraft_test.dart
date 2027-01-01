@@ -11,16 +11,20 @@ import 'package:soco/localization.dart';
 
 class _StoryReactionApi extends DemoApi {
   final reactions = <({String method, String path, String? emoji})>[];
+  Completer<void>? pendingReaction;
+  Completer<Json>? pendingRead;
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (path == '/api/stories/701/like') {
+      if (method == 'GET' && pendingRead != null) return pendingRead!.future;
       if (method != 'GET') {
         reactions.add((
           method: method,
           path: path,
           emoji: body?['emoji'] as String?,
         ));
+        await pendingReaction?.future;
       }
       return <String, dynamic>{};
     }
@@ -581,4 +585,73 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'reaction from an inactive story visit does not start a new update',
+    (tester) async {
+      final api = _StoryReactionApi();
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      api.generation++;
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final node = tester.getSemantics(love);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(api.reactions, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'late reaction response does not change feedback in a new visit',
+    (tester) async {
+      final api = _StoryReactionApi();
+      final pending = Completer<void>();
+      api.pendingReaction = pending;
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final node = tester.getSemantics(love);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(api.reactions, hasLength(1));
+      api.generation++;
+      pending.completeError(const ApiError('fixture failure'));
+      await tester.pump();
+      final selection = tester
+          .widget<Semantics>(
+            find.descendant(of: love, matching: find.byType(Semantics)).first,
+          )
+          .properties
+          .selected;
+      expect(selection, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'reaction lookup from a previous visit cannot replace current feedback',
+    (tester) async {
+      final api = _StoryReactionApi();
+      final pending = Completer<Json>();
+      api.pendingRead = pending;
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      api.generation++;
+      pending.complete({'liked': true, 'emoji': '❤️'});
+      await tester.pump();
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final selection = tester
+          .widget<Semantics>(
+            find.descendant(of: love, matching: find.byType(Semantics)).first,
+          )
+          .properties
+          .selected;
+      expect(selection, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

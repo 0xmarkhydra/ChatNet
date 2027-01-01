@@ -225,15 +225,16 @@ extension _StoryPlayback on _FeedStoryViewerState {
         _playback();
       }
     });
-    if (!own &&
+    if (_currentVisit &&
+        !own &&
         !widget.highlightMode &&
         !_reactions.containsKey(storyId) &&
         !_reactionPending.contains(storyId)) {
       unawaited(
-        widget.api.request('GET', '/api/stories/$storyId/like').then<void>((
+        _viewerApi.request('GET', '/api/stories/$storyId/like').then<void>((
           value,
         ) {
-          if (mounted &&
+          if (_currentVisit &&
               attempt == revision &&
               reactionAttempt == reactionRevision) {
             final data = object(value);
@@ -306,12 +307,13 @@ extension _StoryPlayback on _FeedStoryViewerState {
   }
 
   void _markSeen() {
+    if (!_currentVisit) return;
     final storyId = id;
     if (!_seenIds.add(storyId)) return;
     widget.onSeen(storyId);
-    if (!own && !widget.highlightMode) {
+    if (_currentVisit && !own && !widget.highlightMode) {
       unawaited(
-        widget.api
+        _viewerApi
             .request('PUT', '/api/stories/$storyId/view')
             .then<void>(
               (_) {},

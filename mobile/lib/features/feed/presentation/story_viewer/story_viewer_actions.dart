@@ -22,6 +22,7 @@ extension _StoryActions on _FeedStoryViewerState {
   }
 
   Future<void> _react(String selected) async {
+    if (!_currentVisit || closing) return;
     final storyId = id;
     if (!_reactionPending.add(storyId)) return;
     reactionRevision++;
@@ -39,18 +40,19 @@ extension _StoryActions on _FeedStoryViewerState {
     reactionTimer?.cancel();
     if (next.isNotEmpty) {
       reactionTimer = Timer(const Duration(milliseconds: 1350), () {
-        if (mounted) _rebuild(() => floatingReaction = null);
+        if (_currentVisit) _rebuild(() => floatingReaction = null);
       });
     }
     try {
-      await widget.api.request(
+      await _viewerApi.request(
         next.isEmpty ? 'DELETE' : 'PUT',
         '/api/stories/$storyId/like',
         next.isEmpty ? null : {'emoji': next},
       );
     } catch (_) {
+      if (!_currentVisit) return;
       _reactions[storyId] = previous;
-      if (mounted && id == storyId) {
+      if (_currentVisit && id == storyId) {
         _rebuild(() {
           emoji = previous;
           floatingReaction = null;
@@ -59,7 +61,7 @@ extension _StoryActions on _FeedStoryViewerState {
       }
     } finally {
       _reactionPending.remove(storyId);
-      if (mounted && id == storyId) _rebuild(() {});
+      if (_currentVisit && id == storyId) _rebuild(() {});
     }
   }
 
