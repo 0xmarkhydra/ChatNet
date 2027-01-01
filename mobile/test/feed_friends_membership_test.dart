@@ -93,6 +93,10 @@ class _FeedPagingApi extends DemoApi {
 
 class _FollowingCursorApi extends _FeedPagingApi {
   final followingCursors = <String?>[];
+  int homeReads = 0;
+  int storyReads = 0;
+  bool failHome = false;
+  bool failStories = false;
   bool failFirstPage = false;
   bool _failed = false;
   bool simpleHead = false;
@@ -114,7 +118,11 @@ class _FollowingCursorApi extends _FeedPagingApi {
       return <String, dynamic>{};
     }
     if (method == 'GET' && uri.path == '/api/posts') {
-      if (uri.queryParameters['scope'] != 'following') return page(100, 1);
+      if (uri.queryParameters['scope'] != 'following') {
+        homeReads++;
+        if (failHome) throw const ApiError('fixture home unavailable');
+        return page(100, 1);
+      }
       final before = uri.queryParameters['before'];
       followingCursors.add(before);
       if (before == null) {
@@ -131,6 +139,11 @@ class _FollowingCursorApi extends _FeedPagingApi {
       if (before == '17') {
         return [...List.generate(14, (_) => page(16, 1).single), page(17, 1).single];
       }
+      return <Json>[];
+    }
+    if (method == 'GET' && uri.path == '/api/stories') {
+      storyReads++;
+      if (failStories) throw const ApiError('fixture stories unavailable');
       return <Json>[];
     }
     return super.request(method, path, body);
@@ -201,6 +214,43 @@ Future<void> _followingMore(WidgetTester tester, _FollowingCursorApi api) async 
 }
 
 void main() {
+  testWidgets('Following does not need a second home feed request', (tester) async {
+    final api = _FollowingCursorApi()..simpleHead = true;
+    await _open(tester, api);
+    expect(api.homeReads, 1);
+    expect(api.storyReads, 1);
+    api.failHome = true;
+    final following = find.byKey(const ValueKey('filter-feed.followingTab'));
+    await tester.ensureVisible(following);
+    await tester.tap(following);
+    await tester.pumpAndSettle();
+    expect(api.homeReads, 1);
+    expect(api.followingCursors, [null]);
+    expect(api.storyReads, 2);
+    expect(find.byKey(const ValueKey('feed-post-30')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('Following posts remain visible when optional stories fail', (tester) async {
+    final api = _FollowingCursorApi()..simpleHead = true;
+    await _open(tester, api);
+    api.failStories = true;
+    final following = find.byKey(const ValueKey('filter-feed.followingTab'));
+    await tester.ensureVisible(following);
+    await tester.tap(following);
+    await tester.pumpAndSettle();
+    expect(api.homeReads, 1);
+    expect(api.followingCursors, [null]);
+    expect(api.storyReads, 2);
+    expect(find.byKey(const ValueKey('feed-post-30')), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Tải thêm bài viết'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('Following deduplicates raw pages and stops a repeated cursor', (tester) async {
     final api = _FollowingCursorApi();
     await _openFollowing(tester, api);

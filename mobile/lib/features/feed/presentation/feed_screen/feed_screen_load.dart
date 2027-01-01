@@ -182,11 +182,11 @@ extension _FeedLoad on _FeedScreenState {
       if (ref.read(preferencesProvider).hasError) {
         ref.invalidate(preferencesProvider);
       }
-      // FeedNotifier isolates optional Story failures from the post list.
-      ref.invalidate(feedProvider);
-      final snapshot = await ref.read(feedProvider.future);
-      if (!mounted || revision != _feedRevision) return;
       final friendAuthors = <String>{};
+      final List<Json> timeline;
+      List<Story> loadedStories = const [];
+      var ranked = false;
+      String? nextCursor;
       if (friendsOnly) {
         // Following can include followed topics as well as accepted friends.
         final friends = objects(
@@ -204,16 +204,31 @@ extension _FeedLoad on _FeedScreenState {
           }
         }
       }
-      final timeline = friendsOnly && friendAuthors.isEmpty
-          ? <Json>[]
-          : following
-          ? objects(
-              await widget.api.request(
-                'GET',
-                '/api/posts?scope=following&limit=15',
-              ),
-            )
-          : snapshot.posts.map((post) => post.toJson()).toList();
+      if (following) {
+        // Only fetch the active timeline; the home head is not used here.
+        timeline = friendsOnly && friendAuthors.isEmpty
+            ? <Json>[]
+            : objects(
+                await widget.api.request(
+                  'GET',
+                  '/api/posts?scope=following&limit=15',
+                ),
+              );
+        if (!mounted || revision != _feedRevision) return;
+        try {
+          loadedStories = await ref.read(feedRepositoryProvider).stories();
+        } catch (_) {
+          // Stories are optional and must not hide accepted posts.
+        }
+      } else {
+        // FeedNotifier isolates optional Story failures from the home list.
+        ref.invalidate(feedProvider);
+        final snapshot = await ref.read(feedProvider.future);
+        timeline = snapshot.posts.map((post) => post.toJson()).toList();
+        loadedStories = snapshot.stories;
+        ranked = snapshot.ranked;
+        nextCursor = snapshot.nextCursor;
+      }
       if (!mounted || revision != _feedRevision) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
@@ -221,8 +236,8 @@ extension _FeedLoad on _FeedScreenState {
         posts = timeline
             .where((p) => _validTimelineId(p['id']) && seen.add(p['id']))
             .toList();
-        _rankedHome = !following && snapshot.ranked;
-        _rankedHomeCursor = _rankedHome ? snapshot.nextCursor : null;
+        _rankedHome = ranked;
+        _rankedHomeCursor = _rankedHome ? nextCursor : null;
         _followingBefore = following ? _followingCursor(timeline) : null;
         _legacyHomeBefore = !following && !_rankedHome
             ? _legacyHomeCursor(timeline)
@@ -232,7 +247,7 @@ extension _FeedLoad on _FeedScreenState {
             : _rankedHome
             ? _rankedHomeCursor != null
             : _legacyHomeBefore != null;
-        stories = snapshot.stories
+        stories = loadedStories
             .where(
               (story) =>
                   DateTime.tryParse(story.expiresAt)?.isAfter(DateTime.now()) ??

@@ -9,6 +9,7 @@ import 'package:soco/core/theme/sovo_font.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
+import 'models/feed_models.dart' show Story;
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'presentation/feed_list_presenter.dart';
 import 'presentation/post_topic_picker.dart';
