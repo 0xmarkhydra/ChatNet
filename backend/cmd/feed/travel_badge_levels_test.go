@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -512,5 +513,62 @@ func BenchmarkTravelBadgeWords(b *testing.B) {
 				})
 			}
 		})
+	}
+}
+
+func TestTravelBadgeSiteBoundariesAndOrdering(t *testing.T) {
+	// At the equator the existing flat distance formula has cosine 1.
+	atBoundary := travelPoint{0.01, 0}
+	distance := atBoundary[0] * 111.195
+	for _, tc := range []struct {
+		name  string
+		site  travelSite
+		point travelPoint
+		want  bool
+	}{
+		{"center", travelSite{0, 0, distance}, travelPoint{0, 0}, true},
+		{"east boundary inclusive", travelSite{0, 0, distance}, atBoundary, true},
+		{"radius just smaller", travelSite{0, 0, math.Nextafter(distance, 0)}, atBoundary, false},
+		{"north boundary inclusive", travelSite{0, 0, distance}, travelPoint{0, 0.01}, true},
+		{"north radius just smaller", travelSite{0, 0, math.Nextafter(distance, 0)}, travelPoint{0, 0.01}, false},
+		{"negative radius", travelSite{0, 0, -1}, travelPoint{0, 0}, false},
+		{"nonfinite longitude", travelSite{0, 0, 1}, travelPoint{math.NaN(), 0}, false},
+		{"nonfinite latitude", travelSite{0, 0, 1}, travelPoint{0, math.Inf(1)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.site.contains(tc.point); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	first, second := travelSite{0, 0, 1.2}, travelSite{0, 0.01, 1.2}
+	match := sitesAt(first, second)
+	for _, tc := range []struct {
+		point travelPoint
+		want  string
+	}{
+		{travelPoint{0.005, 0}, "0"}, // overlap, first rule wins
+		{travelPoint{0.02, 0}, "1"},  // second site only
+		{travelPoint{1, 1}, ""},
+	} {
+		if got := match(travelBadgeCheckin{point: tc.point}); got != tc.want {
+			t.Fatalf("point %v got %q, want %q", tc.point, got, tc.want)
+		}
+	}
+	if got := sitesAt()(travelBadgeCheckin{point: travelPoint{0, 0}}); got != "" {
+		t.Fatalf("empty rule must not match: %q", got)
+	}
+	day := daysAt(first, second)
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Date(2027, 1, 1, 16, 59, 59, 0, time.UTC), "2027-01-01"},
+		{time.Date(2027, 1, 1, 17, 0, 0, 0, time.UTC), "2027-01-02"},
+	} {
+		if got := day(travelBadgeCheckin{point: travelPoint{0.005, 0}, at: tc.at}); got != tc.want {
+			t.Fatalf("ICT boundary %s: got %q, want %q", tc.at, got, tc.want)
+		}
 	}
 }
