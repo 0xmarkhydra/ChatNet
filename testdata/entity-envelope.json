@@ -61,6 +61,55 @@
       "payload": { "schema": "chatnet.entities.v1", "object": { "users": { "4": { "id": 5, "version": 1 } } } }
     },
     {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:friends": { "remove": [3] } },
+        "meta": { "revisions": { "users:friends": 3 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 1, "4": 1 },
+      "revisions": { "users:friends": 3 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:recent": [3, 4] },
+        "meta": { "revisions": { "users:recent": 1 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 1, "4": 1 },
+      "lists": { "users:recent": [3, 4] },
+      "revisions": { "users:friends": 3, "users:recent": 1 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1] },
+        "object": { "users": { "4": { "id": 4, "version": 2 } } },
+        "meta": { "revisions": { "users:friends": 1 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 1, "4": 2 },
+      "lists": { "users:recent": [3, 4] },
+      "revisions": { "users:friends": 3, "users:recent": 1 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1] },
+        "object": { "users": { "1": { "id": 1, "version": 2 }, "4": { "id": 5, "version": 2 } } },
+        "meta": { "revisions": { "users:friends": 4 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 1, "4": 2 },
+      "lists": { "users:recent": [3, 4] },
+      "revisions": { "users:friends": 3, "users:recent": 1 }
+    },
+    {
       "action": "error",
       "payload": { "error": "invalid cursor", "code": "INVALID_CURSOR", "requestId": "fixture-request" }
     },

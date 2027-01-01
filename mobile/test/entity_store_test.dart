@@ -14,10 +14,27 @@ void main() {
       final payload = step['payload'] as Map<String, dynamic>;
       if (step['action'] == 'apply') {
         store.applyResponse(payload);
-        expect(store.getList('users:friends'), step['list']);
       } else {
         expect(['reject', 'error', 'resync'], contains(step['action']));
         expect(() => store.applyResponse(payload), throwsFormatException);
+      }
+      if (step.containsKey('list')) {
+        expect(store.getList('users:friends'), step['list']);
+      }
+      final rows = (step['rows'] as Map<String, dynamic>?) ?? {};
+      for (final entry in rows.entries) {
+        expect(
+          store.get('users', int.parse(entry.key))?['version'],
+          entry.value,
+        );
+      }
+      final lists = (step['lists'] as Map<String, dynamic>?) ?? {};
+      for (final entry in lists.entries) {
+        expect(store.getList(entry.key), entry.value);
+      }
+      final revisions = (step['revisions'] as Map<String, dynamic>?) ?? {};
+      for (final entry in revisions.entries) {
+        expect(store.getRevision(entry.key), entry.value);
       }
     }
     expect(store.get('users', 2), isNull);

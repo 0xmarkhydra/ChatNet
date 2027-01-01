@@ -8,11 +8,20 @@ it('reads the shared entity contract fixture', () => {
   for (const step of fixture.steps) {
     if (step.action === 'apply') {
       store.applyResponse(step.payload)
-      expect(store.getList('users:friends')).toEqual(step.list)
     } else if (step.action === 'reject' || step.action === 'error' || step.action === 'resync') {
       expect(() => store.applyResponse(step.payload)).toThrow()
     } else {
       throw new Error('Unknown fixture action')
+    }
+    if (step.list !== undefined) expect(store.getList('users:friends')).toEqual(step.list)
+    for (const [id, version] of Object.entries(step.rows ?? {})) {
+      expect(store.get('users', Number(id))?.version ?? null).toEqual(version)
+    }
+    for (const [key, list] of Object.entries(step.lists ?? {})) {
+      expect(store.getList(key)).toEqual(list)
+    }
+    for (const [key, revision] of Object.entries(step.revisions ?? {})) {
+      expect(store.getRevision(key)).toEqual(revision)
     }
   }
   expect(store.get('users', 2)).toBeUndefined()
