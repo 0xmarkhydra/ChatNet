@@ -12,9 +12,16 @@ import (
 func channelVisible(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, room, channel, viewer int64) bool {
+	ok, err := channelVisibleResult(ctx, q, room, channel, viewer)
+	return err == nil && ok
+}
+
+func channelVisibleResult(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, room, channel, viewer int64) (bool, error) {
 	var ok bool
-	e := q.QueryRow(ctx, "SELECT chat_channel_visible($1,$2,$3)", room, channel, viewer).Scan(&ok)
-	return e == nil && ok
+	err := q.QueryRow(ctx, "SELECT chat_channel_visible($1,$2,$3)", room, channel, viewer).Scan(&ok)
+	return ok, err
 }
 func (s *server) groupChannelVisible(ctx context.Context, room, channel, viewer int64) bool {
 	if channel == 0 {
@@ -45,9 +52,14 @@ func (s *server) channelRecipients(ctx context.Context, room, channel int64, can
 	return ids
 }
 func (s *server) channelForMessage(ctx context.Context, id int64) (int64, bool) {
+	channel, err := s.channelForMessageResult(ctx, id)
+	return channel, err == nil
+}
+
+func (s *server) channelForMessageResult(ctx context.Context, id int64) (int64, error) {
 	var channel int64
-	e := s.db.QueryRow(ctx, "SELECT COALESCE(channel_id,0) FROM messages WHERE id=$1", id).Scan(&channel)
-	return channel, e == nil
+	err := s.db.QueryRow(ctx, "SELECT COALESCE(channel_id,0) FROM messages WHERE id=$1", id).Scan(&channel)
+	return channel, err
 }
 func (s *server) listPrivateChannelMembers(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())

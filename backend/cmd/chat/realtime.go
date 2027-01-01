@@ -81,6 +81,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastPing := time.Now()
+	render := func(payload string) (string, bool, error) {
+		return s.renderRealtimeChecked(r.Context(), payload, claims)
+	}
 	for {
 		select {
 		case <-r.Context().Done():
@@ -89,12 +92,12 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			cursor = frame.id
-			if frame.resync {
-				fmt.Fprintf(w, "id: %s\nevent: resync\ndata: {\"scope\":\"all\"}\n\n", cursor)
-			} else if payload, visible := s.renderRealtime(r.Context(), frame.payload, claims); visible {
-				fmt.Fprintf(w, "id: %s\nevent: update\ndata: %s\n\n", cursor, payload)
+			// A transient render failure ends the stream without acknowledging
+			// this frame. A confirmed filtered event may advance the cursor.
+			if err := writeReplayFrame(w, frame, render); err != nil {
+				return
 			}
+			cursor = frame.id
 			flusher.Flush()
 		case item, open := <-ch:
 			if !open {

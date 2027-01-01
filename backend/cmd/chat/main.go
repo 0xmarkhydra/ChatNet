@@ -241,12 +241,17 @@ func (s *server) routes() *http.ServeMux {
 }
 
 func (s *server) isMember(ctx context.Context, conversationID, userID int64) bool {
+	exists, err := s.memberExists(ctx, conversationID, userID)
+	return err == nil && exists
+}
+
+func (s *server) memberExists(ctx context.Context, conversationID, userID int64) (bool, error) {
 	var exists bool
 	err := s.db.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2
 		)`, conversationID, userID).Scan(&exists)
-	return err == nil && exists
+	return exists, err
 }
 
 func (s *server) memberIDs(ctx context.Context, conversationID int64) []int64 {

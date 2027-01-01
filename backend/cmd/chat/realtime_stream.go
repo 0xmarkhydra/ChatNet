@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
 
 	"chatnet/internal/authx"
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -127,40 +130,64 @@ func (s *server) readRealtimeStream(ctx context.Context, key, cursor string) <-c
 	return frames
 }
 
-// Replay uses current permissions and current message projections.
+// Ephemeral events may be dropped on lookup failure; durable replay must retry.
 func (s *server) renderRealtime(ctx context.Context, payload string, claims *authx.Claims) (string, bool) {
+	rendered, visible, err := s.renderRealtimeChecked(ctx, payload, claims)
+	return rendered, err == nil && visible
+}
+
+func writeReplayFrame(w io.Writer, frame realtimeFrame, render func(string) (string, bool, error)) error {
+	if frame.resync {
+		_, err := fmt.Fprintf(w, "id: %s\nevent: resync\ndata: {\"scope\":\"all\"}\n\n", frame.id)
+		return err
+	}
+	payload, visible, err := render(frame.payload)
+	if err != nil || !visible {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "id: %s\nevent: update\ndata: %s\n\n", frame.id, payload)
+	return err
+}
+
+// Replay uses current permissions and current message projections.
+func (s *server) renderRealtimeChecked(ctx context.Context, payload string, claims *authx.Claims) (string, bool, error) {
 	var event realtimeEvent
 	if json.Unmarshal([]byte(payload), &event) != nil {
-		return "", false
+		return "", false, nil
 	}
 	if event.Type == "contact.changed" {
 		// Resolve private contact data only after checking the current viewer's access.
-		return s.renderContactChange(ctx, claims.UserID, event.ContactRevision)
+		rendered, visible := s.renderContactChange(ctx, claims.UserID, event.ContactRevision)
+		return rendered, visible, nil
 	}
 	if event.Type == "conversation.removed" {
-		return fmt.Sprintf(`{"type":"conversation.removed","conversationId":%d}`, event.ConversationID), true
+		return fmt.Sprintf(`{"type":"conversation.removed","conversationId":%d}`, event.ConversationID), true, nil
 	}
 	if event.ConversationID > 0 && !strings.HasPrefix(event.Type, "call.") {
-		if !s.isMember(ctx, event.ConversationID, claims.UserID) {
-			return "", false
+		member, err := s.memberExists(ctx, event.ConversationID, claims.UserID)
+		if err != nil || !member {
+			return "", false, err
 		}
 		locked, err := s.conversationLocked(ctx, event.ConversationID, claims)
 		if err != nil {
-			return "", false
+			return "", false, err
 		}
 		if locked {
 			switch event.Type {
 			case "conversation.created", "conversation.updated":
-				return fmt.Sprintf(`{"type":%q,"conversationId":%d}`, event.Type, event.ConversationID), true
+				return fmt.Sprintf(`{"type":%q,"conversationId":%d}`, event.Type, event.ConversationID), true, nil
 			default:
-				return "", false
+				return "", false, nil
 			}
 		}
 	}
 	if event.Message == nil && event.MessageID > 0 && (event.Type == "message" || event.Type == "message.updated") {
 		message, err := s.loadMessage(ctx, event.MessageID, claims.UserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
 		if err != nil {
-			return "", false
+			return "", false, err
 		}
 		event.Message = &message
 	}
@@ -172,14 +199,20 @@ func (s *server) renderRealtime(ctx context.Context, payload string, claims *aut
 		if id == 0 {
 			id = event.LastReadMessageID
 		}
-		var ok bool
-		channelID, ok = s.channelForMessage(ctx, id)
-		if !ok {
-			return "", false
+		var err error
+		channelID, err = s.channelForMessageResult(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
+		if err != nil {
+			return "", false, err
 		}
 	}
-	if channelID > 0 && !s.groupChannelVisible(ctx, event.ConversationID, channelID, claims.UserID) {
-		return "", false
+	if channelID > 0 {
+		visible, err := channelVisibleResult(ctx, s.db, event.ConversationID, channelID, claims.UserID)
+		if err != nil || !visible {
+			return "", false, err
+		}
 	}
 	actor := int64(0)
 	if event.Message != nil {
@@ -194,20 +227,24 @@ func (s *server) renderRealtime(ctx context.Context, payload string, claims *aut
 	if actor > 0 && actor != claims.UserID {
 		blocked, err := s.blockedPair(ctx, claims.UserID, actor)
 		if err != nil || blocked {
-			return "", false
+			return "", false, err
 		}
 	}
 	if event.Message != nil {
-		if !s.isMember(ctx, event.ConversationID, claims.UserID) {
-			return "", false
+		member, err := s.memberExists(ctx, event.ConversationID, claims.UserID)
+		if err != nil || !member {
+			return "", false, err
 		}
 		message, err := s.loadMessage(ctx, event.Message.ID, claims.UserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
 		if err != nil {
-			return "", false
+			return "", false, err
 		}
 		event.Message = &message
 		data, err := json.Marshal(event)
-		return string(data), err == nil
+		return string(data), err == nil, err
 	}
-	return payload, true
+	return payload, true, nil
 }

@@ -161,8 +161,18 @@ func TestRealtimeOutboxIntegration(t *testing.T) {
 		t.Fatal("blocked message was replayed")
 	}
 	exec(`DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, room, ids[1])
-	if _, visible := s.renderRealtime(ctx, payload, recipient); visible {
-		t.Fatal("removed member received message")
+	if rendered, visible, lookupErr := s.renderRealtimeChecked(ctx, payload, recipient); visible || lookupErr != nil || rendered != "" {
+		t.Fatal("confirmed filtering did not stay fail-closed")
+	}
+	// A separate closed fixture pool models a temporary projection outage.
+	unavailable, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailable.Close()
+	unavailableServer := &server{db: unavailable}
+	if rendered, visible, lookupErr := unavailableServer.renderRealtimeChecked(ctx, payload, recipient); visible || lookupErr == nil || rendered != "" {
+		t.Fatal("temporary lookup failure did not stay fail-closed")
 	}
 	for kind, want := range map[string]int{"message.updated": 1, "privacy.updated": 1, "conversation.updated": 3} {
 		var count int

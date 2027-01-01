@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"testing"
@@ -114,6 +116,42 @@ func TestRealtimeCursorWindowBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := realtimeCursorInWindow(tc.id, tc.now); got != tc.want {
 				t.Fatalf("eligible=%t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWriteReplayFrameAcknowledgesOnlyRenderedEvents(t *testing.T) {
+	unavailable := errors.New("fixture projection unavailable")
+	for _, tc := range []struct {
+		name    string
+		frame   realtimeFrame
+		payload string
+		visible bool
+		err     error
+		want    string
+	}{
+		{"visible", realtimeFrame{id: "1-0", payload: "marker"}, `{"type":"fixture"}`, true, nil, "id: 1-0\nevent: update\ndata: {\"type\":\"fixture\"}\n\n"},
+		{"filtered", realtimeFrame{id: "2-0", payload: "marker"}, "", false, nil, ""},
+		{"unavailable", realtimeFrame{id: "3-0", payload: "marker"}, "", false, unavailable, ""},
+		{"resync", realtimeFrame{id: "4-0", resync: true}, "", false, nil, "id: 4-0\nevent: resync\ndata: {\"scope\":\"all\"}\n\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var w bytes.Buffer
+			calls := 0
+			err := writeReplayFrame(&w, tc.frame, func(marker string) (string, bool, error) {
+				calls++
+				if marker != "marker" {
+					t.Fatal("unexpected marker")
+				}
+				return tc.payload, tc.visible, tc.err
+			})
+			wantCalls := 1
+			if tc.frame.resync {
+				wantCalls = 0
+			}
+			if !errors.Is(err, tc.err) || w.String() != tc.want || calls != wantCalls {
+				t.Fatalf("err=%v, frame=%q, calls=%d", err, w.String(), calls)
 			}
 		})
 	}
