@@ -317,3 +317,137 @@ func BenchmarkTravelBadgeTetWindow(b *testing.B) {
 		})
 	}
 }
+
+func legacyBadgeCodeForTest(codes, code string) string {
+	if code == "" || !strings.Contains(" "+codes+" ", " "+code+" ") {
+		return ""
+	}
+	return code
+}
+
+type badgeRegionComparison struct {
+	name         string
+	old, current func(travelBadgeCheckin) string
+}
+
+func badgeRegionComparisons(tb testing.TB) []badgeRegionComparison {
+	tb.Helper()
+	result := []badgeRegionComparison{}
+	for _, row := range []struct {
+		name, codes string
+		province    bool
+	}{
+		{"train", "01 37 38 40 42 44 46 48 51 52 66 56 68 75 79", true},
+		{"asean", "BN KH ID LA MY MM PH SG TH TL", false},
+		{"silk", "CN HK MO TW JP KR KP MN IN NP BT BD LK MV PK AF KZ KG TJ TM UZ IR IQ SY LB JO IL PS SA YE OM AE QA BH KW TR GE AM AZ", false},
+		{"europe", "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA XK", false},
+		{"sunrise", "", true},
+	} {
+		var current func(travelBadgeCheckin) string
+		for _, rule := range travelBadgeRules {
+			if rule.code == row.name {
+				current = rule.evidence
+				break
+			}
+		}
+		if current == nil {
+			tb.Fatalf("missing rule %s", row.name)
+		}
+		var old func(travelBadgeCheckin) string
+		switch {
+		case row.name == "sunrise":
+			// Match the original literal argument, including its compiler optimizations.
+			old = func(c travelBadgeCheckin) string {
+				if legacyBadgeCodeForTest("22 31 33 37 38 40 42 44 46 48 51 52 66 56 68 79 82 86 91 92 96", c.province) == "" {
+					return ""
+				}
+				at := c.at.In(travelBadgeZone)
+				minute := at.Hour()*60 + at.Minute()
+				if minute < 4*60+30 || minute >= 6*60+30 {
+					return ""
+				}
+				return badgeDay(c)
+			}
+		case row.province:
+			old = func(c travelBadgeCheckin) string { return legacyBadgeCodeForTest(row.codes, c.province) }
+		default:
+			old = func(c travelBadgeCheckin) string { return legacyBadgeCodeForTest(row.codes, c.country) }
+		}
+		result = append(result, badgeRegionComparison{row.name, old, current})
+	}
+	return result
+}
+
+func TestTravelBadgeRegionMatchingParity(t *testing.T) {
+	codes := []string{"", " ", " 01", "01 ", "01 37", "CN HK", "jp", "J", "JPN", "01\t37", "01\n37", "未知", "00", "999"}
+	for a := 'A'; a <= 'Z'; a++ {
+		for b := 'A'; b <= 'Z'; b++ {
+			codes = append(codes, string([]rune{a, b}))
+		}
+	}
+	for i := 0; i < 100; i++ {
+		codes = append(codes, string([]byte{byte('0' + i/10), byte('0' + i%10)}))
+	}
+	for _, rule := range badgeRegionComparisons(t) {
+		for _, code := range codes {
+			for _, minute := range []int{269, 270, 389, 390, 720} {
+				c := travelBadgeCheckin{country: code, province: code, at: time.Date(2027, 1, 1, 0, minute, 0, 0, travelBadgeZone)}
+				if got, want := rule.current(c), rule.old(c); got != want {
+					t.Fatalf("%s %q %s: got %q, want %q", rule.name, code, c.at, got, want)
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkTravelBadgeRegionMatching(b *testing.B) {
+	rules := badgeRegionComparisons(b)
+	rows := make([]travelBadgeCheckin, 10000)
+	countries := []string{"VN", "JP", "TH", "FR", "US", "CN", "", "KH"}
+	provinces := []string{"01", "22", "56", "79", "", "96", "37", "00"}
+	for i := range rows {
+		rows[i] = travelBadgeCheckin{country: countries[i%len(countries)], province: provinces[(i/3)%len(provinces)], at: time.Date(2027, 1, 1, 0, i*37, 0, 0, travelBadgeZone)}
+	}
+	for _, size := range []int{100, 1000, 10000} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			want := 0
+			for _, c := range rows[:size] {
+				for _, rule := range rules {
+					if rule.old(c) != "" {
+						want++
+					}
+				}
+			}
+			for _, variant := range []struct {
+				name     string
+				original bool
+			}{
+				{"original_a", true}, {"candidate_b", false}, {"candidate_c", false}, {"original_d", true},
+			} {
+				b.Run(variant.name, func(b *testing.B) {
+					fns := make([]func(travelBadgeCheckin) string, len(rules))
+					for i, rule := range rules {
+						fns[i] = rule.current
+						if variant.original {
+							fns[i] = rule.old
+						}
+					}
+					b.ReportAllocs()
+					for b.Loop() {
+						count := 0
+						for _, c := range rows[:size] {
+							for _, fn := range fns {
+								if fn(c) != "" {
+									count++
+								}
+							}
+						}
+						if count != want {
+							b.Fatalf("got %d, want %d", count, want)
+						}
+					}
+				})
+			}
+		})
+	}
+}

@@ -227,22 +227,25 @@ func daysMentioning(terms ...string) func(travelBadgeCheckin) string {
 }
 
 func provinceIn(codes string) func(travelBadgeCheckin) string {
-	return func(c travelBadgeCheckin) string { return oneOf(codes, c.province) }
+	padded := " " + codes + " "
+	return func(c travelBadgeCheckin) string { return badgeCodeInList(padded, c.province) }
 }
 
 func countryIn(codes string) func(travelBadgeCheckin) string {
-	return func(c travelBadgeCheckin) string { return oneOf(codes, c.country) }
+	padded := " " + codes + " "
+	return func(c travelBadgeCheckin) string { return badgeCodeInList(padded, c.country) }
 }
 
-func oneOf(codes, code string) string {
-	if code == "" || !strings.Contains(" "+codes+" ", " "+code+" ") {
+// The immutable list includes its boundary spaces, prepared once by the rule.
+func badgeCodeInList(padded, code string) string {
+	if code == "" || !strings.Contains(padded, " "+code+" ") {
 		return ""
 	}
 	return code
 }
 
 func coastalSunrise(c travelBadgeCheckin) string {
-	if oneOf("22 31 33 37 38 40 42 44 46 48 51 52 66 56 68 79 82 86 91 92 96", c.province) == "" {
+	if badgeCodeInList(" 22 31 33 37 38 40 42 44 46 48 51 52 66 56 68 79 82 86 91 92 96 ", c.province) == "" {
 		return ""
 	}
 	at := c.at.In(travelBadgeZone)
