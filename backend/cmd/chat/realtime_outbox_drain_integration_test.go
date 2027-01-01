@@ -194,4 +194,56 @@ func TestRealtimeOutboxDrainRecoveryIntegration(t *testing.T) {
 	}
 	assertQueue()
 	assertStream("friend.updated", "privacy.updated", "privacy.updated", "friend.updated")
+	// A bounded backlog sample measures the current sequential drain without
+	// touching the shared queue. Marker IDs prove exact correspondence.
+	const backlog = 100
+	eventKeys := make([]string, backlog)
+	markerKeys := make([]string, backlog)
+	for i := range eventKeys {
+		eventKeys[i] = uuid.NewString()
+		markerKeys[i] = streamKey + ":outbox:" + eventKeys[i]
+	}
+	if n, err := rdb.Exists(ctx, markerKeys...).Result(); err != nil || n != 0 {
+		t.Fatal("synthetic backlog marker scope unavailable")
+	}
+	keys = append(keys, markerKeys...)
+	if _, err = db.Exec(ctx, "INSERT INTO realtime_outbox(id,event_key,event_type,recipients) SELECT 1000+ord,event_key::uuid,'friend.updated',$2::bigint[] FROM unnest($1::text[]) WITH ORDINALITY k(event_key,ord)", eventKeys, []int64{userID}); err != nil {
+		t.Fatal(err)
+	}
+	latencies := make([]time.Duration, backlog)
+	var beforeCount int
+	var oldestAgeMS float64
+	if err = db.QueryRow(ctx, "SELECT count(*),EXTRACT(EPOCH FROM clock_timestamp()-min(created_at))::double precision*1000 FROM realtime_outbox").Scan(&beforeCount, &oldestAgeMS); err != nil || beforeCount != backlog {
+		t.Fatalf("backlog seed count=%d, err=%v", beforeCount, err)
+	}
+	start := time.Now()
+	for i := range latencies {
+		begin := time.Now()
+		drained, err := s.drainRealtimeOutbox(ctx)
+		latencies[i] = time.Since(begin)
+		if !drained || err != nil {
+			t.Fatalf("backlog drain %d: drained=%v err=%v", i, drained, err)
+		}
+	}
+	elapsed := time.Since(start)
+	assertQueue()
+	rows, err := rdb.XRange(ctx, streamKey, "-", "+").Result()
+	if err != nil || len(rows) != backlog+4 {
+		t.Fatalf("backlog stream count=%d err=%v", len(rows), err)
+	}
+	ids, err := rdb.MGet(ctx, markerKeys...).Result()
+	if err != nil || len(ids) != backlog {
+		t.Fatal("backlog markers unavailable", err)
+	}
+	for i, id := range ids {
+		if id != rows[i+4].ID {
+			t.Fatalf("backlog marker %d does not correspond to stream order", i)
+		}
+	}
+	if drained, err := s.drainRealtimeOutbox(ctx); drained || err != nil {
+		t.Fatalf("drained empty backlog: %v, %v", drained, err)
+	}
+	slices.Sort(latencies)
+	t.Logf("backlog=%d initial_oldest_row_age_ms=%.2f drain_elapsed=%s rate_per_second=%.2f p50=%s p95=%s p99=%s",
+		backlog, oldestAgeMS, elapsed, backlog/elapsed.Seconds(), latencies[49], latencies[94], latencies[98])
 }
