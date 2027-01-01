@@ -146,3 +146,148 @@ describe('saved feed pagination', () => {
     } finally { await h.close() }
   })
 })
+
+const ranked = (ids: number[], nextCursor?: string) =>
+  Response.json({ posts: ids.map(id => post(id)), nextCursor })
+const cursorOf = (path: string) => new URL('https://fixture.invalid' + path).searchParams.get('cursor')
+
+describe('ranked home feed pagination', () => {
+  it('deduplicates the head, allows duplicate-only progress and stops a repeated opaque cursor', async () => {
+    const calls: Array<string | null> = []
+    const h = mount(async path => {
+      const cursor = cursorOf(path); calls.push(cursor)
+      return cursor === 'first' ? ranked([10, 9], 'second')
+        : cursor === 'second' ? ranked([8], 'second') : ranked([10, 9, 10], 'first')
+    })
+    try {
+      await h.render()
+      await act(async () => h.current.refreshPosts())
+      expect(h.current.posts.map(p => p.id)).toEqual([10, 9])
+      await act(async () => h.current.loadMorePosts())
+      expect(h.current.hasMorePosts).toBe(true)
+      expect(h.current.posts.map(p => p.id)).toEqual([10, 9])
+      await act(async () => h.current.loadMorePosts())
+      expect(h.current.hasMorePosts).toBe(false)
+      await act(async () => h.current.loadMorePosts())
+      expect(calls).toEqual([null, 'first', 'second'])
+      expect(h.current.posts.map(p => p.id)).toEqual([10, 9, 8])
+    } finally { await h.close() }
+  })
+
+  it('retains the paged tail on same-head refresh and resets it on explicit replacement', async () => {
+    const calls: Array<string | null> = []
+    let heads = 0
+    const h = mount(async path => {
+      const cursor = cursorOf(path); calls.push(cursor)
+      if (!cursor) return [ranked([10, 9], 'first'), ranked([10, 9, 10], 'new-head'), ranked([30], 'replacement')][heads++] ?? ranked([])
+      return cursor === 'first' ? ranked([8], 'tail') : cursor === 'tail' ? ranked([7]) : ranked([29])
+    })
+    try {
+      await h.render()
+      await act(async () => h.current.refreshPosts())
+      await act(async () => h.current.loadMorePosts())
+      await act(async () => h.current.refreshPosts())
+      expect(h.current.posts.map(p => p.id)).toEqual([10, 9, 8])
+      await act(async () => h.current.loadMorePosts())
+      expect(calls).toEqual([null, 'first', null, 'tail'])
+      await act(async () => h.current.refreshPosts({ replace: true }))
+      expect(h.current.posts.map(p => p.id)).toEqual([30])
+      await act(async () => h.current.loadMorePosts())
+      expect(calls).toEqual([null, 'first', null, 'tail', null, 'replacement'])
+      expect(h.current.posts.map(p => p.id)).toEqual([30, 29])
+    } finally { await h.close() }
+  })
+
+  it('resets ranked posts and cursor on account visits and ignores a late head after A-B-A', async () => {
+    let resolveOld: ((response: Response) => void) | undefined
+    let heads = 0
+    const h = mount(() => {
+      if (++heads === 2) return new Promise(resolve => { resolveOld = resolve })
+      return Promise.resolve(ranked([10], 'first'))
+    })
+    try {
+      await h.render(session('A'))
+      await act(async () => h.current.refreshPosts())
+      await act(async () => { void h.current.refreshPosts() })
+      await h.render(session('B'))
+      expect(h.current.posts).toEqual([])
+      expect(h.current.hasMorePosts).toBe(false)
+      await h.render(session('A'))
+      await act(async () => { resolveOld?.(ranked([99], 'stale')); await Promise.resolve() })
+      expect(h.current.posts).toEqual([])
+      expect(h.current.hasMorePosts).toBe(false)
+    } finally { await h.close() }
+  })
+
+  it('does not let an old paging result end or overwrite a new account paging request', async () => {
+    const pending: Array<(response: Response) => void> = []
+    let heads = 0
+    const h = mount(path => cursorOf(path)
+      ? new Promise(resolve => { pending.push(resolve) })
+      : Promise.resolve(ranked([++heads * 10], 'cursor-' + heads)))
+    try {
+      await h.render(session('A'))
+      await act(async () => h.current.refreshPosts())
+      await act(async () => { void h.current.loadMorePosts() })
+      expect(h.current.postsLoadingMore).toBe(true)
+      await h.render(session('B'))
+      await act(async () => h.current.refreshPosts())
+      await act(async () => { void h.current.loadMorePosts() })
+      expect(pending).toHaveLength(2)
+      expect(h.current.postsLoadingMore).toBe(true)
+      await act(async () => { pending[0](ranked([9])); await Promise.resolve() })
+      expect(h.current.postsLoadingMore).toBe(true)
+      expect(h.current.posts.map(p => p.id)).toEqual([20])
+      await act(async () => { pending[1](ranked([19])); await Promise.resolve() })
+      expect(h.current.postsLoadingMore).toBe(false)
+      expect(h.current.posts.map(p => p.id)).toEqual([20, 19])
+    } finally { await h.close() }
+  })
+})
+
+it('ranked Feed retains the same cursor on failed append and preserves reader order on refresh', async () => {
+  const calls: Array<string | null> = []
+  let heads = 0, attempts = 0
+  const h = mount(async path => {
+    const cursor = cursorOf(path); calls.push(cursor)
+    if (!cursor) return heads++ === 0 ? ranked([10, 9], 'first') : ranked([9, 11, 10], 'fresh')
+    if (++attempts === 1) return new Response(null, { status: 503 })
+    return ranked([8])
+  })
+  try {
+    await h.render()
+    await act(async () => h.current.refreshPosts())
+    await act(async () => h.current.loadMorePosts())
+    expect(h.current.postsPagingError).toBe(true)
+    expect(h.current.posts.map(p => p.id)).toEqual([10, 9])
+    await act(async () => h.current.refreshPosts({ preserveOrder: true }))
+    expect(h.current.posts.map(p => p.id)).toEqual([10, 9])
+    await act(async () => h.current.loadMorePosts())
+    expect(calls).toEqual([null, 'first', null, 'first'])
+    expect(h.current.posts.map(p => p.id)).toEqual([10, 9, 8])
+    expect(h.current.postsPagingError).toBe(false)
+  } finally { await h.close() }
+})
+
+it('ranked Feed explicit replacement invalidates an in-flight append without blocking the new page', async () => {
+  const pending: Array<(response: Response) => void> = []
+  let heads = 0
+  const h = mount(path => cursorOf(path)
+    ? new Promise(resolve => { pending.push(resolve) })
+    : Promise.resolve(ranked([++heads * 10], 'cursor-' + heads)))
+  try {
+    await h.render()
+    await act(async () => h.current.refreshPosts())
+    await act(async () => { void h.current.loadMorePosts() })
+    await act(async () => h.current.refreshPosts({ replace: true }))
+    expect(h.current.posts.map(p => p.id)).toEqual([20])
+    await act(async () => { void h.current.loadMorePosts() })
+    expect(pending).toHaveLength(2)
+    await act(async () => { pending[0](ranked([9])); await Promise.resolve() })
+    expect(h.current.postsLoadingMore).toBe(true)
+    expect(h.current.posts.map(p => p.id)).toEqual([20])
+    await act(async () => { pending[1](ranked([19])); await Promise.resolve() })
+    expect(h.current.postsLoadingMore).toBe(false)
+    expect(h.current.posts.map(p => p.id)).toEqual([20, 19])
+  } finally { await h.close() }
+})
