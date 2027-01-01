@@ -518,6 +518,15 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<Json?> _manageComment(Json post, Json comment, String action) async {
+    final api = widget.api;
+    final epoch = api.generation;
+    final scope = api.chatStateStorageKey;
+    bool isCurrent() =>
+        mounted &&
+        identical(widget.api, api) &&
+        api.generation == epoch &&
+        api.chatStateStorageKey == scope;
+    if (!isCurrent()) return null;
     final postId = (post['id'] as num).toInt();
     final commentId = (comment['id'] as num).toInt();
     if (action == 'report') {
@@ -548,29 +557,29 @@ extension _FeedActions on _FeedScreenState {
             ),
           ) ??
           false;
-      if (!confirmed) return null;
+      if (!confirmed || !isCurrent()) return null;
       try {
-        return object(
-          await widget.api.request(
+        final updated = object(
+          await api.request(
             'DELETE',
             '/api/posts/$postId/comments/$commentId',
           ),
         );
+        return isCurrent() ? updated : null;
       } catch (err) {
-        _show(err.toString());
+        if (isCurrent()) _show(err.toString());
         return null;
       }
     }
     if (action == 'edit') {
-      final editor = TextEditingController(
-        text: comment['content']?.toString() ?? '',
-      );
+      var draftText = comment['content']?.toString() ?? '';
       final content = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr(context, 'feedx.commentEdit')),
-          content: TextField(
-            controller: editor,
+          content: TextFormField(
+            initialValue: draftText,
+            onChanged: (value) => draftText = value,
             minLines: 2,
             maxLines: 5,
             maxLength: 1000,
@@ -584,24 +593,24 @@ extension _FeedActions on _FeedScreenState {
               child: Text(tr(context, 'common.cancel')),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, editor.text.trim()),
+              onPressed: () => Navigator.pop(ctx, draftText.trim()),
               child: Text(tr(context, 'places.save')),
             ),
           ],
         ),
       );
-      editor.dispose();
-      if (content == null || content.isEmpty) return null;
+      if (content == null || content.isEmpty || !isCurrent()) return null;
       try {
-        return object(
-          await widget.api.request(
+        final updated = object(
+          await api.request(
             'PATCH',
             '/api/posts/$postId/comments/$commentId',
             {'content': content},
           ),
         );
+        return isCurrent() ? updated : null;
       } catch (err) {
-        _show(err.toString());
+        if (isCurrent()) _show(err.toString());
         return null;
       }
     }
