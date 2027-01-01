@@ -145,7 +145,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     }
     _start();
     _replyChanges = _replyState.changes.stream.listen((_) {
-      if (!mounted || !_replyState.current || sendingReply || closing) return;
+      if (!_currentVisit || !_replyState.current || sendingReply || closing) return;
       _discardAcceptedDraft();
     });
     if (widget.referenceMode) {

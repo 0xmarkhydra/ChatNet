@@ -67,7 +67,8 @@ extension _StoryActions on _FeedStoryViewerState {
 
   Future<void> _sendReply() async {
     final message = reply.text.trim();
-    if (message.isEmpty ||
+    if (!_currentVisit ||
+        message.isEmpty ||
         own ||
         sendingReply ||
         busy ||
@@ -110,7 +111,7 @@ extension _StoryActions on _FeedStoryViewerState {
     try {
       final state = _replyState;
       final roomId = await state.resolveStoryReplyRoom(author);
-      if (!mounted || closing || id != storyId || !state.current) return;
+      if (!_currentVisit || closing || id != storyId || !state.current) return;
       if (!expiry.isAfter(widget.replyNow())) {
         _rebuild(() => replyNotice = _StoryReplyNotice.unavailable);
         return;
@@ -139,7 +140,7 @@ extension _StoryActions on _FeedStoryViewerState {
         _replyDrafts.remove(storyId);
         _replyState.changes.add(null);
       }
-      if (!mounted || id != storyId || !_replyState.current) return;
+      if (!_currentVisit || id != storyId || !_replyState.current) return;
       _rebuild(() {
         reply.clear();
         replyClientId = null;
@@ -147,10 +148,10 @@ extension _StoryActions on _FeedStoryViewerState {
       });
       replyFocus.unfocus();
       noticeTimer = Timer(const Duration(seconds: 2), () {
-        if (mounted && id == storyId) _rebuild(() => replyNotice = null);
+        if (_currentVisit && id == storyId) _rebuild(() => replyNotice = null);
       });
     } catch (_) {
-      if (mounted && id == storyId) {
+      if (_currentVisit && id == storyId && _replyState.current) {
         final expired = !expiry.isAfter(widget.replyNow());
         _rebuild(() {
           replyFailed = !expired;
@@ -163,8 +164,11 @@ extension _StoryActions on _FeedStoryViewerState {
     } finally {
       _replyState.storyReplyInFlight.remove(storyId);
       if (mounted && id == storyId) {
-        _rebuild(() => sendingReply = false);
-        _playback();
+        _rebuild(() {
+          sendingReply = false;
+          if (!_currentVisit) replyNotice = null;
+        });
+        if (_currentVisit) _playback();
       }
     }
   }

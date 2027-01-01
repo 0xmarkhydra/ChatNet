@@ -201,7 +201,7 @@ extension _StoryPlayback on _FeedStoryViewerState {
     }
     emoji = _reactions[id] ?? '';
     error = '';
-    final draft = _replyState.current ? _replyDrafts[id] : null;
+    final draft = _currentVisit && _replyState.current ? _replyDrafts[id] : null;
     reply.text = draft?.text ?? '';
     replyClientId = draft?.clientId;
     replyFailed = draft?.failed ?? false;
@@ -334,6 +334,7 @@ extension _StoryPlayback on _FeedStoryViewerState {
 
   // A reopened viewer may still hold a draft accepted by the previous route.
   bool _discardAcceptedDraft() {
+    if (!_currentVisit || !_replyState.current) return false;
     if (replyClientId == null || _replyDrafts[id]?.clientId == replyClientId) {
       return false;
     }
@@ -348,7 +349,7 @@ extension _StoryPlayback on _FeedStoryViewerState {
   }
 
   void _saveDraft() {
-    if (!_replyState.current) return;
+    if (!_currentVisit || !_replyState.current) return;
     if (reply.text.trim().isEmpty) {
       _replyDrafts.remove(id);
     } else {

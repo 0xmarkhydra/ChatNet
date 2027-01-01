@@ -771,4 +771,48 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'late reply lookup failure preserves the original draft without retry feedback',
+    (tester) async {
+      final api = _StoryReplyExpiryApi();
+      final now = DateTime.now();
+      await _showStory(
+        tester,
+        const Size(390, 844),
+        1,
+        fixture: api,
+        stories: [
+          {
+            'id': 701,
+            'author': 'fixture-sender',
+            'text': 'Synthetic story reply',
+            'createdAt': now.toIso8601String(),
+            'expiresAt': now.add(const Duration(minutes: 15)).toIso8601String(),
+          },
+        ],
+      );
+      const draft = 'Synthetic local draft';
+      final field = find.byType(TextField);
+      await tester.enterText(field, draft);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+      await tester.pump();
+      expect(api.recipientReads, 1);
+      final state = ChatLocalState.shared(api);
+      final original = state.storyReplyDrafts[701];
+      expect(original?.text, draft);
+      api.generation++;
+      api.recipient.completeError(const ApiError('fixture failure'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.bySemanticsLabel('Chưa gửi được. Thử lại'), findsNothing);
+      expect(state.storyReplyDrafts[701], original);
+      expect(api.messageWrites, 0);
+      expect(tester.widget<TextField>(field).controller!.text, draft);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
