@@ -167,7 +167,10 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
+    final visit = _captureFeedVisit();
     final revision = ++_feedRevision;
+    bool current() => visit.isCurrent() && revision == _feedRevision;
     final friendsOnly = _friendsOnly;
     final following = _connections;
     _autoPageBlocked = false;
@@ -190,15 +193,15 @@ extension _FeedLoad on _FeedScreenState {
       if (friendsOnly) {
         // Following can include followed topics as well as accepted friends.
         final friends = objects(
-          await widget.api.request('GET', '/api/friends'),
+          await visit.api.request('GET', '/api/friends'),
         );
-        if (!mounted || revision != _feedRevision) return;
+        if (!current()) return;
         for (final friend in friends) {
           final username = friend['username'];
           if (username is String && username.isNotEmpty) {
             friendAuthors.add(username);
           }
-          if (widget.api.isDemo) {
+          if (visit.api.isDemo) {
             final name = friend['displayName'];
             if (name is String && name.isNotEmpty) friendAuthors.add(name);
           }
@@ -209,12 +212,12 @@ extension _FeedLoad on _FeedScreenState {
         timeline = friendsOnly && friendAuthors.isEmpty
             ? <Json>[]
             : objects(
-                await widget.api.request(
+                await visit.api.request(
                   'GET',
                   '/api/posts?scope=following&limit=15',
                 ),
               );
-        if (!mounted || revision != _feedRevision) return;
+        if (!current()) return;
         try {
           loadedStories = await ref.read(feedRepositoryProvider).stories();
         } catch (_) {
@@ -229,7 +232,7 @@ extension _FeedLoad on _FeedScreenState {
         ranked = snapshot.ranked;
         nextCursor = snapshot.nextCursor;
       }
-      if (!mounted || revision != _feedRevision) return;
+      if (!current()) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
         posts = uniqueFeedPageRows(timeline, acceptsId: _validTimelineId);
@@ -256,7 +259,7 @@ extension _FeedLoad on _FeedScreenState {
         error = '';
       });
     } catch (value) {
-      if (mounted && revision == _feedRevision) {
+      if (mounted && current()) {
         final keptPosts = posts.isNotEmpty;
         _rebuild(() {
           loading = false;
@@ -270,7 +273,7 @@ extension _FeedLoad on _FeedScreenState {
         }
       }
     } finally {
-      if (mounted && revision == _feedRevision) {
+      if (current()) {
         _rebuild(() => _timelineRefreshing = false);
       }
     }
@@ -643,6 +646,8 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _loadMore() async {
+    if (!mounted) return;
+    final visit = _captureFeedVisit();
     _autoPageBlocked = false;
     if (_searchActive) {
       if (!_searching && _searchMore) {
@@ -664,6 +669,7 @@ extension _FeedLoad on _FeedScreenState {
       return;
     }
     final revision = _feedRevision;
+    bool current() => visit.isCurrent() && revision == _feedRevision;
     final scope = following ? '&scope=following' : '';
     _rebuild(() => _timelinePageLoading = true);
     try {
@@ -677,13 +683,13 @@ extension _FeedLoad on _FeedScreenState {
         nextRanked = page.nextCursor;
       } else {
         items = objects(
-          await widget.api.request(
+          await visit.api.request(
             'GET',
             '/api/posts?limit=15&before=$previousBefore$scope',
           ),
         );
       }
-      if (!mounted || revision != _feedRevision) return;
+      if (!current()) return;
       final fresh = uniqueFeedPageRows(
         items,
         existing: posts,
@@ -705,11 +711,11 @@ extension _FeedLoad on _FeedScreenState {
         }
       });
     } catch (err) {
-      if (!mounted || revision != _feedRevision) return;
+      if (!current()) return;
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
-      if (mounted && revision == _feedRevision) {
+      if (current()) {
         _rebuild(() => _timelinePageLoading = false);
       }
     }
@@ -734,9 +740,10 @@ extension _FeedLoad on _FeedScreenState {
         _searchError.isEmpty &&
         _hasNextPage) {
       _pageScheduled = true;
+      final visit = _captureFeedVisit();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _pageScheduled = false;
-        if (mounted &&
+        if (visit.isCurrent() &&
             !widget.showCommunities &&
             !_autoPageBlocked &&
             !loadingMore &&

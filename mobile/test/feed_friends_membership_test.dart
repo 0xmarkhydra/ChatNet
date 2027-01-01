@@ -474,4 +474,44 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('timeline ignores a late page after its visit ends', (
+    tester,
+  ) async {
+    final api = _FeedPagingApi();
+    await _open(tester, api);
+    await _startPage(tester, api);
+    api.generation++;
+    api.oldPage.complete(api.page(15, 15));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-post-15')), findsNothing);
+    expect(find.byKey(const ValueKey('feed-post-16')), findsOneWidget);
+    await _refresh(tester);
+    expect(find.byKey(const ValueKey('feed-post-45')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('timeline ignores a late refresh after its visit ends', (
+    tester,
+  ) async {
+    final api = _FeedPagingApi();
+    await _open(tester, api);
+    api.pendingRefresh = Completer<List<Json>>();
+    final refresh = tester
+        .widget<SovoRefresh>(find.byType(SovoRefresh))
+        .onRefresh();
+    await tester.pump();
+    expect(api.firstReads, 2);
+    api.generation++;
+    api.pendingRefresh!.complete(api.page(45, 15));
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(find.byKey(const ValueKey('feed-post-45')), findsNothing);
+    expect(find.byKey(const ValueKey('feed-post-30')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }
