@@ -153,6 +153,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   String communityError = '';
   bool morePosts = false;
   int? _followingBefore;
+  int? _legacyHomeBefore;
+  bool _rankedHome = false;
+  String? _rankedHomeCursor;
   bool moreSaved = false;
   bool _timelineRefreshing = false;
   bool _timelinePageLoading = false;

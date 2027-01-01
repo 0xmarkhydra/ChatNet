@@ -10,17 +10,33 @@ extension _FeedLoad on _FeedScreenState {
   bool get _connections => _friendsOnly || _filter == 'feed.followingTab';
 
   // Following is a descending-ID legacy list. For You has its own ranking.
-  bool _validFollowingId(Object? id) =>
+  bool _validTimelineId(Object? id) =>
       id is int && id > 0 && id <= 9007199254740991;
 
   int? _followingCursor(List<Json> items, [int? previous]) {
     final next = items.lastOrNull?['id'];
     return items.length == 15 &&
             next is int &&
-            _validFollowingId(next) &&
+            _validTimelineId(next) &&
             (previous == null || next < previous)
         ? next
         : null;
+  }
+
+  // The older all-scope endpoint may rank rows within a descending-ID page.
+  int? _legacyHomeCursor(List<Json> items, [int? previous]) {
+    if (items.length != 15) return null;
+    int? next;
+    for (final item in items) {
+      final id = item['id'];
+      if (id is int &&
+          _validTimelineId(id) &&
+          (previous == null || id < previous) &&
+          (next == null || id < next)) {
+        next = id;
+      }
+    }
+    return next;
   }
 
   List<Json> _filterTimeline(List<Json> items) {
@@ -61,6 +77,9 @@ extension _FeedLoad on _FeedScreenState {
         _rebuild(() {
           posts = [];
           _followingBefore = null;
+          _legacyHomeBefore = null;
+          _rankedHome = false;
+          _rankedHomeCursor = null;
           morePosts = false;
           loading = true;
         });
@@ -198,18 +217,21 @@ extension _FeedLoad on _FeedScreenState {
       if (!mounted || revision != _feedRevision) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
-        if (following) {
-          final seen = <Object?>{};
-          posts = timeline
-              .where((p) => _validFollowingId(p['id']) && seen.add(p['id']))
-              .toList();
-          _followingBefore = _followingCursor(timeline);
-          morePosts = _followingBefore != null;
-        } else {
-          posts = timeline;
-          _followingBefore = null;
-          morePosts = posts.length == 15;
-        }
+        final seen = <Object?>{};
+        posts = timeline
+            .where((p) => _validTimelineId(p['id']) && seen.add(p['id']))
+            .toList();
+        _rankedHome = !following && snapshot.ranked;
+        _rankedHomeCursor = _rankedHome ? snapshot.nextCursor : null;
+        _followingBefore = following ? _followingCursor(timeline) : null;
+        _legacyHomeBefore = !following && !_rankedHome
+            ? _legacyHomeCursor(timeline)
+            : null;
+        morePosts = following
+            ? _followingBefore != null
+            : _rankedHome
+            ? _rankedHomeCursor != null
+            : _legacyHomeBefore != null;
         stories = snapshot.stories
             .where(
               (story) =>
@@ -624,28 +646,39 @@ extension _FeedLoad on _FeedScreenState {
       return;
     }
     final following = _connections;
-    final previousBefore = _followingBefore;
-    if (!morePosts || (following ? previousBefore == null : posts.isEmpty)) {
+    final ranked = !following && _rankedHome;
+    final previousBefore = following ? _followingBefore : _legacyHomeBefore;
+    final previousCursor = ranked ? _rankedHomeCursor : null;
+    if (!morePosts ||
+        (ranked ? previousCursor == null : previousBefore == null)) {
       return;
     }
     final revision = _feedRevision;
     final scope = following ? '&scope=following' : '';
     _rebuild(() => _timelinePageLoading = true);
     try {
-      final before = following ? previousBefore : posts.last['id'];
-      final items = objects(
-        await widget.api.request(
-          'GET',
-          '/api/posts?limit=15&before=$before$scope',
-        ),
-      );
+      final List<Json> items;
+      String? nextRanked;
+      if (ranked) {
+        final page = await ref.read(feedRepositoryProvider).rankedPosts(
+          cursor: previousCursor,
+        );
+        items = page.posts.map((post) => post.toJson()).toList();
+        nextRanked = page.nextCursor;
+      } else {
+        items = objects(
+          await widget.api.request(
+            'GET',
+            '/api/posts?limit=15&before=$previousBefore$scope',
+          ),
+        );
+      }
       if (!mounted || revision != _feedRevision) return;
       final seen = posts.map((p) => p['id']).toSet();
       final fresh = items
           .where(
             (p) =>
-                (!following || _validFollowingId(p['id'])) &&
-                seen.add(p['id']),
+                _validTimelineId(p['id']) && seen.add(p['id']),
           )
           .toList();
       _rebuild(() {
@@ -654,8 +687,13 @@ extension _FeedLoad on _FeedScreenState {
           // The raw tail survives local removals and duplicate-only pages.
           _followingBefore = _followingCursor(items, previousBefore);
           morePosts = _followingBefore != null;
+        } else if (ranked) {
+          // An opaque cursor is only comparable for equality.
+          _rankedHomeCursor = nextRanked == previousCursor ? null : nextRanked;
+          morePosts = _rankedHomeCursor != null;
         } else {
-          morePosts = items.length == 15 && fresh.isNotEmpty;
+          _legacyHomeBefore = _legacyHomeCursor(items, previousBefore);
+          morePosts = _legacyHomeBefore != null;
         }
       });
     } catch (err) {

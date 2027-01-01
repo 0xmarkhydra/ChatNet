@@ -55,8 +55,8 @@ class StubApi extends Api {
         },
       ];
     }
-    if (path == '/api/posts?limit=15') {
-      return [
+    if (path == '/api/posts?limit=15' || path == '/api/posts?ranked=1&limit=15') {
+      final posts = [
         {
           'id': 10,
           'author': 'user$userId',
@@ -67,6 +67,9 @@ class StubApi extends Api {
           'createdAt': '2026-11-18T10:00:00+07:00',
         },
       ];
+      return path.contains('ranked=1')
+          ? {'posts': posts, 'nextCursor': 'opaque-fixture'}
+          : posts;
     }
     if (path == '/api/stories?includeText=true') return [];
     if (path == '/api/v1/entities/friends') {
@@ -215,6 +218,9 @@ void main() {
 
       final feed = await container.read(feedProvider.future);
       expect(feed.posts.single.content, 'hello');
+      expect(feed.ranked, isTrue);
+      expect(feed.nextCursor, 'opaque-fixture');
+      expect(api.requests, contains('GET /api/posts?ranked=1&limit=15'));
       final friends = await container.read(contactsProvider.future);
       expect(friends.friends.single.status, FriendStatus.accepted);
     },

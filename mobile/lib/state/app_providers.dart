@@ -229,9 +229,16 @@ final avatarStoryStatusesProvider = Provider<Map<String, AvatarStoryStatus>>((
 });
 
 class FeedSnapshot {
-  const FeedSnapshot({required this.posts, required this.stories});
+  const FeedSnapshot({
+    required this.posts,
+    required this.stories,
+    this.ranked = false,
+    this.nextCursor,
+  });
   final List<FeedPost> posts;
   final List<Story> stories;
+  final bool ranked;
+  final String? nextCursor;
 }
 
 class FeedNotifier extends AsyncNotifier<FeedSnapshot> {
@@ -239,14 +246,19 @@ class FeedNotifier extends AsyncNotifier<FeedSnapshot> {
   Future<FeedSnapshot> build() async {
     final repo = ref.watch(feedRepositoryProvider);
     // An optional Story failure must not hide an otherwise available feed.
-    final posts = await repo.posts();
+    final timeline = await repo.timelineHead();
     List<Story> stories;
     try {
       stories = await repo.stories();
     } catch (_) {
       stories = const [];
     }
-    return FeedSnapshot(posts: posts, stories: stories);
+    return FeedSnapshot(
+      posts: timeline.posts,
+      stories: stories,
+      ranked: timeline.ranked,
+      nextCursor: timeline.nextCursor,
+    );
   }
 
   Future<void> refresh() async {
