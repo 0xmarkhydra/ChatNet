@@ -411,80 +411,98 @@ extension _ChatInboxRail on _ChatScreenState {
                                                     CrossAxisAlignment.start,
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  Row(
-                                                    children: [
-                                                      Expanded(
-                                                        child: Row(
-                                                          children: [
-                                                            Flexible(
-                                                              child: Text(
-                                                                room['name']
-                                                                        ?.toString() ??
-                                                                    '',
-                                                                maxLines: 1,
-                                                                overflow:
-                                                                    TextOverflow
-                                                                        .ellipsis,
-                                                                style: TextStyle(
-                                                                  fontSize:
-                                                                      SocoTokens
-                                                                          .subtitle,
-                                                                  height: 1.25,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color:
-                                                                      titleColor,
+                                                  LayoutBuilder(
+                                                    builder: (context, constraints) => Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Row(
+                                                            children: [
+                                                              Flexible(
+                                                                child: Text(
+                                                                  room['name']
+                                                                          ?.toString() ??
+                                                                      '',
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        SocoTokens
+                                                                            .subtitle,
+                                                                    height:
+                                                                        1.25,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    color:
+                                                                        titleColor,
+                                                                  ),
                                                                 ),
                                                               ),
+                                                              if (muted) ...[
+                                                                const SizedBox(
+                                                                  width: 4,
+                                                                ),
+                                                                AppIcon(
+                                                                  LucideIcons
+                                                                      .bellOff,
+                                                                  size: 14,
+                                                                  color:
+                                                                      mutedColor,
+                                                                ),
+                                                              ],
+                                                              if (pinned) ...[
+                                                                const SizedBox(
+                                                                  width: 3,
+                                                                ),
+                                                                AppIcon(
+                                                                  LucideIcons
+                                                                      .pin,
+                                                                  size: 14,
+                                                                  color:
+                                                                      mutedColor,
+                                                                ),
+                                                              ],
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 8,
+                                                        ),
+                                                        ConstrainedBox(
+                                                          constraints:
+                                                              BoxConstraints(
+                                                                maxWidth:
+                                                                    constraints
+                                                                        .maxWidth *
+                                                                    0.45,
+                                                              ),
+                                                          child: Text(
+                                                            conversationPreviewTime(
+                                                              room['lastMessageAt'],
+                                                              locale:
+                                                                  UiTranslations.localeOf(
+                                                                    context,
+                                                                  ),
                                                             ),
-                                                            if (muted) ...[
-                                                              const SizedBox(
-                                                                width: 4,
-                                                              ),
-                                                              AppIcon(
-                                                                LucideIcons
-                                                                    .bellOff,
-                                                                size: 14,
-                                                                color:
-                                                                    mutedColor,
-                                                              ),
-                                                            ],
-                                                            if (pinned) ...[
-                                                              const SizedBox(
-                                                                width: 3,
-                                                              ),
-                                                              AppIcon(
-                                                                LucideIcons.pin,
-                                                                size: 14,
-                                                                color:
-                                                                    mutedColor,
-                                                              ),
-                                                            ],
-                                                          ],
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              color: showBadge
+                                                                  ? context
+                                                                        .sovo
+                                                                        .accent
+                                                                  : secondaryLabel,
+                                                              fontSize: 12,
+                                                              height: 1.2,
+                                                            ),
+                                                          ),
                                                         ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      Text(
-                                                        conversationPreviewTime(
-                                                          room['lastMessageAt'],
-                                                          locale:
-                                                              UiTranslations.localeOf(
-                                                                context,
-                                                              ),
-                                                        ),
-                                                        maxLines: 1,
-                                                        style: TextStyle(
-                                                          color: showBadge
-                                                              ? context
-                                                                    .sovo
-                                                                    .accent
-                                                              : secondaryLabel,
-                                                          fontSize: 12,
-                                                          height: 1.2,
-                                                        ),
-                                                      ),
-                                                    ],
+                                                      ],
+                                                    ),
                                                   ),
                                                   const SizedBox(height: 2),
                                                   if (hasTopics) ...[
