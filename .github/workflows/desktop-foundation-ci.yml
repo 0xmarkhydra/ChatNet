@@ -94,12 +94,12 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: socoqa
+          POSTGRES_DB: test_desktop_ci
           POSTGRES_USER: socoqa
           POSTGRES_PASSWORD: local-qa-only
         ports: [5432:5432]
         options: >-
-          --health-cmd "pg_isready -U socoqa -d socoqa"
+          --health-cmd "pg_isready -U socoqa -d test_desktop_ci"
           --health-interval 10s --health-timeout 5s --health-retries 5
       redis:
         image: redis:7-alpine
@@ -107,9 +107,6 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s --health-timeout 5s --health-retries 5
-    env:
-      CHATNET_TEST_DATABASE_URL: postgres://socoqa:local-qa-only@127.0.0.1:5432/socoqa?sslmode=disable
-      CHATNET_TEST_REDIS_ADDR: 127.0.0.1:6379
     defaults:
       run:
         working-directory: backend
@@ -119,4 +116,17 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: go test -p 1 -count=1 -v ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Go integration runner self-tests
+        working-directory: .
+        run: node --test scripts/ci/go-integration.test.mjs scripts/go-test-summary.test.mjs
+      - name: Go vet and isolated integration tests
+        working-directory: .
+        env:
+          PGPASSWORD: local-qa-only
+        run: >-
+          node scripts/ci/go-integration.mjs
+          --postgres-url "postgres://socoqa:local-qa-only@127.0.0.1:5432/test_desktop_ci?sslmode=disable"
+          --redis-addr 127.0.0.1:6379

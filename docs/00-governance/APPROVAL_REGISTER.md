@@ -178,6 +178,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.4.0 | Quality Engineering | | | Draft; shared Go result counter and incomplete-result gate |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.5.0 | Quality Engineering | | | Draft; disposable fixture isolation and non-destructive creation |
 | QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.6.0 | Quality Engineering | | | Draft; fixture tool readiness preflight |
+| QA-CAT-001 | [ChatNet Test and Check Catalog](../07-quality/TEST_CATALOG.md) | 1.7.0 | Quality Engineering | | | Draft; align CI fixture and mock-storage gates |
 | QA-TDOC-001 | [ChatNet Test Records and Templates](../07-quality/TEST_DOCUMENTATION.md) | 1.1.0 | Quality Engineering | | | |
 | QA-STRAT-001 | [ChatNet Test Strategy](../07-quality/TEST_STRATEGY.md) | 1.1.0 | Quality Engineering | | | |
 | QA-TRACE-001 | [ChatNet Traceability Matrix](../07-quality/TRACEABILITY_MATRIX.md) | 1.1.4 | Quality Engineering | | | |

@@ -1,11 +1,11 @@
 ---
 document_id: QA-CAT-001
 title: Test and Check Catalog
-version: 1.6.0
+version: 1.7.0
 status: Draft
 owner: Quality Engineering
-baseline_commit: a0b18ed7e66ea6915141946b83d701336fae9c91
-last_updated: 2026-12-31
+baseline_commit: 63969c2bd40f0df742e870a57695280e0d3aafaf
+last_updated: 2027-01-02
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -116,7 +116,7 @@ Desktop tests cover auth broker/vault, IPC policy, media permission, native noti
 
 - `go test ./...` from `backend/` — full Go package suite. `-short` is a deliberately narrower regression and must not be labeled integration acceptance.
 - For captured `go test -json` output, use `node scripts/go-test-summary.mjs <log-file>` from the repository root. Count terminal events (including subtests and repeated runs) separately from top-level tests and packages. `ok` means the stream completed without failures; `allTestsPassed` additionally requires executed tests and zero skips. Preserve SKIP and incomplete outcomes; never convert them to PASS. Keep raw execution logs outside version-controlled sources.
-- Web/PWA CI runs Go vet and all Go package tests, including integration with disposable PostgreSQL and Redis.
+- Web/PWA and Desktop CI use the shared Go integration runner with fresh disposable PostgreSQL and Redis. Its primary database is `test_d`; auth upgrade uses `chatnet_auth_upgrade`. Both mock-storage integration cases are required and use loopback mocks; native application endpoints are not inherited or provisioned by this runner. Report native-service tests separately when they cannot run.
 - From the repository root, `node --test scripts/ci/go-integration.test.mjs scripts/go-test-summary.test.mjs scripts/api-contract-check.test.mjs scripts/check-openapi-routes.test.mjs` checks CI runner and contract-check logic.
 - `node scripts/api-contract-check.mjs` checks source/OpenAPI operations and static Web, Flutter and Desktop paths.
 - `node docs/03-interfaces/verify-inventory.cjs` checks documented routing, event, error, migration, table, package and environment-name inventories and exact catalog-to-OpenAPI source locations. Requires Node 24 and Go on PATH; no database access.

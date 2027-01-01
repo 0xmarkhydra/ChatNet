@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseArgs, summarizeGoJson, verdict, validateExternalFixtures, createFixtureDatabases, missingFixtureTools } from './go-integration.mjs';
+import { parseArgs, summarizeGoJson, verdict, validateExternalFixtures, createFixtureDatabases, missingFixtureTools, fixtureEnvironment } from './go-integration.mjs';
 
 const line = (o) => JSON.stringify(o);
 
@@ -51,7 +51,7 @@ test('fixture creation never drops databases and aborts on an existing name', ()
   const url = 'postgres://fixture@127.0.0.1/test_local';
   createFixtureDatabases(url, (program, args) => commands.push([program, args.at(-1)]));
   assert.deepEqual(commands, [
-    ['psql', 'CREATE DATABASE chatnet_it'],
+    ['psql', 'CREATE DATABASE test_d'],
     ['psql', 'CREATE DATABASE chatnet_auth_upgrade'],
   ]);
   const attempted = [];
@@ -59,13 +59,47 @@ test('fixture creation never drops databases and aborts on an existing name', ()
     attempted.push(args.at(-1));
     throw new Error('fixture already exists');
   }), /Existing databases were not removed/);
-  assert.deepEqual(attempted, ['CREATE DATABASE chatnet_it']);
+  assert.deepEqual(attempted, ['CREATE DATABASE test_d']);
   const partial = [];
   assert.throws(() => createFixtureDatabases(url, (program, args) => {
     partial.push(args.at(-1));
     if (partial.length === 2) throw new Error('fixture already exists');
   }), /Existing databases were not removed/);
-  assert.deepEqual(partial, ['CREATE DATABASE chatnet_it', 'CREATE DATABASE chatnet_auth_upgrade']);
+  assert.deepEqual(partial, ['CREATE DATABASE test_d', 'CREATE DATABASE chatnet_auth_upgrade']);
+});
+
+test('fixture environment matches strict database and mock storage tests', () => {
+  const env = fixtureEnvironment({
+    postgresUrl: 'postgres://fixture@127.0.0.1:5432/test_local?sslmode=disable',
+    redisAddr: '127.0.0.1:6380',
+  }, { PATH: 'fixture-path', CHATNET_P008_LOCAL_E2E: '0', CHATNET_SAMPLE_AUTH_URL: 'http://127.0.0.1:9000', CHATNET_SAMPLE_PASSWORD: 'fixture-only' });
+  assert.equal(env.CHATNET_TEST_DATABASE_URL, 'postgres://fixture@127.0.0.1:5432/test_d?sslmode=disable');
+  assert.equal(env.CHATNET_SCHEDULED_TEST_DATABASE_URL, env.CHATNET_TEST_DATABASE_URL);
+  assert.equal(env.CHATNET_TEST_AUTH_UPGRADE_DATABASE_URL, 'postgres://fixture@127.0.0.1:5432/chatnet_auth_upgrade?sslmode=disable');
+  assert.equal(env.CHATNET_TEST_REDIS_ADDR, '127.0.0.1:6380');
+  assert.equal(env.CHATNET_TEST_REDIS_URL, 'redis://127.0.0.1:6380/0');
+  assert.equal(env.CHATNET_P008_LOCAL_E2E, '1');
+  assert.equal(env.CHATNET_SAMPLE_AUTH_URL, '');
+  assert.equal(env.CHATNET_SAMPLE_CHAT_URL, '');
+  assert.equal(env.CHATNET_SAMPLE_FEED_URL, '');
+  assert.equal(env.CHATNET_SAMPLE_PASSWORD, '');
+  assert.equal(env.PATH, 'fixture-path');
+});
+
+test('required mock media and sample data skips are no longer accepted', () => {
+  for (const name of ['TestP008LocalIntegration', 'TestOrphanChatMediaRecoveryIntegration', 'TestSampleDataIntegration']) {
+    const out = [
+      { Action: 'start', Package: 'p' },
+      { Action: 'run', Package: 'p', Test: 'TestA' },
+      { Action: 'pass', Package: 'p', Test: 'TestA' },
+      { Action: 'run', Package: 'p', Test: name },
+      { Action: 'skip', Package: 'p', Test: name },
+      { Action: 'pass', Package: 'p' },
+    ].map(line).join('\n');
+    const summary = summarizeGoJson(out);
+    assert.equal(summary.skipped[0].known, false);
+    assert.equal(verdict(summary, 0), 'BLOCKED');
+  }
 });
 
 test('summarizeGoJson counts top-level tests and keeps skip reasons', () => {
@@ -74,7 +108,7 @@ test('summarizeGoJson counts top-level tests and keeps skip reasons', () => {
     line({ Action: 'pass', Package: 'p', Test: 'TestA/sub' }),
     line({ Action: 'output', Package: 'p', Test: 'TestB', Output: '    x_test.go:12: needs db\n' }),
     line({ Action: 'skip', Package: 'p', Test: 'TestB' }),
-    line({ Action: 'skip', Package: 'p', Test: 'TestP008LocalIntegration' }),
+    line({ Action: 'skip', Package: 'p', Test: 'TestDeclineReplyIntegration' }),
     line({ Action: 'fail', Package: 'q', Test: 'TestC' }),
     line({ Action: 'fail', Package: 'q' }),
     'not json',
@@ -95,15 +129,15 @@ test('complete integration summary preserves known skip reason and never labels 
     { Action: 'start', Package: 'p' },
     { Action: 'run', Package: 'p', Test: 'TestA' },
     { Action: 'pass', Package: 'p', Test: 'TestA' },
-    { Action: 'run', Package: 'p', Test: 'TestP008LocalIntegration' },
-    { Action: 'output', Package: 'p', Test: 'TestP008LocalIntegration', Output: '    x_test.go:12: needs simulator\n' },
-    { Action: 'skip', Package: 'p', Test: 'TestP008LocalIntegration' },
+    { Action: 'run', Package: 'p', Test: 'TestDeclineReplyIntegration' },
+    { Action: 'output', Package: 'p', Test: 'TestDeclineReplyIntegration', Output: '    x_test.go:12: needs simulator\n' },
+    { Action: 'skip', Package: 'p', Test: 'TestDeclineReplyIntegration' },
     { Action: 'pass', Package: 'p' },
   ].map(line).join('\n');
   const s = summarizeGoJson(out);
   assert.equal(s.complete, true);
   assert.equal(s.allTestsPassed, false);
-  assert.deepEqual(s.skipped, [{ test: 'TestP008LocalIntegration', known: true, reason: 'needs simulator' }]);
+  assert.deepEqual(s.skipped, [{ test: 'TestDeclineReplyIntegration', known: true, reason: 'needs simulator' }]);
   assert.equal(verdict(s, 0), 'PASS');
 });
 

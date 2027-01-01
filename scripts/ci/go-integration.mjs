@@ -29,8 +29,6 @@ const PG_BIN_CANDIDATES = ['/usr/lib/postgresql/16/bin', '/usr/lib/postgresql/17
 export const KNOWN_SKIPS = new Map([
   ['TestInterpretationLiveSamples', 'needs synthetic audio samples'],
   ['TestInterpretationLiveAccuracy', 'needs synthetic audio samples'],
-  ['TestP008LocalIntegration', 'needs the local S3 simulator'],
-  ['TestSampleDataIntegration', 'requires a database name starting with test_'],
   ['TestTravelRealDataScaleIntegration', 'timing budget does not hold under -race'],
   ['TestDeclineReplyIntegration', 'needs a running chat service'],
 ]);
@@ -184,7 +182,7 @@ function withDatabase(url, name) {
 // Never delete pre-existing databases. Existing fixture names block the run;
 // restart the dedicated disposable cluster before retrying.
 export function createFixtureDatabases(adminUrl, execute = execFileSync) {
-  for (const name of ['chatnet_it', 'chatnet_auth_upgrade']) {
+  for (const name of ['test_d', 'chatnet_auth_upgrade']) {
     try {
       execute('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `CREATE DATABASE ${name}`],
         { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -192,6 +190,25 @@ export function createFixtureDatabases(adminUrl, execute = execFileSync) {
       throw new Error('Cannot create fresh fixture databases; use a fresh disposable cluster. Existing databases were not removed.');
     }
   }
+}
+
+export function fixtureEnvironment(svc, baseEnv = process.env) {
+  return {
+    ...baseEnv,
+    CHATNET_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'test_d'),
+    CHATNET_SCHEDULED_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'test_d'),
+    CHATNET_TEST_AUTH_UPGRADE_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_auth_upgrade'),
+    CHATNET_TEST_REDIS_ADDR: svc.redisAddr,
+    CHATNET_TEST_REDIS_URL: `redis://${svc.redisAddr}/0`,
+    CHATNET_REACTIONS_LOCAL_TEST: '1',
+    // Both P0-08 tests create their own loopback object-store mock.
+    CHATNET_P008_LOCAL_E2E: '1',
+    // This runner provisions data stores, not native application services.
+    CHATNET_SAMPLE_AUTH_URL: '',
+    CHATNET_SAMPLE_CHAT_URL: '',
+    CHATNET_SAMPLE_FEED_URL: '',
+    CHATNET_SAMPLE_PASSWORD: '',
+  };
 }
 
 async function main() {
@@ -219,15 +236,7 @@ async function main() {
   try {
     const svc = opts.postgresUrl ? { postgresUrl: opts.postgresUrl, redisAddr: opts.redisAddr } : await startDisposable(cleanups);
     createFixtureDatabases(svc.postgresUrl);
-    const env = {
-      ...process.env,
-      CHATNET_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_it'),
-      CHATNET_SCHEDULED_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_it'),
-      CHATNET_TEST_AUTH_UPGRADE_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_auth_upgrade'),
-      CHATNET_TEST_REDIS_ADDR: svc.redisAddr,
-      CHATNET_TEST_REDIS_URL: `redis://${svc.redisAddr}/0`,
-      CHATNET_REACTIONS_LOCAL_TEST: '1',
-    };
+    const env = fixtureEnvironment(svc);
     const vet = spawnSync('go', ['vet', './...'], { cwd: BACKEND, env, encoding: 'utf8' });
     const fmt = spawnSync('gofmt', ['-l', '.'], { cwd: BACKEND, encoding: 'utf8' });
     const unformatted = (fmt.stdout ?? '').split('\n').filter(Boolean);
