@@ -1,9 +1,10 @@
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { AppDataContext } from '../../../shared/types/api'
 import { FEED_PAGE_SIZE, type Post } from '../types'
 import { useFeedStories } from './useFeedStories'
-import { appendUniquePosts, isCurrentFeedRefresh, mergeRefreshedPosts, parseRankedFeedPage } from '../utils/feedRequestState'
+import { appendUniquePosts, isCurrentFeedRefresh, mergeRefreshedPosts, nextLegacyPostBefore, parseRankedFeedPage } from '../utils/feedRequestState'
 import { useLatest } from '../../../shared/hooks/useLatest'
+import { useScopedState } from '../../../shared/hooks/useScopedState'
 type Options = AppDataContext & {
   actionLocks: RefObject<Set<string>>
   setActivePostId: Dispatch<SetStateAction<number | null>>
@@ -22,15 +23,16 @@ export function useFeedData({
   const [posts, setPosts] = useState<Post[]>([])
   const postsLengthRef = useLatest(posts.length)
   const rankedPaging = useRef<{ sessionId: string | undefined; headIds: number[]; nextCursor?: string } | null>(null)
-  const [savedPosts, setSavedPosts] = useState<Post[]>([])
-  const [hasMoreSavedPosts, setHasMoreSavedPosts] = useState(false)
-  const [savedPostsBusy, setSavedPostsBusy] = useState(false)
-  const [savedLoadedSession, setSavedLoadedSession] = useState<string | null>(null)
-  const savedQuery = useRef<{ sessionId: string; pending: boolean; loadedAt: number } | null>(null)
+  const savedScope = session?.sessionId ?? null
+  const [savedPosts, setSavedPosts] = useScopedState<Post[]>(savedScope, [])
+  const [hasMoreSavedPosts, setHasMoreSavedPosts] = useScopedState(savedScope, false)
+  const [savedPostsBusy, setSavedPostsBusy] = useScopedState(savedScope, false)
+  const [savedLoadedSession, setSavedLoadedSession] = useScopedState<string | null>(savedScope, null)
+  const savedQuery = useRef<{ sessionId: string; pending: boolean; loadedAt: number; before: number | null; paged: boolean } | null>(null)
   const [hasMorePosts, setHasMorePosts] = useState(false)
   const [postsLoadingMore, setPostsLoadingMore] = useState(false)
   const [postsPagingError, setPostsPagingError] = useState(false)
-  const [savedPagingError, setSavedPagingError] = useState(false)
+  const [savedPagingError, setSavedPagingError] = useScopedState(savedScope, false)
   const postsPagingBusy = useRef(false)
   const { stories, setStories, refreshStories, storyLoadState } = useFeedStories({ session, sessionRef, apiFetch, setStatus, setNotice })
 
@@ -119,8 +121,9 @@ export function useFeedData({
     const sessionId = session.sessionId
     const query = savedQuery.current?.sessionId === sessionId
       ? savedQuery.current
-      : { sessionId, pending: false, loadedAt: 0 }
-    if (query.pending || (more && (!hasMoreSavedPosts || savedPosts.length === 0))) return
+      : { sessionId, pending: false, loadedAt: 0, before: null, paged: false }
+    const previousBefore = more ? query.before : null
+    if (query.pending || (more && previousBefore === null)) return
     // Match the session response cache's feed freshness window.
     if (!more && mode !== 'refresh' && Date.now() - query.loadedAt < 15_000) return
     savedQuery.current = query
@@ -129,14 +132,21 @@ export function useFeedData({
     setSavedPostsBusy(true)
     setSavedPagingError(false)
     try {
-      const before = more ? '&before=' + Math.min(...savedPosts.map(p => p.id)) : ''
+      const before = previousBefore === null ? '' : '&before=' + previousBefore
       const response = await apiFetch('/api/posts?scope=saved&limit=' + FEED_PAGE_SIZE + before + '&comments=preview',
         mode === 'refresh' ? { cache: 'reload' } : {})
       if (!response.ok) throw new Error('Không tải được các bài đã lưu.')
       const data = await response.json() as Post[]
       if (!current()) return
-      setSavedPosts(existing => more ? appendUniquePosts(existing, data) : mode === 'refresh' ? data : appendUniquePosts(data, existing))
-      if (more || mode === 'refresh' || savedPosts.length <= FEED_PAGE_SIZE) setHasMoreSavedPosts(data.length === FEED_PAGE_SIZE)
+      const head = more ? data : appendUniquePosts([], data)
+      setSavedPosts(existing => more ? appendUniquePosts(existing, data) : mode === 'refresh' ? head : appendUniquePosts(head, existing))
+      // Reopening merges a fresh head into the accepted tail. Local edits or
+      // deduplication never change that tail's transport cursor.
+      if (more || mode === 'refresh' || !query.paged) {
+        query.before = data.length === FEED_PAGE_SIZE ? nextLegacyPostBefore(data, previousBefore) : null
+        query.paged = more
+        setHasMoreSavedPosts(query.before !== null)
+      }
       if (!more) {
         setSavedLoadedSession(sessionId)
         query.loadedAt = Date.now()
@@ -172,6 +182,10 @@ export function useFeedData({
     setSavedPosts(current => current.filter(p => p.id !== id))
     setActivePostId(current => current === id ? null : current)
   }
+
+  useEffect(() => () => {
+    if (savedQuery.current?.sessionId === savedScope) savedQuery.current = null
+  }, [savedScope])
 
   return {
     feedRevision,
