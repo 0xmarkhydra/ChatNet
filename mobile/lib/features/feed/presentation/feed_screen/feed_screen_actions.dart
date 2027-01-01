@@ -395,31 +395,8 @@ extension _FeedActions on _FeedScreenState {
     await _openVisitor(profileName);
   }
 
-  List<List<Json>> _storyGroups(Set<int> seen) {
-    final byAuthor = <String, List<Json>>{};
-    int time(Json story) =>
-        DateTime.tryParse(
-          story['createdAt']?.toString() ?? '',
-        )?.millisecondsSinceEpoch ??
-        0;
-    for (final story in stories) {
-      (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
-    }
-    final groups = byAuthor.values.toList();
-    for (final group in groups) {
-      group.sort((a, b) => time(a).compareTo(time(b)));
-    }
-    bool own(List<Json> group) =>
-        group.first['author'] == widget.api.user['username'];
-    bool unseen(List<Json> group) =>
-        group.any((story) => !seen.contains(story['id']));
-    groups.sort((a, b) {
-      if (own(a) != own(b)) return own(a) ? -1 : 1;
-      if (unseen(a) != unseen(b)) return unseen(a) ? -1 : 1;
-      return time(b.last).compareTo(time(a.last));
-    });
-    return groups;
-  }
+  List<List<Json>> _storyGroups(Set<int> seen) =>
+      groupFeedStories(stories, seen, widget.api.user['username']);
 
   Widget _storyTray() {
     final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};

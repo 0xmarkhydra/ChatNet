@@ -69,3 +69,49 @@ class CommunityDirectoryProjection {
     _visible = const [];
   }
 }
+
+/// Project a single accepted story snapshot into display groups. Preserve
+/// within-group chronological order, own-first and unseen-first priority.
+/// Parse each timestamp once and evaluate group priority once.
+List<List<JsonMap>> groupFeedStories(
+  List<JsonMap> stories,
+  Set<int> seen,
+  Object? username,
+) {
+  if (stories.isEmpty) return [];
+  if (stories.length == 1) {
+    return [
+      [stories.first],
+    ];
+  }
+  final byAuthor = <String, List<JsonMap>>{};
+  final times = <String, int>{};
+  int time(JsonMap story) {
+    final raw = story['createdAt']?.toString() ?? '';
+    return times.putIfAbsent(
+      raw,
+      () => DateTime.tryParse(raw)?.millisecondsSinceEpoch ?? 0,
+    );
+  }
+
+  for (final story in stories) {
+    (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
+  }
+  final groups =
+      <({List<JsonMap> items, bool own, bool unseen, int lastTime})>[];
+  for (final group in byAuthor.values) {
+    group.sort((a, b) => time(a).compareTo(time(b)));
+    groups.add((
+      items: group,
+      own: group.first['author'] == username,
+      unseen: group.any((story) => !seen.contains(story['id'])),
+      lastTime: time(group.last),
+    ));
+  }
+  groups.sort((a, b) {
+    if (a.own != b.own) return a.own ? -1 : 1;
+    if (a.unseen != b.unseen) return a.unseen ? -1 : 1;
+    return b.lastTime.compareTo(a.lastTime);
+  });
+  return [for (final group in groups) group.items];
+}

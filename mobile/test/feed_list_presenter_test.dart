@@ -156,4 +156,72 @@ void main() {
     expect(page.length, 10000);
     expect(merged.length, 15500);
   });
+
+  test('story groups preserve legacy row identity, order and priority', () {
+    List<List<Map<String, dynamic>>> legacy(
+      List<Map<String, dynamic>> stories,
+      Set<int> seen,
+      Object? username,
+    ) {
+      final byAuthor = <String, List<Map<String, dynamic>>>{};
+      int time(Map<String, dynamic> story) =>
+          DateTime.tryParse(
+            story['createdAt']?.toString() ?? '',
+          )?.millisecondsSinceEpoch ??
+          0;
+      for (final story in stories) {
+        (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
+      }
+      final groups = byAuthor.values.toList();
+      for (final group in groups) {
+        group.sort((a, b) => time(a).compareTo(time(b)));
+      }
+      bool own(List<Map<String, dynamic>> group) =>
+          group.first['author'] == username;
+      bool unseen(List<Map<String, dynamic>> group) =>
+          group.any((story) => !seen.contains(story['id']));
+      groups.sort((a, b) {
+        if (own(a) != own(b)) return own(a) ? -1 : 1;
+        if (unseen(a) != unseen(b)) return unseen(a) ? -1 : 1;
+        return time(b.last).compareTo(time(a.last));
+      });
+      return groups;
+    }
+
+    final stories = <Map<String, dynamic>>[
+      {'id': 1, 'author': 'me', 'createdAt': '2026-12-31T08:00:00Z'},
+      {'id': 2, 'author': 'seen', 'createdAt': '2026-12-31T10:00:00Z'},
+      {'id': 3, 'author': 'unseen', 'createdAt': 'invalid'},
+      {'id': 4, 'author': 'unseen', 'createdAt': '2026-12-31T09:00:00Z'},
+      {'id': 5, 'author': 'me', 'createdAt': '2026-12-31T08:00:00Z'},
+      {'id': 6, 'author': null, 'createdAt': null},
+      {'id': 7, 'author': 7, 'createdAt': '2026-12-31T09:00:00Z'},
+      {'id': 8, 'author': '7', 'createdAt': '2026-12-31T09:00:00Z'},
+      {'id': 9, 'author': 'another', 'createdAt': '2026-12-31T16:00:00+07:00'},
+    ];
+    for (var offset = 0; offset < stories.length; offset++) {
+      final rows = [...stories.skip(offset), ...stories.take(offset)];
+      for (final seen in [
+        <int>{},
+        {1, 2, 5},
+        {for (var id = 1; id <= 9; id++) id},
+      ]) {
+        for (final username in ['me', 7, null]) {
+          final expected = legacy(rows, seen, username);
+          final actual = groupFeedStories(rows, seen, username);
+          expect(actual, expected);
+          for (var group = 0; group < actual.length; group++) {
+            for (var index = 0; index < actual[group].length; index++) {
+              expect(actual[group][index], same(expected[group][index]));
+            }
+          }
+        }
+      }
+    }
+    expect(groupFeedStories([], {}, 'me'), isEmpty);
+    expect(
+      groupFeedStories([stories.first], {}, 'me').single.single,
+      same(stories.first),
+    );
+  });
 }
