@@ -248,4 +248,37 @@ void main() {
       expect(input.length, size);
     }
   });
+
+  test('feed row index preserves first wire key across scan and index', () {
+    final rows = <Map<String, dynamic>>[
+      {'id': 7},
+      {'id': '7'},
+      {'id': null},
+      {'id': 8},
+    ];
+    final index = FeedRowIndex(rows);
+    for (var i = 0; i < 20; i++) {
+      expect(index.indexOf('feed-row-7'), 0);
+      expect(index.indexOf('feed-row-null'), 2);
+      expect(index.indexOf('feed-row-8'), 3);
+      expect(index.indexOf('feed-row-missing'), isNull);
+    }
+    expect(FeedRowIndex([]).indexOf('feed-row-7'), isNull);
+    expect(FeedRowIndex([rows.last]).indexOf('feed-row-8'), 0);
+  });
+
+  test('row index matches legacy lookup on reordered large snapshots', () {
+    final rows = <Map<String, dynamic>>[
+      for (var i = 0; i < 10000; i++) {'id': i % 7000},
+    ];
+    for (final snapshot in [rows, rows.reversed.toList()]) {
+      final index = FeedRowIndex(snapshot);
+      for (var i = 0; i < 200; i++) {
+        final key = 'feed-row-${(i * 97) % 10000}';
+        final expected = snapshot.indexWhere((row) => feedRowKey(row) == key);
+        expect(index.indexOf(key), expected < 0 ? null : expected);
+      }
+    }
+    expect(rows.first['id'], 0);
+  });
 }

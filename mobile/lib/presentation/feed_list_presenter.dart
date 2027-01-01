@@ -115,3 +115,37 @@ List<List<JsonMap>> groupFeedStories(
   });
   return [for (final group in groups) group.items];
 }
+
+String feedRowKey(JsonMap row) => 'feed-row-${row['id']}';
+
+/// Child-index callbacks can repeat for every mounted row after a rebuild.
+/// Scan sparse lookups directly. After two full-snapshot equivalents, build
+/// one first-occurrence index for the remainder of this immutable projection.
+class FeedRowIndex {
+  FeedRowIndex(this.rows);
+
+  static const minimumRows = 64;
+
+  final List<JsonMap> rows;
+  Map<String, int>? _indices;
+  int _scanned = 0;
+
+  int? indexOf(String key) {
+    final existing = _indices;
+    if (existing != null) return existing[key];
+    if (rows.isEmpty) return null;
+    if (rows.length >= minimumRows && _scanned >= rows.length * 2) {
+      final indices = <String, int>{};
+      for (var i = 0; i < rows.length; i++) {
+        indices.putIfAbsent(feedRowKey(rows[i]), () => i);
+      }
+      _indices = indices;
+      return indices[key];
+    }
+    final position = rows.indexWhere((row) => feedRowKey(row) == key);
+    if (rows.length >= minimumRows) {
+      _scanned += position < 0 ? rows.length : position + 1;
+    }
+    return position < 0 ? null : position;
+  }
+}

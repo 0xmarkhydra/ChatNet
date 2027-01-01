@@ -123,6 +123,9 @@ extension _FeedBody on _FeedScreenState {
           ? _searchResults
           : (showingSaved ? savedPosts : _filterTimeline(posts)),
     );
+    final rowIndex = visible.length >= FeedRowIndex.minimumRows
+        ? FeedRowIndex(visible)
+        : null;
     final theme = Theme.of(context);
     final canvas = theme.scaffoldBackgroundColor;
     final compact = MediaQuery.sizeOf(context).width <= 760;
@@ -278,15 +281,22 @@ extension _FeedBody on _FeedScreenState {
                     SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => KeyedSubtree(
-                          key: ValueKey('feed-row-${visible[index]['id']}'),
+                          key: ValueKey(feedRowKey(visible[index])),
                           child: _feedWidth(_post(visible[index])),
                         ),
                         childCount: visible.length,
                         findChildIndexCallback: (key) {
-                          final index = visible.indexWhere(
-                            (post) => key == ValueKey('feed-row-${post['id']}'),
-                          );
-                          return index < 0 ? null : index;
+                          if (rowIndex == null) {
+                            final index = visible.indexWhere(
+                              (row) => key == ValueKey('feed-row-${row['id']}'),
+                            );
+                            return index < 0 ? null : index;
+                          }
+                          if (key is! ValueKey<String> ||
+                              key.runtimeType != ValueKey<String>) {
+                            return null;
+                          }
+                          return rowIndex.indexOf(key.value);
                         },
                       ),
                     ),
