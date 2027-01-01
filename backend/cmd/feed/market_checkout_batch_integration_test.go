@@ -106,14 +106,17 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		status int
 		order  marketOrder
 	}
-	call := func(actor int, key string) result {
-		r := httptest.NewRequest("POST", "/api/marketplace/orders", strings.NewReader(fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q}`, ids[0], key))).WithContext(ctx)
+	callWithContext := func(requestCtx context.Context, actor int, key string) result {
+		r := httptest.NewRequest("POST", "/api/marketplace/orders", strings.NewReader(fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q}`, ids[0], key))).WithContext(requestCtx)
 		r.Header.Set("Authorization", "Bearer "+tokens[actor])
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		var o marketOrder
 		_ = json.Unmarshal(w.Body.Bytes(), &o)
 		return result{actor, w.Code, o}
+	}
+	call := func(actor int, key string) result {
+		return callWithContext(ctx, actor, key)
 	}
 	untouched := func(t *testing.T) {
 		t.Helper()
@@ -386,5 +389,83 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 		t.Fatalf("empty cart retry status=%d", replay.status)
 	}
 	count(4, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	takeEvent(true)
+	// A canceled request waiting for the owned fixture inventory must not
+	// leave a reservation, a receipt, a cart mutation or a notification.
+	exec("INSERT INTO market_cart_items(buyer_id,product_id,quantity) VALUES($1,$2,1),($1,$3,2)", ids[1], changed, refreshed)
+	var retryTotal int64
+	if err = db.QueryRow(ctx, "SELECT sum(p.price_amount*c.quantity) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0]).Scan(&retryTotal); err != nil {
+		t.Fatal(err)
+	}
+	locked, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locked.Rollback(context.Background())
+	if _, err = locked.Exec(ctx, "SELECT id FROM market_products WHERE id=$1 FOR UPDATE", changed); err != nil {
+		t.Fatal(err)
+	}
+	cancelCtx, cancelCheckout := context.WithCancel(ctx)
+	defer cancelCheckout()
+	cancelled := make(chan result, 1)
+	const cancelledKey = "batch-cancelled-before-reservation"
+	go func() { cancelled <- callWithContext(cancelCtx, 1, cancelledKey) }()
+	probe, stopProbe := context.WithTimeout(ctx, 10*time.Second)
+	waiters = 0
+	for probe.Err() == nil && waiters == 0 {
+		if err = db.QueryRow(probe, "SELECT count(*) FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock'", fixtureApp).Scan(&waiters); err != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stopProbe()
+	cancelCheckout()
+	select {
+	case got := <-cancelled:
+		if got.status != 503 {
+			t.Fatalf("canceled checkout status=%d", got.status)
+		}
+	case <-ctx.Done():
+		t.Fatal("canceled checkout did not return")
+	}
+	if waiters == 0 || err != nil {
+		t.Fatalf("controlled cancellation did not reach the fixture lock: waiters=%d err=%v", waiters, err)
+	}
+	if err = locked.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// pgx can destroy a canceled connection asynchronously. Bound the wait
+	// for the pool to return to idle rather than requiring instantaneous close.
+	poolIdleStart := time.Now()
+	idleDeadline := poolIdleStart.Add(5 * time.Second)
+	for db.Stat().AcquiredConns() != 0 && time.Now().Before(idleDeadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if borrowed := db.Stat().AcquiredConns(); borrowed != 0 {
+		t.Fatalf("canceled checkout left %d borrowed database connections", borrowed)
+	}
+	t.Logf("canceled checkout pool idle after %s", time.Since(poolIdleStart))
+	count(4, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=8", changed)
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=9", refreshed)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], changed)
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=2", ids[1], refreshed)
+	takeEvent(false)
+
+	recovered := call(1, cancelledKey)
+	if recovered.status != 201 || recovered.order.AmountTotal != retryTotal || recovered.order.PriceUnit != "VND" || !recovered.order.InventoryReserved {
+		t.Fatalf("retry after cancellation did not create the expected receipt: %d", recovered.status)
+	}
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=7", changed)
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=7", refreshed)
+	count(2, "SELECT count(*) FROM market_order_items WHERE order_id=$1", recovered.order.ID)
+	count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", recovered.order.ID, marketOrderPending)
+	count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", recovered.order.ID, marketOrderPending)
+	count(0, "SELECT count(*) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0])
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
+	if replay := call(1, cancelledKey); replay.status != 200 || replay.order.ID != recovered.order.ID || replay.order.AmountTotal != retryTotal {
+		t.Fatal("recovered receipt was not idempotent")
+	}
+	count(5, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
 	takeEvent(true)
 }
