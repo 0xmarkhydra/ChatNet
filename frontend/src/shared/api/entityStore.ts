@@ -130,9 +130,17 @@ export class EntityStore {
     for (const [key, list] of lists) {
       const kind = name(key.split(':')[0])
       check(key.length > kind.length + 1)
-      const kept = list.filter(id => !deleted.has(kind + ':' + id))
-      check(kept.every(id => rows.has(kind + ':' + id)))
-      if (kept.length !== list.length) lists.set(key, Object.freeze(kept))
+      let kept: number[] | undefined
+      for (let i = 0; i < list.length; i++) {
+        const id = list[i], ref = kind + ':' + id
+        if (deleted.size && deleted.has(ref)) {
+          kept ??= list.slice(0, i)
+        } else {
+          check(rows.has(ref))
+          kept?.push(id)
+        }
+      }
+      if (kept) lists.set(key, Object.freeze(kept))
     }
     this.rows = rows
     this.deleted = deleted

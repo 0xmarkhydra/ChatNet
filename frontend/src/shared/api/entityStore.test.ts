@@ -76,3 +76,23 @@ it('applies remote writes once and never retries ambiguous failures', async () =
   await expect(client.remove(1)).rejects.toThrow()
   expect(request).toHaveBeenCalledTimes(2)
 })
+
+it('keeps unaffected list identities and filters removed IDs in order', () => {
+  const store = new EntityStore()
+  const object = { users: Object.fromEntries([1, 2, 3, 4, 5].map(id => [id, { id, version: 1 }])) }
+  store.applyResponse({ object, has: { 'users:all': [1, 2, 3, 4, 5], 'users:other': [2, 4], 'users:removed': [1, 3, 5] } })
+  const unaffected = store.getList('users:other')
+  const all = store.getList('users:all')
+  store.applyResponse({ object: { users: { 2: { id: 2, version: 2 } } } })
+  expect(store.getList('users:all')).toBe(all)
+  expect(store.getList('users:other')).toBe(unaffected)
+  store.applyResponse({ removed: { users: [1, 3, 5].map(id => ({ id, version: 2 })) } })
+  expect(store.getList('users:all')).toEqual([2, 4])
+  expect(store.getList('users:other')).toBe(unaffected)
+  expect(store.getList('users:removed')).toEqual([])
+  store.applyResponse({ has: { 'users:restored': [1, 2, 3, 4, 5] } })
+  expect(store.getList('users:restored')).toEqual([2, 4])
+  expect(() => store.applyResponse({ has: { 'users:all': [1, 2, 99] }, object: { users: { 4: { id: 4, version: 2 } } } })).toThrow()
+  expect(store.getList('users:all')).toEqual([2, 4])
+  expect(store.get('users', 4)?.version).toBe(1)
+})

@@ -160,13 +160,18 @@ class EntityStore {
     for (final item in lists.entries) {
       final kind = _name(item.key.split(':').first);
       _check(item.key.length > kind.length + 1);
-      final kept = item.value
-          .where((id) => !deleted.containsKey('$kind:$id'))
-          .toList();
-      _check(kept.every((id) => rows.containsKey('$kind:$id')));
-      if (kept.length != item.value.length) {
-        lists[item.key] = List.unmodifiable(kept);
+      List<int>? kept;
+      final list = item.value;
+      for (var i = 0; i < list.length; i++) {
+        final id = list[i], ref = '$kind:$id';
+        if (deleted.isNotEmpty && deleted.containsKey(ref)) {
+          kept ??= list.sublist(0, i);
+        } else {
+          _check(rows.containsKey(ref));
+          kept?.add(id);
+        }
       }
+      if (kept != null) lists[item.key] = List.unmodifiable(kept);
     }
     _rows = rows;
     _deleted = deleted;

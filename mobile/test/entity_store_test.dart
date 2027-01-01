@@ -179,4 +179,63 @@ void main() {
     await expectLater(client.remove(1), throwsFormatException);
     expect(calls, 2);
   });
+
+  test('keeps unaffected list identities and filters removed IDs in order', () {
+    final store = EntityStore();
+    final object = {
+      'users': {
+        for (final id in [1, 2, 3, 4, 5]) '$id': {'id': id, 'version': 1},
+      },
+    };
+    store.applyResponse({
+      'object': object,
+      'has': {
+        'users:all': [1, 2, 3, 4, 5],
+        'users:other': [2, 4],
+        'users:removed': [1, 3, 5],
+      },
+    });
+    final unaffected = store.getList('users:other');
+    final all = store.getList('users:all');
+    store.applyResponse({
+      'object': {
+        'users': {
+          '2': {'id': 2, 'version': 2},
+        },
+      },
+    });
+    expect(store.getList('users:all'), same(all));
+    expect(store.getList('users:other'), same(unaffected));
+    store.applyResponse({
+      'removed': {
+        'users': [
+          for (final id in [1, 3, 5]) {'id': id, 'version': 2},
+        ],
+      },
+    });
+    expect(store.getList('users:all'), [2, 4]);
+    expect(store.getList('users:other'), same(unaffected));
+    expect(store.getList('users:removed'), isEmpty);
+    store.applyResponse({
+      'has': {
+        'users:restored': [1, 2, 3, 4, 5],
+      },
+    });
+    expect(store.getList('users:restored'), [2, 4]);
+    expect(
+      () => store.applyResponse({
+        'has': {
+          'users:all': [1, 2, 99],
+        },
+        'object': {
+          'users': {
+            '4': {'id': 4, 'version': 2},
+          },
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.getList('users:all'), [2, 4]);
+    expect(store.get('users', 4)?['version'], 1);
+  });
 }
