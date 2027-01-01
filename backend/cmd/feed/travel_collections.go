@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
@@ -253,7 +254,7 @@ func (s *server) travelCollectionItems(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]any{"items": items, "nextCursor": next})
 }
 func validTravelReference(place *string, post *int64) bool {
-	return (place == nil || validTravelText(*place, 120)) && (post == nil || *post > 0)
+	return traveldomain.ValidReference(place, post)
 }
 func (s *server) travelCollectionItemWrite(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

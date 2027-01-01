@@ -1,6 +1,7 @@
 package main
 
 import (
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
@@ -57,8 +58,10 @@ func (s *server) stageConflict(w http.ResponseWriter, v *stageRecord) {
 	httpx.JSON(w, 409, map[string]any{"error": "stage changed; reload", "latest": latest})
 }
 func validTravelStage(b travelStage) bool {
-	d, err := time.Parse("2006-01-02", b.Day)
-	return err == nil && d.Year() >= 1900 && d.Year() <= 2100 && utf8.ValidString(b.Note) && utf8.RuneCountInString(b.Note) <= 2000 && strings.IndexByte(b.Note, 0) < 0 && validTravelReference(b.PlaceID, b.PostID) && (strings.TrimSpace(b.Note) != "" || b.PlaceID != nil || b.PostID != nil || len(b.Photos) > 0 || b.Name != nil) && len(b.Photos) <= 4 && b.Version >= 0 && (b.Position == nil || (*b.Position >= 0 && *b.Position <= 1000000))
+	return traveldomain.ValidStage(traveldomain.StageDraft{
+		Day: b.Day, Note: b.Note, PlaceID: b.PlaceID, PostID: b.PostID,
+		HasName: b.Name != nil, Photos: len(b.Photos), Version: b.Version, Position: b.Position,
+	})
 }
 
 // Raw optional strings distinguish omitted legacy fields from explicit null.
