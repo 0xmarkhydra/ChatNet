@@ -3,7 +3,7 @@ part of '../../../../feed_story_viewer.dart';
 /// Reactions, replies, sharing, story content and the header.
 extension _StoryActions on _FeedStoryViewerState {
   Future<void> _act(Future<void> Function() work) async {
-    if (busy || sendingReply || closing) return;
+    if (!_currentVisit || busy || sendingReply || closing) return;
     _rebuild(() {
       busy = true;
       error = '';
@@ -12,9 +12,9 @@ extension _StoryActions on _FeedStoryViewerState {
     try {
       await work();
     } catch (_) {
-      if (mounted) _rebuild(() => error = tr(context, 'storyx.failed'));
+      if (_currentVisit) _rebuild(() => error = tr(context, 'storyx.failed'));
     } finally {
-      if (mounted) {
+      if (_currentVisit) {
         _rebuild(() => busy = false);
         _playback();
       }
@@ -185,43 +185,53 @@ extension _StoryActions on _FeedStoryViewerState {
         ShareParams(text: content, sharePositionOrigin: origin),
       );
     } on UnsupportedError {
+      if (!_currentVisit) return;
       await Clipboard.setData(ClipboardData(text: content));
-      if (mounted) _rebuild(() => error = tr(context, 'storyx.copied'));
+      if (_currentVisit) _rebuild(() => error = tr(context, 'storyx.copied'));
     }
   });
 
   void _reportStory() => _act(() async {
+    final storyId = id;
     final reason = await showDialog<String>(
       context: context,
       builder: (_) => const _StoryReportDialog(),
     );
-    if (!mounted || reason == null) return;
-    await widget.api.request('POST', '/api/feed/reports', {
+    if (!_currentVisit || reason == null) return;
+    await _viewerApi.request('POST', '/api/feed/reports', {
       'targetType': 'story',
-      'targetId': id,
+      'targetId': storyId,
       'reason': reason,
     });
-    if (mounted) _rebuild(() => error = tr(context, 'storyx.reported'));
+    if (_currentVisit) _rebuild(() => error = tr(context, 'storyx.reported'));
   });
 
   void _showViews() => _act(() async {
+    final storyId = id;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _StoryViews(api: widget.api, id: id),
+      builder: (_) => _StoryViews(
+        api: _viewerApi,
+        id: storyId,
+        isCurrent: () => _currentVisit,
+      ),
     );
   });
 
   void _highlight() => _act(() async {
+    final storyId = id;
     final title = await showDialog<String>(
       context: context,
       builder: (_) => const _HighlightTitle(),
     );
-    if (!mounted || title == null) return;
-    await widget.api.request('PUT', '/api/stories/$id/highlight', {
+    if (!_currentVisit || title == null) return;
+    await _viewerApi.request('PUT', '/api/stories/$storyId/highlight', {
       'title': title,
     });
-    if (mounted) _rebuild(() => error = tr(context, 'storyx.highlighted'));
+    if (_currentVisit) {
+      _rebuild(() => error = tr(context, 'storyx.highlighted'));
+    }
   });
 
   Widget _content() {
@@ -345,14 +355,13 @@ extension _StoryActions on _FeedStoryViewerState {
     final start = groupStart;
     final end = groupEnd;
     final currentIndex = index;
-    Widget bar(double value, {bool active = false}) =>
-        LinearProgressIndicator(
-          key: active ? const ValueKey('story-active-progress') : null,
-          value: value,
-          backgroundColor: Colors.white30,
-          color: Colors.white,
-          minHeight: 3,
-        );
+    Widget bar(double value, {bool active = false}) => LinearProgressIndicator(
+      key: active ? const ValueKey('story-active-progress') : null,
+      value: value,
+      backgroundColor: Colors.white30,
+      color: Colors.white,
+      minHeight: 3,
+    );
 
     return Row(
       children: [

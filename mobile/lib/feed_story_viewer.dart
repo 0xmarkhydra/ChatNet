@@ -433,9 +433,14 @@ class _HighlightTitleState extends State<_HighlightTitle> {
 }
 
 class _StoryViews extends StatefulWidget {
-  const _StoryViews({required this.api, required this.id});
+  const _StoryViews({
+    required this.api,
+    required this.id,
+    required this.isCurrent,
+  });
   final Api api;
   final int id;
+  final bool Function() isCurrent;
   @override
   State<_StoryViews> createState() => _StoryViewsState();
 }
@@ -453,7 +458,7 @@ class _StoryViewsState extends State<_StoryViews> {
   }
 
   Future<void> _load({bool append = false}) async {
-    if (loading) return;
+    if (loading || !widget.isCurrent()) return;
     setState(() {
       loading = true;
       error = '';
@@ -465,7 +470,7 @@ class _StoryViewsState extends State<_StoryViews> {
           '/api/stories/${widget.id}/views${append && next != null ? '?after=$next' : ''}',
         ),
       );
-      if (!mounted) return;
+      if (!mounted || !widget.isCurrent()) return;
       final seen = append ? viewers.map((v) => v['id']).toSet() : <Object?>{};
       setState(() {
         viewers = [
@@ -477,47 +482,57 @@ class _StoryViewsState extends State<_StoryViews> {
         next = cursor == next ? null : cursor;
       });
     } catch (_) {
-      if (mounted) setState(() => error = tr(context, 'storyx.viewersFailed'));
+      if (mounted && widget.isCurrent()) {
+        setState(() => error = tr(context, 'storyx.viewersFailed'));
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .6,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            tr(context, 'storyx.viewerCount').replaceFirst('{n}', '$total'),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+  Widget build(BuildContext context) => !widget.isCurrent()
+      ? const SizedBox.shrink()
+      : SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .6,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  tr(
+                    context,
+                    'storyx.viewerCount',
+                  ).replaceFirst('{n}', '$total'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                for (final viewer in viewers)
+                  ListTile(
+                    title: Text(
+                      viewer['displayName']?.toString() ??
+                          viewer['username'].toString(),
+                    ),
+                    subtitle: Text('@${viewer['username']}'),
+                    trailing: Text(viewer['emoji']?.toString() ?? ''),
+                  ),
+                if (loading) const Center(child: CircularProgressIndicator()),
+                if (error.isNotEmpty)
+                  TextButton(
+                    onPressed: () => _load(append: viewers.isNotEmpty),
+                    child: Text('$error ${tr(context, 'ui.retry')}'),
+                  ),
+                if (next != null && !loading && error.isEmpty)
+                  TextButton(
+                    onPressed: () => _load(append: true),
+                    child: Text(tr(context, 'feed.communityLoadMore')),
+                  ),
+              ],
+            ),
           ),
-          for (final viewer in viewers)
-            ListTile(
-              title: Text(
-                viewer['displayName']?.toString() ??
-                    viewer['username'].toString(),
-              ),
-              subtitle: Text('@${viewer['username']}'),
-              trailing: Text(viewer['emoji']?.toString() ?? ''),
-            ),
-          if (loading) const Center(child: CircularProgressIndicator()),
-          if (error.isNotEmpty)
-            TextButton(
-              onPressed: () => _load(append: viewers.isNotEmpty),
-              child: Text('$error ${tr(context, 'ui.retry')}'),
-            ),
-          if (next != null && !loading && error.isEmpty)
-            TextButton(
-              onPressed: () => _load(append: true),
-              child: Text(tr(context, 'feed.communityLoadMore')),
-            ),
-        ],
-      ),
-    ),
-  );
+        );
 }
 
 class _StoryReportDialog extends StatefulWidget {

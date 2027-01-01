@@ -32,6 +32,30 @@ class _StoryReactionApi extends DemoApi {
   }
 }
 
+class _StoryMenuApi extends DemoApi {
+  int reports = 0;
+  int highlights = 0;
+  int viewerReads = 0;
+  final viewers = Completer<Json>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/feed/reports') {
+      reports++;
+      return <String, dynamic>{};
+    }
+    if (method == 'PUT' && path == '/api/stories/701/highlight') {
+      highlights++;
+      return <String, dynamic>{};
+    }
+    if (method == 'GET' && path == '/api/stories/701/views') {
+      viewerReads++;
+      return viewers.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 class _StoryReplyFailureApi extends DemoApi {
   int recipientReads = 0;
   int messageWrites = 0;
@@ -654,4 +678,97 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  Future<void> openMenu(WidgetTester tester, String action) async {
+    await tester.tap(find.byKey(const ValueKey('story-owner-menu')));
+    await tester.pumpAndSettle();
+    final item = find.byWidgetPredicate(
+      (w) => w is PopupMenuItem<String> && w.value == action,
+    );
+    expect(item, findsOneWidget);
+    await tester.tap(item);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
+  for (final action in ['report', 'highlight']) {
+    for (final stale in [false, true]) {
+      testWidgets('story $action form preserves its visit ($stale)', (
+        tester,
+      ) async {
+        final api = _StoryMenuApi();
+        await _showStory(
+          tester,
+          const Size(390, 844),
+          1,
+          fixture: api,
+          stories: [
+            {
+              'id': 701,
+              'author': action == 'highlight'
+                  ? api.user['username']
+                  : 'other-fixture',
+              'text': 'Story fixture',
+            },
+          ],
+        );
+        await openMenu(tester, action);
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        await tester.enterText(
+          find.descendant(of: dialog, matching: find.byType(TextField)),
+          'Synthetic fixture text',
+        );
+        await tester.pump();
+        if (stale) api.generation++;
+        await tester.tap(
+          find.descendant(of: dialog, matching: find.byType(FilledButton)),
+        );
+        await tester.pumpAndSettle();
+        expect(api.reports + api.highlights, stale ? 0 : 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  for (final stale in [false, true]) {
+    testWidgets('story viewer list applies only a current response ($stale)', (
+      tester,
+    ) async {
+      final api = _StoryMenuApi();
+      await _showStory(
+        tester,
+        const Size(390, 844),
+        1,
+        fixture: api,
+        stories: [
+          {'id': 701, 'author': api.user['username'], 'text': 'Story fixture'},
+        ],
+      );
+      await openMenu(tester, 'views');
+      expect(api.viewerReads, 1);
+      if (stale) api.generation++;
+      api.viewers.complete({
+        'viewers': [
+          {
+            'id': 9,
+            'username': 'fixture-viewer',
+            'displayName': 'Fixture viewer',
+          },
+        ],
+        'total': 1,
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.text('Fixture viewer'),
+        stale ? findsNothing : findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
