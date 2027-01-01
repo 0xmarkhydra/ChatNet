@@ -169,9 +169,16 @@ func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	regular := redis.NewClient(&redis.Options{Addr: addr, DB: 15, PoolSize: 1, MaxActiveConns: 1, ContextTimeoutEnabled: true})
+	t.Setenv("REDIS_URL", "redis://"+addr+"/15?pool_size=1&max_active_conns=1")
+	regular, err := redisx.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer regular.Close()
-	reader := newRealtimeStreamReader(regular)
+	reader, err := redisx.NewClientFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer reader.Close()
 	if reader == regular || reader.Options().DB != regular.Options().DB || reader.Options().PoolSize != regular.Options().PoolSize || reader.Options().MaxActiveConns != regular.Options().MaxActiveConns {
 		t.Fatal("blocking reader must use an independent pool with the same connection settings")

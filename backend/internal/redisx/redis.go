@@ -9,7 +9,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Open(ctx context.Context) (*redis.Client, error) {
+// NewClientFromEnv creates a lazy client from the original connection settings.
+func NewClientFromEnv() (*redis.Client, error) {
 	var options *redis.Options
 	var err error
 
@@ -26,7 +27,14 @@ func Open(ctx context.Context) (*redis.Client, error) {
 		options = &redis.Options{Addr: addr}
 	}
 
-	client := redis.NewClient(options)
+	return redis.NewClient(options), nil
+}
+
+func Open(ctx context.Context) (*redis.Client, error) {
+	client, err := NewClientFromEnv()
+	if err != nil {
+		return nil, err
+	}
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()
 		return nil, errors.New("cannot connect to redis: " + err.Error())

@@ -61,3 +61,18 @@ func TestOpenFixtureAddressAndURLIntegration(t *testing.T) {
 		})
 	}
 }
+
+func TestIndependentClientsPreserveExplicitDisabledOptions(t *testing.T) {
+	t.Setenv("REDIS_URL", "redis://127.0.0.1:1/15?pool_size=1&max_active_conns=1&max_retries=-1&read_timeout=-1&write_timeout=-1&min_retry_backoff=-1&max_retry_backoff=-1")
+	for range 2 {
+		client, err := NewClientFromEnv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		opt := client.Options()
+		if opt.DB != 15 || opt.PoolSize != 1 || opt.MaxActiveConns != 1 || opt.MaxRetries != 0 || opt.ReadTimeout != 0 || opt.WriteTimeout != 0 || opt.MinRetryBackoff != 0 || opt.MaxRetryBackoff != 0 {
+			t.Fatal("explicit disabled settings must not be reinitialized with defaults")
+		}
+	}
+}

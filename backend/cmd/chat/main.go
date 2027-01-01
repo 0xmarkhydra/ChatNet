@@ -54,7 +54,10 @@ func run() error {
 		return err
 	}
 	defer rdb.Close()
-	streamReader := newRealtimeStreamReader(rdb)
+	streamReader, err := redisx.NewClientFromEnv()
+	if err != nil {
+		return err
+	}
 	defer streamReader.Close()
 
 	s := &server{

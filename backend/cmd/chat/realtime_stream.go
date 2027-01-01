@@ -80,13 +80,8 @@ func (s *server) streamCursor(ctx context.Context, key, requested string, resume
 	return id, true, err
 }
 
-// Long blocking reads get their own Redis pool; short commands retain the regular client.
-func newRealtimeStreamReader(regular *redis.Client) *redis.Client {
-	options := *regular.Options()
-	return redis.NewClient(&options)
-}
-
 func (s *server) readRealtimeStream(ctx context.Context, key, cursor string) <-chan realtimeFrame {
+	// Long blocking reads get their own Redis pool; short commands retain the regular client.
 	reader := s.streamReader
 	if reader == nil {
 		reader = s.redis
