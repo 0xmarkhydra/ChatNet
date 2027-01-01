@@ -339,40 +339,46 @@ extension _StoryActions on _FeedStoryViewerState {
     }
   }
 
+  Widget _storyProgress() {
+    final start = groupStart;
+    final end = groupEnd;
+    final currentIndex = index;
+    Widget bar(double value, {bool active = false}) =>
+        LinearProgressIndicator(
+          key: active ? const ValueKey('story-active-progress') : null,
+          value: value,
+          backgroundColor: Colors.white30,
+          color: Colors.white,
+          minHeight: 3,
+        );
+
+    return Row(
+      children: [
+        for (var i = start; i < end; i++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: i == currentIndex
+                    ? ValueListenableBuilder<double>(
+                        valueListenable: progress,
+                        builder: (_, value, _) => bar(value, active: true),
+                      )
+                    : bar(i < currentIndex ? 1 : 0),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _header() => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-        child: ValueListenableBuilder<double>(
-          valueListenable: progress,
-          builder: (_, value, _) => Row(
-            children: [
-              for (var i = groupStart; i < groupEnd; i++)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        key: i == index
-                            ? const ValueKey('story-active-progress')
-                            : null,
-                        value: i < index
-                            ? 1
-                            : i == index
-                            ? value
-                            : 0,
-                        backgroundColor: Colors.white30,
-                        color: Colors.white,
-                        minHeight: 3,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        child: _storyProgress(),
       ),
       Row(
         children: [

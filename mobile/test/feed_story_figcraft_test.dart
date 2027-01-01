@@ -523,4 +523,62 @@ void main() {
       },
     );
   }
+
+  testWidgets('progress notifications rebuild only the active segment', (
+    tester,
+  ) async {
+    await _showStory(
+      tester,
+      const Size(390, 844),
+      1,
+      stories: [
+        for (var i = 0; i < 10; i++)
+          <String, dynamic>{
+            'id': 1100 + i,
+            'author': 'fixture-author',
+            'text': 'Story segment $i',
+          },
+      ],
+    );
+    final active = find.byKey(const ValueKey('story-active-progress'));
+    final builder = tester.widget<ValueListenableBuilder<double>>(
+      find.ancestor(
+        of: active,
+        matching: find.byType(ValueListenableBuilder<double>),
+      ),
+    );
+    final notifier = builder.valueListenable as ValueNotifier<double>;
+    List<LinearProgressIndicator> inactive() => tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .where((bar) => bar.key == null)
+        .toList();
+    final before = inactive();
+    expect(before, hasLength(9));
+    for (var frame = 1; frame <= 30; frame++) {
+      final value = frame / 100;
+      notifier.value = value;
+      await tester.pump();
+      expect(tester.widget<LinearProgressIndicator>(active).value, value);
+      final after = inactive();
+      expect(after, hasLength(9));
+      for (var i = 0; i < before.length; i++) {
+        expect(identical(before[i], after[i]), isTrue);
+      }
+    }
+    final rect = tester.getRect(
+      find.byKey(const ValueKey('story-gesture-surface')),
+    );
+    await tester.tapAt(Offset(rect.left + rect.width * .8, rect.center.dy));
+    await tester.pump();
+    expect(find.text('Story segment 1'), findsOneWidget);
+    expect(inactive().first.value, 1);
+    expect(inactive().skip(1).every((bar) => bar.value == 0), isTrue);
+    expect(active, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Drain the DemoApi response for the newly opened story.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+  });
 }
