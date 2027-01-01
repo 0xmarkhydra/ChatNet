@@ -593,15 +593,26 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   /// Photos in a three-column grid per month; videos in two tall columns.
   List<Widget> _mediaByMonth(BuildContext context, List<(Json, Json)> media) {
     final photos = tab == 'image';
+    if (media.isEmpty) return const [];
     final groups = <String, List<(Json, Json)>>{};
-    for (final entry in media) {
-      final date = DateTime.tryParse(
-        entry.$1['createdAt']?.toString() ?? '',
-      )?.toLocal();
-      final month = !photos || date == null
-          ? ''
-          : MaterialLocalizations.of(context).formatMonthYear(date);
-      (groups[month] ??= []).add(entry);
+    if (!photos) {
+      // Videos form one unlabelled group; reuse the already ordered entries.
+      groups[''] = media;
+    } else {
+      // Media entries from the same post are adjacent. Format its month once.
+      late final localizations = MaterialLocalizations.of(context);
+      Json? previous;
+      var month = '';
+      for (final entry in media) {
+        if (!identical(previous, entry.$1)) {
+          previous = entry.$1;
+          final date = DateTime.tryParse(
+            entry.$1['createdAt']?.toString() ?? '',
+          )?.toLocal();
+          month = date == null ? '' : localizations.formatMonthYear(date);
+        }
+        (groups[month] ??= []).add(entry);
+      }
     }
     return [
       for (final (index, group) in groups.entries.indexed) ...[
