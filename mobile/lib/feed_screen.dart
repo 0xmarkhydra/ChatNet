@@ -32,6 +32,7 @@ import 'features/feed/presentation/widgets/story_postcard.dart';
 import 'features/feed/presentation/widgets/feed_thread_parts.dart';
 import 'features/feed/presentation/widgets/post_background.dart';
 import 'features/feed/models/post_reaction.dart';
+import 'features/feed/models/feed_page_rows.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';

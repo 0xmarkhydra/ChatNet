@@ -232,10 +232,7 @@ extension _FeedLoad on _FeedScreenState {
       if (!mounted || revision != _feedRevision) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
-        final seen = <Object?>{};
-        posts = timeline
-            .where((p) => _validTimelineId(p['id']) && seen.add(p['id']))
-            .toList();
+        posts = uniqueFeedPageRows(timeline, acceptsId: _validTimelineId);
         _rankedHome = ranked;
         _rankedHomeCursor = _rankedHome ? nextCursor : null;
         _followingBefore = following ? _followingCursor(timeline) : null;
@@ -306,12 +303,10 @@ extension _FeedLoad on _FeedScreenState {
       );
       if (!current()) return;
       // The server offset counts its returned rows, not unique visible groups.
-      final knownIds = append
-          ? communities.map((room) => room['id']).toSet()
-          : <Object?>{};
-      final additions = result
-          .where((room) => knownIds.add(room['id']))
-          .toList();
+      final additions = uniqueFeedPageRows(
+        result,
+        existing: append ? communities : const [],
+      );
       _rebuild(() {
         communities = append ? [...communities, ...additions] : additions;
         _communityDirectory.clear();
@@ -368,10 +363,10 @@ extension _FeedLoad on _FeedScreenState {
       );
       if (!mounted || revision != communityRevision) return;
       _rebuild(() {
-        final known = append
-            ? communityPosts.map((p) => p['id']).toSet()
-            : <Object?>{};
-        final fresh = result.where((p) => known.add(p['id'])).toList();
+        final fresh = uniqueFeedPageRows(
+          result,
+          existing: append ? communityPosts : const [],
+        );
         // Page by the raw server cursor, even when every row was already seen.
         final next = result.lastOrNull?['id'];
         final advances =
@@ -564,10 +559,10 @@ extension _FeedLoad on _FeedScreenState {
       );
       final result = objects(response);
       if (!mounted) return;
-      final seen = append
-          ? savedPosts.map((p) => p['id']).toSet()
-          : <Object?>{};
-      final fresh = result.where((p) => seen.add(p['id'])).toList();
+      final fresh = uniqueFeedPageRows(
+        result,
+        existing: append ? savedPosts : const [],
+      );
       _rebuild(() {
         savedPosts = append ? [...savedPosts, ...fresh] : fresh;
         moreSaved = result.length == 15 && fresh.isNotEmpty;
@@ -615,10 +610,10 @@ extension _FeedLoad on _FeedScreenState {
         ),
       );
       if (!mounted || revision != _searchRevision) return;
-      final seen = append
-          ? _searchResults.map((p) => p['id']).toSet()
-          : <Object?>{};
-      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      final fresh = uniqueFeedPageRows(
+        items,
+        existing: append ? _searchResults : const [],
+      );
       // The legacy search endpoint pages by descending server IDs, not visible rows.
       final next = items.lastOrNull?['id'];
       final advances = next is int && next > 0 &&
@@ -689,13 +684,11 @@ extension _FeedLoad on _FeedScreenState {
         );
       }
       if (!mounted || revision != _feedRevision) return;
-      final seen = posts.map((p) => p['id']).toSet();
-      final fresh = items
-          .where(
-            (p) =>
-                _validTimelineId(p['id']) && seen.add(p['id']),
-          )
-          .toList();
+      final fresh = uniqueFeedPageRows(
+        items,
+        existing: posts,
+        acceptsId: _validTimelineId,
+      );
       _rebuild(() {
         posts = [...posts, ...fresh];
         if (following) {
