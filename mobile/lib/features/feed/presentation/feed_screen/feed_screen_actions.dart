@@ -343,36 +343,53 @@ extension _FeedActions on _FeedScreenState {
 
   Future<void> _openOriginalPost(Json original) async {
     final id = (original['id'] as num?)?.toInt();
-    if (id == null) return;
+    if (!mounted || id == null) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
+    final failedText = tr(context, 'feedx.originalGone');
     try {
-      final post = object(await widget.api.request('GET', '/api/posts/$id'));
-      if (mounted) await _openPostDetail(post);
-    } catch (error) {
-      _show(tr(context, 'feedx.originalGone'));
+      final post = object(await api.request('GET', '/api/posts/$id'));
+      if (isCurrent()) await _openPostDetail(post);
+    } catch (_) {
+      if (isCurrent()) _show(failedText);
     }
   }
 
   Future<void> _openPostDetail(Json post) async {
     if (!mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
     final profileName = await showDialog<String>(
       context: context,
       useSafeArea: false,
       barrierDismissible: true,
       builder: (_) => FeedPostDetail(
         key: ValueKey('post-detail-${post['id']}'),
-        api: widget.api,
+        api: api,
         initialPost: post,
-        onUpdate: _applyUpdatedPost,
-        onReaction: (emoji, onPatch) =>
-            _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
-        onShare: _sharePost,
-        onPostAction: (detail, action) => action == 'options'
-            ? _showPostOptions(detail)
-            : _postAction(detail, action),
-        onCommentAction: _manageComment,
+        onUpdate: (updated) {
+          if (isCurrent()) _applyUpdatedPost(updated);
+        },
+        onReaction: (emoji, onPatch) async {
+          if (!isCurrent()) return;
+          await _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch);
+        },
+        onShare: (detail) async {
+          if (isCurrent()) await _sharePost(detail);
+        },
+        onPostAction: (detail, action) async {
+          if (!isCurrent()) return;
+          if (action == 'options') {
+            await _showPostOptions(detail);
+          } else {
+            await _postAction(detail, action);
+          }
+        },
+        onCommentAction: (detail, comment, action) async {
+          if (!isCurrent()) return null;
+          return _manageComment(detail, comment, action);
+        },
       ),
     );
-    if (!mounted || profileName == null || profileName.isEmpty) return;
+    if (!isCurrent() || profileName == null || profileName.isEmpty) return;
     // The PWA fixes #192 close details before opening visitor profiles.
     // Awaiting showDialog guarantees the post dialog is gone first.
     await _openVisitor(profileName);
