@@ -2,6 +2,18 @@ part of '../../../../feed_screen.dart';
 
 /// Posting, stories, reactions, comments and post navigation.
 extension _FeedActions on _FeedScreenState {
+  ({Api api, bool Function() isCurrent}) _captureFeedVisit() {
+    final api = widget.api;
+    final epoch = api.generation;
+    final scope = api.chatStateStorageKey;
+    bool isCurrent() =>
+        mounted &&
+        identical(widget.api, api) &&
+        api.generation == epoch &&
+        api.chatStateStorageKey == scope;
+    return (api: api, isCurrent: isCurrent);
+  }
+
   void _applyUpdatedPost(Json updated) {
     if (!mounted) return;
     final id = updated['id'];
@@ -36,7 +48,8 @@ extension _FeedActions on _FeedScreenState {
     bool multiple = false,
     PlatformFile? selectedFile,
   }) async {
-    if (uploading || posting) return null;
+    if (!mounted || uploading || posting) return null;
+    final (:api, :isCurrent) = _captureFeedVisit();
     _rebuild(() => uploading = true);
     try {
       final picked = selectedFile != null
@@ -48,25 +61,27 @@ extension _FeedActions on _FeedScreenState {
         final file = await FilePicker.pickFile(type: FileType.media);
         if (file != null) picked.add(file);
       }
-      if (picked.isEmpty || !mounted) return null;
+      if (picked.isEmpty || !isCurrent()) return null;
       Json? first;
       for (final file in picked.take(scope == 'feed' ? 12 : 1)) {
+        if (!isCurrent()) return null;
         final bytes = await file.readAsBytes();
-        final uploaded = await widget.api.upload(
+        if (!isCurrent()) return null;
+        final uploaded = await api.upload(
           scope,
           file.name,
           lookupMimeType(file.name, headerBytes: bytes) ??
               'application/octet-stream',
           bytes,
         );
-        if (!mounted) return first;
+        if (!isCurrent()) return null;
         first ??= uploaded;
         if (scope == 'feed') attachments.add(uploaded);
       }
-      if (mounted) _rebuild(() {});
+      if (isCurrent()) _rebuild(() {});
       return first;
     } catch (value) {
-      _show(value.toString());
+      if (isCurrent()) _show(value.toString());
       return null;
     } finally {
       if (mounted) _rebuild(() => uploading = false);
@@ -145,50 +160,61 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<bool> _publishMediaStory(PlatformFile file) async {
-    final media = await _pickAndUpload('story', selectedFile: file);
     if (!mounted) return false;
-    if (media == null) return false;
+    final (:api, :isCurrent) = _captureFeedVisit();
+    final failedText = tr(context, 'feedx.storyFailed');
+    final media = await _pickAndUpload('story', selectedFile: file);
+    if (!isCurrent() || media == null) return false;
     try {
       final story = object(
-        await widget.api.request('POST', '/api/stories', {'attachment': media}),
+        await api.request('POST', '/api/stories', {'attachment': media}),
       );
-      if (mounted) {
-        _rebuild(() => stories = [story, ...stories]);
-        ref.invalidate(storiesProvider);
-      }
+      if (!isCurrent()) return false;
+      _rebuild(() => stories = [story, ...stories]);
+      ref.invalidate(storiesProvider);
       return true;
-    } catch (error) {
-      _show(tr(context, 'feedx.storyFailed'));
+    } catch (_) {
+      if (isCurrent()) _show(failedText);
       return false;
     }
   }
 
   Future<bool> _publishTextStory(String text, String background) async {
+    if (!mounted) return false;
+    final (:api, :isCurrent) = _captureFeedVisit();
+    final failedText = tr(context, 'feedx.storyFailed');
     try {
       final story = object(
-        await widget.api.request('POST', '/api/stories', {
+        await api.request('POST', '/api/stories', {
           'text': text.trim(),
           'background': background,
         }),
       );
-      if (mounted) {
-        _rebuild(() => stories = [story, ...stories]);
-        ref.invalidate(storiesProvider);
-      }
+      if (!isCurrent()) return false;
+      _rebuild(() => stories = [story, ...stories]);
+      ref.invalidate(storiesProvider);
       return true;
-    } catch (error) {
-      _show(tr(context, 'feedx.storyFailed'));
+    } catch (_) {
+      if (isCurrent()) _show(failedText);
       return false;
     }
   }
 
   Future<void> _createStory() async {
+    if (!mounted) return;
+    final visit = _captureFeedVisit();
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => FeedStoryCreateSheet(
-          onCreateMedia: _publishMediaStory,
-          onCreateText: _publishTextStory,
+          onCreateMedia: (file) async {
+            if (!visit.isCurrent()) return false;
+            return _publishMediaStory(file);
+          },
+          onCreateText: (text, background) async {
+            if (!visit.isCurrent()) return false;
+            return _publishTextStory(text, background);
+          },
         ),
       ),
     );
@@ -518,14 +544,7 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<Json?> _manageComment(Json post, Json comment, String action) async {
-    final api = widget.api;
-    final epoch = api.generation;
-    final scope = api.chatStateStorageKey;
-    bool isCurrent() =>
-        mounted &&
-        identical(widget.api, api) &&
-        api.generation == epoch &&
-        api.chatStateStorageKey == scope;
+    final (:api, :isCurrent) = _captureFeedVisit();
     if (!isCurrent()) return null;
     final postId = (post['id'] as num).toInt();
     final commentId = (comment['id'] as num).toInt();
