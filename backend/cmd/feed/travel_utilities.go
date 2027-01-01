@@ -154,27 +154,32 @@ func (u *travelUtilities) forecast(w http.ResponseWriter, r *http.Request) {
 	// Use the same tenth-degree cell for the cache and the provider.
 	x, y := int(math.Round(lat*10)), int(math.Round(lon*10))
 	key := "travel:forecast:" + strconv.Itoa(x) + ":" + strconv.Itoa(y)
-	ctx, cancel := context.WithTimeout(context.Background(), u.timeout)
-	defer cancel()
-	raw, err := u.server.redis.Get(ctx, key).Bytes()
-	var f travelForecast
-	if err == nil && json.Unmarshal(raw, &f) == nil && f.valid(time.Now(), u.weatherTTL) {
-		httpx.JSON(w, 200, f)
-		return
-	}
-	if err != nil && !errors.Is(err, redis.Nil) {
+	result, err, _ := u.requests.Do(key, func() (any, error) {
+		// Cache lookup and provider work share the rounded-cell key, not the caller.
+		ctx, cancel := context.WithTimeout(context.Background(), u.timeout)
+		defer cancel()
+		raw, err := u.server.redis.Get(ctx, key).Bytes()
+		var f travelForecast
+		if err == nil && json.Unmarshal(raw, &f) == nil && f.valid(time.Now(), u.weatherTTL) {
+			return f, nil
+		}
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return nil, err
+		}
+		f, err = u.weather(ctx, float64(x)/10, float64(y)/10)
+		now := time.Now()
+		if err != nil || ctx.Err() != nil || !f.valid(now, u.weatherTTL) {
+			return nil, errors.New("forecast unavailable")
+		}
+		b, _ := json.Marshal(f)
+		u.server.redis.Set(ctx, key, b, u.weatherTTL-now.Sub(f.AsOf))
+		return f, nil
+	})
+	if err != nil {
 		httpx.Error(w, 503, "forecast unavailable")
 		return
 	}
-	f, err = u.weather(ctx, float64(x)/10, float64(y)/10)
-	now := time.Now()
-	if err != nil || ctx.Err() != nil || !f.valid(now, u.weatherTTL) {
-		httpx.Error(w, 503, "forecast unavailable")
-		return
-	}
-	b, _ := json.Marshal(f)
-	u.server.redis.Set(ctx, key, b, u.weatherTTL-now.Sub(f.AsOf))
-	httpx.JSON(w, 200, f)
+	httpx.JSON(w, 200, result)
 }
 
 // Only catalogue names and local clock times may leave the itinerary.

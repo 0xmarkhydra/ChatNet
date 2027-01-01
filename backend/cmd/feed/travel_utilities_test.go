@@ -112,21 +112,52 @@ func TestTravelUtilitiesIntegration(t *testing.T) {
 	get(pair, 503)
 	get("/weather?lat=NaN&lon=1", 400)
 	var forecast travelForecast
+	var weatherCalls atomic.Int32
 	u.weather = func(ctx context.Context, lat, lon float64) (travelForecast, error) {
+		weatherCalls.Add(1)
 		if lat != 35.7 || lon != 139.8 {
 			t.Error("precise location leaked")
 		}
 		if _, ok := authx.ClaimsFromContext(ctx); ok {
 			t.Error("user identity leaked")
 		}
-		now := time.Now().UTC()
-		forecast = travelForecast{Source: "fixture", AsOf: now, Zone: "UTC"}
-		for i := 0; i < 5; i++ {
-			forecast.Days = append(forecast.Days, forecastDay{Date: now.AddDate(0, 0, i).Format(time.DateOnly)})
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return travelForecast{}, ctx.Err()
 		}
-		return forecast, nil
+		now := time.Now().UTC()
+		result := travelForecast{Source: "fixture", AsOf: now, Zone: "UTC"}
+		for i := 0; i < 5; i++ {
+			result.Days = append(result.Days, forecastDay{Date: now.AddDate(0, 0, i).Format(time.DateOnly)})
+		}
+		return result, nil
 	}
-	get(area, 200)
+	const weatherRequests = 8
+	results := make(chan travelForecast, weatherRequests)
+	for range weatherRequests {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var f travelForecast
+			if json.Unmarshal(get(area, 200), &f) != nil || !f.valid(time.Now(), u.weatherTTL) {
+				t.Error("wrong weather result")
+			}
+			results <- f
+		}()
+	}
+	wg.Wait()
+	close(results)
+	if weatherCalls.Load() != 1 {
+		t.Fatalf("cold same-cell weather requests made %d provider calls", weatherCalls.Load())
+	}
+	for f := range results {
+		if forecast.Source == "" {
+			forecast = f
+		} else if !f.AsOf.Equal(forecast.AsOf) || f.Source != forecast.Source || f.Zone != forecast.Zone {
+			t.Fatal("shared weather response differs")
+		}
+	}
 	u.weather = func(context.Context, float64, float64) (travelForecast, error) {
 		return travelForecast{}, errors.New("offline")
 	}
@@ -145,6 +176,16 @@ func TestTravelUtilitiesIntegration(t *testing.T) {
 	}
 	get(pair, 503)
 	get(area, 503)
+	u.weather = func(context.Context, float64, float64) (travelForecast, error) {
+		weatherCalls.Add(1)
+		return travelForecast{Source: "fixture", AsOf: time.Now(), Zone: forecast.Zone, Days: forecast.Days}, nil
+	}
+	beforeRecovery := weatherCalls.Load()
+	get(area, 200)
+	get(area, 200)
+	if weatherCalls.Load() != beforeRecovery+1 {
+		t.Fatal("weather failure recovery did not refill the cache once")
+	}
 	u.rateLimit = 1
 	u.weatherLimit = 1
 	get(pair, 429)
