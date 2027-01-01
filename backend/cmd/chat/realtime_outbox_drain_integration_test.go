@@ -145,4 +145,53 @@ func TestRealtimeOutboxDrainRecoveryIntegration(t *testing.T) {
 	}
 	assertQueue()
 	assertStream("friend.updated", "privacy.updated")
+	// Rows from concurrent transactions become drainable only after commit.
+	// Characterize the existing visible-ID ordering without changing it:
+	// an earlier allocated ID may commit after a later ID has been drained.
+	earlyKey, laterKey := uuid.NewString(), uuid.NewString()
+	nextKeys := []string{streamKey + ":outbox:" + earlyKey, streamKey + ":outbox:" + laterKey}
+	if n, err := rdb.Exists(ctx, nextKeys...).Result(); err != nil || n != 0 {
+		t.Fatal("synthetic event scope unavailable")
+	}
+	keys = append(keys, nextKeys...)
+	early, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer early.Rollback(context.Background())
+	later, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer later.Rollback(context.Background())
+	const insert = "INSERT INTO realtime_outbox(id,event_key,event_type,recipients) VALUES($1,$2,$3,$4)"
+	if _, err = early.Exec(ctx, insert, 3, earlyKey, "friend.updated", []int64{userID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = later.Exec(ctx, insert, 4, laterKey, "privacy.updated", []int64{userID}); err != nil {
+		t.Fatal(err)
+	}
+	assertQueue()
+	if drained, err := s.drainRealtimeOutbox(ctx); drained || err != nil {
+		t.Fatalf("uncommitted rows became drainable: %v, %v", drained, err)
+	}
+	assertStream("friend.updated", "privacy.updated")
+	if err = later.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertQueue(4)
+	if drained, err := s.drainRealtimeOutbox(ctx); !drained || err != nil {
+		t.Fatalf("later committed row was not drained: %v, %v", drained, err)
+	}
+	assertQueue()
+	assertStream("friend.updated", "privacy.updated", "privacy.updated")
+	if err = early.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertQueue(3)
+	if drained, err := s.drainRealtimeOutbox(ctx); !drained || err != nil {
+		t.Fatalf("earlier ID committed later was not drained: %v, %v", drained, err)
+	}
+	assertQueue()
+	assertStream("friend.updated", "privacy.updated", "privacy.updated", "friend.updated")
 }
