@@ -53,4 +53,73 @@ void main() {
       }
     }
   });
+
+  test('depth first order survives duplicate IDs and ancestor cycles', () {
+    JsonMap row(int id) => {'id': id};
+    final root = row(1);
+    final children = <Object?, List<JsonMap>>{
+      1: [row(2), row(3)],
+      2: [row(4), row(3), row(99)],
+      4: [row(1), row(5)],
+      3: [row(6)],
+      6: [row(2)],
+    };
+    final ancestors = <Object?>{99};
+    final actual = flattenFeedCommentBranch(
+      root,
+      ancestors,
+      (id) => children[id] ?? const [],
+    );
+    expect(actual.map((row) => row['id']), [1, 2, 4, 5, 3, 6]);
+    expect(ancestors, {99});
+    expect(actual.first, same(root));
+  });
+
+  test('wide and deep branches preserve exact order at 10000 replies', () {
+    final root = <String, dynamic>{'id': 0};
+    final replies = <JsonMap>[
+      for (var id = 1; id <= 10000; id++) {'id': id},
+    ];
+    final wide = flattenFeedCommentBranch(
+      root,
+      {},
+      (id) => id == 0 ? replies : const [],
+    );
+    expect(wide, [root, ...replies]);
+    final deep = flattenFeedCommentBranch(
+      root,
+      {},
+      (id) => id is int && id >= 0 && id < replies.length
+          ? [replies[id]]
+          : const [],
+    );
+    expect(deep, [root, ...replies]);
+  });
+
+  test('mixed child order matches legacy front-list traversal', () {
+    final root = <String, dynamic>{'id': 0};
+    for (var shift = 0; shift < 20; shift++) {
+      final children = <Object?, List<JsonMap>>{};
+      for (var id = 1; id <= 200; id++) {
+        final parent = (id - 1) ~/ (2 + shift % 6);
+        (children[parent] ??= []).add({'id': id});
+      }
+      for (final rows in children.values) {
+        if (shift.isEven) {
+          rows.sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+        }
+      }
+      List<JsonMap> ordered(Object? id) => [...(children[id] ?? const [])];
+      final expected = <JsonMap>[root];
+      final visited = <Object?>{root['id']};
+      final pending = ordered(root['id']);
+      while (pending.isNotEmpty) {
+        final next = pending.removeAt(0);
+        if (!visited.add(next['id'])) continue;
+        expected.add(next);
+        pending.insertAll(0, ordered(next['id']));
+      }
+      expect(flattenFeedCommentBranch(root, {}, ordered), expected);
+    }
+  });
 }

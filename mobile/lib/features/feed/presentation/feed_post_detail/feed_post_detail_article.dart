@@ -497,18 +497,8 @@ extension _PostDetailArticle on _FeedPostDetailState {
         ((focused['likes'] as num?)?.toInt() ?? 0) +
         (liked ? 1 : 0) -
         (initialLiked ? 1 : 0);
-    List<Json> branch(Json root) {
-      final visited = <Object?>{...seen, root['id']};
-      final result = <Json>[root];
-      final queue = ordered(root['id']);
-      while (queue.isNotEmpty) {
-        final next = queue.removeAt(0);
-        if (!visited.add(next['id'])) continue;
-        result.add(next);
-        queue.insertAll(0, ordered(next['id']));
-      }
-      return result;
-    }
+    List<Json> branch(Json root) =>
+        flattenFeedCommentBranch(root, seen, ordered);
 
     return Column(
       key: const ValueKey('comment-detail-page'),
