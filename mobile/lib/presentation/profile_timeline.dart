@@ -77,6 +77,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   static const pageSize = 15;
   int _postsRevision = 0;
   int? _postsEpoch;
+  int? _postsBefore;
 
   @override
   void initState() {
@@ -98,7 +99,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   }
 
   Future<void> _load({bool append = false, bool reset = false}) async {
-    if (append && (loading || loadingMore || !hasMore)) return;
+    final previousCursor = append ? _postsBefore : null;
+    if (append &&
+        (loading || loadingMore || !hasMore || previousCursor == null)) {
+      return;
+    }
     final revision = ++_postsRevision;
     final api = widget.api;
     final epoch = api.generation;
@@ -113,15 +118,14 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       if (reset) {
         posts = [];
         hasMore = false;
+        _postsBefore = null;
       }
       loading = !append;
       loadingMore = append;
       error = '';
     });
     try {
-      final before = append && posts.isNotEmpty
-          ? '&before=${posts.map((post) => (post['id'] as num).toInt()).reduce((a, b) => a < b ? a : b)}'
-          : '';
+      final before = previousCursor == null ? '' : '&before=$previousCursor';
       final response = await api.request(
         'GET',
         '/api/posts?scope=${savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
@@ -137,9 +141,18 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         }
         return seen.add(id);
       }).toList();
+      // Saved and personal feeds use descending server IDs. Deduplicating
+      // visible rows must not change the cursor or stop an advancing page.
+      final tail = result.lastOrNull?['id'];
+      final next = tail is num && tail.isFinite && tail > 0 && tail % 1 == 0
+          ? tail.toInt()
+          : null;
+      final advances =
+          next != null && (previousCursor == null || next < previousCursor);
       setState(() {
         posts = append ? [...posts, ...fresh] : fresh;
-        hasMore = result.length == pageSize && fresh.isNotEmpty;
+        _postsBefore = advances ? next : null;
+        hasMore = result.length == pageSize && advances;
       });
     } catch (_) {
       if (current()) {
