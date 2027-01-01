@@ -1,10 +1,10 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.32
+version: 1.1.33
 status: Draft
 owner: Engineering Governance
-baseline_commit: 2b624934a85a54ad3e59e9fe8fa2a7810a682280
+baseline_commit: 05f2f3ec999b826c7d8c29beb32928dbab5a240b
 last_updated: 2027-01-01
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
@@ -97,6 +97,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.30 | Engineering Governance | | | Draft; registered fixture isolation rules |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.31 | Engineering Governance | | | Draft; registered fixture tool readiness |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.32 | Engineering Governance | | | Draft; registered data architecture and migration fact reconciliation |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.33 | Engineering Governance | | | Draft; registered migration 112 documentation |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -135,6 +136,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.1 | Data and Backend Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.2 | Data and Backend Engineering | | | Draft; migration safeguards and source facts, review pending |
+| DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.3 | Data and Backend Engineering | | | Draft; migration 112 and fixture verification boundary, review pending |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.1 | Data and Backend Engineering | | | |
 | BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.1 | Identity and Backend Engineering | | | |
@@ -217,6 +219,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.33 (2027-01-01) - Synchronized migration draft 1.2.3; existing approval decisions unchanged.
 
 - 1.1.32 (2027-01-01) — Registered draft data architecture and migration source reconciliation; no approval decisions changed.
 

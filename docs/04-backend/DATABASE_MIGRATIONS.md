@@ -1,10 +1,10 @@
 ---
 document_id: DB-MIG-001
 title: PostgreSQL Migration Process
-version: 1.2.2
+version: 1.2.3
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 2b624934a85a54ad3e59e9fe8fa2a7810a682280
+baseline_commit: 05f2f3ec999b826c7d8c29beb32928dbab5a240b
 last_updated: 2027-01-01
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
@@ -151,6 +151,9 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 110. 109_realtime_outbox.sql
 111. 110_contact_entity_pages.sql
 112. 111_contact_sync.sql
+113. 112_contact_sync_batch.sql
+
+Migration 112 replaces only the Contact journal enqueue function; the tables, trigger contract, event shape, per-owner revision order and retention remain unchanged. The [function rollback](../../backend/internal/database/rollback/112_contact_sync_batch.sql) restores the migration 111 implementation without dropping data. Do not alter migration 111. Coordinate service versions before deployment: an older shared runner can restore the previous function on startup.
 
 ## 3. Change control
 
@@ -166,9 +169,11 @@ Inspect go:embed and tx.Exec together. Changes to already applied migration hist
 
 ## Verification and limitations
 
-Source inventory and migration wiring checks are PASS at the stated baseline; 113 migration SQL files are tracked, of which 112 are listed in the shared transaction order above and one is the separate scheduled-message migration. This does not prove DDL execution. Empty/upgrade/repeat/concurrent database tests, backup restore and benchmark are NOT RUN for this review; local PostgreSQL/Redis fixture prerequisites are missing.
+Source inventory and migration wiring checks are PASS at the stated baseline: 114 migration SQL files, 113 in the shared transaction order and one separate scheduled-message migration. Focused migration, legacy data preservation, lock-wait, Contact Sync and outbox tests ran on an isolated PostgreSQL/Redis fixture; data and sequence restore checks and the function-only rollback were verified. This is not production load, full regression, hosted CI, or release certification. Keep deployment and rollout approval separate.
 
 ## Change history
+
+- 1.2.3 (2027-01-01) - Recorded forward migration 112, non-destructive function rollback, mixed-version startup constraint and fixture verification boundary. Draft only; no release approval.
 
 - 1.2.2 (2027-01-01) — Reconciled source startup/transaction ownership, declared safe forward-migration gates and isolation limits; no migration behavior or approval changed.
 
