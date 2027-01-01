@@ -351,10 +351,12 @@ extension _PostDetailComments on _FeedPostDetailState {
     Map<Object?, int> replyCounts,
   ) {
     final root = thread.first;
-    final replies = thread.skip(1).toList();
+    final replyCount = thread.length - 1;
     final rootId = root['id'];
     final expanded = _expandedThreads.contains(rootId);
-    final visible = expanded ? replies : replies.take(1).toList();
+    // The root is index 0. A collapsed group only renders the first reply
+    // and uses the second for its preview, without copying the whole tail.
+    final visibleCount = expanded ? replyCount : (replyCount > 0 ? 1 : 0);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -362,19 +364,19 @@ extension _PostDetailComments on _FeedPostDetailState {
           root,
           replyCount: replyCounts[root['id']] ?? 0,
           parent: byId[root['parentId']],
-          connectToReplies: visible.isNotEmpty,
+          connectToReplies: visibleCount > 0,
         ),
-        for (var index = 0; index < visible.length; index++)
+        for (var index = 1; index <= visibleCount; index++)
           _commentTile(
-            visible[index],
-            replyCount: replyCounts[visible[index]['id']] ?? 0,
-            parent: byId[visible[index]['parentId']],
+            thread[index],
+            replyCount: replyCounts[thread[index]['id']] ?? 0,
+            parent: byId[thread[index]['parentId']],
             reply: true,
-            hasNextReply: index < visible.length - 1,
-            connectToPreview: !expanded && replies.length > 1,
+            hasNextReply: index < visibleCount,
+            connectToPreview: !expanded && replyCount > 1,
           ),
-        if (replies.length > 1)
-          _replyToggle(rootId, expanded ? null : replies[1]),
+        if (replyCount > 1)
+          _replyToggle(rootId, expanded ? null : thread[2]),
       ],
     );
     return Container(

@@ -149,6 +149,59 @@ void main() {
     },
   );
 
+  testWidgets(
+    'collapsed reply preview restores the same order after expansion',
+    (tester) async {
+      await openDetail(
+        tester,
+        size: const Size(390, 1200),
+        comments: const [
+          {'id': 71, 'author': 'root', 'content': 'Root'},
+          {'id': 72, 'parentId': 71, 'author': 'first', 'content': 'First'},
+          {'id': 73, 'parentId': 71, 'author': 'second', 'content': 'Second'},
+          {'id': 74, 'parentId': 72, 'author': 'third', 'content': 'Third'},
+        ],
+      );
+      Finder row(int id) => find.byKey(ValueKey('post-comment-$id'));
+      final toggle = find.byKey(const ValueKey('post-comment-replies-71'));
+      final preview = find.byKey(
+        const ValueKey('post-comment-reply-preview-71'),
+      );
+      expect(row(71), findsOneWidget);
+      expect(row(72), findsOneWidget);
+      expect(row(73), findsNothing);
+      expect(row(74), findsNothing);
+      expect(preview, findsOneWidget);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      for (final id in [71, 72, 73, 74]) {
+        expect(row(id), findsOneWidget);
+      }
+      expect(
+        tester.getTopLeft(row(72)).dy,
+        lessThan(tester.getTopLeft(row(73)).dy),
+      );
+      expect(
+        tester.getTopLeft(row(73)).dy,
+        lessThan(tester.getTopLeft(row(74)).dy),
+      );
+      expect(preview, findsNothing);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(row(72), findsOneWidget);
+      expect(row(73), findsNothing);
+      expect(row(74), findsNothing);
+      expect(preview, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('FigCraft thread keeps the reply indented and composer usable', (
     tester,
   ) async {
