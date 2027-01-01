@@ -1,8 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:soco/core/theme/soco_shad_theme.dart';
+import 'package:soco/feed_screen.dart';
+import 'package:soco/state/app_providers.dart';
+import 'package:soco/theme.dart';
 
 class _CommunityFeedApi extends DemoApi {
   final anchors = <String?>[];
@@ -80,7 +88,146 @@ Future<void> _close(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+class _DirectoryApi extends DemoApi {
+  final offsets = <int>[];
+  final pages = <int, FutureOr<List<Json>>>{};
+
+  List<Json> page(List<int> ids) => [
+    for (final id in ids)
+      {
+        'id': id,
+        'name': id == 1 || id > 100 ? 'Fixture group $id' : 'Group $id',
+        'type': 'group',
+        'memberCount': 2,
+      },
+  ];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    if (method == 'GET' &&
+        uri.path == '/api/conversations' &&
+        uri.queryParameters['type'] == 'group' &&
+        uri.queryParameters['limit'] == '100') {
+      final offset = int.parse(uri.queryParameters['offset']!);
+      offsets.add(offset);
+      return await (pages[offset] ?? <Json>[]);
+    }
+    return super.request(method, path, body);
+  }
+}
+
+Widget _directoryScreen(_DirectoryApi api, bool show) => ProviderScope(
+  overrides: [apiProvider.overrideWithValue(api)],
+  child: MaterialApp(
+    theme: buildSocoTheme(),
+    builder: (_, child) => ShadTheme(
+      data: socoShadTheme,
+      child: ShadAppBuilder(child: child),
+    ),
+    home: Scaffold(
+      body: FeedScreen(api: api, query: 'fixture', showCommunities: show),
+    ),
+  ),
+);
+
+Finder get _directoryMore =>
+    find.byKey(const ValueKey('feed-communities-load-more'));
+Finder _group(int id) => find.byKey(ValueKey('feed-community-$id'));
+
+Future<void> _openDirectory(
+  WidgetTester tester,
+  _DirectoryApi api, {
+  bool initiallyOpen = false,
+}) async {
+  tester.view.physicalSize = const Size(390, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(api.dispose);
+  if (!initiallyOpen) await tester.pumpWidget(_directoryScreen(api, false));
+  await tester.pumpWidget(_directoryScreen(api, true));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('initial community directory loads and deduplicates first page', (
+    tester,
+  ) async {
+    final api = _DirectoryApi();
+    api.pages[0] = api.page([1, 1, 101]);
+    await _openDirectory(tester, api, initiallyOpen: true);
+    expect(api.offsets, [0]);
+    expect(_group(1), findsOneWidget);
+    expect(_group(101), findsOneWidget);
+    expect(_directoryMore, findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('community directory advances by raw rows, not unique IDs', (
+    tester,
+  ) async {
+    final api = _DirectoryApi();
+    api.pages[0] = api.page(List.generate(100, (i) => i + 1));
+    // Simulates shifting offset pages where prior groups appear again.
+    api.pages[100] = api.page([...List.generate(99, (i) => i + 1), 101]);
+    api.pages[200] = api.page([102]);
+    await _openDirectory(tester, api);
+    await _tap(tester, _directoryMore);
+    expect(_group(1), findsOneWidget);
+    expect(_group(101), findsOneWidget);
+    await _tap(tester, _directoryMore);
+    expect(api.offsets, [0, 100, 200]);
+    expect(_group(102), findsOneWidget);
+    expect(_directoryMore, findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('community directory retry preserves rows and failed offset', (
+    tester,
+  ) async {
+    final api = _DirectoryApi();
+    final failed = Completer<List<Json>>();
+    api.pages[0] = api.page(List.generate(100, (i) => i + 1));
+    api.pages[100] = failed.future;
+    await _openDirectory(tester, api);
+    await tester.tap(_directoryMore);
+    await tester.pump();
+    failed.completeError(StateError('fixture directory unavailable'));
+    await tester.pumpAndSettle();
+    expect(_group(1), findsOneWidget);
+    expect(api.offsets, [0, 100]);
+    api.pages[100] = api.page([101]);
+    await _tap(tester, find.widgetWithText(TextButton, 'Thử lại'));
+    expect(api.offsets, [0, 100, 100]);
+    expect(_group(1), findsOneWidget);
+    expect(_group(101), findsOneWidget);
+    expect(_directoryMore, findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('reopening directory invalidates an old pending page', (
+    tester,
+  ) async {
+    final api = _DirectoryApi();
+    final oldPage = Completer<List<Json>>();
+    api.pages[0] = api.page(List.generate(100, (i) => i + 1));
+    api.pages[100] = oldPage.future;
+    await _openDirectory(tester, api);
+    await tester.tap(_directoryMore);
+    await tester.pump();
+    await tester.pumpWidget(_directoryScreen(api, false));
+    api.pages[0] = api.page([201]);
+    await tester.pumpWidget(_directoryScreen(api, true));
+    await tester.pump();
+    oldPage.complete(api.page([101]));
+    await tester.pumpAndSettle();
+    expect(api.offsets, [0, 100, 0]);
+    expect(_group(201), findsOneWidget);
+    expect(_group(101), findsNothing);
+    expect(_group(1), findsNothing);
+    await _close(tester);
+  });
+
   testWidgets(
     'community cursor follows raw page and advances through duplicates',
     (tester) async {

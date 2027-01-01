@@ -225,33 +225,45 @@ extension _FeedLoad on _FeedScreenState {
   }
 
   Future<void> _loadCommunities({bool append = false}) async {
-    if (loadingCommunities) return;
+    if (loadingCommunities || (append && !moreCommunities)) return;
+    final revision = ++_communitiesRevision;
+    final offset = append ? _communitiesOffset : 0;
+    bool current() => mounted && revision == _communitiesRevision;
     _rebuild(() {
       loadingCommunities = true;
       communityError = '';
+      _retryCommunitiesAppend = false;
     });
     try {
-      final offset = append ? communities.length : 0;
       final result = objects(
         await widget.api.request(
           'GET',
           '/api/conversations?type=group&limit=100&offset=$offset',
         ),
       );
-      if (!mounted) return;
-      // Linear-time deduplication for accounts with many groups.
-      final knownIds = communities.map((room) => room['id']).toSet();
-      final additions = append
-          ? result.where((room) => knownIds.add(room['id'])).toList()
-          : result;
+      if (!current()) return;
+      // The server offset counts its returned rows, not unique visible groups.
+      final knownIds = append
+          ? communities.map((room) => room['id']).toSet()
+          : <Object?>{};
+      final additions = result
+          .where((room) => knownIds.add(room['id']))
+          .toList();
       _rebuild(() {
         communities = append ? [...communities, ...additions] : additions;
-        moreCommunities = result.length == 100;
+        _communitiesOffset = offset + result.length;
+        moreCommunities =
+            result.length == 100 && _communitiesOffset <= 1000000;
       });
     } catch (cause) {
-      if (mounted) _rebuild(() => communityError = cause.toString());
+      if (current()) {
+        _rebuild(() {
+          communityError = cause.toString();
+          _retryCommunitiesAppend = append;
+        });
+      }
     } finally {
-      if (mounted) _rebuild(() => loadingCommunities = false);
+      if (current()) _rebuild(() => loadingCommunities = false);
     }
   }
 
@@ -466,7 +478,7 @@ extension _FeedLoad on _FeedScreenState {
                 onTap: () => _openCommunityFeed(room),
               ),
             ),
-          if (moreCommunities)
+          if (moreCommunities && communityError.isEmpty)
             TextButton(
               key: const ValueKey('feed-communities-load-more'),
               onPressed: loadingCommunities
@@ -476,7 +488,9 @@ extension _FeedLoad on _FeedScreenState {
             ),
           if (communityError.isNotEmpty)
             TextButton(
-              onPressed: loadingCommunities ? null : () => _loadCommunities(),
+              onPressed: loadingCommunities
+                  ? null
+                  : () => _loadCommunities(append: _retryCommunitiesAppend),
               child: Text(tr(context, 'ui.retry')),
             ),
         ],

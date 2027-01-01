@@ -136,6 +136,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool showingSaved = false;
   bool loadingCommunities = false;
   bool moreCommunities = false;
+  int _communitiesOffset = 0;
+  int _communitiesRevision = 0;
+  bool _retryCommunitiesAppend = false;
   List<Json> communities = [];
   Json? activeCommunity;
   List<String>? postTopic;
@@ -183,6 +186,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     super.initState();
     _load();
     if (_searchActive) _schedulePostSearch();
+    if (widget.showCommunities) _loadCommunities();
     if (widget.openPostRequest > 0 && widget.openPostId != null) {
       final id = widget.openPostId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -217,6 +221,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       });
     }
     if (!widget.showCommunities && oldWidget.showCommunities) {
+      _communitiesRevision++;
+      loadingCommunities = false;
       communityRevision++;
       activeCommunity = null;
       communityPosts = [];
