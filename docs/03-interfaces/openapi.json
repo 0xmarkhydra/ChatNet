@@ -2,7 +2,7 @@
   "openapi": "3.2.1",
   "info": {
     "title": "ChatNet HTTP contracts derived from source",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "HTTP methods and paths from Go source. x-source identifies the registration or registration loop. Check each handler before generating an SDK. Inherited schemas have varying verification levels."
   },
   "servers": [
@@ -47,13 +47,29 @@
         "operationId": "subscribeChatEvents",
         "x-source": "backend/cmd/chat/main.go",
         "summary": "Open an account-scoped SSE stream",
-        "description": "SSE emits update or session-revoked. There is no cursor or replay guarantee. Web EventSource passes a query token. Never log tokens or URLs containing them.",
+        "description": "SSE emits update, resync and session-revoked. Durable replay is bounded by retained stream IDs; typing, presence and call signals are live only. Delivery is not exactly once. A transport failure is not proof of revocation. Never log tokens or URLs containing them.",
         "security": [
           {
             "bearerAuth": []
           },
           {
             "eventSourceQuery": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Last applied stream ID; takes precedence over the Last-Event-ID header. An invalid or unavailable retained ID causes resync.",
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Resume cursor when the after query parameter is absent.",
+            "schema": {"type": "string"}
           }
         ],
         "responses": {

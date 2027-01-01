@@ -1,11 +1,11 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.2.1
+version: 1.2.2
 status: Draft
 owner: Backend Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-31
+baseline_commit: 727a882a29aee992ee24a38c762b259b5398bea3
+last_updated: 2027-01-01
 normative_basis: "RFC 9110"
 ---
 
@@ -63,15 +63,17 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | trusted-contact.updated | [trusted_contacts.go:182](../../backend/cmd/chat/trusted_contacts.go#L182) | Check viewer scope before applying conversationId. Zero is allowed. |
 
 <a name="3-đề-xuất-proposed"></a>
-## 3. Proposed recovery
+## 3. Implemented recovery
 
-Resume with `after` set to the last applied stream ID. The server prefers it to Last-Event-ID. The stream retains at most 1,000 events or 24 hours. Invalid or missing retained IDs produce scope `all`. The server rechecks current permissions during replay. Typing, presence and call signals are live only. Share one connection per tab. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
+Resume with `after` set to the last applied stream ID. The server prefers it to Last-Event-ID. The stream retains at most 1,000 events or 24 hours. An invalid or no-longer-retained resume ID produces scope `all`; an initial connection starts at the latest ID and requires the normal initial snapshot. The server rechecks current permissions during replay. A temporary dependency error closes the connection without acknowledging an unprocessed durable frame; a confirmed filtered frame is not delivered. Clients must reconnect from their last applied cursor or reconcile a fresh snapshot when no cursor exists. Typing, presence and call signals are live only; do not assume ordering between transient and durable lanes or exactly-once delivery. Share one connection per tab. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
 
 ## Verification and limitations
 
-Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Reconnect, cross-device ordering and revocation tests: NOT RUN.
+Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Focused isolated PostgreSQL/Redis tests verify replay, terminal frame, recovery, and viewer scope; mobile session/reconnect tests use mocked transport. Full cross-device ordering, production traffic and hosted CI are not certified.
 
 ## Change history
+
+- 1.2.2 (2027-01-01) - Reconciled implemented replay and transport recovery with source; no approval or rollout change.
 
 - 1.2.1 (2026-12-31) — Recorded Contacts revision events and recovery contract; no rollout approval.
 
