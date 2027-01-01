@@ -33,27 +33,27 @@ type travelTrip struct {
 	Cover               *travelTripCover `json:"cover,omitempty"`
 }
 type travelPassport struct {
-	IsOwner          bool                 `json:"isOwner"`
-	Visibility       string               `json:"visibility"`
-	CatalogVersion   string               `json:"catalogVersion"`
-	GeographyStatus  string               `json:"geographyStatus"`
-	GeographyVersion string               `json:"geographyVersion,omitempty"`
-	ProvincesVisited *int                 `json:"provincesVisited"`
-	ProvincesTotal   *int                 `json:"provincesTotal"`
-	CountriesCount   *int                 `json:"countriesCount"`
-	Provinces        []traveldomain.Visit `json:"provinces"`
-	Countries        []traveldomain.Visit `json:"countries"`
-	TripsCount       *int                 `json:"tripsCount"`
-	TripsThisMonth   *int                 `json:"tripsThisMonth"`
-	Trips            []travelTrip         `json:"trips"`
-	CurrentTrip      *travelTrip          `json:"currentTrip"`
-	Badges           []string             `json:"badges"`
-	BadgeLevels      []travelBadgeLevel   `json:"badgeLevels"`
-	BadgeProgress    []traveldomain.Badge `json:"badgeProgress,omitempty"`
-	Level            *traveldomain.Level  `json:"level,omitempty"`
-	PinnedBadge      string               `json:"pinnedBadge,omitempty"`
-	Appearance       *passportAppearance  `json:"appearance,omitempty"`
-	Photos           []passportPhoto      `json:"photos,omitempty"`
+	IsOwner          bool                      `json:"isOwner"`
+	Visibility       string                    `json:"visibility"`
+	CatalogVersion   string                    `json:"catalogVersion"`
+	GeographyStatus  string                    `json:"geographyStatus"`
+	GeographyVersion string                    `json:"geographyVersion,omitempty"`
+	ProvincesVisited *int                      `json:"provincesVisited"`
+	ProvincesTotal   *int                      `json:"provincesTotal"`
+	CountriesCount   *int                      `json:"countriesCount"`
+	Provinces        []traveldomain.Visit      `json:"provinces"`
+	Countries        []traveldomain.Visit      `json:"countries"`
+	TripsCount       *int                      `json:"tripsCount"`
+	TripsThisMonth   *int                      `json:"tripsThisMonth"`
+	Trips            []travelTrip              `json:"trips"`
+	CurrentTrip      *travelTrip               `json:"currentTrip"`
+	Badges           []string                  `json:"badges"`
+	BadgeLevels      []traveldomain.BadgeLevel `json:"badgeLevels"`
+	BadgeProgress    []traveldomain.Badge      `json:"badgeProgress,omitempty"`
+	Level            *traveldomain.Level       `json:"level,omitempty"`
+	PinnedBadge      string                    `json:"pinnedBadge,omitempty"`
+	Appearance       *passportAppearance       `json:"appearance,omitempty"`
+	Photos           []passportPhoto           `json:"photos,omitempty"`
 }
 
 func travelInt(n int) *int { return &n }
@@ -184,13 +184,13 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		// Exact coordinates only: repeated check-ins can reuse lookup without
 		// rounding across administrative boundaries.
 		resolved := make(map[travelPoint][2]string)
-		tally := travelBadgeTally{}
+		tally := traveldomain.BadgeTally{}
 		for rows.Next() {
 			var raw []byte
 			var created time.Time
 			var firstLine string
-			var checkin travelBadgeCheckin
-			if err := rows.Scan(&checkin.postID, &raw, &created, &firstLine, &checkin.text, &checkin.storyLength, &checkin.photo); err != nil {
+			var checkin traveldomain.BadgeCheckin
+			if err := rows.Scan(&checkin.PostID, &raw, &created, &firstLine, &checkin.Text, &checkin.StoryLength, &checkin.Photo); err != nil {
 				rows.Close()
 				httpx.Error(w, 503, "travel passport unavailable")
 				return
@@ -219,8 +219,8 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			traveldomain.RememberVisit(countries, country, evidenceAt)
 			traveldomain.RememberVisit(provinces, province, evidenceAt)
 			if details {
-				checkin.point, checkin.at, checkin.country, checkin.province = key, evidenceAt, country, province
-				tally.add(checkin)
+				checkin.Point, checkin.At, checkin.Country, checkin.Province = key, evidenceAt, country, province
+				tally.Add(checkin)
 			}
 		}
 		err = rows.Err()
@@ -245,7 +245,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 					httpx.Error(w, 503, "travel passport unavailable")
 					return
 				}
-				out.BadgeLevels = tally.levels(companions, owner)
+				out.BadgeLevels = tally.Levels(companions, owner)
 			}
 		} else {
 			out.GeographyStatus = "limit_exceeded"
