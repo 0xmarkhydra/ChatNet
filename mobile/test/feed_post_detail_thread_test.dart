@@ -117,6 +117,38 @@ void main() {
       findsNothing,
     );
   });
+  testWidgets(
+    'direct reply counts stay consistent in list and focused thread',
+    (tester) async {
+      await openDetail(
+        tester,
+        comments: const [
+          {'id': 71, 'author': 'root-user', 'content': 'Root'},
+          {'id': 72, 'parentId': 71, 'author': 'one', 'content': 'First'},
+          {'id': 73, 'parentId': 71, 'author': 'two', 'content': 'Second'},
+          {'id': 74, 'parentId': 72, 'author': 'three', 'content': 'Nested'},
+        ],
+      );
+      Finder replyAction(int id) =>
+          find.byKey(ValueKey('post-comment-reply-$id'));
+      Finder count(int id, String value) =>
+          find.descendant(of: replyAction(id), matching: find.text(value));
+      expect(count(71, '2'), findsOneWidget);
+      expect(count(72, '1'), findsOneWidget);
+      await tester.ensureVisible(replyAction(71));
+      await tester.tap(replyAction(71));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('comment-detail-page')), findsOneWidget);
+      expect(count(71, '2'), findsOneWidget);
+      expect(count(72, '1'), findsOneWidget);
+      expect(
+        find.descendant(of: replyAction(73), matching: find.byType(Text)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('FigCraft thread keeps the reply indented and composer usable', (
     tester,
   ) async {

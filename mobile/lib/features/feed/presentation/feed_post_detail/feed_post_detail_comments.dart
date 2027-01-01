@@ -48,6 +48,7 @@ extension _PostDetailComments on _FeedPostDetailState {
 
   Widget _commentTile(
     Json comment, {
+    required int replyCount,
     bool reply = false,
     bool connectToReplies = false,
     bool hasNextReply = false,
@@ -74,9 +75,6 @@ extension _PostDetailComments on _FeedPostDetailState {
     final hasMention =
         parentAuthor.isNotEmpty &&
         (content == mention || content.startsWith('$mention '));
-    final replyCount = objects(
-      post['comments'],
-    ).where((item) => item['parentId'] == comment['id']).length;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
@@ -378,7 +376,11 @@ extension _PostDetailComments on _FeedPostDetailState {
     );
   }
 
-  Widget _commentGroup(List<Json> thread, Map<Object?, Json> byId) {
+  Widget _commentGroup(
+    List<Json> thread,
+    Map<Object?, Json> byId,
+    Map<Object?, int> replyCounts,
+  ) {
     final root = thread.first;
     final replies = thread.skip(1).toList();
     final rootId = root['id'];
@@ -389,12 +391,14 @@ extension _PostDetailComments on _FeedPostDetailState {
       children: [
         _commentTile(
           root,
+          replyCount: replyCounts[root['id']] ?? 0,
           parent: byId[root['parentId']],
           connectToReplies: visible.isNotEmpty,
         ),
         for (var index = 0; index < visible.length; index++)
           _commentTile(
             visible[index],
+            replyCount: replyCounts[visible[index]['id']] ?? 0,
             parent: byId[visible[index]['parentId']],
             reply: true,
             hasNextReply: index < visible.length - 1,

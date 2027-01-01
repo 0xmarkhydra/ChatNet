@@ -460,6 +460,7 @@ extension _PostDetailArticle on _FeedPostDetailState {
     Json focused,
     List<Json> comments,
     Map<Object?, Json> byId,
+    Map<Object?, int> replyCounts,
   ) {
     final ancestors = <Json>[];
     final seen = <Object?>{focused['id']};
@@ -516,10 +517,15 @@ extension _PostDetailArticle on _FeedPostDetailState {
         for (final comment in ancestors.reversed)
           _commentTile(
             comment,
+            replyCount: replyCounts[comment['id']] ?? 0,
             parent: byId[comment['parentId']],
             connectToReplies: true,
           ),
-        _commentTile(focused, parent: byId[focused['parentId']]),
+        _commentTile(
+          focused,
+          replyCount: replyCounts[focused['id']] ?? 0,
+          parent: byId[focused['parentId']],
+        ),
         if (hasReplies || commentLikes > 0) ...[
           const Divider(height: 1),
           Padding(
@@ -566,7 +572,7 @@ extension _PostDetailArticle on _FeedPostDetailState {
             ),
           ),
           if (hasReplies) const Divider(height: 1),
-          for (final root in direct) _commentGroup(branch(root), byId),
+          for (final root in direct) _commentGroup(branch(root), byId, replyCounts),
         ],
       ],
     );
@@ -601,7 +607,7 @@ extension _PostDetailArticle on _FeedPostDetailState {
 
   Widget _thread() {
     final comments = objects(post['comments']);
-    final byId = {for (final comment in comments) comment['id']: comment};
+    final (:byId, :replyCounts) = indexFeedCommentRelationships(comments);
     if (_focusedCommentId != null) {
       final focused = byId[_focusedCommentId];
       return focused == null
@@ -609,7 +615,7 @@ extension _PostDetailArticle on _FeedPostDetailState {
               padding: const EdgeInsets.all(SocoTokens.space4),
               child: Text(tr(context, 'feed.noComments')),
             )
-          : _commentDetail(focused, comments, byId);
+          : _commentDetail(focused, comments, byId, replyCounts);
     }
     final threads = _commentThreads(comments);
     final hasComments = threads.isNotEmpty;
@@ -668,7 +674,7 @@ extension _PostDetailArticle on _FeedPostDetailState {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        for (final thread in threads) _commentGroup(thread, byId),
+        for (final thread in threads) _commentGroup(thread, byId, replyCounts),
       ],
     );
   }
