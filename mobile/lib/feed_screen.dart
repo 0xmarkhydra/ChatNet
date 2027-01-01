@@ -172,6 +172,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Timer? _searchDebounce;
   int _searchRevision = 0;
   List<Json> _searchResults = [];
+  int? _searchBefore;
   bool _searching = false, _searchMore = false;
   String _searchError = '';
 

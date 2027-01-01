@@ -502,6 +502,7 @@ extension _FeedLoad on _FeedScreenState {
     _searchDebounce?.cancel();
     final revision = ++_searchRevision;
     _searchResults = [];
+    _searchBefore = null;
     _searchMore = false;
     _searchError = '';
     _searching = _searchActive;
@@ -515,9 +516,9 @@ extension _FeedLoad on _FeedScreenState {
     if (!mounted || revision != _searchRevision || !_searchActive) return;
     final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
     final scope = showingSaved ? '&scope=saved' : '';
-    final before = append && _searchResults.isNotEmpty
-        ? '&before=${_searchResults.last['id']}'
-        : '';
+    final previousCursor = append ? _searchBefore : null;
+    if (append && previousCursor == null) return;
+    final before = previousCursor == null ? '' : '&before=$previousCursor';
     _rebuild(() {
       _searching = true;
       _searchError = '';
@@ -534,9 +535,14 @@ extension _FeedLoad on _FeedScreenState {
           ? _searchResults.map((p) => p['id']).toSet()
           : <Object?>{};
       final fresh = items.where((p) => seen.add(p['id'])).toList();
+      // The legacy search endpoint pages by descending server IDs, not visible rows.
+      final next = items.lastOrNull?['id'];
+      final advances = next is int && next > 0 &&
+          (previousCursor == null || next < previousCursor);
       _rebuild(() {
         _searchResults = append ? [..._searchResults, ...fresh] : fresh;
-        _searchMore = items.length == 5 && fresh.isNotEmpty;
+        _searchBefore = advances ? next : null;
+        _searchMore = items.length == 5 && advances;
       });
     } catch (_) {
       if (mounted && revision == _searchRevision) {
