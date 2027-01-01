@@ -141,9 +141,11 @@ func (s *server) runRealtimeOutbox(ctx context.Context) {
 // batch budget remain unchanged; failed rows are neither dropped nor reordered.
 func runRealtimeOutboxLoop(ctx context.Context, drain func(context.Context) (bool, error), ticks <-chan time.Time, wait func(context.Context, time.Duration) bool) {
 	var retryDelay time.Duration
+	var consecutiveFailures int
 	for {
 		failed := false
 		for i := 0; i < 100 && ctx.Err() == nil; i++ {
+			started := time.Now()
 			work, cancel := context.WithTimeout(ctx, 10*time.Second)
 			drained, err := drain(work)
 			cancel()
@@ -152,11 +154,20 @@ func runRealtimeOutboxLoop(ctx context.Context, drain func(context.Context) (boo
 					return
 				}
 				retryDelay = min(max(realtimeOutboxPollInterval, retryDelay*2), realtimeOutboxMaxRetryDelay)
-				log.Printf("realtime outbox: retry within %s: %v", retryDelay, err)
+				consecutiveFailures++
+				category := "other"
+				if errors.Is(err, context.DeadlineExceeded) {
+					category = "timeout"
+				} else if errors.Is(err, context.Canceled) {
+					category = "canceled"
+				}
+				log.Printf("realtime outbox: retry category=%s retry_ms=%d consecutive_failures=%d drain_ms=%d",
+					category, retryDelay.Milliseconds(), consecutiveFailures, time.Since(started).Milliseconds())
 				failed = true
 				break
 			}
 			retryDelay = 0
+			consecutiveFailures = 0
 			if !drained {
 				break
 			}

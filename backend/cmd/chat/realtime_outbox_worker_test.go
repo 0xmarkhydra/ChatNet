@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -117,5 +121,52 @@ func TestRealtimeOutboxMinuteOfFailedDrains(t *testing.T) {
 				t.Fatalf("virtual minute: calls=%d, want %d", calls, tc.want)
 			}
 		})
+	}
+}
+
+func TestRealtimeOutboxRetryObservability(t *testing.T) {
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ticks := make(chan time.Time, 1)
+	ticks <- time.Now()
+	results := []error{
+		context.DeadlineExceeded,
+		errors.New("synthetic diagnostic detail"),
+		context.Canceled,
+		nil,
+		fmt.Errorf("worker: %w", context.DeadlineExceeded),
+	}
+	calls := 0
+	runRealtimeOutboxLoop(ctx, func(context.Context) (bool, error) {
+		err := results[calls]
+		calls++
+		return false, err
+	}, ticks, func(context.Context, time.Duration) bool {
+		if calls == len(results) {
+			cancel()
+			return false
+		}
+		return true
+	})
+	got := logs.String()
+	for _, want := range []string{
+		"category=timeout retry_ms=250 consecutive_failures=1",
+		"category=other retry_ms=500 consecutive_failures=2",
+		"category=canceled retry_ms=1000 consecutive_failures=3",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing retry fields: %s", want)
+		}
+	}
+	if strings.Count(got, "category=timeout retry_ms=250 consecutive_failures=1") != 2 {
+		t.Error("failure streak did not reset after a healthy idle drain")
+	}
+	if strings.Count(got, "drain_ms=") != 4 || strings.Contains(got, "synthetic diagnostic detail") {
+		t.Error("retry log must include duration and avoid arbitrary error text")
 	}
 }
