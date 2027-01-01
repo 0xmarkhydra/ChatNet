@@ -4,6 +4,7 @@ part of '../../../../feed_screen.dart';
 extension _FeedComposer on _FeedScreenState {
   Future<void> _openComposer() async {
     if (!mounted) return;
+    final visit = _captureFeedVisit();
     var confirming = false;
     var locationDenied = false;
     await Navigator.of(context).push<void>(
@@ -58,7 +59,8 @@ extension _FeedComposer on _FeedScreenState {
               _ => LucideIcons.globe,
             };
             Future<void> publish() async {
-              if (!enabled ||
+              if (!visit.isCurrent() ||
+                  !enabled ||
                   !hasContent ||
                   !topicsValid ||
                   confirming ||
@@ -103,29 +105,33 @@ extension _FeedComposer on _FeedScreenState {
                     ],
                   ),
                 );
-                if (confirmed != true || !sheetContext.mounted) return;
+                if (confirmed != true ||
+                    !sheetContext.mounted ||
+                    !visit.isCurrent()) {
+                  return;
+                }
                 final future = _createPost();
                 refreshSheet(() => locationDenied = false);
                 final published = await future;
-                if (!sheetContext.mounted) return;
+                if (!sheetContext.mounted || !visit.isCurrent()) return;
                 if (published) {
                   Navigator.pop(sheetContext);
                 } else {
                   refreshSheet(() {});
                 }
               } on PublicPostLocationPermissionDenied {
-                refreshSheet(() => locationDenied = true);
+                if (visit.isCurrent()) refreshSheet(() => locationDenied = true);
               } finally {
                 confirming = false;
               }
             }
 
             Future<void> pickMedia() async {
-              if (!enabled) return;
+              if (!enabled || !visit.isCurrent()) return;
               final future = _pickAndUpload('feed', multiple: true);
               refreshSheet(() {});
               await future;
-              refreshSheet(() {});
+              if (visit.isCurrent()) refreshSheet(() {});
             }
 
             Widget option(
@@ -144,7 +150,11 @@ extension _FeedComposer on _FeedScreenState {
                 ),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
-                  onTap: enabled ? callback : null,
+                  onTap: enabled
+                      ? () {
+                          if (visit.isCurrent()) callback();
+                        }
+                      : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,

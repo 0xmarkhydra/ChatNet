@@ -89,6 +89,8 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<bool> _createPost() async {
+    if (!mounted) return false;
+    final (:api, :isCurrent) = _captureFeedVisit();
     final text = postController.text.trim();
     final content = [
       if (checkInLocation.trim().isNotEmpty) '📍 ${checkInLocation.trim()}',
@@ -122,9 +124,9 @@ extension _FeedActions on _FeedScreenState {
       final location = visibility == 'public'
           ? await capturePublicPostLocation()
           : null;
-      if (!mounted) return false;
+      if (!isCurrent()) return false;
       final post = object(
-        await widget.api.request('POST', '/api/posts', {
+        await api.request('POST', '/api/posts', {
           'content': content,
           'attachments': payloadAttachments,
           'visibility': visibility,
@@ -133,7 +135,7 @@ extension _FeedActions on _FeedScreenState {
           'publishLocation': ?location,
         }),
       );
-      if (!mounted) return false;
+      if (!isCurrent()) return false;
       _rebuild(() {
         posts = [post, ...posts];
         if (activeCommunity != null &&
@@ -150,9 +152,10 @@ extension _FeedActions on _FeedScreenState {
       });
       return true;
     } on PublicPostLocationPermissionDenied {
-      rethrow;
+      if (isCurrent()) rethrow;
+      return false;
     } catch (value) {
-      _show(value.toString());
+      if (isCurrent()) _show(value.toString());
       return false;
     } finally {
       if (mounted) _rebuild(() => posting = false);
