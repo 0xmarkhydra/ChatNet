@@ -187,4 +187,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('overlapping recent and picker reads share one request', (
+    tester,
+  ) async {
+    final api = _ShareApi(deferRecent: true);
+    await open(tester, api, []);
+    await start(tester, picker);
+    final reads = api.reads;
+    api.recent.complete([_ShareApi.room]);
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(api.reads, 1);
+    expect(room, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed shared read releases the flight for an explicit retry', (
+    tester,
+  ) async {
+    final api = _ShareApi(deferRecent: true);
+    await open(tester, api, []);
+    await start(tester, picker);
+    final reads = api.reads;
+    api.recent.completeError(StateError('fixture'));
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(room, findsNothing);
+    await start(tester, picker);
+    await tester.pumpAndSettle();
+    expect(api.reads, 2);
+    expect(room, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

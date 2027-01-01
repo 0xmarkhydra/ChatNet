@@ -48,6 +48,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   late final Api _api;
   late final int _epoch;
   late final String? _scope;
+  Future<List<Json>>? _conversationRead;
   bool get _current =>
       mounted &&
       identical(widget.api, _api) &&
@@ -88,12 +89,24 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     if (widget.post['visibility'] != 'private') _loadRecent();
   }
 
+  // Share only in-flight reads; a later explicit open must fetch fresh data.
+  Future<List<Json>> _readConversations() {
+    final pending = _conversationRead;
+    if (pending != null) return pending;
+    late final Future<List<Json>> flight;
+    flight = Future<dynamic>.sync(
+      () => _api.request('GET', '/api/conversations?limit=100'),
+    ).then<List<Json>>(objects).whenComplete(() {
+      if (identical(_conversationRead, flight)) _conversationRead = null;
+    });
+    _conversationRead = flight;
+    return flight;
+  }
+
   Future<void> _loadRecent() async {
     if (!_current) return;
     try {
-      final items = objects(
-        await _api.request('GET', '/api/conversations?limit=100'),
-      );
+      final items = await _readConversations();
       if (_current) setState(() => recent = items.take(4).toList());
     } catch (_) {
       /* The strip stays empty; "Find a conversation" still works. */
@@ -212,9 +225,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
       error = '';
     });
     try {
-      final items = objects(
-        await _api.request('GET', '/api/conversations?limit=100'),
-      );
+      final items = await _readConversations();
       if (!_current) return;
       setState(() {
         conversations = items;
