@@ -140,6 +140,53 @@ describe('SSE reconnect backfill signal', () => {
     } finally { await app.close(); vi.useRealTimers() }
   })
 
+  it('keeps the last applied queued frame after a successful resync', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    let finish!: () => void
+    vi.mocked(app.opts.reconcileConversationMemberships).mockReturnValueOnce(
+      new Promise<void>(resolve => { finish = resolve }),
+    )
+    try {
+      await act(async () => app.transport.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      await act(async () => {
+        app.transport.replay('id: 125-0\nevent: update\ndata: {"type":"conversation.typing"}\n\n')
+        app.transport.replay('id: 126-0\nevent: update\ndata: {"type":"conversation.typing"}\n\n')
+      })
+      await act(async () => finish())
+      expect(app.transport.closed).toBe(false)
+      await act(async () => { app.transport.onerror?.(); await vi.advanceTimersByTimeAsync(2000) })
+      expect(TestEventSource.instances[1].url).toContain('after=126-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
+
+  it('stops queued updates after a resync replay requires reconnect', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    let finish!: () => void
+    const updates = vi.fn()
+    window.addEventListener('chatnet:realtime-update', updates)
+    vi.mocked(app.opts.reconcileConversationMemberships).mockReturnValueOnce(
+      new Promise<void>(resolve => { finish = resolve }),
+    )
+    try {
+      await act(async () => app.transport.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      await act(async () => {
+        app.transport.replay('id: 125-0\nevent: update\ndata: invalid-json\n\n')
+        app.transport.replay('id: 126-0\nevent: update\ndata: {"type":"conversation.typing"}\n\n')
+      })
+      await act(async () => finish())
+      expect(app.transport.closed).toBe(true)
+      expect(updates).not.toHaveBeenCalled()
+      await act(async () => vi.advanceTimersByTimeAsync(2000))
+      expect(TestEventSource.instances[1].url).toContain('after=0-0')
+    } finally {
+      window.removeEventListener('chatnet:realtime-update', updates)
+      await app.close()
+      vi.useRealTimers()
+    }
+  })
+
   it('ignores resync frames from a closed connection before reconnect', async () => {
     vi.useFakeTimers()
     const app = await setup()

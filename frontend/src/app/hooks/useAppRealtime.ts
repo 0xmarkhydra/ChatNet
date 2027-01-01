@@ -526,7 +526,12 @@ export function useAppRealtime({
           if (!isCurrentResync()) return
           remember(event as MessageEvent)
           resyncing = false
-          for (const update of queued.splice(0)) applyUpdate(update)
+          for (const update of queued.splice(0)) {
+            // A malformed or failed frame can start a reconnect. Do not apply
+            // later frames from the abandoned source or advance its cursor.
+            if (reconnectTimer !== undefined) break
+            applyUpdate(update)
+          }
         }).catch(() => {
           if (!isCurrentResync()) return
           resyncing = false
