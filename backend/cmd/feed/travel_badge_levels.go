@@ -204,9 +204,34 @@ func daysAt(sites ...travelSite) func(travelBadgeCheckin) string {
 
 // badgeWords pads normalized words with spaces so " phở " cannot match "phởn".
 func badgeWords(text string) string {
-	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
-	}), " ") + " "
+	var out strings.Builder
+	boundary := true
+	for _, r := range text {
+		var word bool
+		if r < 128 {
+			if r >= 'A' && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			word = r >= 'a' && r <= 'z' || r >= '0' && r <= '9'
+		} else {
+			r = unicode.ToLower(r)
+			word = unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+		}
+		if !word {
+			boundary = true
+			continue
+		}
+		if boundary {
+			out.WriteByte(' ')
+			boundary = false
+		}
+		out.WriteRune(r)
+	}
+	if out.Len() == 0 {
+		return "  "
+	}
+	out.WriteByte(' ')
+	return out.String()
 }
 
 func daysMentioning(terms ...string) func(travelBadgeCheckin) string {

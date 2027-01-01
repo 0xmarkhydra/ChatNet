@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 func TestTravelBadgeRuleTable(t *testing.T) {
@@ -444,6 +445,68 @@ func BenchmarkTravelBadgeRegionMatching(b *testing.B) {
 						}
 						if count != want {
 							b.Fatalf("got %d, want %d", count, want)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func legacyBadgeWordsForTest(text string) string {
+	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
+	}), " ") + " "
+}
+
+func TestTravelBadgeWordsParity(t *testing.T) {
+	check := func(text string) {
+		t.Helper()
+		if got, want := badgeWords(text), legacyBadgeWordsForTest(text); got != want {
+			t.Fatalf("%q: got %q, want %q", text, got, want)
+		}
+	}
+	parts := []string{"", "PHỞ", "phố", "#cà phê!", "CAFE", "BÁNH MÌ", "Cắm trại", "a\u0301", "\u0301", "旅行", "コーヒー", "커피", "١٢", "²", "İ", "K", "ẞ", "𐐀", "🎉", "\u200d", " ", "\n", "\r\t", "-", "\x00", "\xff", "\xc0\xaf", "\xef\xbf\xbd"}
+	for _, a := range parts {
+		for _, separator := range []string{"", " ", "--", "🎉", "\n"} {
+			for _, b := range parts {
+				check(a + separator + b)
+			}
+		}
+	}
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		// Cover all scalar values that might form words or change with case conversion.
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || unicode.ToLower(r) != r {
+			check("A-" + string(r) + "-Z")
+		}
+	}
+	check(strings.Repeat("! ", 1000))
+	check(strings.Repeat("phở CAfé 旅 123 🎉 ", 100))
+}
+
+func BenchmarkTravelBadgeWords(b *testing.B) {
+	for _, item := range []struct{ name, text string }{
+		{"empty", ""},
+		{"short_lower", "pho"},
+		{"short_mixed", "Ăn PHỞ! Cà phê"},
+		{"long_ascii", strings.Repeat("Travel coffee, PHO; camping 123! ", 50)},
+		{"long_unicode", strings.Repeat("Phở CÀ PHÊ, 旅行! 커피; Bánh mì 🎉 ", 50)},
+		{"few_words", "pho" + strings.Repeat("! ", 900)},
+		{"no_words", strings.Repeat("! 🎉 ", 400)},
+	} {
+		b.Run(item.name, func(b *testing.B) {
+			want := legacyBadgeWordsForTest(item.text)
+			for _, variant := range []struct {
+				name string
+				run  func(string) string
+			}{
+				{"original_a", legacyBadgeWordsForTest}, {"candidate_b", badgeWords}, {"candidate_c", badgeWords}, {"original_d", legacyBadgeWordsForTest},
+			} {
+				b.Run(variant.name, func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						if got := variant.run(item.text); got != want {
+							b.Fatalf("got %q, want %q", got, want)
 						}
 					}
 				})
