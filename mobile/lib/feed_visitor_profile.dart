@@ -14,7 +14,7 @@ import 'widgets.dart';
 import 'localization.dart';
 import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
-import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'features/feed/feed.dart';
 import 'core/theme/sovo_hues.dart';
 
 const _heroAvatar = 68.0;

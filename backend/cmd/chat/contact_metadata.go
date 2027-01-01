@@ -5,9 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
-	"unicode/utf8"
 
+	"chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/jackc/pgx/v5"
@@ -81,9 +80,8 @@ func (s *server) updateContactMetadata(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid contact metadata")
 		return
 	}
-	nick := strings.TrimSpace(*request.Nickname)
-	note := strings.TrimSpace(*request.Note)
-	if utf8.RuneCountInString(nick) > 60 || utf8.RuneCountInString(note) > 1500 {
+	nick, note, valid := contacts.NormalizeMetadata(*request.Nickname, *request.Note)
+	if !valid {
 		httpx.Error(w, http.StatusBadRequest, "nickname or note too long")
 		return
 	}

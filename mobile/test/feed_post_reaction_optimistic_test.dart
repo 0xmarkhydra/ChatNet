@@ -16,6 +16,10 @@ class DelayedReactionApi extends DemoApi {
   final response = Completer<Json>();
   int toggles = 0;
   int reads = 0;
+  String scope = 'fixture-a';
+
+  @override
+  String? get chatStateStorageKey => scope;
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
@@ -30,45 +34,51 @@ class DelayedReactionApi extends DemoApi {
 }
 
 void main() {
+  Future<Finder> open(WidgetTester tester, DelayedReactionApi api) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final post = {
+      ...api.posts.first,
+      'id': 1,
+      'liked': false,
+      'myReaction': null,
+      'likes': 2,
+      'attachments': <Json>[],
+      'reactions': <Json>[],
+    };
+    api.posts
+      ..clear()
+      ..add(post);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: buildSocoTheme(),
+          builder: (_, child) => ShadTheme(
+            data: socoShadTheme,
+            child: ShadAppBuilder(child: child),
+          ),
+          home: Scaffold(
+            body: FeedScreen(api: api, query: ''),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final like = find.byKey(const ValueKey('feed-post-like-1'));
+    await tester.ensureVisible(like);
+    await tester.pumpAndSettle();
+    addTearDown(api.dispose);
+    return like;
+  }
+
   testWidgets(
     'post like renders optimistically and rolls back without replay on failure',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
       final api = DelayedReactionApi();
-      final post = {
-        ...api.posts.first,
-        'id': 1,
-        'liked': false,
-        'myReaction': null,
-        'likes': 2,
-        'attachments': <Json>[],
-        'reactions': <Json>[],
-      };
-      api.posts
-        ..clear()
-        ..add(post);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [apiProvider.overrideWithValue(api)],
-          child: MaterialApp(
-            theme: buildSocoTheme(),
-            builder: (_, child) => ShadTheme(
-              data: socoShadTheme,
-              child: ShadAppBuilder(child: child),
-            ),
-            home: Scaffold(
-              body: FeedScreen(api: api, query: ''),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final like = find.byKey(const ValueKey('feed-post-like-1'));
-      await tester.ensureVisible(like);
-      await tester.pumpAndSettle();
+      final like = await open(tester, api);
       AppIcon icon() => tester.widget<AppIcon>(
         find.descendant(of: like, matching: find.byType(AppIcon)),
       );
@@ -94,6 +104,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.toggles, 1);
       expect(api.reads, 1);
+    },
+  );
+
+  testWidgets(
+    'confirmed reaction uses the canonical response without an extra read',
+    (tester) async {
+      final api = DelayedReactionApi();
+      final like = await open(tester, api);
+      await tester.tap(like);
+      await tester.pump();
+      api.response.complete({
+        'id': 1,
+        'liked': true,
+        'likes': 7,
+        'myReaction': '👍',
+        'reactions': <Json>[],
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: like, matching: find.text('7')),
+        findsOneWidget,
+      );
+      expect(api.toggles, 1);
+      expect(api.reads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a completed previous visit cannot apply its result to a different scope',
+    (tester) async {
+      final api = DelayedReactionApi();
+      final like = await open(tester, api);
+      await tester.tap(like);
+      await tester.pump();
+      api.scope = 'fixture-b';
+      api.response.complete({
+        'id': 1,
+        'liked': true,
+        'likes': 7,
+        'myReaction': '👍',
+        'reactions': <Json>[],
+      });
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: like, matching: find.text('7')), findsNothing);
+      expect(api.toggles, 1);
+      expect(api.reads, 0);
+      expect(tester.takeException(), isNull);
     },
   );
 }

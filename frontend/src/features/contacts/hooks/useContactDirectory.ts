@@ -19,7 +19,7 @@ const personName = (friend: FriendSearchResult) => friend.displayName || friend.
 export function useContactDirectory({ friends, contactMetadata, embeddedInCalls, friendQuery, directoryFilter, callConversations, localSearch = false }: Options) {
   const query = (embeddedInCalls || localSearch) ? friendQuery.trim().toLocaleLowerCase('vi-VN') : ''
   const visibleFriends = useMemo(() => {
-    const items = [...friends].filter(friend => {
+    const items = friends.filter(friend => {
       const inFilter = directoryFilter === 'online' ? friend.online :
         directoryFilter === 'favorites' ? Boolean(contactMetadata[friend.id]?.favorite) : true
       const matchesQuery = !query || [personName(friend), friend.username, contactMetadata[friend.id]?.nickname || '']
@@ -34,6 +34,7 @@ export function useContactDirectory({ friends, contactMetadata, embeddedInCalls,
   // The merged call directory keeps direct chats not yet represented by a friend,
   // and group conversations, without showing duplicate friend entries.
   const callSections = useMemo(() => {
+    if (callConversations.length === 0) return { groups: [], otherContacts: [] }
     const friendUsernames = new Set(friends.map(friend => friend.username.toLocaleLowerCase('vi-VN')))
     const friendIds = new Set(friends.map(friend => friend.id))
     const matches = (conversation: Conversation) => !query || [conversation.name, conversation.otherUsername || '']

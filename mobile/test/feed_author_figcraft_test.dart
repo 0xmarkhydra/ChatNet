@@ -1,3 +1,5 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -9,7 +11,6 @@ import 'package:soco/features/feed/presentation/widgets/feed_post_media.dart';
 import 'package:soco/feed_post_detail.dart';
 import 'package:soco/feed_visitor_profile.dart';
 import 'package:soco/localization.dart';
-import 'package:soco/theme.dart';
 import 'package:soco/widgets.dart';
 
 class _DisplayTranslationFixture extends DemoApi {
@@ -63,13 +64,10 @@ void main() {
       await render(dark: true, colored: false);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,
-        SocoDarkColors.ink,
+        SovoDark.text,
       );
       final showOriginal = find.text('See original');
-      expect(
-        tester.widget<Text>(showOriginal).style!.color,
-        SocoDarkColors.muted,
-      );
+      expect(tester.widget<Text>(showOriginal).style!.color, SovoDark.text2);
       await tester.tap(showOriginal);
       await tester.pumpAndSettle();
       expect(body('Original fixture'), findsOneWidget);
@@ -82,9 +80,9 @@ void main() {
       await render(dark: false, colored: false);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,
-        socoText,
+        SovoHues.navy,
       );
-      expect(tester.widget<Text>(showOriginal).style!.color, socoMuted);
+      expect(tester.widget<Text>(showOriginal).style!.color, SovoHues.inkMuted);
       await render(dark: true, colored: true);
       expect(
         tester.widget<Text>(body('Translated fixture')).style!.color,

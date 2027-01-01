@@ -3,6 +3,8 @@ import { useScopedState } from "../../../shared/hooks/useScopedState";
 import type { ApiRequest } from "../../../shared/types/api";
 import type { Post } from "../types";
 import { useLatest } from "../../../shared/hooks/useLatest";
+import { patchPostList } from "../utils/postCacheMutation";
+import { appendUniquePosts, nextLegacyPostBefore } from "../utils/feedRequestState";
 
 const SEARCH_PAGE_SIZE = 5;
 
@@ -106,13 +108,14 @@ export function usePostSearch({
         const posts = (await response.json()) as Post[];
         if (abort.signal.aborted || currentKey.current !== key) return;
         loadedKey.current = visit;
+        const before = nextLegacyPostBefore(posts);
         const result = {
           key,
-          posts,
-          before: posts[posts.length - 1]?.id ?? null,
+          posts: appendUniquePosts([], posts),
+          before,
           loading: false,
           loadingMore: false,
-          hasMore: posts.length === SEARCH_PAGE_SIZE,
+          hasMore: posts.length === SEARCH_PAGE_SIZE && before !== null,
           error: "",
         };
         setState(result);
@@ -167,11 +170,11 @@ export function usePostSearch({
       if (!response.ok) throw new Error("Không thể tải thêm kết quả.");
       const posts = (await response.json()) as Post[];
       if (abort.signal.aborted || currentKey.current !== key) return;
+      const nextBefore = nextLegacyPostBefore(posts, before);
       const append = (previous: SearchState): SearchState => {
-        const existing = new Set(previous.posts.map(post => post.id));
-        return { ...previous, posts: [...previous.posts, ...posts.filter(post => !existing.has(post.id))],
-          before: posts[posts.length - 1]?.id ?? null,
-          hasMore: posts.length === SEARCH_PAGE_SIZE, loadingMore: false, error: "" };
+        return { ...previous, posts: appendUniquePosts(previous.posts, posts),
+          before: nextBefore,
+          hasMore: posts.length === SEARCH_PAGE_SIZE && nextBefore !== null, loadingMore: false, error: "" };
       };
       setState(previous => previous.key === key ? append(previous) : previous);
       setCache(previous => previous[key] ? rememberSearch(previous, key, append(previous[key])) : previous);
@@ -212,8 +215,21 @@ export function usePostSearch({
   }
 
   function patchPost(id: number, update: (post: Post) => Post) {
-    setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.map(post => post.id === id ? update(post) : post) }])));
-    setState(previous => previous.key === key ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+    setCache(previous => {
+      let next = previous;
+      for (const [k, value] of Object.entries(previous)) {
+        const posts = patchPostList(value.posts, id, update);
+        if (posts === value.posts) continue;
+        if (next === previous) next = { ...previous };
+        next[k] = { ...value, posts };
+      }
+      return next;
+    });
+    setState(previous => {
+      if (previous.key !== key) return previous;
+      const posts = patchPostList(previous.posts, id, update);
+      return posts === previous.posts ? previous : { ...previous, posts };
+    });
   }
   function removePost(id: number) {
     setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.filter(post => post.id !== id) }])));

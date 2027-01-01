@@ -621,8 +621,8 @@ class ConversationPreview {
     unreadCount: json['unreadCount'] is num
         ? (json['unreadCount'] as num).toInt()
         : 0,
-    pinned: json['pinnedAt']?.toString().isNotEmpty == true,
-    lastMessageAt: json['lastMessageAt']?.toString() ?? '',
+    pinned: _isPinned(json),
+    lastMessageAt: _lastMessageAt(json),
   );
 }
 
@@ -663,10 +663,13 @@ bool _matches(ConversationPreview item, String needle, ChatListFilter filter) {
   };
 }
 
+bool _isPinned(JsonMap row) => row['pinnedAt']?.toString().isNotEmpty == true;
+String _lastMessageAt(JsonMap row) => row['lastMessageAt']?.toString() ?? '';
+
 /// Pins always lead. For equal pin state, most recently active rooms lead.
 int compareConversationRows(JsonMap left, JsonMap right) {
-  final a = ConversationPreview.fromJson(left);
-  final b = ConversationPreview.fromJson(right);
-  if (a.pinned != b.pinned) return b.pinned ? 1 : -1;
-  return b.lastMessageAt.compareTo(a.lastMessageAt);
+  final leftPinned = _isPinned(left);
+  final rightPinned = _isPinned(right);
+  if (leftPinned != rightPinned) return rightPinned ? 1 : -1;
+  return _lastMessageAt(right).compareTo(_lastMessageAt(left));
 }

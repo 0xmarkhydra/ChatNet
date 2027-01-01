@@ -56,7 +56,11 @@ The scanner collects literal status values and net/http constants in production 
 
 [Call interpretation](../../backend/cmd/call/interpretation.go) can emit an error frame after upgrade. [Feed receipts](../../backend/cmd/feed/idempotency.go) can refer to expired or deleted resources. Check each operation in [OpenAPI](openapi.json).
 
-## 5. Proposed contract
+## 5. New entity routes
+
+New entity routes add `code` and `requestId` beside the existing `error` string. Codes are `INVALID_REQUEST`, `INVALID_CURSOR`, `CURSOR_EXPIRED`, `NOT_FOUND` and `SERVICE_UNAVAILABLE`. The batch POST reads data and performs no write. Legacy routes retain their error format.
+
+## 6. Proposed contract
 
 Introduce stable machine-readable codes through a compatible rollout. Do not branch on localized messages or infer that all handlers already emit the same envelope.
 

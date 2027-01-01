@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/state/app_providers.dart';
@@ -8,9 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
+import 'package:soco/core/api/entity_store.dart';
+import 'package:soco/features/contacts/data/live_contacts_repository.dart';
+import 'package:soco/features/contacts/state/entity_store_providers.dart';
+import 'package:soco/widgets.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
 Future<void> openContacts(WidgetTester tester, DemoApi api) async {
@@ -71,7 +75,124 @@ class _IsolatedInvitesApi extends DemoApi {
   }
 }
 
+class _NormalizedPresenceFixtureApi extends Api {
+  _NormalizedPresenceFixtureApi(this.now);
+  final DateTime Function() now;
+  final paths = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    paths.add(path);
+    if (path.startsWith('/api/v1/entities/contacts?')) {
+      return {
+        'schema': 'chatnet.entities.v1',
+        'object': {
+          'user': {
+            '4': {
+              'id': 4,
+              'version': 1,
+              'username': 'fixture',
+              'displayName': 'Fixture',
+            },
+          },
+          'contact': {
+            '4': {'id': 4, 'version': 1, 'nickname': '', 'favorite': false},
+          },
+        },
+        'has': {
+          'contact:all': [4],
+        },
+        'state': {
+          'presence:4': {
+            'online': true,
+            'expiresAt': now()
+                .add(const Duration(seconds: 4))
+                .toIso8601String(),
+          },
+        },
+        'meta': {
+          'revisions': {'contact:all': 1},
+          'hasMore': false,
+        },
+      };
+    }
+    return <Json>[];
+  }
+}
+
 void main() {
+  for (final disposeEarly in [false, true]) {
+    testWidgets(
+      disposeEarly
+          ? 'unmount cancels the outstanding normalized presence deadline'
+          : 'normalized presence deadline updates the visible directory locally',
+      (tester) async {
+        final clock = tester.binding.clock;
+        final api = _NormalizedPresenceFixtureApi(clock.now);
+        final store = EntityStore();
+        final live = LiveContactsRepository(api, store, now: clock.now);
+        addTearDown(api.dispose);
+        addTearDown(store.dispose);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              apiProvider.overrideWithValue(api),
+              liveContactsRepositoryProvider.overrideWithValue(live),
+              sessionEventsProvider.overrideWithValue(
+                const Stream<Json>.empty(),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: ContactsScreen(
+                  api: api,
+                  query: '',
+                  onOpenConversation: (_) {},
+                  onAddFriend: () {},
+                  onCreateGroup: () {},
+                  onScanQr: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final row = find.byKey(const ValueKey('friend-row-4'));
+        for (var step = 0; step < 10 && row.evaluate().isEmpty; step++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(row, findsOneWidget);
+        final avatar = find.descendant(
+          of: row,
+          matching: find.byType(UserAvatar),
+        );
+        expect(tester.widget<UserAvatar>(avatar).online, isTrue);
+        final calls = api.paths.length;
+        final remaining = live.timeUntilPresenceExpiry!;
+        if (disposeEarly) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          // The test framework verifies that disposal leaves no pending timer.
+          expect(api.paths.length, calls);
+          return;
+        }
+        await tester.pump(remaining - const Duration(milliseconds: 1));
+        expect(tester.widget<UserAvatar>(avatar).online, isTrue);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(tester.widget<UserAvatar>(avatar).online, isFalse);
+        expect(api.paths.length, calls);
+        expect(store.getRevision('contact:all'), 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+  }
+
   testWidgets('friends controls slide while both tabs stay usable', (
     tester,
   ) async {
@@ -198,8 +319,8 @@ void main() {
         find.byKey(const ValueKey('contacts-invitation-panel')),
       );
       final decoration = panel.decoration! as BoxDecoration;
-      expect(decoration.color, SocoDarkColors.surface);
-      expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+      expect(decoration.color, SovoDark.surface);
+      expect((decoration.border! as Border).top.color, SovoDark.line);
       final selected = find.descendant(
         of: find.byKey(const ValueKey('invitation-incoming')),
         matching: find.byType(AnimatedContainer),
@@ -208,7 +329,7 @@ void main() {
         (tester.widget<AnimatedContainer>(selected).decoration!
                 as BoxDecoration)
             .color,
-        SocoDarkColors.surface,
+        SovoDark.surface,
       );
       await tester.tap(find.byKey(const ValueKey('invitation-sent')));
       await tester.pumpAndSettle();
@@ -225,10 +346,7 @@ void main() {
       final shell = tester.widget<Container>(
         find.byKey(const ValueKey('contacts-own-qr-section')),
       );
-      expect(
-        (shell.decoration! as BoxDecoration).color,
-        SocoDarkColors.surface,
-      );
+      expect((shell.decoration! as BoxDecoration).color, SovoDark.surface);
       final mat = tester.widget<Container>(
         find.byKey(const ValueKey('contacts-own-qr-mat')),
       );
@@ -391,17 +509,17 @@ void main() {
     final groups = find.byKey(const ValueKey('contacts-group-directory-panel'));
     final surface =
         tester.widget<Container>(groups).decoration! as BoxDecoration;
-    expect(surface.color, SocoDarkColors.surface);
-    expect((surface.border! as Border).top.color, SocoDarkColors.line);
+    expect(surface.color, SovoDark.surface);
+    expect((surface.border! as Border).top.color, SovoDark.line);
     final row = tester.widget<ListTile>(
       find.byKey(const ValueKey('contacts-group-directory-row-1')),
     );
-    expect((row.subtitle! as Text).style!.color, SocoDarkColors.muted);
+    expect((row.subtitle! as Text).style!.color, SovoDark.text2);
     final audio = find.byKey(const ValueKey('contact-group-call-1-audio'));
     final button = tester.widget<IconButton>(audio);
     expect(
       button.style!.foregroundColor!.resolve(<WidgetState>{}),
-      SocoDarkColors.accentText,
+      SovoDark.accent,
     );
     expect(button.onPressed, isNotNull);
     expect(tester.takeException(), isNull);

@@ -218,7 +218,20 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 			body["inviteeIds"] = list
 		}
 		var got socialEvent
-		decode(call("owner", "POST", base, body, 201), &got)
+		if v.StartHours < 0 {
+			// New events must start in the future. Seed historical fixture state
+			// after asserting the API refuses a past creation.
+			call("owner", "POST", base, body, 400)
+			var historicalID int64
+			if err := db.QueryRow(ctx, `INSERT INTO social_events(creator_id,title,description,location,starts_at,ends_at,city,visibility)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, ids["owner"], v.Title, body["description"], body["location"], when, when.Add(time.Hour), marker, v.Visibility).Scan(&historicalID); err != nil {
+				t.Fatal(err)
+			}
+			exec("INSERT INTO social_event_rsvps(event_id,user_id,status) VALUES($1,$2,'going')", historicalID, ids["owner"])
+			decode(call("owner", "GET", fmt.Sprintf("%s/%d", base, historicalID), nil, 200), &got)
+		} else {
+			decode(call("owner", "POST", base, body, 201), &got)
+		}
 		if got.ID <= 0 || got.Title != v.Title || got.Visibility != v.Visibility || !got.StartsAt.Equal(when) || got.EndsAt == nil || !got.EndsAt.Equal(when.Add(time.Hour)) || got.GoingCount != 1 || got.MyRSVP != "going" {
 			t.Fatal("event projection", got)
 		}
@@ -240,10 +253,10 @@ func TestStandardEventScenarioIntegration(t *testing.T) {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[p[0]], ids[p[1]])
 	}
 	call("friend", "POST", base, map[string]any{"title": "not a group admin", "startsAt": start.Add(48 * time.Hour), "conversationId": group}, 403)
-	call("owner", "POST", base, map[string]any{"title": "invalid date", "startsAt": start, "endsAt": start.Add(-time.Hour)}, 400)
-	call("owner", "POST", base, map[string]any{"title": "private no audience", "startsAt": start, "visibility": "private"}, 400)
-	call("owner", "POST", base, map[string]any{"title": "blocked invite", "startsAt": start, "visibility": "private", "inviteeIds": []int64{ids["blocked"]}}, 400)
-	call("owner", "POST", base, map[string]any{"title": "reverse block invite", "startsAt": start, "visibility": "private", "inviteeIds": []int64{ids["reverse"]}}, 400)
+	call("owner", "POST", base, map[string]any{"title": "invalid date", "startsAt": start.Add(24 * time.Hour), "endsAt": start.Add(23 * time.Hour)}, 400)
+	call("owner", "POST", base, map[string]any{"title": "private no audience", "startsAt": start.Add(24 * time.Hour), "visibility": "private"}, 400)
+	call("owner", "POST", base, map[string]any{"title": "blocked invite", "startsAt": start.Add(24 * time.Hour), "visibility": "private", "inviteeIds": []int64{ids["blocked"]}}, 400)
+	call("owner", "POST", base, map[string]any{"title": "reverse block invite", "startsAt": start.Add(24 * time.Hour), "visibility": "private", "inviteeIds": []int64{ids["reverse"]}}, 400)
 	call("friend", "PATCH", path("public"), map[string]string{"title": "denied"}, 404)
 	call("friend", "DELETE", path("public"), nil, 404)
 	call("owner", "PATCH", path("mixed"), map[string]any{"inviteeIds": []int64{}}, 400)

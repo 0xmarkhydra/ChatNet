@@ -1,10 +1,10 @@
 ---
 document_id: SEC-THREAT-001
 title: Threat Model
-version: 1.1.0
+version: 1.1.2
 status: Draft
 owner: Security Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: OWASP ASVS 5.0.0
 ---
@@ -19,13 +19,13 @@ The Web EventSource URL includes a token. Redaction must cover the gateway, prox
 
 Service owners, security reviewers and client developers. Source reference: [frontend/src/app/hooks/useAppRealtime.ts:164](../../frontend/src/app/hooks/useAppRealtime.ts#L164).
 
-### Proposed synchronization controls
+### Synchronization controls
 
 | Risk | Control | Evidence |
 |---|---|---|
 | Account A response arrives after B signs in | Cancel requests, check session generation and clear the previous cache | AC-SYNC-001, including background tabs |
 | Revoked content returns from an old response | Remove the projection and references. Require explicit reauthorization before restoring access. | AC-SYNC-002, including offline restart |
-| SSE URL discloses a bearer token | Redact query values at every layer. Evaluate short-lived, single-use tickets before changing the transport. | Sanitized logs across client and gateway |
+| SSE URL discloses a bearer token or stream cursor | Redact query values at every layer. The Web client still sends the bearer token and replay cursor in the EventSource URL. Contact projections are scoped to the authenticated viewer. Ticket-based transport remains a separate decision. | Sanitized logs across client and gateway |
 
 ## 1.1.Scope and method
 

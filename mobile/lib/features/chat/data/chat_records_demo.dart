@@ -1,25 +1,39 @@
 import '../../../api.dart';
-import '../../../demo.dart';
 
 /// Demo answers for the routes in `chat_records.dart`.
 class ChatRecordsDemo {
-  ChatRecordsDemo(this.api);
+  ChatRecordsDemo({
+    required Map<int, List<Json>> Function() messages,
+    required List<Json> rooms,
+    required Map<int, List<Json>> Function() groupMembers,
+    required Json Function() currentUser,
+    required int Function() nextId,
+  }) : _messages = messages,
+       _rooms = rooms,
+       _groupMembers = groupMembers,
+       _currentUser = currentUser,
+       _nextId = nextId;
 
-  final DemoApi api;
+  // Keep the demo's lazy fixture initialization and live session/counter.
+  final Map<int, List<Json>> Function() _messages;
+  final List<Json> _rooms;
+  final Map<int, List<Json>> Function() _groupMembers;
+  final Json Function() _currentUser;
+  final int Function() _nextId;
   final _translation = <int, Json>{};
 
   /// Saved messages live beside the demo rooms under an id no room has.
   static const _savedRoom = 0;
 
-  List<Json> get _saved => api.messages.putIfAbsent(_savedRoom, () {
-    final note = api.user['demoNote'];
+  List<Json> get _saved => _messages().putIfAbsent(_savedRoom, () {
+    final note = _currentUser()['demoNote'];
     return [if (note is String) _savedRow(note, 'note')];
   });
 
   Json _savedRow(String text, String kind, {Object? source}) => {
-    'id': ++api.serial,
+    'id': _nextId(),
     'conversationId': _savedRoom,
-    'senderId': api.user['id'],
+    'senderId': _currentUser()['id'],
     'text': text,
     'savedKind': kind,
     'savedSourceId': ?source,
@@ -49,7 +63,7 @@ class ChatRecordsDemo {
         ],
       );
     }
-    final room = api.rooms.where((item) => item['id'] == id).firstOrNull;
+    final room = _rooms.where((item) => item['id'] == id).firstOrNull;
     if (room == null) return null;
     switch (parts.skip(3).toList()) {
       case ['archive']:
@@ -58,7 +72,7 @@ class ChatRecordsDemo {
       case ['report']:
         return (value: {'ok': true});
       case ['members', final member, 'nickname']:
-        for (final row in api.groupMembers[id] ?? const <Json>[]) {
+        for (final row in _groupMembers()[id] ?? const <Json>[]) {
           if ('${row['id']}' == member) row['nickname'] = data['nickname'];
         }
         return (value: null);
@@ -81,7 +95,7 @@ class ChatRecordsDemo {
       case []:
         return (value: {'id': _savedRoom, 'type': 'saved'});
       case ['source', final id]:
-        final source = api.messages.values
+        final source = _messages().values
             .expand((rows) => rows)
             .where((row) => '${row['id']}' == id)
             .firstOrNull;
@@ -98,7 +112,7 @@ class ChatRecordsDemo {
         final source = _saved
             .where((row) => '${row['id']}' == id)
             .firstOrNull?['savedSourceId'];
-        for (final entry in api.messages.entries) {
+        for (final entry in _messages().entries) {
           if (entry.key != _savedRoom &&
               entry.value.any((row) => row['id'] == source)) {
             return (value: {'conversationId': entry.key, 'messageId': source});

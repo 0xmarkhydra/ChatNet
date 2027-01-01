@@ -321,8 +321,15 @@ class _TravelHubScreenState extends State<TravelHubScreen> {
                   color: SovoTileColors.slate,
                   title: tr(context, 'profile.travelPassport'),
                   subtitle: tr(context, 'travel.overview'),
-                  onTap: () =>
-                      push(TravelPassportSummaryScreen(api: widget.api)),
+                  onTap: () {
+                    final api = widget.api;
+                    push(
+                      TravelPassportSummaryScreen(
+                        api: api,
+                        travelHubBuilder: (_) => TravelHubScreen(api: api),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

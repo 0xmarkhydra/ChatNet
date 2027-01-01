@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -20,31 +21,31 @@ import (
 
 func TestNormalizeExpenseMinorUnits(t *testing.T) {
 	val := func(v int64) *int64 { return &v }
-	input := travelExpenseInput{Name: "fixture", Currency: "jpy", PaidBy: 1, Day: "2026-12-25", AmountMinor: 100, SplitMethod: "equal", Participants: []expenseShareInput{{UserID: 3}, {UserID: 1}, {UserID: 2}}}
-	shares, ok := normalizeExpense(&input)
+	input := traveldomain.ExpenseInput{Name: "fixture", Currency: "jpy", PaidBy: 1, Day: "2026-12-25", AmountMinor: 100, SplitMethod: "equal", Participants: []traveldomain.ExpenseShareInput{{UserID: 3}, {UserID: 1}, {UserID: 2}}}
+	shares, ok := traveldomain.NormalizeExpense(&input)
 	if !ok || input.Currency != "JPY" || shares[0].UserID != 1 || shares[0].AmountMinor != 34 || shares[1].AmountMinor != 33 || shares[2].AmountMinor != 33 {
 		t.Fatalf("equal %+v %v", shares, ok)
 	}
 	input.SplitMethod = "parts"
-	input.Participants = []expenseShareInput{{UserID: 2, Parts: val(2)}, {UserID: 1, Parts: val(1)}}
-	shares, ok = normalizeExpense(&input)
+	input.Participants = []traveldomain.ExpenseShareInput{{UserID: 2, Parts: val(2)}, {UserID: 1, Parts: val(1)}}
+	shares, ok = traveldomain.NormalizeExpense(&input)
 	if !ok || shares[0].AmountMinor != 34 || shares[1].AmountMinor != 66 {
 		t.Fatalf("parts %+v %v", shares, ok)
 	}
-	input.AmountMinor = maxExpenseMinor
-	input.Participants = []expenseShareInput{{UserID: 1, Parts: val(maxExpenseMinor - 1)}, {UserID: 2, Parts: val(1)}}
-	shares, ok = normalizeExpense(&input)
-	if !ok || shares[0].AmountMinor+shares[1].AmountMinor != maxExpenseMinor {
+	input.AmountMinor = traveldomain.MaxExpenseMinor
+	input.Participants = []traveldomain.ExpenseShareInput{{UserID: 1, Parts: val(traveldomain.MaxExpenseMinor - 1)}, {UserID: 2, Parts: val(1)}}
+	shares, ok = traveldomain.NormalizeExpense(&input)
+	if !ok || shares[0].AmountMinor+shares[1].AmountMinor != traveldomain.MaxExpenseMinor {
 		t.Fatalf("overflow-safe %+v %v", shares, ok)
 	}
 	input.AmountMinor = 100
 	input.SplitMethod = "amount"
-	input.Participants = []expenseShareInput{{UserID: 1, AmountMinor: val(40)}, {UserID: 2, AmountMinor: val(59)}}
-	if _, ok = normalizeExpense(&input); ok {
+	input.Participants = []traveldomain.ExpenseShareInput{{UserID: 1, AmountMinor: val(40)}, {UserID: 2, AmountMinor: val(59)}}
+	if _, ok = traveldomain.NormalizeExpense(&input); ok {
 		t.Fatal("unequal sum accepted")
 	}
 	input.Participants[1].AmountMinor = val(60)
-	shares, ok = normalizeExpense(&input)
+	shares, ok = traveldomain.NormalizeExpense(&input)
 	if !ok || shares[0].AmountMinor != 40 || shares[1].AmountMinor != 60 {
 		t.Fatalf("exact amounts %+v %v", shares, ok)
 	}

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 )
 
 // The hook observes actual Redis wire commands and injects per-command replies
@@ -69,7 +71,7 @@ func TestFriendPresenceBatchedOfflineIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	base := time.Now().UnixNano()
-	items := make([]friendConnection, 7)
+	items := make([]contactsdomain.FriendConnection, 7)
 	keys := make([]string, len(items))
 	var cleanup []string
 	for i := range items {
@@ -182,7 +184,7 @@ func TestFriendPresenceBatchedOfflineIntegration(t *testing.T) {
 	})
 	t.Run("cap and repeated IDs", func(t *testing.T) {
 		reset()
-		many := make([]friendConnection, friendPresenceBatchSize+1)
+		many := make([]contactsdomain.FriendConnection, friendPresenceBatchSize+1)
 		idx := make([]int, len(many))
 		for i := range many {
 			many[i].ID = items[i%2].ID

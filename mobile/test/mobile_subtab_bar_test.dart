@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -7,6 +8,23 @@ import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/explore_screen.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
+
+/// The place and travel-community entries sit above the compact overview's
+/// suggestions, so bring a lazily built row into view before checking it.
+Future<void> showInCompactOverview(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 120,
+}) => tester.scrollUntilVisible(
+  target,
+  delta,
+  scrollable: find
+      .descendant(
+        of: find.byKey(const ValueKey('explore-compact-all')),
+        matching: find.byType(Scrollable),
+      )
+      .first,
+);
 
 Future<void> tap(WidgetTester tester, String value) async {
   final target = key(value);
@@ -98,30 +116,21 @@ void main() {
       final input = key('explore-compact-search');
       expect(
         tester.widget<TextField>(input).decoration!.fillColor,
-        SocoDarkColors.surface,
+        SovoDark.surface,
       );
       final people = key('explore-compact-people-card');
-      await tester.scrollUntilVisible(
-        people,
-        200,
-        scrollable: find
-            .descendant(
-              of: key('explore-compact-all'),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await showInCompactOverview(tester, people);
       final card =
           tester.widget<Container>(people).decoration! as BoxDecoration;
-      expect(card.color, SocoDarkColors.surface);
-      expect((card.border! as Border).top.color, SocoDarkColors.line);
+      expect(card.color, SovoDark.surface);
+      expect((card.border! as Border).top.color, SovoDark.line);
       expect(
         tester.widget<Text>(find.text('fixtureperson0')).style!.color,
-        SocoDarkColors.ink,
+        SovoDark.text,
       );
       expect(
         tester.widget<Text>(find.text('Fixture Person 0')).style!.color,
-        SocoDarkColors.muted,
+        SovoDark.text2,
       );
       await tester.enterText(input, 'query-not-matching-anyone');
       await tester.pumpAndSettle();
@@ -309,8 +318,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(header).height, 0);
     expect(tester.getSize(filters).height, 38);
-    await tester.tap(key('chat-folder-groups'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'chat-folder-groups');
+    final strip = tester.widget<MobileSubtabBar>(
+      find.descendant(of: filters, matching: find.byType(MobileSubtabBar)),
+    );
+    expect(
+      strip.tabKeys[strip.selectedIndex],
+      const ValueKey('chat-folder-groups'),
+    );
     expect(tester.getSize(filters).height, 38);
     expect(tester.takeException(), isNull);
   });
@@ -421,14 +436,9 @@ void main() {
       expect(back, findsNothing);
       expect(market.hitTestable(), findsOneWidget);
       expect(strip.hitTestable(), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Fixture Person 0'),
-        200,
-        scrollable: find
-            .descendant(of: overview, matching: find.byType(Scrollable))
-            .first,
-      );
+      await showInCompactOverview(tester, find.text('Fixture Person 0'));
       expect(find.text('Fixture Person 0'), findsOneWidget);
+      await showInCompactOverview(tester, market.hitTestable(), delta: -120);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);
       expect(find.text('Fixture Person 0'), findsNothing);

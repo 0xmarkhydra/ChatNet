@@ -12,9 +12,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"chatnet/cmd/feed/internal/marketplace"
 )
 
-func quoteFuzzSeed83(lines ...marketQuoteLine) []byte {
+func quoteFuzzSeed83(lines ...marketplace.QuoteLine) []byte {
 	units := []string{"VND", "USD", "JPY", "", "X", "¥", "TEST", "OTHER"}
 	b := make([]byte, 0, len(lines)*17)
 	for _, l := range lines {
@@ -32,31 +34,31 @@ func quoteFuzzSeed83(lines ...marketQuoteLine) []byte {
 
 func FuzzMarketQuoteExact(f *testing.F) {
 	f.Add([]byte{})
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 1, Quantity: 1}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 2, Quantity: 2}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 1, Quantity: 1}, marketQuoteLine{Price: 1, Unit: "VND", Stock: 1, Quantity: 1}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: 1, Unit: "USD", Stock: 99, Quantity: 99}, marketQuoteLine{Price: 1, Unit: "VND", Stock: 1, Quantity: 1}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: 1, Unit: "VND", Stock: 100, Quantity: 100}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: math.MinInt64, Unit: "VND", Stock: 99, Quantity: 1}))
-	f.Add(quoteFuzzSeed83(marketQuoteLine{Price: 9007199254740993, Unit: "VND", Stock: 99, Quantity: 99}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 1, Quantity: 1}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 2, Quantity: 2}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: math.MaxInt64, Unit: "VND", Stock: 1, Quantity: 1}, marketplace.QuoteLine{Price: 1, Unit: "VND", Stock: 1, Quantity: 1}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: 1, Unit: "USD", Stock: 99, Quantity: 99}, marketplace.QuoteLine{Price: 1, Unit: "VND", Stock: 1, Quantity: 1}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: 1, Unit: "VND", Stock: 100, Quantity: 100}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: math.MinInt64, Unit: "VND", Stock: 99, Quantity: 1}))
+	f.Add(quoteFuzzSeed83(marketplace.QuoteLine{Price: 9007199254740993, Unit: "VND", Stock: 99, Quantity: 99}))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		const width = 17
 		n := min(len(raw)/width, 64)
 		units := []string{"VND", "USD", "JPY", "", "X", "¥", "TEST", "OTHER"}
-		lines := make([]marketQuoteLine, 0, n)
-		normalized := make([]marketQuoteLine, 0, n)
+		lines := make([]marketplace.QuoteLine, 0, n)
+		normalized := make([]marketplace.QuoteLine, 0, n)
 		for i := 0; i < n; i++ {
 			b := raw[i*width : (i+1)*width]
 			price := binary.LittleEndian.Uint64(b)
 			stock := binary.LittleEndian.Uint32(b[8:])
 			qty := binary.LittleEndian.Uint32(b[12:])
-			l := marketQuoteLine{ID: int64(i + 1), Price: int64(price), Stock: int(int32(stock)), Quantity: int(int32(qty)), Unit: units[int(b[16])%len(units)]}
+			l := marketplace.QuoteLine{ID: int64(i + 1), Price: int64(price), Stock: int(int32(stock)), Quantity: int(int32(qty)), Unit: units[int(b[16])%len(units)]}
 			lines = append(lines, l)
 			// A second lane deliberately covers successful multi-line quotes.
 			q := int(qty%99) + 1
-			normalized = append(normalized, marketQuoteLine{ID: l.ID, Price: int64(price%1000000000000) + 1, Stock: q + int(stock%1000), Quantity: q, Unit: "VND"})
+			normalized = append(normalized, marketplace.QuoteLine{ID: l.ID, Price: int64(price%1000000000000) + 1, Stock: q + int(stock%1000), Quantity: q, Unit: "VND"})
 		}
-		for _, caseLines := range [][]marketQuoteLine{lines, normalized} {
+		for _, caseLines := range [][]marketplace.QuoteLine{lines, normalized} {
 			before := slices.Clone(caseLines)
 			wantTotal := big.NewInt(0)
 			wantUnit, wantErr := "", ""
@@ -77,7 +79,7 @@ func FuzzMarketQuoteExact(f *testing.F) {
 					}
 				}
 			}
-			got, unit, err := marketQuote(caseLines)
+			got, unit, err := marketplace.Quote(caseLines)
 			if wantErr != "" {
 				if err == nil || err.Error() != wantErr || got != 0 || unit != "" {
 					t.Fatalf("invalid quote accepted or wrong error")
@@ -96,27 +98,27 @@ func FuzzMarketQuoteExact(f *testing.F) {
 // of smaller randomized inputs and cover the final line at the amount limit.
 func TestMarketQuoteLargeBasketBoundaries(t *testing.T) {
 	const lineCount = 200
-	lines := make([]marketQuoteLine, lineCount)
+	lines := make([]marketplace.QuoteLine, lineCount)
 	for i := range lines {
-		lines[i] = marketQuoteLine{ID: int64(i + 1), Price: 1, Unit: "VND", Stock: 99, Quantity: 99}
+		lines[i] = marketplace.QuoteLine{ID: int64(i + 1), Price: 1, Unit: "VND", Stock: 99, Quantity: 99}
 	}
 	last := &lines[lineCount-1]
 	last.Price = math.MaxInt64 - int64((lineCount-1)*99)
 	last.Stock, last.Quantity = 1, 1
 	for _, tc := range []struct {
 		name    string
-		change  func([]marketQuoteLine)
+		change  func([]marketplace.QuoteLine)
 		want    int64
 		wantErr string
 	}{
-		{"exact_total", func([]marketQuoteLine) {}, math.MaxInt64, ""},
-		{"one_below_total", func(v []marketQuoteLine) { v[lineCount-1].Price-- }, math.MaxInt64 - 1, ""},
-		{"reversed_exact_total", func(v []marketQuoteLine) { slices.Reverse(v) }, math.MaxInt64, ""},
-		{"one_above_total", func(v []marketQuoteLine) { v[lineCount-1].Price++ }, 0, "overflow"},
-		{"last_line_quantity_limit", func(v []marketQuoteLine) { v[lineCount-1].Quantity, v[lineCount-1].Stock = 100, 100 }, 0, "unavailable items"},
-		{"last_line_stock_shortage", func(v []marketQuoteLine) { v[lineCount-1].Stock = 0 }, 0, "unavailable items"},
-		{"last_line_different_currency", func(v []marketQuoteLine) { v[lineCount-1].Unit = "USD" }, 0, "unavailable items"},
-		{"large_exact_quantity", func(v []marketQuoteLine) {
+		{"exact_total", func([]marketplace.QuoteLine) {}, math.MaxInt64, ""},
+		{"one_below_total", func(v []marketplace.QuoteLine) { v[lineCount-1].Price-- }, math.MaxInt64 - 1, ""},
+		{"reversed_exact_total", func(v []marketplace.QuoteLine) { slices.Reverse(v) }, math.MaxInt64, ""},
+		{"one_above_total", func(v []marketplace.QuoteLine) { v[lineCount-1].Price++ }, 0, "overflow"},
+		{"last_line_quantity_limit", func(v []marketplace.QuoteLine) { v[lineCount-1].Quantity, v[lineCount-1].Stock = 100, 100 }, 0, "unavailable items"},
+		{"last_line_stock_shortage", func(v []marketplace.QuoteLine) { v[lineCount-1].Stock = 0 }, 0, "unavailable items"},
+		{"last_line_different_currency", func(v []marketplace.QuoteLine) { v[lineCount-1].Unit = "USD" }, 0, "unavailable items"},
+		{"large_exact_quantity", func(v []marketplace.QuoteLine) {
 			v[lineCount-1].Price, v[lineCount-1].Quantity, v[lineCount-1].Stock = 9007199254740993, 99, 99
 		}, 891712726219378008, ""},
 	} {
@@ -124,7 +126,7 @@ func TestMarketQuoteLargeBasketBoundaries(t *testing.T) {
 			input := slices.Clone(lines)
 			tc.change(input)
 			before := slices.Clone(input)
-			total, unit, err := marketQuote(input)
+			total, unit, err := marketplace.Quote(input)
 			if tc.wantErr != "" {
 				if err == nil || err.Error() != tc.wantErr || total != 0 || unit != "" {
 					t.Fatalf("quote error mismatch: total=%d unit=%q err=%v", total, unit, err)

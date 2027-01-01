@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
@@ -72,13 +73,10 @@ void main() {
       final overflow = tester.widget<PopupMenuButton<String>>(
         find.byKey(const ValueKey('post-comment-menu-71')),
       );
-      expect(count.style?.color, SocoDarkColors.muted);
-      expect(
-        overflow.style?.foregroundColor?.resolve({}),
-        SocoDarkColors.muted,
-      );
+      expect(count.style?.color, SovoDark.text2);
+      expect(overflow.style?.foregroundColor?.resolve({}), SovoDark.text2);
       final foreground = count.style!.color!.computeLuminance();
-      final background = SocoDarkColors.surface.computeLuminance();
+      final background = SovoDark.surface.computeLuminance();
       expect(
         (foreground + .05) / (background + .05),
         greaterThanOrEqualTo(4.5),
@@ -119,6 +117,91 @@ void main() {
       findsNothing,
     );
   });
+  testWidgets(
+    'direct reply counts stay consistent in list and focused thread',
+    (tester) async {
+      await openDetail(
+        tester,
+        comments: const [
+          {'id': 71, 'author': 'root-user', 'content': 'Root'},
+          {'id': 72, 'parentId': 71, 'author': 'one', 'content': 'First'},
+          {'id': 73, 'parentId': 71, 'author': 'two', 'content': 'Second'},
+          {'id': 74, 'parentId': 72, 'author': 'three', 'content': 'Nested'},
+        ],
+      );
+      Finder replyAction(int id) =>
+          find.byKey(ValueKey('post-comment-reply-$id'));
+      Finder count(int id, String value) =>
+          find.descendant(of: replyAction(id), matching: find.text(value));
+      expect(count(71, '2'), findsOneWidget);
+      expect(count(72, '1'), findsOneWidget);
+      await tester.ensureVisible(replyAction(71));
+      await tester.tap(replyAction(71));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('comment-detail-page')), findsOneWidget);
+      expect(count(71, '2'), findsOneWidget);
+      expect(count(72, '1'), findsOneWidget);
+      expect(
+        find.descendant(of: replyAction(73), matching: find.byType(Text)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'collapsed reply preview restores the same order after expansion',
+    (tester) async {
+      await openDetail(
+        tester,
+        size: const Size(390, 1200),
+        comments: const [
+          {'id': 71, 'author': 'root', 'content': 'Root'},
+          {'id': 72, 'parentId': 71, 'author': 'first', 'content': 'First'},
+          {'id': 73, 'parentId': 71, 'author': 'second', 'content': 'Second'},
+          {'id': 74, 'parentId': 72, 'author': 'third', 'content': 'Third'},
+        ],
+      );
+      Finder row(int id) => find.byKey(ValueKey('post-comment-$id'));
+      final toggle = find.byKey(const ValueKey('post-comment-replies-71'));
+      final preview = find.byKey(
+        const ValueKey('post-comment-reply-preview-71'),
+      );
+      expect(row(71), findsOneWidget);
+      expect(row(72), findsOneWidget);
+      expect(row(73), findsNothing);
+      expect(row(74), findsNothing);
+      expect(preview, findsOneWidget);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      for (final id in [71, 72, 73, 74]) {
+        expect(row(id), findsOneWidget);
+      }
+      expect(
+        tester.getTopLeft(row(72)).dy,
+        lessThan(tester.getTopLeft(row(73)).dy),
+      );
+      expect(
+        tester.getTopLeft(row(73)).dy,
+        lessThan(tester.getTopLeft(row(74)).dy),
+      );
+      expect(preview, findsNothing);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(row(72), findsOneWidget);
+      expect(row(73), findsNothing);
+      expect(row(74), findsNothing);
+      expect(preview, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('FigCraft thread keeps the reply indented and composer usable', (
     tester,
   ) async {

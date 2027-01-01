@@ -19,6 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGoTestSummary } from '../go-test-summary.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BACKEND = path.join(ROOT, 'backend');
@@ -31,6 +32,7 @@ export const KNOWN_SKIPS = new Map([
   ['TestP008LocalIntegration', 'needs the local S3 simulator'],
   ['TestSampleDataIntegration', 'requires a database name starting with test_'],
   ['TestTravelRealDataScaleIntegration', 'timing budget does not hold under -race'],
+  ['TestDeclineReplyIntegration', 'needs a running chat service'],
 ]);
 
 export function parseArgs(argv) {
@@ -48,47 +50,58 @@ export function parseArgs(argv) {
   return { opts };
 }
 
-// Reduce `go test -json` output to counts and the list of skipped tests.
-export function summarizeGoJson(text) {
-  const tests = new Map();
-  const failedPackages = new Set();
-  const output = new Map();
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('{')) continue;
-    let ev;
-    try { ev = JSON.parse(line); } catch { continue; }
-    if (!ev.Test) {
-      if (ev.Action === 'fail') failedPackages.add(ev.Package);
-      continue;
-    }
-    if (ev.Test.includes('/')) continue; // count top-level tests only
-    const key = `${ev.Package} ${ev.Test}`;
-    if (ev.Action === 'output') {
-      output.set(key, (output.get(key) ?? '') + ev.Output);
-    } else if (['pass', 'fail', 'skip'].includes(ev.Action)) {
-      tests.set(key, { pkg: ev.Package, test: ev.Test, result: ev.Action });
-    }
+// Explicit service flags are for disposable loopback fixtures, not shared or
+// development databases. GitHub Actions' checked-in service uses chatnet;
+// local callers must identify a dedicated test_* base database.
+export function validateExternalFixtures(opts, hostedCI = false) {
+  if (!opts.postgresUrl && !opts.redisAddr) return null;
+  let pg;
+  try { pg = new URL(opts.postgresUrl); } catch { return 'Invalid PostgreSQL fixture URL'; }
+  const name = pg.pathname.slice(1);
+  if (!['postgres:', 'postgresql:'].includes(pg.protocol) || pg.hostname !== '127.0.0.1' ||
+      pg.hash || [...pg.searchParams.keys()].some(key => key !== 'sslmode') ||
+      pg.searchParams.getAll('sslmode').length > 1 ||
+      !(/^test_[a-zA-Z0-9_]+$/.test(name) || (hostedCI && name === 'chatnet'))) {
+    return 'PostgreSQL must name a dedicated loopback test fixture, not a shared database';
   }
-  const all = [...tests.values()];
-  const skipped = all.filter((t) => t.result === 'skip').map((t) => {
-    const reason = (output.get(`${t.pkg} ${t.test}`) ?? '')
-      .split('\n').map((s) => s.trim()).find((s) => /_test\.go:\d+:/.test(s)) ?? '';
-    return { test: t.test, known: KNOWN_SKIPS.has(t.test), reason: reason.replace(/^.*?_test\.go:\d+:\s*/, '') };
-  });
+  const redis = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(opts.redisAddr ?? '');
+  if (!redis || Number(redis[1]) > 65535) return 'Redis fixture must use an explicit loopback host and port';
+  return null;
+}
+
+// Reduce the shared Go JSON summary to the integration acceptance contract.
+// Preserve top-level counts and the existing known-skip policy.
+export function summarizeGoJson(text) {
+  const accumulator = createGoTestSummary();
+  for (const line of text.split('\n')) accumulator.consume(line);
+  const summary = accumulator.result();
   return {
-    pass: all.filter((t) => t.result === 'pass').length,
-    fail: all.filter((t) => t.result === 'fail').length,
-    skip: skipped.length,
-    failedTests: all.filter((t) => t.result === 'fail').map((t) => `${t.pkg} ${t.test}`),
-    failedPackages: [...failedPackages],
-    skipped,
+    ...summary.topLevelTests,
+    complete: summary.complete,
+    incomplete: {
+      tests: summary.incompleteTests, packages: summary.incompletePackages,
+      invalidLines: summary.invalidLines, unmatchedTerminals: summary.unmatchedTerminals,
+    },
+    allCases: summary.tests,
+    allTestsPassed: summary.allTestsPassed,
+    failedTests: summary.failedTests
+      .filter(key => !key.split('::')[1].includes('/'))
+      .map(key => key.replace('::', ' ')),
+    failedPackages: summary.failedPackages,
+    buildFailures: summary.buildFailures,
+    skippedSubtests: summary.skippedSubtests,
+    skipped: summary.skippedTopLevel.map(({ test, reason }) => ({
+      test, known: KNOWN_SKIPS.has(test), reason
+    })),
   };
 }
 
 export function verdict(summary, testExit) {
-  if (testExit !== 0 || summary.fail > 0 || summary.failedPackages.length > 0) return 'FAIL';
-  if (summary.pass === 0) return 'BLOCKED';
+  if (testExit !== 0 || summary.fail > 0 || summary.allCases?.fail > 0 ||
+      summary.failedPackages.length > 0 || summary.buildFailures?.length > 0) return 'FAIL';
+  if (!summary.complete || summary.pass === 0) return 'BLOCKED';
   if (summary.skipped.some((s) => !s.known)) return 'BLOCKED';
+  if ((summary.allCases?.skip ?? summary.skip) > summary.skip) return 'BLOCKED';
   return 'PASS';
 }
 
@@ -108,6 +121,31 @@ function pgBin(name) {
     if (existsSync(path.join(dir, name))) return path.join(dir, name);
   }
   return name;
+}
+
+// Version/format probes do not connect to a database or start services.
+// Fail before creating anything when a required executable is unavailable.
+export function missingFixtureTools(opts, probe = spawnSync) {
+  const required = [
+    ['go', 'go', ['version']],
+    ['gofmt', 'gofmt', ['-l']],
+    ['psql', 'psql', ['--version']],
+  ];
+  if (!opts.postgresUrl) {
+    required.push(
+      ['initdb', pgBin('initdb'), ['--version']],
+      ['pg_ctl', pgBin('pg_ctl'), ['--version']],
+      ['redis-server', 'redis-server', ['--version']],
+    );
+  }
+  return required.filter(([, command, args]) => {
+    try {
+      const result = probe(command, args, { stdio: 'ignore', timeout: 5000, windowsHide: true });
+      return result.error || result.status !== 0;
+    } catch {
+      return true;
+    }
+  }).map(([name]) => name);
 }
 
 async function startDisposable(cleanups) {
@@ -143,10 +181,16 @@ function withDatabase(url, name) {
   return u.toString();
 }
 
-function createDatabases(adminUrl, names) {
-  for (const name of names) {
-    spawnSync('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `DROP DATABASE IF EXISTS ${name}`], { stdio: 'ignore' });
-    execFileSync('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `CREATE DATABASE ${name}`], { stdio: ['ignore', 'ignore', 'inherit'] });
+// Never delete pre-existing databases. Existing fixture names block the run;
+// restart the dedicated disposable cluster before retrying.
+export function createFixtureDatabases(adminUrl, execute = execFileSync) {
+  for (const name of ['chatnet_it', 'chatnet_auth_upgrade']) {
+    try {
+      execute('psql', [adminUrl, '-v', 'ON_ERROR_STOP=1', '-qc', `CREATE DATABASE ${name}`],
+        { stdio: ['ignore', 'ignore', 'inherit'] });
+    } catch {
+      throw new Error('Cannot create fresh fixture databases; use a fresh disposable cluster. Existing databases were not removed.');
+    }
   }
 }
 
@@ -158,11 +202,23 @@ async function main() {
     return;
   }
   const { opts } = parsed;
+  const fixtureError = validateExternalFixtures(opts, process.env.GITHUB_ACTIONS === 'true');
+  if (fixtureError) {
+    process.stdout.write(`${JSON.stringify({ status: 'BLOCKED', reason: fixtureError })}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const missing = missingFixtureTools(opts);
+  if (missing.length) {
+    process.stdout.write(`${JSON.stringify({ status: 'BLOCKED', reason: 'Required test tools unavailable', missing })}\n`);
+    process.exitCode = 2;
+    return;
+  }
   const cleanups = [];
   let report;
   try {
     const svc = opts.postgresUrl ? { postgresUrl: opts.postgresUrl, redisAddr: opts.redisAddr } : await startDisposable(cleanups);
-    createDatabases(svc.postgresUrl, ['chatnet_it', 'chatnet_auth_upgrade']);
+    createFixtureDatabases(svc.postgresUrl);
     const env = {
       ...process.env,
       CHATNET_TEST_DATABASE_URL: withDatabase(svc.postgresUrl, 'chatnet_it'),

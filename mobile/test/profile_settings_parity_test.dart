@@ -1,7 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/api.dart';
 import 'profile_timeline_parity_test.dart' show openProfile;
+
+class _SettingsSyncApi extends DemoApi {
+  final reads = <String, int>{};
+  bool failNextPreferencesRead = false;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET') {
+      reads.update(path, (count) => count + 1, ifAbsent: () => 1);
+      if (path == '/api/preferences' && failNextPreferencesRead) {
+        failNextPreferencesRead = false;
+        throw const ApiError('offline');
+      }
+    }
+    return super.request(method, path, body);
+  }
+}
 
 Future<void> tapVisible(WidgetTester tester, Finder target) async {
   await Scrollable.ensureVisible(tester.element(target), alignment: .5);
@@ -46,56 +64,60 @@ void main() {
     expect(find.text('Mọi người'), findsOneWidget);
   });
 
-  testWidgets('a later privacy change keeps what Security just saved', (
-    tester,
-  ) async {
-    final api = DemoApi();
-    api.privacy['showOnlineStatus'] = true;
-    api.preferences['autoTranslate'] = true;
-    bool on(String row) => tester
-        .widget<Switch>(
-          find.descendant(of: key(row), matching: find.byType(Switch)),
-        )
-        .value;
-    await openProfile(tester, api);
-    await tapVisible(tester, key('profile-settings-open'));
-    expect(on('profile-settings-online'), isTrue);
-    await tapVisible(tester, key('profile-settings-security'));
-    await tapVisible(tester, key('security-online'));
-    await tapVisible(tester, key('security-autotranslate'));
-    expect(api.privacy['showOnlineStatus'], isFalse);
-    expect(api.preferences['autoTranslate'], isFalse);
+  for (final failRefresh in [false, true]) {
+    testWidgets(
+      'Profile preserves settings after Security (refresh failure=$failRefresh)',
+      (tester) async {
+        final api = _SettingsSyncApi();
+        api.privacy['showOnlineStatus'] = true;
+        api.preferences['autoTranslate'] = true;
+        bool on(String row) => tester
+            .widget<Switch>(
+              find.descendant(of: key(row), matching: find.byType(Switch)),
+            )
+            .value;
+        int reads(String path) => api.reads[path] ?? 0;
 
-    Navigator.of(tester.element(key('security-sessions-screen'))).pop();
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(on('profile-settings-online'), isFalse);
-    expect(on('profile-settings-auto-translate'), isFalse);
+        await openProfile(tester, api);
+        await tapVisible(tester, key('profile-settings-open'));
+        expect(on('profile-settings-online'), isTrue);
+        await tapVisible(tester, key('profile-settings-security'));
+        await tapVisible(tester, key('security-online'));
+        await tapVisible(tester, key('security-autotranslate'));
+        expect(api.privacy['showOnlineStatus'], isFalse);
+        expect(api.preferences['autoTranslate'], isFalse);
 
-    await tapVisible(tester, key('profile-settings-privacy'));
-    await tapVisible(tester, key('privacy-whoCanMessage'));
-    await tester.tap(key('who-can-message-everyone'));
-    await tester.pumpAndSettle();
-    expect(api.privacy['whoCanMessage'], 'everyone');
-    expect(api.privacy['showOnlineStatus'], isFalse);
-  });
+        final profileReads = reads('/api/profile');
+        final privacyReads = reads('/api/privacy');
+        final preferencesReads = reads('/api/preferences');
+        api.preferences['targetLanguage'] = 'ja';
+        api.failNextPreferencesRead = failRefresh;
+        Navigator.of(tester.element(key('security-sessions-screen'))).pop();
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(on('profile-settings-online'), isFalse);
+        expect(reads('/api/profile'), profileReads);
+        expect(reads('/api/privacy'), privacyReads + 1);
+        expect(reads('/api/preferences'), preferencesReads + 1);
 
-  testWidgets('settings say that stories are visible to everyone', (
-    tester,
-  ) async {
-    await openProfile(tester, DemoApi());
-    await tapVisible(tester, key('profile-settings-open'));
-    final row = key('profile-settings-story-audience');
-    expect(
-      find.descendant(of: row, matching: find.text('Mọi người')),
-      findsOneWidget,
+        if (failRefresh) {
+          await tapVisible(tester, key('profile-settings-auto-translate'));
+          expect(reads('/api/preferences'), preferencesReads + 2);
+          expect(api.preferences['targetLanguage'], 'ja');
+        } else {
+          expect(on('profile-settings-auto-translate'), isFalse);
+        }
+
+        await tapVisible(tester, key('profile-settings-privacy'));
+        await tapVisible(tester, key('privacy-whoCanMessage'));
+        await tester.tap(key('who-can-message-everyone'));
+        await tester.pumpAndSettle();
+        expect(api.privacy['whoCanMessage'], 'everyone');
+        expect(api.privacy['showOnlineStatus'], isFalse);
+      },
     );
-    expect(
-      find.descendant(of: row, matching: find.text('Bạn bè')),
-      findsNothing,
-    );
-  });
+  }
 
   testWidgets('saved posts can be opened from profile settings', (
     tester,

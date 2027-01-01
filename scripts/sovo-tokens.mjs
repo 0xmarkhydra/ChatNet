@@ -133,7 +133,7 @@ function main() {
   if (process.argv.includes('--check')) {
     const stale = outputs.filter(([path, text]) => {
       try {
-        return readFileSync(path, 'utf8') !== text;
+        return readFileSync(path, 'utf8').replaceAll('\r\n', '\n') !== text;
       } catch {
         return true;
       }

@@ -1,11 +1,11 @@
 ---
 document_id: QA-TRACE-001
 title: Requirements Traceability Matrix
-version: 1.1.3
+version: 1.1.7
 status: Draft
 owner: Quality Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 29148:2018; ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -25,13 +25,13 @@ Follow each SRS ID to its design, source reference and acceptance checkpoint. A 
 
 | Requirement | Design | Source or inspection target | Case and checkpoint | Method | Result |
 |---|---|---|---|---|---|
-| <a name="trace-nfr-sync-001"></a>[NFR-SYNC-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-001) | [Design reference](../05-clients/FRONTEND_ARCHITECTURE.md) | [frontend/src/app/hooks/useAppSession.ts:52](../../frontend/src/app/hooks/useAppSession.ts#L52) | [TC-SYNC-001 · AC-SYNC-001](ACCEPTANCE_CASES.md#ac-sync-001) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-sync-002"></a>[NFR-SYNC-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-002) | [Design reference](../06-security/THREAT_MODEL.md) | [backend/cmd/chat/realtime.go:143](../../backend/cmd/chat/realtime.go#L143) | [TC-SYNC-002 · AC-SYNC-002](ACCEPTANCE_CASES.md#ac-sync-002) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-sync-003"></a>[NFR-SYNC-003](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-003) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [frontend/src/features/contacts/api/contacts.ts:5](../../frontend/src/features/contacts/api/contacts.ts#L5) | [TC-SYNC-003 · AC-SYNC-003](ACCEPTANCE_CASES.md#ac-sync-003) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-sync-004"></a>[NFR-SYNC-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-004) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [backend/cmd/chat/realtime.go:161](../../backend/cmd/chat/realtime.go#L161) | [TC-SYNC-004 · AC-SYNC-004](ACCEPTANCE_CASES.md#ac-sync-004) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-sync-005"></a>[NFR-SYNC-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-005) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [backend/cmd/chat/message_send.go:383](../../backend/cmd/chat/message_send.go#L383) | [TC-SYNC-005 · AC-SYNC-005](ACCEPTANCE_CASES.md#ac-sync-005) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-scale-001"></a>[NFR-SCALE-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-scale-001) | [Design reference](../09-decisions/0009-cursor-pagination-standard.md) | [backend/cmd/chat/conversations.go:234](../../backend/cmd/chat/conversations.go#L234) | [TC-SCALE-001 · AC-SCALE-001](ACCEPTANCE_CASES.md#ac-scale-001) | Controlled integration test | NOT RUN |
-| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [backend/cmd/feed/travel_offline.go:265](../../backend/cmd/feed/travel_offline.go#L265) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | NOT RUN |
+| <a name="trace-nfr-sync-001"></a>[NFR-SYNC-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-001) | [Design reference](../05-clients/FRONTEND_ARCHITECTURE.md) | [frontend/src/shared/api/entityStore.ts](../../frontend/src/shared/api/entityStore.ts) | [TC-SYNC-001 · AC-SYNC-001](ACCEPTANCE_CASES.md#ac-sync-001) | Controlled integration test | PARTIAL: session store tests |
+| <a name="trace-nfr-sync-002"></a>[NFR-SYNC-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-002) | [Design reference](../06-security/THREAT_MODEL.md) | [backend/cmd/chat/realtime_stream.go](../../backend/cmd/chat/realtime_stream.go) | [TC-SYNC-002 · AC-SYNC-002](ACCEPTANCE_CASES.md#ac-sync-002) | Controlled integration test | PARTIAL: server permission checks |
+| <a name="trace-nfr-sync-003"></a>[NFR-SYNC-003](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-003) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [mobile/lib/core/api/entity_store.dart](../../mobile/lib/core/api/entity_store.dart) | [TC-SYNC-003 · AC-SYNC-003](ACCEPTANCE_CASES.md#ac-sync-003) | Controlled integration test | PASS: focused Web and Flutter live Contacts tests |
+| <a name="trace-nfr-sync-004"></a>[NFR-SYNC-004](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-004) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [frontend/src/app/hooks/useAppRealtime.ts](../../frontend/src/app/hooks/useAppRealtime.ts) | [TC-SYNC-004 · AC-SYNC-004](ACCEPTANCE_CASES.md#ac-sync-004) | Controlled integration test | PASS: focused Web and Flutter Contacts recovery tests; other domains remain pending |
+| <a name="trace-nfr-sync-005"></a>[NFR-SYNC-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-sync-005) | [Design reference](../09-decisions/0008-realtime-resume-and-outbox.md) | [backend/cmd/chat/realtime_outbox.go](../../backend/cmd/chat/realtime_outbox.go) | [TC-SYNC-005 · AC-SYNC-005](ACCEPTANCE_CASES.md#ac-sync-005) | Controlled integration test | PARTIAL: PostgreSQL and Redis integration tests |
+| <a name="trace-nfr-scale-001"></a>[NFR-SCALE-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-scale-001) | [Design reference](../09-decisions/0009-cursor-pagination-standard.md) | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) | [TC-SCALE-001 · AC-SCALE-001](ACCEPTANCE_CASES.md#ac-scale-001) | Controlled integration test | PARTIAL: Contacts cursor integration tests |
+| <a name="trace-nfr-net-001"></a>[NFR-NET-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#nfr-net-001) | [Design reference](../03-interfaces/DATA_CONTRACT_STANDARD.md) | [Contacts pilot measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) | [TC-NET-001 · AC-NET-001](ACCEPTANCE_CASES.md#ac-net-001) | Network measurement | PARTIAL: [live fixture](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md); device RAM and production network remain NOT RUN |
 | <a name="trace-req-auth-001"></a>[REQ-AUTH-001](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-001) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `registerVerify` | [TC-AUTH-001 · AC-AUTH-001](ACCEPTANCE_CASES.md#ac-auth-001) | Test API | NOT RUN |
 | <a name="trace-req-auth-005"></a>[REQ-AUTH-005](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-005) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#2-registration-and-verification) | [main.go](../../backend/cmd/auth/main.go) — `consumeOTP` | [TC-AUTH-001 · AC-AUTH-005](ACCEPTANCE_CASES.md#ac-auth-005) | Test API | NOT RUN |
 | <a name="trace-req-auth-002"></a>[REQ-AUTH-002](../01-product/SOFTWARE_REQUIREMENTS_SPECIFICATION.md#req-auth-002) | [Design reference](../04-backend/AUTHENTICATION_AND_SESSIONS.md#3-login-and-session-lifecycle) | [main.go](../../backend/cmd/auth/main.go) — `login` | [TC-AUTH-001 · AC-AUTH-002](ACCEPTANCE_CASES.md#ac-auth-002) | Test API | NOT RUN |
@@ -124,24 +124,28 @@ Source baseline D `1b9f4a41` (documentation-only merges and subsequent documenta
 | Snapshot encoding | [TestEntityList](../../backend/internal/httpx/entities_test.go) | PASS (focused Go unit test, 1 test). |
 | Contacts adapter and generation | [API tests](../../frontend/src/features/contacts/api/contacts.test.ts), [request tests](../../frontend/src/features/contacts/hooks/useContactData.requests.test.tsx), [lifecycle tests](../../frontend/src/features/contacts/hooks/useContactSurfaceLifecycle.test.tsx), [EntityStore](../../frontend/src/shared/api/entityStore.test.ts), [profile friends](../../frontend/src/features/profile/hooks/useProfileFriends.test.tsx) | PASS (5 Vitest files, 13 tests total). This is not cross-platform runtime acceptance. |
 | Existing Dart entity and Contacts tests | [Entity store](../../mobile/test/entity_store_test.dart), [Contacts parity](../../mobile/test/contacts_screen_parity_test.dart) | PASS (Flutter 3.50.0/Dart 3.14.0, 2 files, 23 tests total on D; locked dependencies verified offline). |
-| Shared envelope fixture (AGENT-188) | Go/TS/Dart common fixtures and report awaited | NOT RUN for shared fixture suite; existing Dart tests above are not a common-fixture run. |
-| Network and resource metrics (AGENT-189) | Before/after initial, unchanged and delta loads; p95, bytes, requests, resync, RAM | NOT RUN; budget TBD-06 remains open. |
+| Shared envelope fixture (AGENT-188) | [Common fixture](../../testdata/entity-envelope.json) and Go/TS/Dart tests | PASS: focused shared fixture tests. |
+| Network and resource metrics (AGENT-189) | [Local Contacts measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) | PARTIAL: source C measured local full page, delta, client fixture and Redis stream memory. Physical-device and production network measurements remain open. |
 
-Keep NFR-SYNC-001–005, NFR-SCALE-001 and NFR-NET-001 acceptance results unchanged until the corresponding full cases run. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
+The [Contacts pilot measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) and focused transport tests provide partial evidence. Full NFR acceptance remains pending. The [rollout plan](../08-operations/RELEASE_MANAGEMENT.md#4-contacts-entity-route-pilot-agent-191) is a pre-release document, not rollout evidence.
 
 #### Supplemental D encoding measurement (2026-12-30)
 
-Measured actual `httpx.JSON` versus `httpx.EntityList` using the actual Chat `friendConnection` type, deterministic synthetic rows, identical ordered projections, 200 alternating paired samples per size, same Go process (`GOMAXPROCS=2`), `httptest.ResponseRecorder`; gzip measured separately. Test-only overlay outside the checkout; one focused test PASS, no runtime change. This is encoder-only wall time (without HTTP network, database, Redis, client parsing or gzip timing), not AGENT-189's end-to-end API p95.
+[Archived measurement evidence](../archive/quality/CONTACTS_D_ENCODER_MEASUREMENT_20261230.md). The synthetic encoder-only comparison found increased encoding time, allocation and gzip size for the full unversioned snapshot; it does not establish end-to-end performance. **PARTIAL**: AGENT-189 records separate local delta, client and Redis measurements in [Contacts measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md). Physical-device and production network measurements remain open. No rollout or acceptance approval changed.
 
-| Rows | Legacy / entity raw bytes | Legacy / entity gzip bytes | Legacy / entity p50 µs | Legacy / entity p95 µs | Legacy / entity p99 µs | Legacy / entity allocations/op |
-|---:|---:|---:|---:|---:|---:|---:|
-| 0 | 3 / 75 | 28 / 100 | 0.81 / 3.46 | 5.50 / 12.58 | 9.56 / 228.83 | 11 / 31 |
-| 100 | 18,484 / 19,339 | 1,170 / 1,707 | 51.89 / 103.98 | 380.22 / 573.10 | 624.20 / 873.28 | 11 / 133 |
-| 1,000 | 185,805 / 195,662 | 10,369 / 15,654 | 824.21 / 1,871.26 | 3,136.73 / 6,697.84 | 5,497.23 / 18,882.76 | 11 / 1,036 |
+### Live Contacts evidence (source C, 2026-12-30)
 
-Conclusion limited to this fixture: the full unversioned snapshot increases encoding time, allocations and compressed response size; at 100 and 1,000 rows gzip is about 46% and 51% larger. No overall speedup claim. Leave rollout gated; AGENT-189 still needs end-to-end initial/unchanged/delta, request count, resync and client/Redis measurements. No budget or acceptance state changed.
+[Measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) record the source C PostgreSQL/Redis fixture, response sizes, handler p95, stream memory and focused client tests. [Web tests](../../frontend/src/features/contacts/api/liveContacts.test.ts) and [Flutter tests](../../mobile/test/live_contacts_repository_test.dart) cover live changes and recovery. This is C's recorded evidence, not a run on the merged Solid candidate. Production and device measurements remain NOT RUN; rollout is gated.
 
 ## Change history
+
+- 1.1.7 (2026-12-31) — Clarified the source C local delta, client and Redis measurements and outstanding device/network evidence. No new rollout or integrated runtime acceptance.
+
+- 1.1.6 (2026-12-31) — Reconciled parallel C and Solid drafts, preserving the source C live Contacts evidence and Solid historical encoder archive. No merged-candidate runtime acceptance or rollout approval implied.
+
+- 1.1.5 (2026-12-31) — Relocated supplemental encoder measurement to historical evidence; trace status and acceptance unchanged.
+
+- 1.1.4 (2026-12-30) — Recorded focused SDK, SSE and Contacts measurement evidence. Full acceptance remains pending.
 
 - 1.1.3 (2026-12-30) — Recorded focused Dart SDK and Contacts parity results, without claiming shared fixture or full acceptance.
 - 1.1.2 (2026-12-30) — Added paired synthetic encoder measurements; AGENT-189 and cross-platform acceptance remain pending.

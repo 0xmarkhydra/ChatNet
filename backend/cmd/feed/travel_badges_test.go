@@ -12,21 +12,13 @@ import (
 	"testing"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func visits(codes ...string) []travelVisit {
-	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	out := make([]travelVisit, len(codes))
-	for i, c := range codes {
-		out[i] = travelVisit{Code: c, FirstVisitedAt: base.AddDate(0, 0, i)}
-	}
-	return out
-}
-
-func badgeByID(t *testing.T, list []travelBadge, id string) travelBadge {
+func badgeByID(t *testing.T, list []traveldomain.Badge, id string) traveldomain.Badge {
 	t.Helper()
 	for _, b := range list {
 		if b.ID == id {
@@ -34,61 +26,7 @@ func badgeByID(t *testing.T, list []travelBadge, id string) travelBadge {
 		}
 	}
 	t.Fatalf("missing badge %s", id)
-	return travelBadge{}
-}
-
-func TestTravelBadgeProgress(t *testing.T) {
-	empty := travelBadgeProgress(nil, nil, nil)
-	if len(empty) != 6 {
-		t.Fatalf("want 6 design badges, got %d", len(empty))
-	}
-	for _, b := range empty {
-		if b.Unlocked || b.Current != 0 {
-			t.Fatalf("empty passport unlocked %+v", b)
-		}
-	}
-	if lvl := travelLevelFor(empty); lvl.XP != 0 || lvl.Level != 0 || lvl.NextLevel != 500 {
-		t.Fatalf("empty level %+v", lvl)
-	}
-	provinces := visits("01", "79", "48", "31", "46", "56", "66", "75", "92", "96", "04")
-	countries := visits("VN", "JP", "TH", "KR", "SG", "CN", "FR")
-	got := travelBadgeProgress(provinces, countries, nil)
-	if b := badgeByID(t, got, badgeDeparture); !b.Unlocked || !b.UnlockedAt.Equal(countries[0].FirstVisitedAt) {
-		t.Fatalf("departure %+v", b)
-	}
-	if b := badgeByID(t, got, badgeCrossVietnam); !b.Unlocked || b.Current != 10 || !b.UnlockedAt.Equal(provinces[9].FirstVisitedAt) {
-		t.Fatalf("cross vietnam %+v", b)
-	}
-	// JP, KR and CN count for East Asia; the third one unlocks it.
-	if b := badgeByID(t, got, badgeEastAsia); !b.Unlocked || b.Current != 3 || !b.UnlockedAt.Equal(countries[5].FirstVisitedAt) {
-		t.Fatalf("east asia %+v", b)
-	}
-	if b := badgeByID(t, got, badgeTenCountries); b.Unlocked || b.Current != 7 || b.Target != 10 {
-		t.Fatalf("ten countries %+v", b)
-	}
-	if b := badgeByID(t, got, badgeLocalFood); b.Unlocked || b.RulePending || b.Target != 15 {
-		t.Fatalf("local food %+v", b)
-	}
-	var food []time.Time
-	for i := 0; i < 16; i++ {
-		food = append(food, time.Date(2026, 2, 1+i, 0, 0, 0, 0, time.UTC))
-	}
-	if b := foodBadge(food[:14]); b.Unlocked || b.Current != 14 {
-		t.Fatalf("14 food posts %+v", b)
-	}
-	if b := foodBadge(food); !b.Unlocked || b.Current != 15 || !b.UnlockedAt.Equal(food[14]) {
-		t.Fatalf("15 food posts %+v", b)
-	}
-	if b := badgeByID(t, got, badgeGlobalExplore); b.Unlocked || b.Target != 25 {
-		t.Fatalf("global %+v", b)
-	}
-	// 100 + 250 + 500 XP reaches Lv.1 Đồng and points at Lv.2 Bạc.
-	if lvl := travelLevelFor(got); lvl.XP != 850 || lvl.Level != 1 || lvl.LevelAt != 500 || lvl.NextLevel != 1200 {
-		t.Fatalf("level %+v", lvl)
-	}
-	if !validTravelBadgeID(badgeEastAsia) || validTravelBadgeID("first_checkin") || validTravelBadgeID("") {
-		t.Fatal("badge id validation")
-	}
+	return traveldomain.Badge{}
 }
 
 func TestTravelPinnedBadgeIntegration(t *testing.T) {
@@ -173,8 +111,8 @@ func TestTravelPinnedBadgeIntegration(t *testing.T) {
 			if err := json.Unmarshal(request("GET", "/api/feed/travel/passports/"+name, "", 200).Body.Bytes(), &out); err != nil {
 				t.Fatal(err)
 			}
-			want := travelBadge{ID: badgeLocalFood, Rarity: "rare", XP: 250, Current: count, Target: 15, Unlocked: unlockedAt != nil, UnlockedAt: unlockedAt}
-			b := badgeByID(t, out.BadgeProgress, badgeLocalFood)
+			want := traveldomain.Badge{ID: "local_food", Rarity: "rare", XP: 250, Current: count, Target: 15, Unlocked: unlockedAt != nil, UnlockedAt: unlockedAt}
+			b := badgeByID(t, out.BadgeProgress, "local_food")
 			if b.UnlockedAt != nil {
 				at := b.UnlockedAt.UTC()
 				b.UnlockedAt = &at
@@ -184,14 +122,14 @@ func TestTravelPinnedBadgeIntegration(t *testing.T) {
 			}
 			xp, pin := 0, ""
 			if unlockedAt != nil {
-				xp, pin = 250, badgeLocalFood
+				xp, pin = 250, "local_food"
 			}
 			if out.PinnedBadge != pin || out.Level == nil || out.Level.XP != xp {
 				t.Fatalf("pin/XP: pin %q level %+v, want %q/%d", out.PinnedBadge, out.Level, pin, xp)
 			}
 		}
 		var saved string
-		if err := db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&saved); err != nil || saved != badgeLocalFood {
+		if err := db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&saved); err != nil || saved != "local_food" {
 			t.Fatalf("stored pin changed: %q %v", saved, err)
 		}
 	}
@@ -226,88 +164,5 @@ func TestTravelPinnedBadgeIntegration(t *testing.T) {
 	var cleared *string
 	if err = db.QueryRow(ctx, `SELECT pinned_badge FROM travel_passport_settings WHERE user_id=$1`, id).Scan(&cleared); err != nil || cleared != nil {
 		t.Fatalf("pin not cleared: %v %v", cleared, err)
-	}
-}
-
-func TestTravelBadgeThresholds(t *testing.T) {
-	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	countryCodes := strings.Fields("VN TH SG JP KR MY ID KH LA PH AU NZ IN NP FR GB DE IT ES PT CA US MX BR AR CL")
-	provinceCodes := strings.Fields("01 79 48 31 46 56 66 75 92 96 04")
-	for _, tc := range []struct {
-		id, rarity string
-		target, xp int
-	}{
-		{badgeDeparture, "common", 1, 100},
-		{badgeCrossVietnam, "rare", 10, 250},
-		{badgeEastAsia, "epic", 3, 500},
-		{badgeTenCountries, "epic", 10, 500},
-		{badgeLocalFood, "rare", 15, 250},
-		{badgeGlobalExplore, "legendary", 25, 1000},
-	} {
-		for _, count := range []int{tc.target - 1, tc.target, tc.target + 1} {
-			t.Run(fmt.Sprintf("%s/%d", tc.id, count), func(t *testing.T) {
-				var provinces, countries []travelVisit
-				var food []time.Time
-				for i := 0; i < count; i++ {
-					// The visit order deliberately differs from chronological order.
-					visit := travelVisit{Code: countryCodes[i], FirstVisitedAt: base.AddDate(0, 0, count-1-i)}
-					switch tc.id {
-					case badgeCrossVietnam:
-						visit.Code = provinceCodes[i]
-						provinces = append(provinces, visit)
-					case badgeEastAsia:
-						visit.Code = []string{"JP", "KR", "TW", "MN"}[i]
-						countries = append(countries, visit)
-					case badgeLocalFood:
-						// The SQL producer returns food posts oldest first.
-						food = append(food, base.AddDate(0, 0, i))
-					default:
-						countries = append(countries, visit)
-					}
-				}
-				if tc.id == badgeEastAsia {
-					countries = append(countries, travelVisit{Code: "TH", FirstVisitedAt: base.AddDate(0, 0, -1)})
-				}
-				beforeProvinces := append([]travelVisit(nil), provinces...)
-				beforeCountries := append([]travelVisit(nil), countries...)
-				beforeFood := append([]time.Time(nil), food...)
-				got := badgeByID(t, travelBadgeProgress(provinces, countries, food), tc.id)
-				want := travelBadge{ID: tc.id, Rarity: tc.rarity, XP: tc.xp, Current: min(count, tc.target), Target: tc.target}
-				if count >= tc.target {
-					at := base.AddDate(0, 0, tc.target-1)
-					want.Unlocked, want.UnlockedAt = true, &at
-				}
-				if !reflect.DeepEqual(got, want) {
-					t.Fatalf("badge = %+v, want %+v", got, want)
-				}
-				if !reflect.DeepEqual(provinces, beforeProvinces) || !reflect.DeepEqual(countries, beforeCountries) || !reflect.DeepEqual(food, beforeFood) {
-					t.Fatal("badge calculation changed its input")
-				}
-			})
-		}
-	}
-}
-
-func TestTravelXPLevelThresholds(t *testing.T) {
-	// Explicit product thresholds, independent of the implementation table.
-	thresholds := []int{0, 500, 1200, 2000, 3000, 5000}
-	for i := 1; i < len(thresholds); i++ {
-		for _, xp := range []int{thresholds[i] - 1, thresholds[i], thresholds[i] + 1} {
-			t.Run(fmt.Sprintf("%d", xp), func(t *testing.T) {
-				level := i
-				if xp < thresholds[i] {
-					level--
-				}
-				want := travelLevel{XP: xp, Level: level, LevelAt: thresholds[level]}
-				if level+1 < len(thresholds) {
-					want.NextLevel = thresholds[level+1]
-				}
-				// Locked XP is not counted, regardless of its advertised reward.
-				got := travelLevelFor([]travelBadge{{XP: xp, Unlocked: true}, {XP: 1000}})
-				if got != want {
-					t.Fatalf("XP %d: got %+v, want %+v", xp, got, want)
-				}
-			})
-		}
 	}
 }

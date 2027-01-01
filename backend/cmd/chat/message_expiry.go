@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"chatnet/internal/mediax"
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -279,7 +280,7 @@ func (s *server) notifyOneExpiredMessage(ctx context.Context) (bool, error) {
 	}
 	raw, _ := json.Marshal(realtimeEvent{Type: "message.expired", ConversationID: room, MessageID: id})
 	if len(recipients) == 1 {
-		if err = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", recipients[0]), raw).Err(); err != nil {
+		if err = redisx.PublishRealtime(ctx, s.redis, recipients[0], raw); err != nil {
 			return false, err
 		}
 	} else {
@@ -288,7 +289,9 @@ func (s *server) notifyOneExpiredMessage(ctx context.Context) (bool, error) {
 		for start := 0; start < len(recipients); start += batchSize {
 			pipe := s.redis.Pipeline()
 			for _, user := range recipients[start:min(start+batchSize, len(recipients))] {
-				pipe.Publish(ctx, fmt.Sprintf("chatnet:user:%d", user), raw)
+				if err = redisx.PublishRealtime(ctx, pipe, user, raw); err != nil {
+					return false, err
+				}
 			}
 			if _, err = pipe.Exec(ctx); err != nil {
 				return false, err

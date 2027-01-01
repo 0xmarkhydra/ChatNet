@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -54,7 +56,7 @@ class _PostsApi extends DemoApi {
 
 Future<void> _open(
   WidgetTester tester,
-  _PostsApi api, {
+  DemoApi api, {
   required bool savedOnly,
   required double width,
   required double scale,
@@ -90,7 +92,180 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+class _PagedPostsApi extends DemoApi {
+  final requests = <(String, int?)>[];
+  final pages = <(String, int?), FutureOr<List<Json>>>{};
+
+  List<Json> page(List<int> ids) => [
+    for (final id in ids)
+      {
+        'id': id,
+        'author': 'fixture',
+        'content': 'Fixture post $id',
+        'createdAt': '2026-12-19T00:00:00Z',
+      },
+  ];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final params = Uri.parse(path).queryParameters;
+    final key = (params['scope']!, int.tryParse(params['before'] ?? ''));
+    requests.add(key);
+    return await (pages[key] ?? <Json>[]);
+  }
+}
+
+Finder get _more => find.byKey(const ValueKey('profile-more-posts'));
+Finder _row(int id) => find.byKey(ValueKey('profile-post-$id'));
+
+Future<void> _openPaged(
+  WidgetTester tester,
+  _PagedPostsApi api, {
+  bool savedOnly = true,
+}) async {
+  addTearDown(api.dispose);
+  await _open(
+    tester,
+    api,
+    savedOnly: savedOnly,
+    width: 390,
+    scale: 1,
+    onOpen: (_) {},
+  );
+}
+
+Future<void> _tapMore(WidgetTester tester) async {
+  expect(_more, findsOneWidget);
+  await tester.ensureVisible(_more);
+  await tester.tap(_more);
+  await tester.pump();
+}
+
 void main() {
+  testWidgets(
+    'saved cursor follows raw page tail and advances through overlap',
+    (tester) async {
+      final api = _PagedPostsApi();
+      // Synthetic overlap including an out-of-order duplicate, to distinguish
+      // the server cursor from both the minimum and the last displayed row.
+      api.pages[('saved', null)] = api.page([
+        ...List.generate(14, (i) => 30 - i),
+        20,
+      ]);
+      api.pages[('saved', 20)] = api.page([...List.filled(14, 18), 17]);
+      api.pages[('saved', 17)] = api.page([16, 15]);
+      await _openPaged(tester, api);
+      await _tapMore(tester);
+      await tester.pumpAndSettle();
+      expect(api.requests, [('saved', null), ('saved', 20)]);
+      expect(_row(18), findsOneWidget);
+      await _tapMore(tester);
+      await tester.pumpAndSettle();
+      expect(api.requests, [('saved', null), ('saved', 20), ('saved', 17)]);
+      expect(_row(16), findsOneWidget);
+      expect(_row(15), findsOneWidget);
+      expect(_more, findsNothing);
+    },
+  );
+
+  testWidgets('saved stops a full page with a repeated cursor', (tester) async {
+    final api = _PagedPostsApi();
+    api.pages[('saved', null)] = api.page(List.generate(15, (i) => 30 - i));
+    api.pages[('saved', 16)] = api.page([15, ...List.filled(14, 16)]);
+    await _openPaged(tester, api);
+    await _tapMore(tester);
+    await tester.pumpAndSettle();
+    expect(_row(15), findsOneWidget);
+    expect(_row(16), findsOneWidget);
+    expect(_more, findsNothing);
+    expect(api.requests, [('saved', null), ('saved', 16)]);
+  });
+
+  testWidgets('saved failure keeps rows and retries the same cursor', (
+    tester,
+  ) async {
+    final api = _PagedPostsApi();
+    final failed = Completer<List<Json>>();
+    api.pages[('saved', null)] = api.page(List.generate(15, (i) => 30 - i));
+    api.pages[('saved', 16)] = failed.future;
+    await _openPaged(tester, api);
+    await _tapMore(tester);
+    failed.completeError(StateError('fixture network failure'));
+    await tester.pumpAndSettle();
+    expect(_row(16), findsOneWidget);
+    api.pages[('saved', 16)] = api.page([15]);
+    await _tapMore(tester);
+    await tester.pumpAndSettle();
+    expect(api.requests, [('saved', null), ('saved', 16), ('saved', 16)]);
+    expect(_row(15), findsOneWidget);
+    expect(_row(16), findsOneWidget);
+    expect(_more, findsNothing);
+  });
+
+  testWidgets('saved invalid raw tail stops paging without losing valid rows', (
+    tester,
+  ) async {
+    final api = _PagedPostsApi();
+    api.pages[('saved', null)] = [
+      ...api.page(List.generate(14, (i) => 30 - i)),
+      {'id': 'invalid', 'content': 'invalid cursor fixture'},
+    ];
+    await _openPaged(tester, api);
+    expect(_row(17), findsOneWidget);
+    expect(find.text('invalid cursor fixture'), findsNothing);
+    expect(_more, findsNothing);
+    expect(api.requests, [('saved', null)]);
+  });
+
+  testWidgets('scope switch ignores pending saved page and uses mine cursor', (
+    tester,
+  ) async {
+    final api = _PagedPostsApi();
+    final oldPage = Completer<List<Json>>();
+    api.pages[('saved', null)] = api.page(List.generate(15, (i) => 30 - i));
+    api.pages[('saved', 16)] = oldPage.future;
+    api.pages[('mine', null)] = api.page(List.generate(15, (i) => 60 - i));
+    api.pages[('mine', 46)] = api.page([45]);
+    await _openPaged(tester, api);
+    await _tapMore(tester);
+    await _open(
+      tester,
+      api,
+      savedOnly: false,
+      width: 390,
+      scale: 1,
+      onOpen: (_) {},
+    );
+    oldPage.complete(api.page([15, 14]));
+    await tester.pumpAndSettle();
+    expect(_row(15), findsNothing);
+    expect(_row(46), findsOneWidget);
+    await _tapMore(tester);
+    await tester.pumpAndSettle();
+    expect(api.requests, [
+      ('saved', null),
+      ('saved', 16),
+      ('mine', null),
+      ('mine', 46),
+    ]);
+    expect(_row(45), findsOneWidget);
+    expect(_more, findsNothing);
+  });
+
+  testWidgets('personal posts use the same server cursor contract', (
+    tester,
+  ) async {
+    final api = _PagedPostsApi();
+    api.pages[('mine', null)] = api.page(List.generate(15, (i) => 30 - i));
+    api.pages[('mine', 16)] = api.page([15, 14]);
+    await _openPaged(tester, api, savedOnly: false);
+    await _tapMore(tester);
+    await tester.pumpAndSettle();
+    expect(api.requests, [('mine', null), ('mine', 16)]);
+    expect(_row(14), findsOneWidget);
+    expect(_more, findsNothing);
+  });
+
   for (final (width, scale) in [(390.0, 1.0), (320.0, 1.6)]) {
     testWidgets('FD-10 saved item opens real id at $width px', (tester) async {
       final api = _PostsApi();

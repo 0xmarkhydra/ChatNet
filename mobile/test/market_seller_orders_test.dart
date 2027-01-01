@@ -15,6 +15,9 @@ const sellerPath =
 
 class SellerFixture extends Api {
   bool pending = true;
+  bool confirmed = false;
+  bool shipped = false;
+  bool failConfirmed = false;
   bool conflict = false;
   int loads = 0;
   final writes = <(String, String, Json?)>[];
@@ -42,7 +45,28 @@ class SellerFixture extends Api {
           ],
         };
       }
-      if (path == '/api/marketplace/cart') return {'items': []};
+      if (path == '/api/marketplace/orders/seller?status=confirmed&limit=50') {
+        if (failConfirmed) throw const ApiError('Unavailable', 503);
+        return {
+          'orders': [
+            if (confirmed && !shipped)
+              {'id': 42, 'buyerName': 'Fixture Buyer', 'status': 'confirmed'},
+          ],
+        };
+      }
+      if (path == '/api/marketplace/orders/seller?before=41&limit=1') {
+        return {
+          'orders': [
+            {
+              'id': 40,
+              'buyerName': 'Older Buyer',
+              'status': 'pending_confirmation',
+            },
+          ],
+        };
+      }
+      if (path == '/api/marketplace/cart?limit=200&versioned=1')
+        return {'items': []};
       if (path == '/api/marketplace/orders') return {'orders': []};
       if (path == '/api/marketplace/products' ||
           path == '/api/marketplace/products/mine') {
@@ -51,15 +75,52 @@ class SellerFixture extends Api {
     }
     writes.add((method, path, body));
     if (method == 'PUT' && path == '/api/marketplace/orders/42/status') {
+      if (body?['status'] == 'shipping') {
+        shipped = true;
+        return {'status': 'shipping'};
+      }
       await confirmation.future;
       pending = false;
       if (conflict) throw const ApiError('private server diagnostic', 409);
+      confirmed = true;
       return {'status': 'confirmed'};
     }
     if (method == 'POST' && path == '/api/conversations/direct') {
       return {'id': 7};
     }
     throw StateError('Unexpected fixture request');
+  }
+}
+
+class RacingSellerFixture extends SellerFixture {
+  final productReads = <Completer<Json>>[];
+  int confirmedReads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/marketplace/products') {
+      final read = Completer<Json>();
+      productReads.add(read);
+      return read.future;
+    }
+    if (method == 'GET' && path == sellerPath) {
+      final latest = productReads.length > 1;
+      return {
+        'orders': [
+          {
+            'id': latest ? 44 : 43,
+            'buyerName': latest ? 'Newer Buyer' : 'Older Buyer',
+            'status': 'pending_confirmation',
+            'items': <Json>[],
+          },
+        ],
+      };
+    }
+    if (method == 'GET' &&
+        path == '/api/marketplace/orders/seller?status=confirmed&limit=50') {
+      confirmedReads++;
+    }
+    return super.request(method, path, body);
   }
 }
 
@@ -71,6 +132,7 @@ Future<void> mount(
   double width = 390,
   double scale = 1,
   ValueChanged<Json>? onChat,
+  int? selectedOrder,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
@@ -92,6 +154,7 @@ Future<void> mount(
           body: MarketScreen(
             api: api,
             initialSection: MarketSection.sell,
+            initialSellerOrderId: selectedOrder,
             onOpenConversation: onChat,
           ),
         ),
@@ -138,6 +201,66 @@ void main() {
       });
     }
   }
+  for (final invalidateSession in [false, true]) {
+    for (final oldFails in [false, true]) {
+      testWidgets(
+        'older catalog load cannot replace newer seller load, sessionChanged=$invalidateSession, error=$oldFails',
+        (tester) async {
+          final api = RacingSellerFixture();
+          addTearDown(api.dispose);
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            UiTranslations(
+              locale: 'vi',
+              messages: const {},
+              child: MaterialApp(
+                theme: buildSocoTheme(),
+                home: Scaffold(
+                  body: MarketScreen(
+                    api: api,
+                    initialSection: MarketSection.products,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(api.productReads, hasLength(1));
+          void completeOldRead() {
+            if (oldFails) {
+              api.productReads[0].completeError(const ApiError('offline', 503));
+            } else {
+              api.productReads[0].complete({'products': []});
+            }
+          }
+
+          if (invalidateSession) {
+            api.generation++;
+            completeOldRead();
+            await tester.pump();
+            expect(find.byType(CircularProgressIndicator), findsOneWidget);
+            expect(api.confirmedReads, 0);
+          }
+          await tester.tap(find.byKey(const ValueKey('market-tab-sell')));
+          await tester.pump();
+          expect(api.productReads, hasLength(2));
+          api.productReads[1].complete({'products': []});
+          await tester.pumpAndSettle();
+          expect(find.text('SC-44 · Newer Buyer'), findsOneWidget);
+          expect(api.confirmedReads, 1);
+          if (!invalidateSession) completeOldRead();
+          await tester.pumpAndSettle();
+          expect(find.text('SC-44 · Newer Buyer'), findsOneWidget);
+          expect(find.text('SC-43 · Older Buyer'), findsNothing);
+          expect(api.confirmedReads, 1);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   testWidgets('empty pending list hides section', (tester) async {
     await mount(tester, SellerFixture()..pending = false);
     expect(find.textContaining('Đơn cần xử lý'), findsNothing);
@@ -157,7 +280,14 @@ void main() {
       api.confirmation.complete();
       await tester.pumpAndSettle();
       expect(api.loads, 2);
-      expect(find.textContaining('SC-42'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('seller-order-confirm-42')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('seller-order-ship-42')),
+        conflict ? findsNothing : findsOneWidget,
+      );
       expect(
         find.text(
           conflict
@@ -181,12 +311,59 @@ void main() {
     expect(api.writes.single.$3, {'username': 'buyer42'});
     expect(room?['id'], 7);
   });
-  testWidgets('demo order disappears after confirmation', (tester) async {
+  testWidgets('older selected sale is loaded from the seller list', (
+    tester,
+  ) async {
+    await mount(tester, SellerFixture(), selectedOrder: 40);
+    expect(find.text('SC-40 · Older Buyer'), findsOneWidget);
+    expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+  });
+  testWidgets('confirmed sales can retry without hiding pending sales', (
+    tester,
+  ) async {
+    final api = SellerFixture()..failConfirmed = true;
+    await mount(tester, api);
+    expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+    api.failConfirmed = false;
+    await tester.ensureVisible(find.text('Thử lại'));
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thử lại'), findsNothing);
+    expect(find.text('SC-42 · Fixture Buyer'), findsOneWidget);
+  });
+  testWidgets('shipping requires a tracking code', (tester) async {
+    final api = SellerFixture()
+      ..pending = false
+      ..confirmed = true;
+    await mount(tester, api);
+    final ship = find.byKey(const ValueKey('seller-order-ship-42'));
+    await tester.ensureVisible(ship);
+    await tester.tap(ship);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'TRACK-42',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Giao hàng'));
+    await tester.pumpAndSettle();
+    expect(api.writes.single.$3, {
+      'status': 'shipping',
+      'trackingCode': 'TRACK-42',
+    });
+    expect(find.byKey(const ValueKey('seller-order-ship-42')), findsNothing);
+  });
+  testWidgets('demo order moves to shipping after confirmation', (
+    tester,
+  ) async {
     await mount(tester, DemoApi());
     expect(find.text('SC-2048 · Kenji Sato'), findsOneWidget);
     await tester.ensureVisible(find.text('Xác nhận đơn'));
     await tester.tap(find.text('Xác nhận đơn'));
     await tester.pumpAndSettle();
-    expect(find.text('SC-2048 · Kenji Sato'), findsNothing);
+    expect(find.text('SC-2048 · Kenji Sato'), findsOneWidget);
+    expect(find.text('Giao hàng'), findsOneWidget);
   });
 }

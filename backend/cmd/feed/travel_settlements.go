@@ -3,77 +3,22 @@ package main
 import (
 	"context"
 	"errors"
-	"math/big"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
-type tripBalance struct {
-	UserID      int64 `json:"userId"`
-	AmountMinor int64 `json:"amountMinor"`
-}
-type tripTransfer struct {
-	FromUserID  int64 `json:"fromUserId"`
-	ToUserID    int64 `json:"toUserId"`
-	AmountMinor int64 `json:"amountMinor"`
-}
 type currencyBalances struct {
-	Currency  string         `json:"currency"`
-	Balances  []tripBalance  `json:"balances"`
-	Transfers []tripTransfer `json:"transfers"`
-}
-
-func netTripBalances(balances []tripBalance) ([]tripTransfer, bool) {
-	total := new(big.Int)
-	debtors, creditors := []tripBalance{}, []tripBalance{}
-	for _, b := range balances {
-		if b.AmountMinor < -maxExpenseMinor || b.AmountMinor > maxExpenseMinor {
-			return nil, false
-		}
-		total.Add(total, big.NewInt(b.AmountMinor))
-		if b.AmountMinor < 0 {
-			b.AmountMinor = -b.AmountMinor
-			debtors = append(debtors, b)
-		} else if b.AmountMinor > 0 {
-			creditors = append(creditors, b)
-		}
-	}
-	if total.Sign() != 0 {
-		return nil, false
-	}
-	// Largest amounts first; a user ID breaks ties deterministically.
-	sortBalances := func(items []tripBalance) {
-		sort.Slice(items, func(i, j int) bool {
-			if items[i].AmountMinor == items[j].AmountMinor {
-				return items[i].UserID < items[j].UserID
-			}
-			return items[i].AmountMinor > items[j].AmountMinor
-		})
-	}
-	sortBalances(debtors)
-	sortBalances(creditors)
-	transfers := []tripTransfer{}
-	for i, j := 0, 0; i < len(debtors) && j < len(creditors); {
-		amount := min(debtors[i].AmountMinor, creditors[j].AmountMinor)
-		transfers = append(transfers, tripTransfer{debtors[i].UserID, creditors[j].UserID, amount})
-		debtors[i].AmountMinor -= amount
-		creditors[j].AmountMinor -= amount
-		if debtors[i].AmountMinor == 0 {
-			i++
-		}
-		if creditors[j].AmountMinor == 0 {
-			j++
-		}
-	}
-	return transfers, true
+	Currency  string                      `json:"currency"`
+	Balances  []traveldomain.TripBalance  `json:"balances"`
+	Transfers []traveldomain.TripTransfer `json:"transfers"`
 }
 
 func (s *server) mountTravelSettlements(mux *http.ServeMux) {
@@ -126,21 +71,21 @@ func (s *server) listTripBalances(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || v < -maxExpenseMinor || v > maxExpenseMinor {
+		if err != nil || v < -traveldomain.MaxExpenseMinor || v > traveldomain.MaxExpenseMinor {
 			httpx.Error(w, 409, "balance exceeds supported minor units")
 			return
 		}
 		if len(result) == 0 || result[len(result)-1].Currency != currency {
-			result = append(result, currencyBalances{Currency: currency, Balances: []tripBalance{}})
+			result = append(result, currencyBalances{Currency: currency, Balances: []traveldomain.TripBalance{}})
 		}
-		result[len(result)-1].Balances = append(result[len(result)-1].Balances, tripBalance{id, v})
+		result[len(result)-1].Balances = append(result[len(result)-1].Balances, traveldomain.TripBalance{UserID: id, AmountMinor: v})
 	}
 	if err = rows.Err(); err != nil {
 		expenseAccessError(w, err)
 		return
 	}
 	for i := range result {
-		transfers, ok := netTripBalances(result[i].Balances)
+		transfers, ok := traveldomain.NetTripBalances(result[i].Balances)
 		if !ok {
 			httpx.Error(w, 503, "balance unavailable")
 			return
@@ -202,7 +147,7 @@ func (s *server) listTravelSettlements(w http.ResponseWriter, r *http.Request) {
 	currency := strings.TrimSpace(r.URL.Query().Get("currency"))
 	if currency != "" {
 		var ok bool
-		currency, ok = normalizeExpenseCurrency(currency)
+		currency, ok = traveldomain.NormalizeExpenseCurrency(currency)
 		if !ok {
 			httpx.Error(w, 400, "invalid currency")
 			return
@@ -271,8 +216,8 @@ func (s *server) createTravelSettlement(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id, err := uuid.Parse(input.ID)
-	currency, valid := normalizeExpenseCurrency(input.Currency)
-	if err != nil || id == uuid.Nil || !valid || input.ToUserID <= 0 || input.ToUserID == claims.UserID || input.AmountMinor <= 0 || input.AmountMinor > maxExpenseMinor {
+	currency, valid := traveldomain.NormalizeExpenseCurrency(input.Currency)
+	if err != nil || id == uuid.Nil || !valid || input.ToUserID <= 0 || input.ToUserID == claims.UserID || input.AmountMinor <= 0 || input.AmountMinor > traveldomain.MaxExpenseMinor {
 		httpx.Error(w, 400, "invalid settlement")
 		return
 	}

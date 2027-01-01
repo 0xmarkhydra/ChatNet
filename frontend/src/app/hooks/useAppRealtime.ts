@@ -160,43 +160,13 @@ export function useAppRealtime({
       lastFriendPollAt = now
       void handlers.current.refreshFriendConnections()
     }
-    const events = new EventSource(
-      `${API}/api/events?token=${encodeURIComponent(token)}`,
-    )
-    events.onopen = () => {
-      if (!isCurrent()) return
-      const reconnected = hasOpened || hadConnectionError
-      hasOpened = true
-      hadConnectionError = false
-      lastSSECheckAt = Date.now()
-      handlers.current.setStatus('Đang online')
-      // EventSource can silently miss messages while disconnected. Refresh the
-      // active conversation only on a genuine reopen, not the initial connect.
-      if (reconnected) window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', {
-        detail: { sessionId: sessionId },
-      }))
-      lastFriendPollAt = Date.now()
-      void handlers.current.refreshFriendConnections()
-      refreshMembership(true)
-    }
-    events.onerror = () => {
-      if (!isCurrent()) return
-      hadConnectionError = true
-      handlers.current.setStatus('Đang kết nối lại...')
-      if (Date.now() - lastSSECheckAt < 30_000) return
-      lastSSECheckAt = Date.now()
-      if (document.visibilityState === 'visible' && sessionRef.current?.sessionId === sessionId) {
-        void handlers.current.checkSession().catch(() => undefined)
-      }
-    }
-    events.addEventListener('session-revoked', () => {
-      if (isCurrent()) handlers.current.expireSession()
-    })
-    events.addEventListener('update', (event) => {
+    const handleUpdate = (event: MessageEvent, update: NonNullable<ReturnType<typeof parseRealtimeEvent>>) => {
       const connectedSession = sessionRef.current
       if (!connectedSession || !isCurrent()) return
-      const update = parseRealtimeEvent((event as MessageEvent).data)
-      if (!update) return
+      // Other features (calls) share this connection instead of opening their own.
+      window.dispatchEvent(new CustomEvent('chatnet:realtime-update', {
+        detail: { sessionId, data: (event as MessageEvent).data },
+      }))
       if (update.type === 'message' && update.message) {
         const id = update.message.id
         if (seenMessageIds.has(id)) return
@@ -461,7 +431,108 @@ export function useAppRealtime({
           }
         }
       }
-    })
+    }
+
+    let events: EventSource
+    let reconnectTimer: number | undefined
+    let lastAppliedId: string | undefined
+    let resyncing = false
+    const queued: MessageEvent[] = []
+    const remember = (event: MessageEvent) => {
+      if (/^\d+-\d+$/.test(event.lastEventId || '')) lastAppliedId = event.lastEventId
+    }
+    const reconnect = () => {
+      if (!isCurrent() || reconnectTimer !== undefined) return
+      events.close()
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined
+        if (isCurrent()) connect()
+      }, 2000)
+    }
+    const applyUpdate = (event: MessageEvent) => {
+      if (!isCurrent()) return
+      if (resyncing) { queued.push(event); return }
+      const update = parseRealtimeEvent(event.data)
+      if (!update) {
+        if (event.lastEventId) { lastAppliedId = '0-0'; reconnect() }
+        return
+      }
+      try {
+        handleUpdate(event, update)
+        remember(event)
+      } catch {
+        lastAppliedId = '0-0'
+        reconnect()
+      }
+    }
+    const connect = () => {
+      const after = lastAppliedId ? `&after=${encodeURIComponent(lastAppliedId)}` : ''
+      events = new EventSource(`${API}/api/events?token=${encodeURIComponent(token)}${after}`)
+      const source = events
+      events.onopen = () => {
+        if (!isCurrent() || source !== events) return
+        const reconnected = hasOpened || hadConnectionError
+        hasOpened = true
+        hadConnectionError = false
+        lastSSECheckAt = Date.now()
+        handlers.current.setStatus('Đang online')
+        if (reconnected) window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', {
+          detail: { sessionId },
+        }))
+        if (!reconnected) {
+          lastFriendPollAt = Date.now()
+          void handlers.current.refreshFriendConnections()
+        }
+        refreshMembership(true)
+      }
+      events.onerror = () => {
+        if (!isCurrent() || source !== events) return
+        hadConnectionError = true
+        if (resyncing) {
+          resyncing = false
+          queued.length = 0
+          lastAppliedId = '0-0'
+        }
+        handlers.current.setStatus('Đang kết nối lại...')
+        // An initial connection can fail before any frame supplies a cursor.
+        lastAppliedId ??= '0-0'
+        reconnect()
+        if (Date.now() - lastSSECheckAt < 30_000) return
+        lastSSECheckAt = Date.now()
+        if (document.visibilityState === 'visible' && sessionRef.current?.sessionId === sessionId) {
+          void handlers.current.checkSession().catch(() => undefined)
+        }
+      }
+      events.addEventListener('session-revoked', () => {
+        if (isCurrent() && source === events) handlers.current.expireSession()
+      })
+      events.addEventListener('update', (event) => {
+        if (source === events && reconnectTimer === undefined) applyUpdate(event as MessageEvent)
+      })
+      events.addEventListener('resync', (event) => {
+        if (!isCurrent() || source !== events) return
+        resyncing = true
+        queued.length = 0
+        window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId } }))
+        void Promise.all([
+          handlers.current.refreshConversations(), handlers.current.refreshFriendConnections(),
+          handlers.current.refreshPosts(), handlers.current.refreshStories(),
+          handlers.current.reconcileConversationMemberships(),
+        ]).then(() => {
+          if (!isCurrent() || source !== events) return
+          remember(event as MessageEvent)
+          resyncing = false
+          for (const update of queued.splice(0)) applyUpdate(update)
+        }).catch(() => {
+          if (!isCurrent() || source !== events) return
+          resyncing = false
+          queued.length = 0
+          lastAppliedId = '0-0'
+          reconnect()
+        })
+      })
+    }
+    connect()
 
     const refreshTimer = window.setInterval(() => {
       if (!isCurrent() || document.visibilityState !== 'visible') return
@@ -490,6 +561,7 @@ export function useAppRealtime({
     return () => {
       active = false
       events.close()
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
       window.clearInterval(refreshTimer)
       window.clearInterval(membershipTimer)
       window.removeEventListener('online', checkMembership)

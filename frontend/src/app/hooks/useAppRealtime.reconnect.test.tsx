@@ -13,7 +13,7 @@ class TestEventSource {
   onopen: (() => void) | null = null
   onerror: (() => void) | null = null
   closed = false
-  constructor(_url: string) { TestEventSource.instances.push(this) }
+  constructor(readonly url: string) { TestEventSource.instances.push(this) }
   private readonly target = new EventTarget()
   addEventListener(name: string, listener: EventListener) {
     this.target.addEventListener(name, listener)
@@ -26,7 +26,10 @@ class TestEventSource {
       const data = lines.find(line => line.startsWith('data: '))
       if (!data) continue
       const event = lines.find(line => line.startsWith('event: '))
-      this.target.dispatchEvent(new MessageEvent(event?.slice(7) ?? 'message', { data: data.slice(6) }))
+      const id = lines.find(line => line.startsWith('id: '))
+      this.target.dispatchEvent(new MessageEvent(event?.slice(7) ?? 'message', {
+        data: data.slice(6), lastEventId: id?.slice(4) ?? '',
+      }))
     }
   }
   close() { this.closed = true }
@@ -84,6 +87,20 @@ async function setup() {
 }
 
 describe('SSE reconnect backfill signal', () => {
+  it('resumes after the applied frame and reconciles when the server requests resync', async () => {
+    vi.useFakeTimers()
+    const app = await setup()
+    try {
+      await act(async () => app.transport.replay('id: 123-1\nevent: update\ndata: {"type":"conversation.typing"}\n\n'))
+      await act(async () => { app.transport.onerror?.(); await vi.advanceTimersByTimeAsync(2000) })
+      const resumed = TestEventSource.instances[1]
+      expect(resumed.url).toContain('after=123-1')
+      await act(async () => resumed.replay('id: 124-0\nevent: resync\ndata: {"scope":"all"}\n\n'))
+      expect(app.opts.refreshConversations).toHaveBeenCalled()
+      await act(async () => { resumed.onerror?.(); await vi.advanceTimersByTimeAsync(2000) })
+      expect(TestEventSource.instances[2].url).toContain('after=124-0')
+    } finally { await app.close(); vi.useRealTimers() }
+  })
   it('does not refetch history on initial open but signals on actual reopen', async () => {
     const app = await setup()
     try {

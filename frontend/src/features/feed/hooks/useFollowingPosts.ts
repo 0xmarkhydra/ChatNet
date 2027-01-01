@@ -3,19 +3,20 @@ import { useScopedState } from '../../../shared/hooks/useScopedState'
 import type { ApiRequest } from '../../../shared/types/api'
 import { FEED_PAGE_SIZE, type Post } from '../types'
 import { useLatest } from '../../../shared/hooks/useLatest'
-import { appendUniquePosts } from '../utils/feedRequestState'
+import { appendUniquePosts, nextLegacyPostBefore } from '../utils/feedRequestState'
+import { patchPostList } from '../utils/postCacheMutation'
 
 type State = {
   sessionId: string
   posts: Post[]
   loading: boolean
   loadingMore: boolean
-  hasMore: boolean
+  before: number | null
   error: string
   loaded: boolean
 }
 const empty = (sessionId = ''): State => ({
-  sessionId, posts: [], loading: false, loadingMore: false, hasMore: false, error: '', loaded: false,
+  sessionId, posts: [], loading: false, loadingMore: false, before: null, error: '', loaded: false,
 })
 
 export function useFollowingPosts({
@@ -60,10 +61,11 @@ export function useFollowingPosts({
         if (!response.ok) throw new Error('Không tải được bài viết từ bạn bè.')
         const posts = await response.json() as Post[]
         if (cancelled || id !== revision.current) return
-        if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
+        if (!Array.isArray(posts) || posts.some(post => !Number.isSafeInteger(post?.id) || post.id <= 0)) throw new Error('Danh sách bài viết không hợp lệ.')
         loadedScope.current = { sessionId, version: refreshVersion }
-        setState({ sessionId, posts, loading: false, loadingMore: false,
-          hasMore: posts.length === FEED_PAGE_SIZE, error: '', loaded: true })
+        setState({ sessionId, posts: appendUniquePosts([], posts), loading: false, loadingMore: false,
+          before: posts.length === FEED_PAGE_SIZE ? nextLegacyPostBefore(posts) : null,
+          error: '', loaded: true })
       } catch {
         if (!cancelled && id === revision.current) {
           setState(previous => (!previous.sessionId || previous.sessionId === sessionId)
@@ -84,8 +86,9 @@ export function useFollowingPosts({
   }, [enabled, sessionId, refreshVersion, requestRef, setState])
 
   async function loadMore() {
-    if (!enabled || !sessionId || current.loading || current.loadingMore || !current.hasMore || busy.current || !current.posts.length) return
-    const before = Math.min(...current.posts.map(post => post.id))
+    // Page from the last accepted server response, not the mutable visible list.
+    const before = current.before
+    if (!enabled || !sessionId || current.loading || current.loadingMore || before === null || busy.current) return
     busy.current = true
     const id = revision.current
     const abort = new AbortController()
@@ -96,12 +99,14 @@ export function useFollowingPosts({
       if (!response.ok) throw new Error('Không thể tải thêm bài viết.')
       const posts = await response.json() as Post[]
       if (abort.signal.aborted || id !== revision.current) return
-      if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
+      if (!Array.isArray(posts) || posts.some(post => !Number.isSafeInteger(post?.id) || post.id <= 0)) throw new Error('Danh sách bài viết không hợp lệ.')
       setState(previous => {
         if (previous.sessionId !== sessionId) return previous
         return {
           ...previous, posts: appendUniquePosts(previous.posts, posts),
-          loadingMore: false, hasMore: posts.length === FEED_PAGE_SIZE, error: '',
+          loadingMore: false,
+          before: posts.length === FEED_PAGE_SIZE ? nextLegacyPostBefore(posts, before) : null,
+          error: '',
         }
       })
     } catch {
@@ -123,7 +128,11 @@ export function useFollowingPosts({
       : previous)
   }
   function patchPost(id: number, update: (post: Post) => Post) {
-    setState(previous => previous.sessionId === sessionId ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+    setState(previous => {
+      if (previous.sessionId !== sessionId) return previous
+      const posts = patchPostList(previous.posts, id, update)
+      return posts === previous.posts ? previous : { ...previous, posts }
+    })
   }
   function removePost(id: number) {
     setState(previous => previous.sessionId === sessionId
@@ -148,7 +157,7 @@ export function useFollowingPosts({
     posts: current.posts,
     loading: current.loading,
     loadingMore: current.loadingMore,
-    hasMore: current.hasMore,
+    hasMore: current.before !== null,
     error: current.error,
     loadMore,
   }

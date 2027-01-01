@@ -252,8 +252,7 @@ func (s *server) writeVersionedStage(w http.ResponseWriter, r *http.Request, sha
 	if !s.allowFeedWrite(w, r, "travel-stage-write", 60, time.Minute) {
 		return
 	}
-	trip, ok := travelResourceID(w, r.PathValue("id"))
-	if !ok {
+	if _, ok := travelResourceID(w, r.PathValue("id")); !ok {
 		return
 	}
 	id, ok := travelResourceID(w, r.PathValue("item"))

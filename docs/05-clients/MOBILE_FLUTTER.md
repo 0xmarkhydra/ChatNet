@@ -1,10 +1,10 @@
 ---
 document_id: MOB-ARC-001
 title: Flutter Client for iOS and Android
-version: 1.1.0
+version: 1.1.2
 status: Draft
 owner: Mobile Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -21,7 +21,7 @@ Client developers, designers and QA engineers. Source reference: [mobile/lib/sta
 
 ### Experimental Contacts pilot
 
-[ContactsRepository](../../mobile/lib/data/chatnet_repositories.dart#L142) requests the friends snapshot. Demo uses the legacy array. Only a 404 in the same session permits fallback. A generation change rejects the result. [The Dart SDK](../../mobile/lib/core/api/entity_store.dart#L30) separates readSnapshot from EntityStore. This adapter does not implement invitation snapshots or delta sync.
+[ContactsRepository](../../mobile/lib/data/chatnet_repositories.dart#L142) requests the friends snapshot. Demo uses the legacy array. Only a 404 in the same session permits fallback. A generation change rejects the result. [The Dart SDK](../../mobile/lib/core/api/entity_store.dart#L30) separates readSnapshot from EntityStore and reads list revisions. The [live Contacts repository](../../mobile/lib/features/contacts/data/live_contacts_repository.dart) applies contact events and recovers from revision gaps. The SSE client resumes with the last applied stream ID and handles resync frames.
 
 <a name="1-source-and-support-status"></a>
 ## 1.1. Source and support status

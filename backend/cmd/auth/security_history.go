@@ -13,6 +13,7 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/mailer"
 	"chatnet/internal/onesignalx"
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -107,7 +108,7 @@ func (s *server) notifyNewSecurityDevice(u user, eventID int64) {
 	// nor a slow provider may invalidate successful login credentials.
 	if s.redis != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if err := s.redis.Publish(ctx, authx.UserChannel(u.ID), `{"type":"security.login","newDevice":true}`).Err(); err != nil {
+		if err := redisx.PublishRealtime(ctx, s.redis, u.ID, `{"type":"security.login","newDevice":true}`); err != nil {
 			log.Print("security login realtime notification failed")
 		}
 		cancel()

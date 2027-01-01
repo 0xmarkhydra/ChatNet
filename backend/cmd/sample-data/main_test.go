@@ -145,6 +145,23 @@ func TestSampleDataIntegration(t *testing.T) {
 	if _, e = db.Exec(ctx, "DELETE FROM comments WHERE id=$1 AND user_id=$2", foreignComment, unrelated); e != nil {
 		t.Fatal(e)
 	}
+	// A journal entry can reference a contact without a foreign key. A
+	// cross-fixture entry must prevent removal just like an unrelated FK.
+	if _, e = db.Exec(ctx, "INSERT INTO contact_sync_heads(owner_id,revision) VALUES($1,2)", unrelated); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, "INSERT INTO contact_sync_changes(owner_id,revision,contact_id,membership) VALUES($1,1,$1,false),($1,2,$2,false)", unrelated, ids[0]); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = applySample(ctx, db, "delete", ""); e == nil || !strings.Contains(e.Error(), "contact journal") {
+		t.Fatal("delete did not reject cross-fixture contact history", e)
+	}
+	count("SELECT count(*) FROM users WHERE bio=$1", 4, marker)
+	count("SELECT count(*) FROM contact_sync_changes WHERE owner_id=$1", 2, unrelated)
+	count("SELECT count(*) FROM messages WHERE conversation_id=$1", 3, f.Group)
+	if _, e = db.Exec(ctx, "DELETE FROM contact_sync_changes WHERE owner_id=$1 AND revision=2 AND contact_id=$2", unrelated, ids[0]); e != nil {
+		t.Fatal(e)
+	}
 	t.Run("real API smoke", func(t *testing.T) {
 		authURL, chatURL, feedURL := os.Getenv("CHATNET_SAMPLE_AUTH_URL"), os.Getenv("CHATNET_SAMPLE_CHAT_URL"), os.Getenv("CHATNET_SAMPLE_FEED_URL")
 		if authURL == "" || chatURL == "" || feedURL == "" {
@@ -199,6 +216,10 @@ func TestSampleDataIntegration(t *testing.T) {
 	run("delete", "sample removed")
 	run("delete", "sample already absent")
 	count("SELECT count(*) FROM users WHERE bio=$1", 0, marker)
+	count("SELECT count(*) FROM contact_sync_heads WHERE owner_id=ANY($1::bigint[])", 0, ids)
+	count("SELECT count(*) FROM contact_sync_changes WHERE owner_id=ANY($1::bigint[]) OR contact_id=ANY($1::bigint[])", 0, ids)
+	count("SELECT count(*) FROM contact_sync_heads WHERE owner_id=$1 AND revision=2", 1, unrelated)
+	count("SELECT count(*) FROM contact_sync_changes WHERE owner_id=$1 AND revision=1 AND contact_id=$1", 1, unrelated)
 	count("SELECT count(*) FROM conversations WHERE id=$1", 0, f.Group)
 	count("SELECT count(*) FROM travel_trips WHERE user_id=$1 AND id=$2::uuid", 0, ids[0], tripID)
 	count("SELECT count(*) FROM market_orders WHERE id=$1", 0, f.Order)

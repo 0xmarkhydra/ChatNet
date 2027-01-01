@@ -27,6 +27,7 @@ import (
 // FK actions, deliberately not a retention/destruction policy. Any new or
 // changed reference must extend the review before implementing final deletion.
 var accountDeletionFKInventory = map[string]string{
+	"contact_sync_heads.owner_id":            "c",
 	"account_data_exports.user_id":           "c",
 	"account_deletion_requests.user_id":      "c",
 	"activity_notifications.actor_id":        "c",
@@ -99,7 +100,11 @@ var accountDeletionFKInventory = map[string]string{
 	"topic_onboarding.user_id":               "c",
 	"topic_preferences.user_id":              "c",
 	"travel_collections.user_id":             "c",
+	"travel_hub_answers.user_id":             "c",
+	"travel_hub_entries.owner_id":            "c",
+	"travel_hub_members.user_id":             "c",
 	"travel_import_receipts.user_id":         "c",
+	"travel_local_preferences.user_id":       "c",
 	"travel_journal_notes.user_id":           "c",
 	"travel_memories.user_id":                "c",
 	"travel_notifications.user_id":           "c",
@@ -145,10 +150,6 @@ var accountDeletionFKInventory = map[string]string{
 	"translation_history.user_id":            "c",
 	"translation_history_settings.user_id":   "c",
 	"travel_documents.creator_id":            "c",
-	"travel_hub_answers.user_id":             "c",
-	"travel_hub_entries.owner_id":            "c",
-	"travel_hub_members.user_id":             "c",
-	"travel_local_preferences.user_id":       "c",
 	"travel_next_poll_votes.voter_id":        "c",
 	"travel_next_polls.user_id":              "c",
 	"travel_packing_items.user_id":           "c",

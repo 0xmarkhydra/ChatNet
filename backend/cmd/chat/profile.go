@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
+	profiledomain "chatnet/cmd/chat/internal/profile"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/httpx"
@@ -33,48 +33,6 @@ type profileState struct {
 type profileUpdateResponse struct {
 	profileState
 	Token string `json:"token"`
-}
-
-func normalizeProfileUsername(value string) (string, error) {
-	username := strings.ToLower(strings.TrimSpace(value))
-	if len(username) < 3 || len(username) > 32 {
-		return "", errors.New("username phải có từ 3 đến 32 ký tự")
-	}
-	for index, r := range username {
-		allowed := r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-'
-		if !allowed {
-			return "", errors.New("username chỉ gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang")
-		}
-		if (index == 0 || index == len(username)-1) && (r == '.' || r == '_' || r == '-') {
-			return "", errors.New("username phải bắt đầu và kết thúc bằng chữ hoặc số")
-		}
-	}
-	return username, nil
-}
-
-func normalizeProfileDisplayName(value string) (string, error) {
-	displayName := strings.TrimSpace(value)
-	if !utf8.ValidString(displayName) || strings.ContainsAny(displayName, "\r\n\t") {
-		return "", errors.New("tên hiển thị không hợp lệ")
-	}
-	length := utf8.RuneCountInString(displayName)
-	if length < 1 || length > 100 {
-		return "", errors.New("tên hiển thị phải có từ 1 đến 100 ký tự")
-	}
-	return displayName, nil
-}
-
-func normalizeProfileShortText(value string, max int, label string) (string, error) {
-	value = strings.TrimSpace(value)
-	if !utf8.ValidString(value) || strings.ContainsAny(value, "\r\n\t") || utf8.RuneCountInString(value) > max {
-		return "", errors.New(label + " không hợp lệ hoặc quá dài")
-	}
-	for _, r := range value {
-		if r < 32 || r == 127 {
-			return "", errors.New(label + " chứa ký tự không hợp lệ")
-		}
-	}
-	return value, nil
 }
 
 func (s *server) profileForUserID(r *http.Request, userID int64) (profileState, error) {
@@ -132,12 +90,12 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username, err := normalizeProfileUsername(body.Username)
+	username, err := profiledomain.NormalizeUsername(body.Username)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	displayName, err := normalizeProfileDisplayName(body.DisplayName)
+	displayName, err := profiledomain.NormalizeDisplayName(body.DisplayName)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -158,7 +116,7 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		if field.input == nil {
 			continue
 		}
-		value, err := normalizeProfileShortText(*field.input, field.max, field.label)
+		value, err := profiledomain.NormalizeShortText(*field.input, field.max, field.label)
 		if err != nil {
 			httpx.Error(w, http.StatusBadRequest, err.Error())
 			return
@@ -294,7 +252,7 @@ func (s *server) profileAsset(w http.ResponseWriter, r *http.Request, kind strin
 func (s *server) getUserProfile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	username, err := normalizeProfileUsername(r.PathValue("username"))
+	username, err := profiledomain.NormalizeUsername(r.PathValue("username"))
 	if err != nil {
 		httpx.Error(w, 404, "profile not found")
 		return

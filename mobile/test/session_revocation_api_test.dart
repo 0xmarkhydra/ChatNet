@@ -120,38 +120,69 @@ void main() {
   );
 
   test(
-    'signing out offline still removes the session from the device',
+    'offline sign-out clears only its local credential and chat state',
     () async {
       const store = FlutterSecureStorage();
       var calls = 0;
-      final api = Api(
-        storage: store,
-        dio: _rest((request) {
-          calls++;
-          throw DioException.connectionError(
-            requestOptions: request,
-            reason: 'offline',
-          );
-        }),
-      );
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) {
+              calls++;
+              handler.reject(
+                DioException.connectionError(
+                  requestOptions: request,
+                  reason: 'offline fixture',
+                ),
+              );
+            },
+          ),
+        );
+      final api = Api(storage: store, dio: dio);
       addTearDown(api.dispose);
       await api.authenticate(_session(1, 'A1'));
-      await store.write(key: 'soco.chat.1.A1', value: 'cached chats');
-      await store.write(key: 'soco.chat.2.B', value: 'another account');
-
+      await store.write(key: 'soco.chat.1.A1', value: 'original');
+      await store.write(key: 'soco.chat.2.B', value: 'other');
       await api.logout();
       expect(calls, 1);
       expect(api.session, isNull);
       expect(await store.read(key: _key), isNull);
       expect(await store.read(key: 'soco.chat.1.A1'), isNull);
-      expect(await store.read(key: 'soco.chat.2.B'), 'another account');
-
-      final reopened = Api(storage: store);
+      expect(await store.read(key: 'soco.chat.2.B'), 'other');
+      final reopened = Api(storage: store, dio: dio);
       addTearDown(reopened.dispose);
       await reopened.restore();
       expect(reopened.session, isNull);
     },
   );
+
+  test('failed sign-out cannot clear a replacement session', () async {
+    const store = FlutterSecureStorage();
+    final started = Completer<void>();
+    final reply = Completer<({int status, Object body})>();
+    final api = Api(
+      storage: store,
+      dio: _rest((request) async {
+        started.complete();
+        return reply.future;
+      }),
+    );
+    addTearDown(api.dispose);
+    await api.authenticate(_session(1, 'A1'));
+    final logout = api.logout();
+    await started.future.timeout(const Duration(seconds: 3));
+    final replacement = _session(2, 'B');
+    await api.authenticate(replacement);
+    await store.write(key: 'soco.chat.2.B', value: 'replacement');
+    reply.complete((status: 503, body: {'error': 'fixture unavailable'}));
+    await logout;
+    expect(api.session?['token'], replacement['token']);
+    expect(
+      jsonDecode((await store.read(key: _key))!)['token'],
+      replacement['token'],
+    );
+    expect(await store.read(key: 'soco.chat.2.B'), 'replacement');
+  });
 
   test(
     'delayed frame from previous generation cannot revoke replacement',
@@ -180,6 +211,78 @@ void main() {
     },
   );
 
+  test(
+    'inbox read refreshes once and repeats only after successful rotation',
+    () async {
+      final initial = _session(1, 'inbox');
+      final rotated = _session(1, 'inbox', version: 'rotated');
+      final calls = <(String, String)>[];
+      var reads = 0;
+      final api = Api(
+        dio: _rest((options) {
+          calls.add((options.method, options.uri.path));
+          if (options.uri.path.endsWith('/auth/refresh')) {
+            expect(options.method, 'POST');
+            return (status: 200, body: rotated);
+          }
+          expect(options.uri.path.endsWith('/conversations'), isTrue);
+          expect(options.uri.queryParameters['limit'], '25');
+          reads++;
+          if (reads == 1) {
+            expect(
+              options.headers['Authorization'],
+              'Bearer ${initial['token']}',
+            );
+            return (status: 401, body: {'error': 'fixture expired'});
+          }
+          expect(
+            options.headers['Authorization'],
+            'Bearer ${rotated['token']}',
+          );
+          return (
+            status: 200,
+            body: [
+              {'id': 2, 'name': 'Fixture room'},
+            ],
+          );
+        }),
+      );
+      addTearDown(api.dispose);
+      await api.authenticate(initial);
+      final result = await api.request('GET', '/api/conversations?limit=25');
+      expect(result, [
+        {'id': 2, 'name': 'Fixture room'},
+      ]);
+      expect(calls.map((c) => c.$1), ['GET', 'POST', 'GET']);
+      expect(api.session?['token'], rotated['token']);
+      expect(api.sessionRevocations.value, 0);
+    },
+  );
+
+  test(
+    'failed refresh does not repeat the inbox read or replace session',
+    () async {
+      final initial = _session(1, 'inbox');
+      final calls = <String>[];
+      final api = Api(
+        dio: _rest((options) {
+          calls.add(options.method);
+          return options.uri.path.endsWith('/auth/refresh')
+              ? (status: 503, body: {'error': 'fixture unavailable'})
+              : (status: 401, body: {'error': 'fixture expired'});
+        }),
+      );
+      addTearDown(api.dispose);
+      await api.authenticate(initial);
+      await expectLater(
+        api.request('GET', '/api/conversations?limit=25'),
+        throwsA(isA<ApiError>()),
+      );
+      expect(calls, ['GET', 'POST']);
+      expect(api.session?['token'], initial['token']);
+      expect(api.sessionRevocations.value, 0);
+    },
+  );
   test('verified refresh 401 is terminal; service failure is not', () async {
     var status = 503;
     final api = Api(

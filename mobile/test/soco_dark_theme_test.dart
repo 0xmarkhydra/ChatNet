@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/soco_nav_icons.dart';
@@ -37,10 +38,10 @@ void main() {
         scheme.onSurface,
         scheme.onSurfaceVariant,
         scheme.secondary,
-        SocoDarkColors.reactionLike,
-        SocoDarkColors.greenText,
-        SocoDarkColors.emeraldText,
-        SocoDarkColors.orangeText,
+        SovoDark.like,
+        SovoDark.info,
+        SovoDark.success,
+        SovoDark.warning,
       ]) {
         expect(contrast(ink, surface), greaterThanOrEqualTo(4.5));
       }
@@ -69,7 +70,7 @@ void main() {
           reason: '$accent',
         );
       }
-      expect(style.side!.resolve({})!.color, SocoDarkColors.line);
+      expect(style.side!.resolve({})!.color, SovoDark.line);
       final light = buildSocoTheme().outlinedButtonTheme.style!;
       expect(style.shape!.resolve({}), light.shape!.resolve({}));
       expect(style.minimumSize!.resolve({}), light.minimumSize!.resolve({}));
@@ -135,7 +136,7 @@ void main() {
     expect(Theme.of(context).brightness, Brightness.dark);
     expect(find.byType(ColorFiltered), findsNothing);
     final field = tester.widget<InputDecorator>(find.byType(InputDecorator));
-    expect(field.decoration.fillColor, SocoDarkColors.surfaceSoft);
+    expect(field.decoration.fillColor, SovoDark.surface2);
     final button = tester.getSize(find.byType(FilledButton));
     expect(button.width, greaterThanOrEqualTo(44));
     expect(button.height, greaterThanOrEqualTo(44));
@@ -163,12 +164,11 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('nav-capsule')),
-      paints..path(color: SocoDarkColors.surface),
+      paints..path(color: SovoDark.surface),
     );
     expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is SocoNavIcon && widget.color == SocoDarkColors.muted,
+        (widget) => widget is SocoNavIcon && widget.color == SovoDark.text2,
       ),
       // Contacts, Explore and Feed; Profile shows the account avatar.
       findsNWidgets(3),

@@ -55,8 +55,8 @@ class StubApi extends Api {
         },
       ];
     }
-    if (path == '/api/posts?limit=15') {
-      return [
+    if (path == '/api/posts?limit=15' || path == '/api/posts?ranked=1&limit=15') {
+      final posts = [
         {
           'id': 10,
           'author': 'user$userId',
@@ -67,6 +67,9 @@ class StubApi extends Api {
           'createdAt': '2026-11-18T10:00:00+07:00',
         },
       ];
+      return path.contains('ranked=1')
+          ? {'posts': posts, 'nextCursor': 'opaque-fixture'}
+          : posts;
     }
     if (path == '/api/stories?includeText=true') return [];
     if (path == '/api/v1/entities/friends') {
@@ -142,9 +145,37 @@ class StubApi extends Api {
 }
 
 class _OfflineApi extends StubApi {
+  bool offline = true;
+
   @override
-  Future<dynamic> request(String method, String path, [Json? body]) async =>
-      throw const ApiError('offline');
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (offline) throw const ApiError('offline');
+    switch (path) {
+      case '/api/profile':
+        return {
+          'username': 'user1',
+          'displayName': 'User 1',
+          'avatarSet': false,
+          'coverSet': false,
+        };
+      case '/api/privacy':
+        return {
+          'searchableByUsername': true,
+          'searchableByName': true,
+          'searchableByEmail': false,
+          'allowFriendRequests': true,
+          'showOnlineStatus': false,
+        };
+      case '/api/preferences':
+        return {
+          'targetLanguage': 'vi',
+          'autoTranslate': true,
+          'appLocale': 'vi',
+        };
+      default:
+        return super.request(method, path, body);
+    }
+  }
 }
 
 class PresignedMediaApi extends Api {
@@ -187,19 +218,52 @@ void main() {
 
       final feed = await container.read(feedProvider.future);
       expect(feed.posts.single.content, 'hello');
+      expect(feed.ranked, isTrue);
+      expect(feed.nextCursor, 'opaque-fixture');
+      expect(api.requests, contains('GET /api/posts?ranked=1&limit=15'));
       final friends = await container.read(contactsProvider.future);
       expect(friends.friends.single.status, FriendStatus.accepted);
     },
   );
 
-  for (final (name, load)
-      in <(String, Future<Object?> Function(ProviderContainer))>[
-        ('feed', (c) => c.read(feedProvider.future)),
-        ('contacts', (c) => c.read(contactsProvider.future)),
-        ('call history', (c) => c.read(callHistoryProvider.future)),
-        ('profile', (c) => c.read(profileProvider.future)),
-        ('privacy', (c) => c.read(privacyProvider.future)),
-        ('preferences', (c) => c.read(preferencesProvider.future)),
+  for (final (name, load, retry)
+      in <
+        (
+          String,
+          Future<Object?> Function(ProviderContainer),
+          void Function(ProviderContainer),
+        )
+      >[
+        (
+          'feed',
+          (c) => c.read(feedProvider.future),
+          (c) => c.invalidate(feedProvider),
+        ),
+        (
+          'contacts',
+          (c) => c.read(contactsProvider.future),
+          (c) => c.invalidate(contactsProvider),
+        ),
+        (
+          'call history',
+          (c) => c.read(callHistoryProvider.future),
+          (c) => c.invalidate(callHistoryProvider),
+        ),
+        (
+          'profile',
+          (c) => c.read(profileProvider.future),
+          (c) => c.invalidate(profileProvider),
+        ),
+        (
+          'privacy',
+          (c) => c.read(privacyProvider.future),
+          (c) => c.invalidate(privacyProvider),
+        ),
+        (
+          'preferences',
+          (c) => c.read(preferencesProvider.future),
+          (c) => c.invalidate(preferencesProvider),
+        ),
       ]) {
     test('$name load reports a failure instead of waiting forever', () async {
       final api = _OfflineApi();
@@ -213,6 +277,12 @@ void main() {
       await expectLater(
         load(container).timeout(const Duration(seconds: 3)),
         throwsA(isA<ApiError>()),
+      );
+      api.offline = false;
+      retry(container);
+      expect(
+        await load(container).timeout(const Duration(seconds: 3)),
+        isNotNull,
       );
     });
   }

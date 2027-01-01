@@ -75,17 +75,40 @@ export function collectRoutes(directory = join(root, 'backend', 'cmd')) {
   return routes
 }
 
-export function compareRoutes(routes, paths) {
-  const documented = new Set()
-  for (const [path, operations] of Object.entries(paths)) {
-    for (const method of Object.keys(operations)) {
-      if (methods.has(method)) documented.add(method.toUpperCase() + ' ' + path)
+export function openApiOperations(paths) {
+  const operations = new Map()
+  for (const [path, entry] of Object.entries(paths)) {
+    for (const [method, operation] of Object.entries(entry)) {
+      if (methods.has(method)) operations.set(method.toUpperCase() + ' ' + path, operation)
     }
   }
+  return operations
+}
+
+export function compareRoutes(routes, paths) {
+  const documented = openApiOperations(paths)
   return {
     missing: [...routes.keys()].filter(route => !documented.has(route)).sort(),
-    extra: [...documented].filter(route => !routes.has(route)).sort(),
+    extra: [...documented.keys()].filter(route => !routes.has(route)).sort(),
   }
+}
+
+// Bind each catalog row to its own method, path and source location.
+export function parseCatalog(source) {
+  const entries = new Map()
+  const duplicates = new Set()
+  const pattern = /^\| (GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS) \| (\/api\/[^ ]+) \| \[[^\]]+\]\(\.\.\/\.\.\/([^#)]+)#L(\d+)\) \|\r?$/gm
+  for (const [, method, route, file, line] of source.matchAll(pattern)) {
+    const id = method + ' ' + route
+    if (entries.has(id)) duplicates.add(id)
+    else entries.set(id, { file, line: Number(line) })
+  }
+  return { entries, duplicates: [...duplicates].sort() }
+}
+
+export function catalogLocationMatches(entries, id, operation) {
+  const row = entries.get(id)
+  return !!row && row.file === operation['x-source'] && row.line === operation['x-source-line']
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

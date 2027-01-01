@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newFindings, newFindingsForChange } from './mobile-policy-check.mjs';
+import { dartLibraryDirectives, libraryGraphFindings } from './mobile-dependency-graph.mjs';
 
 const ui = 'mobile/lib/features/feed/presentation/widgets/player.dart';
 const rules = (file, before, after) => newFindings(file, before, after).map(x => x.rule);
@@ -82,4 +83,35 @@ test('reuse stickers, i18n and no lint bypass', () => {
   assert.deepEqual(rules(ui, '', "Text('Phát');"), ['literal-ui-copy']);
   assert.deepEqual(rules(ui, '', "Text(tr(context, 'feed.play'));"), []);
   assert.deepEqual(rules(ui, '', '// ignore: use_build_context_synchronously'), ['lint-suppression']);
+});
+
+const lib=p=>'mobile/lib/'+p;
+const graph=files=>libraryGraphFindings(Object.fromEntries(Object.entries(files).map(([p,s])=>[lib(p),s])));
+const rulesForGraph=files=>graph(files).map(x=>x.rule);
+test('nested comments, annotations, and body strings are not imports',()=>{
+  const source = "/* outer /* import 'ghost.dart'; */ end */\n@deprecated\n@foo.Bar<String>(['import fake', (1)])\nimport\n 'a.dart';\nvoid f() { var x = \"import 'fake.dart';\"; }";
+  assert.deepEqual(dartLibraryDirectives(source).directives.flatMap(x=>x.uris.map(u=>u.path)),['a.dart']);
+  assert.deepEqual(rulesForGraph({'main.dart':source,'a.dart':''}),[]);
+});
+test('conditional imports include every alternative but not condition values',()=>{
+  assert.deepEqual(rulesForGraph({'main.dart':"import 'a.dart' if (dart.library.io == 'true') 'b.dart' if(dart.library.html) 'c.dart';",'a.dart':'','b.dart':'','c.dart':''}),[]);
+  assert.deepEqual(rulesForGraph({'main.dart':"import 'a.dart' if (dart.library.io) 'b.dart';",'a.dart':'','b.dart':"export 'main.dart';"}),['library-dependency-cycle']);
+});
+test('parts are one library; package and relative paths resolve',()=>{
+  assert.deepEqual(rulesForGraph({'main.dart':"library main; part 'p.dart'; import 'package:soco/nested/a.dart';",'p.dart':"part of 'main.dart';",'nested/a.dart':"import 'dart:io'; import 'package:flutter/widgets.dart';"}),[]);
+  assert.deepEqual(rulesForGraph({'main.dart':"part 'p.dart'; import 'nested/a.dart';",'p.dart':"part of 'main.dart';",'nested/a.dart':"export '../main.dart';"}),['library-dependency-cycle']);
+  assert.deepEqual(rulesForGraph({'a.dart':"part 'p.dart';",'b.dart':"part 'p.dart';",'p.dart':"part of 'a.dart';"}),['duplicate-part-owner']);
+});
+test('self cycle and missing target are detected',()=>{
+  assert.deepEqual(rulesForGraph({'a.dart':"import 'a.dart';"}),['library-dependency-cycle']);
+  assert.deepEqual(rulesForGraph({'a.dart':"export 'missing.dart';"}),['missing-local-library']);
+});
+test('raw URI and detached independent components',()=>{
+  assert.deepEqual(rulesForGraph({'a.dart':"import r'b.dart';",'b.dart':'','c.dart':"export 'd.dart';",'d.dart':"export 'c.dart';"}),['library-dependency-cycle']);
+});
+test('valid multiline comments and show/hide/deferred do not consume next directive',()=>{
+  assert.equal(dartLibraryDirectives("import 'a.dart' deferred as a show Foo; // line\nexport 'b.dart' hide Bar;").directives.length,2);
+});
+test('full graph reports unsupported URI even without changed files', () => {
+  assert.deepEqual(rulesForGraph({'a.dart': "import '${variable}.dart';"}), ['dart-directive']);
 });

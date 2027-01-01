@@ -76,11 +76,15 @@ class _PersonalWallpaperScreenState extends State<PersonalWallpaperScreen> {
         return;
       }
       if (bytes.length > ChatPhotoWallpaper.maxBytes) {
-        setState(() {
-          _busy = false;
-          _noticeKey = 'wallpaper.photo.tooLarge';
-        });
-        return;
+        bytes = await shrinkPhotoWallpaper(bytes);
+        if (!mounted) return;
+        if (bytes == null || bytes.length > ChatPhotoWallpaper.maxBytes) {
+          setState(() {
+            _busy = false;
+            _noticeKey = 'wallpaper.photo.tooLarge';
+          });
+          return;
+        }
       }
       setState(() {
         _imageBytes = bytes;

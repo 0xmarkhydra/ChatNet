@@ -76,9 +76,10 @@ func newChatVolumeFixturePool(t testing.TB, tracer pgx.QueryTracer) *pgxpool.Poo
 }
 
 func TestChatVolumeFixtureSchemaIsolation(t *testing.T) {
+	first := newChatVolumeFixturePool(t, nil)
+	// Start assertion budgets after fixture setup and teardown.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	first := newChatVolumeFixturePool(t, nil)
 	const insert = "INSERT INTO users(email,username,password_hash,display_name) VALUES('chat-volume-isolation@example.invalid','chat_volume_isolation','!',$1) RETURNING id"
 	var firstID int64
 	var firstSchema, secondSchema string
@@ -88,7 +89,7 @@ func TestChatVolumeFixtureSchemaIsolation(t *testing.T) {
 	if err := first.QueryRow(ctx, insert, "first").Scan(&firstID); err != nil {
 		t.Fatal(err)
 	}
-	read := func(db *pgxpool.Pool, want string) {
+	read := func(t *testing.T, ctx context.Context, db *pgxpool.Pool, want string) {
 		t.Helper()
 		var display string
 		if err := db.QueryRow(ctx, "SELECT display_name FROM users WHERE id=$1", firstID).Scan(&display); err != nil || display != want {
@@ -97,6 +98,8 @@ func TestChatVolumeFixtureSchemaIsolation(t *testing.T) {
 	}
 	t.Run("same logical identity", func(t *testing.T) {
 		second := newChatVolumeFixturePool(t, nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
 		if err := second.QueryRow(ctx, "SELECT current_schema()").Scan(&secondSchema); err != nil || secondSchema == firstSchema {
 			t.Fatal("fixtures share schema")
 		}
@@ -108,12 +111,14 @@ func TestChatVolumeFixtureSchemaIsolation(t *testing.T) {
 		if err := second.QueryRow(ctx, insert, "second").Scan(&secondID); err != nil || secondID != firstID {
 			t.Fatal("independent fixture IDs not comparable")
 		}
-		read(first, "first")
-		read(second, "second")
+		read(t, ctx, first, "first")
+		read(t, ctx, second, "second")
 	})
+	cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cleanupCancel()
 	var remaining int
-	if err := first.QueryRow(ctx, "SELECT count(*) FROM pg_namespace WHERE nspname=$1", secondSchema).Scan(&remaining); err != nil || remaining != 0 {
+	if err := first.QueryRow(cleanupCtx, "SELECT count(*) FROM pg_namespace WHERE nspname=$1", secondSchema).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatal("second fixture schema not removed")
 	}
-	read(first, "first")
+	read(t, cleanupCtx, first, "first")
 }

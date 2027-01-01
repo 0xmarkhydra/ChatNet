@@ -18,6 +18,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"chatnet/internal/objectstore"
+	"chatnet/internal/redisx"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -301,11 +302,15 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 			break
 		}
 	}
-	loaded, err := s.loadMessage(ctx, msg, owner)
+	// A durable message marker is the replay contract; its projection is
+	// resolved by each session when the frame is rendered.
+	marker, err := json.Marshal(realtimeEvent{Type: "message", ConversationID: group, MessageID: msg})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.publishConversationEvent(ctx, []int64{owner}, realtimeEvent{Type: "message", ConversationID: group, Message: &loaded})
+	if err = redisx.PublishRealtime(ctx, rdb, owner, marker); err != nil {
+		t.Fatal(err)
+	}
 	s.publishConversationEvent(ctx, []int64{owner}, realtimeEvent{Type: "conversation.typing", ConversationID: group, SenderID: peer, DisplayName: "secret peer"})
 	s.publishConversationEvent(ctx, []int64{owner}, realtimeEvent{Type: "conversation.updated", ConversationID: group, Conversation: &conversation{ID: group, Name: "secret group"}})
 	if err := rdb.Publish(ctx, userChannel(owner), fmt.Sprintf(`{"type":"call.created","conversationId":%d,"callId":"c1"}`, group)).Err(); err != nil {
@@ -324,18 +329,33 @@ func TestLockedChatIsClosedPerSession(t *testing.T) {
 			return ""
 		}
 	}
-	if got, want := next(closedEvents), fmt.Sprintf(`{"type":"conversation.updated","conversationId":%d}`, group); got != want {
-		t.Fatalf("closed session got %s want %s", got, want)
+	// Durable replay and transient events are independent Redis lanes. The
+	// two expected closed-session frames may therefore arrive in either order.
+	closedExpected := map[string]bool{
+		fmt.Sprintf(`{"type":"conversation.updated","conversationId":%d}`, group):       true,
+		fmt.Sprintf(`{"type":"call.created","conversationId":%d,"callId":"c1"}`, group): true,
 	}
-	if got := next(closedEvents); !strings.Contains(got, "call.created") {
-		t.Fatal("call did not ring", got)
+	for range 2 {
+		got := next(closedEvents)
+		if !closedExpected[got] {
+			t.Fatal("unexpected closed-session event")
+		}
+		delete(closedExpected, got)
 	}
-	got := next(openEvents)
-	var event realtimeEvent
-	if err := json.Unmarshal([]byte(got), &event); err != nil || event.Message == nil || event.Message.Text != "secret text" || len(event.Message.Attachments) != 1 {
-		t.Fatal("open session missed the message", got, err)
+	openExpected := map[string]bool{"message": true, "conversation.typing": true, "conversation.updated": true, "call.created": true}
+	for range 4 {
+		var event realtimeEvent
+		if err := json.Unmarshal([]byte(next(openEvents)), &event); err != nil || !openExpected[event.Type] {
+			t.Fatal("unexpected open-session event", err)
+		}
+		delete(openExpected, event.Type)
+		if event.Type == "message" {
+			if event.Message == nil || event.Message.Text != "secret text" || len(event.Message.Attachments) != 1 {
+				t.Fatal("open session missed the message")
+			}
+			media(event.Message.Attachments[0].URL, 200)
+		}
 	}
-	media(event.Message.Attachments[0].URL, 200)
 
 	// A failed lookup must not open the chat. Close a separate pool so
 	// the original server and fixture cleanup still have a valid database.

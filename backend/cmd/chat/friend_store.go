@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 )
 
 var (
@@ -16,7 +18,7 @@ var (
 
 // friendRow is one friend_connections row joined with the other user.
 type friendRow struct {
-	friendConnection
+	contactsdomain.FriendConnection
 	ShowOnline  bool
 	RequestedBy int64
 }

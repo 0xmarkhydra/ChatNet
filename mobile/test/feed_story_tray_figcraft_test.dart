@@ -20,6 +20,14 @@ void main() {
         addTearDown(dispatcher.clearTextScaleFactorTestValue);
         final api = DemoApi();
         final now = DateTime.now();
+        // Exercise prior-year date labels regardless of the test date.
+        for (final room in api.rooms) {
+          room['lastMessageAt'] = DateTime(
+            now.year - 2,
+            10,
+            15,
+          ).toIso8601String();
+        }
         api.stories
           ..clear()
           ..addAll([

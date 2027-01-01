@@ -235,6 +235,25 @@ void main() {
     expect(find.text('Đang tắt'), findsOneWidget);
     expect(find.text('Nhật ký quản trị'), findsOneWidget);
 
+    final quickReaction = find.byKey(
+      const ValueKey('group-settings-quick-reaction'),
+    );
+    await scrollTo(tester, quickReaction);
+    await Scrollable.ensureVisible(
+      tester.element(quickReaction),
+      alignment: 0.4,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(quickReaction);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Nhấn đúp vào tin nhắn để thả tim. Nhấn giữ để chọn cảm xúc khác.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
     await scrollTo(tester, find.text('Rời khỏi nhóm'));
     expect(find.text('Lưu trữ đoạn chat'), findsOneWidget);
     expect(find.text('Báo cáo nhóm'), findsOneWidget);

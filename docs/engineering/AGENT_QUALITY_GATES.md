@@ -4,7 +4,7 @@ Applies to every contributor, including agents resuming interrupted sessions. Th
 
 ## 1. Before editing (preflight and ownership)
 
-- Fetch origin/main for a new task; inspect branch, worktree, staged/unstaged/untracked changes, relevant open PRs and AGENT_FILE_OWNERSHIP.md. Claim exact paths and coordinate overlaps. On handoff, preserve existing work and re-read applicable instructions at that branch's commit before continuing.
+- Verify the assigned branch/worktree and fetch the authorized task integration base (normally origin/main for a Main-targeted PR). Inspect staged/unstaged/untracked changes, relevant open PRs and AGENT_FILE_OWNERSHIP.md. Stop on a wrong worktree; do not change unauthorized branches. Required workflow comparison bases below still apply. Claim exact paths and coordinate overlaps. On handoff, preserve existing work and re-read applicable instructions at that branch's commit before continuing.
 - Read AGENTS.md, applicable skills (Ponytail for every coding task; engineering and UI skills as relevant), and the standards below. Record in task/PR notes which files were inspected, existing implementation to reuse, scope, test plan and risks.
 - Trace actual callers, state owners, APIs, tokens, localization, tests and installed dependencies. Search for a shared equivalent before creating a component, helper, hook, repository, picker, asset, icon, dependency or abstraction. No competing implementation or new package without owner approval.
 - Treat existing code violations as legacy debt, not precedent. Do not modify baselines, suppress rules, weaken tests or change unrelated files to pass a gate.
@@ -35,6 +35,10 @@ node scripts/mobile-policy-check.mjs origin/main
 ```
 
 The dependency-free Node guard compares the actual Dart source against the merge base, including local untracked Dart files. It rejects added occurrences of legacy glyphs, raw Icon outside AppIcon, direct competing icon imports, provider literals outside the existing GIPHY picker, high-confidence literal UI copy, new lint suppressions, invalid new file placement, cross-feature deep imports, core-to-feature imports, presentation-to-core-api imports and model-to-UI imports. Unchanged legacy occurrences and deletion are allowed. No mutable baseline or skip flag. The script is a conservative text scanner: aliases, generated/dynamic code, semantic state/performance problems and some comments/strings need human review. Do not treat a green result as proof of full compliance.
+
+Before integration, run `node --test scripts/document-policy-check.test.mjs` and `node scripts/document-policy-check.mjs`. The numbered controlled Markdown collection requires complete metadata, unique document IDs and exactly one matching version, owner and path in the approval register. Approved and In Review records require review metadata; an Approved document also requires an approval decision. Archive contents are not inspected by this gate. Passing the gate neither approves a document nor proves authority, implementation status or release readiness.
+
+The mobile policy also enforces an acyclic graph across all local Dart libraries, independently of the merge base. Imports and exports (including every conditional alternative) are dependency edges; `part` files belong to their owning library. Missing local targets, duplicate part owners, unsupported directive URIs and library dependency cycles must be resolved, not baselined or ignored. Local directive URIs must use literal paths. The preamble scanner complements, but does not replace, Flutter analysis.
 
 The Mobile engineering policy workflow runs the guard and its self-tests on PRs and pushes to main/dev; existing Flutter Web release checks still run. Web/PWA retains its existing CSS, design debt, architecture, React Hooks, i18n, baseline, test and build gates. Backend retains Go and integration gates. Do not duplicate or relax these.
 

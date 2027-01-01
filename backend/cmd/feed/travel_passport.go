@@ -6,12 +6,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
@@ -21,10 +21,6 @@ import (
 
 const travelMaxCheckins = 10000
 
-type travelVisit struct {
-	Code           string    `json:"code"`
-	FirstVisitedAt time.Time `json:"firstVisitedAt"`
-}
 type travelTrip struct {
 	ID                  string           `json:"id"`
 	Title               string           `json:"title"`
@@ -37,71 +33,31 @@ type travelTrip struct {
 	Cover               *travelTripCover `json:"cover,omitempty"`
 }
 type travelPassport struct {
-	IsOwner          bool                `json:"isOwner"`
-	Visibility       string              `json:"visibility"`
-	CatalogVersion   string              `json:"catalogVersion"`
-	GeographyStatus  string              `json:"geographyStatus"`
-	GeographyVersion string              `json:"geographyVersion,omitempty"`
-	ProvincesVisited *int                `json:"provincesVisited"`
-	ProvincesTotal   *int                `json:"provincesTotal"`
-	CountriesCount   *int                `json:"countriesCount"`
-	Provinces        []travelVisit       `json:"provinces"`
-	Countries        []travelVisit       `json:"countries"`
-	TripsCount       *int                `json:"tripsCount"`
-	TripsThisMonth   *int                `json:"tripsThisMonth"`
-	Trips            []travelTrip        `json:"trips"`
-	CurrentTrip      *travelTrip         `json:"currentTrip"`
-	Badges           []string            `json:"badges"`
-	BadgeLevels      []travelBadgeLevel  `json:"badgeLevels"`
-	BadgeProgress    []travelBadge       `json:"badgeProgress,omitempty"`
-	Level            *travelLevel        `json:"level,omitempty"`
-	PinnedBadge      string              `json:"pinnedBadge,omitempty"`
-	Appearance       *passportAppearance `json:"appearance,omitempty"`
-	Photos           []passportPhoto     `json:"photos,omitempty"`
+	IsOwner          bool                 `json:"isOwner"`
+	Visibility       string               `json:"visibility"`
+	CatalogVersion   string               `json:"catalogVersion"`
+	GeographyStatus  string               `json:"geographyStatus"`
+	GeographyVersion string               `json:"geographyVersion,omitempty"`
+	ProvincesVisited *int                 `json:"provincesVisited"`
+	ProvincesTotal   *int                 `json:"provincesTotal"`
+	CountriesCount   *int                 `json:"countriesCount"`
+	Provinces        []traveldomain.Visit `json:"provinces"`
+	Countries        []traveldomain.Visit `json:"countries"`
+	TripsCount       *int                 `json:"tripsCount"`
+	TripsThisMonth   *int                 `json:"tripsThisMonth"`
+	Trips            []travelTrip         `json:"trips"`
+	CurrentTrip      *travelTrip          `json:"currentTrip"`
+	Badges           []string             `json:"badges"`
+	BadgeLevels      []travelBadgeLevel   `json:"badgeLevels"`
+	BadgeProgress    []traveldomain.Badge `json:"badgeProgress,omitempty"`
+	Level            *traveldomain.Level  `json:"level,omitempty"`
+	PinnedBadge      string               `json:"pinnedBadge,omitempty"`
+	Appearance       *passportAppearance  `json:"appearance,omitempty"`
+	Photos           []passportPhoto      `json:"photos,omitempty"`
 }
 
 func travelInt(n int) *int { return &n }
 
-func travelBadges(provinces, countries, trips int) []string {
-	out := []string{}
-	if provinces > 0 || countries > 0 {
-		out = append(out, "first_checkin")
-	}
-	if provinces >= 10 {
-		out = append(out, "ten_provinces")
-	}
-	if provinces >= len(travelProvinces) {
-		out = append(out, "all_vietnam")
-	}
-	if countries >= 3 {
-		out = append(out, "three_countries")
-	}
-	if trips >= 5 {
-		out = append(out, "five_shared_trips")
-	}
-	return out
-}
-func travelVisitList(m map[string]time.Time) []travelVisit {
-	out := make([]travelVisit, 0, len(m))
-	for code, t := range m {
-		out = append(out, travelVisit{code, t})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].FirstVisitedAt.Equal(out[j].FirstVisitedAt) {
-			return out[i].Code < out[j].Code
-		}
-		return out[i].FirstVisitedAt.Before(out[j].FirstVisitedAt)
-	})
-	return out
-}
-func travelRemember(m map[string]time.Time, code string, t time.Time) {
-	if code == "" {
-		return
-	}
-	if old, ok := m[code]; !ok || t.Before(old) {
-		m[code] = t
-	}
-}
 func validTravelCheckin(location *postLocation, created time.Time) bool {
 	return validPostLocation(location, created) && *location.Accuracy <= 1000
 }
@@ -260,8 +216,8 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			if country == "" || (country == "VN" && province == "") {
 				unresolved++
 			}
-			travelRemember(countries, country, evidenceAt)
-			travelRemember(provinces, province, evidenceAt)
+			traveldomain.RememberVisit(countries, country, evidenceAt)
+			traveldomain.RememberVisit(provinces, province, evidenceAt)
 			if details {
 				checkin.point, checkin.at, checkin.country, checkin.province = key, evidenceAt, country, province
 				tally.add(checkin)
@@ -281,9 +237,9 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			out.ProvincesVisited = travelInt(len(provinces))
 			out.CountriesCount = travelInt(len(countries))
 			if details {
-				out.Provinces = travelVisitList(provinces)
-				out.Countries = travelVisitList(countries)
-				out.Badges = travelBadges(len(provinces), len(countries), trips)
+				out.Provinces = traveldomain.VisitList(provinces)
+				out.Countries = traveldomain.VisitList(countries)
+				out.Badges = traveldomain.LegacyBadgeIDs(len(provinces), len(countries), trips, len(travelProvinces))
 				companions, err := travelCompanions(ctx, tx, userID)
 				if err != nil {
 					httpx.Error(w, 503, "travel passport unavailable")
@@ -296,7 +252,7 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if details && out.Badges == nil {
-		out.Badges = travelBadges(0, 0, trips)
+		out.Badges = traveldomain.LegacyBadgeIDs(0, 0, trips, len(travelProvinces))
 	}
 	if details {
 		// Food check-ins need no geography, so the badge counts even when
@@ -306,8 +262,8 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 503, "travel passport unavailable")
 			return
 		}
-		out.BadgeProgress = travelBadgeProgress(out.Provinces, out.Countries, food)
-		level := travelLevelFor(out.BadgeProgress)
+		out.BadgeProgress = traveldomain.BadgeProgress(out.Provinces, out.Countries, food)
+		level := traveldomain.LevelFor(out.BadgeProgress)
 		out.Level = &level
 		if pinned != nil {
 			for _, b := range out.BadgeProgress {

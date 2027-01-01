@@ -92,8 +92,7 @@ class FeedRepository {
     return List.unmodifiable(data.map(FeedPost.fromJson));
   }
 
-  /// Fetches the server-ranked order and its independent pagination cursor.
-  Future<RankedFeedPage> rankedPosts({int limit = 15, String? cursor}) async {
+  Future<dynamic> _rankedResponse({required int limit, String? cursor}) {
     final query = Uri(
       queryParameters: {
         'ranked': '1',
@@ -101,9 +100,34 @@ class FeedRepository {
         'cursor': ?cursor,
       },
     ).query;
-    return RankedFeedPage.fromJson(
-      object(await api.request('GET', '/api/posts?$query')),
-    );
+    return api.request('GET', '/api/posts?$query');
+  }
+
+  /// Fetches the server-ranked order and its independent pagination cursor.
+  Future<RankedFeedPage> rankedPosts({int limit = 15, String? cursor}) async =>
+      RankedFeedPage.fromJson(
+        object(await _rankedResponse(limit: limit, cursor: cursor)),
+      );
+
+  /// A legacy server may ignore ranked=1 and return its original array.
+  /// Only that explicit response shape falls back; errors remain retryable.
+  Future<({List<FeedPost> posts, bool ranked, String? nextCursor})>
+  timelineHead({int limit = 15}) async {
+    if (api.isDemo) {
+      return (posts: await posts(limit: limit), ranked: false, nextCursor: null);
+    }
+    final response = await _rankedResponse(limit: limit);
+    if (response is List) {
+      return (
+        posts: List<FeedPost>.unmodifiable(
+          objects(response).map(FeedPost.fromJson),
+        ),
+        ranked: false,
+        nextCursor: null,
+      );
+    }
+    final page = RankedFeedPage.fromJson(object(response));
+    return (posts: page.posts, ranked: true, nextCursor: page.nextCursor);
   }
 
   Future<FeedCommentPage> commentPage(

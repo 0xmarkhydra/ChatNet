@@ -32,7 +32,9 @@ class _MarketBrowseFixture extends Api {
           },
         ],
       },
-      ('GET', '/api/marketplace/cart') => {'items': const []},
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
+        'items': const [],
+      },
       ('GET', '/api/marketplace/orders') => {'orders': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
       (
@@ -64,7 +66,7 @@ class _TransactionBrowseFixture extends Api {
         '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
       ) =>
         {'orders': const []},
-      ('GET', '/api/marketplace/cart') => {
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
         'items': [
           {
             'id': 81,

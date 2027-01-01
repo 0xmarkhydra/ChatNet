@@ -216,7 +216,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const [pendingDelete, setPendingDelete] = useScopedState<number | null>(commentScope, null)
   const [pendingEdit, setPendingEdit] = useScopedState<{ id: number; content: string } | null>(commentScope, null)
   const confirmedComments = serverPages.enabled ? serverPages.comments : sourceComments
-  const comments = applyCommentPreview(confirmedComments, pendingEdit, pendingDelete)
+  const comments = useMemo(() => applyCommentPreview(confirmedComments, pendingEdit, pendingDelete), [confirmedComments, pendingEdit, pendingDelete])
   const reconcileRef = useLatest(serverPages.reconcile)
   const { drafts, media = {} } = editor
   const detailComment = detailCommentId === undefined ? undefined : comments.find(item => item.id === detailCommentId)
@@ -375,9 +375,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     setMediaError('')
   }
 
-  const byID = new Map(comments.map((comment) => [comment.id, comment]))
-  const { rootByID, threads, directReplies } = groupCommentThreads(comments)
-  const orderedThreads = orderCommentThreads(threads, sortOrder)
+  const { byID, rootByID, threads, directReplies } = useMemo(() => ({
+    byID: new Map(comments.map(comment => [comment.id, comment])),
+    ...groupCommentThreads(comments),
+  }), [comments])
+  const orderedThreads = useMemo(() => orderCommentThreads(threads, sortOrder), [threads, sortOrder])
 
   function reply(comment: FeedComment) {
     if (onOpenComment && comment.id > 0) {

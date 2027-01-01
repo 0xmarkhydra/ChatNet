@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	profiledomain "chatnet/cmd/chat/internal/profile"
 )
 
 func TestNormalizeProfileShortText(t *testing.T) {
@@ -25,9 +27,9 @@ func TestNormalizeProfileShortText(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := normalizeProfileShortText(tc.value, tc.max, "trường hồ sơ")
+			got, err := profiledomain.NormalizeShortText(tc.value, tc.max, "trường hồ sơ")
 			if (err == nil) != tc.valid {
-				t.Fatalf("normalizeProfileShortText(%q) err=%v, want valid=%t", tc.value, err, tc.valid)
+				t.Fatalf("profiledomain.NormalizeShortText(%q) err=%v, want valid=%t", tc.value, err, tc.valid)
 			}
 			if tc.valid && got != tc.want {
 				t.Fatalf("normalized value=%q, want=%q", got, tc.want)

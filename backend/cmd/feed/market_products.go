@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
+	"chatnet/cmd/feed/internal/marketplace"
 	"chatnet/internal/config"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
@@ -27,41 +27,6 @@ const marketProductColumns = `p.id,p.seller_id,p.title,p.description,p.price_amo
  p.category,p.item_condition,p.city,p.district,p.images,p.created_at::text,u.username,u.display_name,COALESCE(u.avatar_ref,'')<>''
 `
 const marketProductSelect = `SELECT ` + marketProductColumns + ` FROM market_products p JOIN users u ON u.id=p.seller_id`
-
-func validMarketCategory(v string) bool {
-	switch v {
-	case "electronics", "esim_tickets", "home", "fashion", "sports", "other":
-		return true
-	}
-	return false
-}
-func validMarketCondition(v string) bool {
-	switch v {
-	case "unspecified", "new", "like_new", "used":
-		return true
-	}
-	return false
-}
-func validMarketArea(v string) bool {
-	if v == "" {
-		return true
-	}
-	if !utf8.ValidString(v) || utf8.RuneCountInString(v) > 80 {
-		return false
-	}
-	letters := false
-	for _, r := range v {
-		if unicode.IsLetter(r) {
-			letters = true
-			continue
-		}
-		if unicode.IsDigit(r) || r == ' ' || r == '.' || r == '-' || r == '\'' || r == '’' {
-			continue
-		}
-		return false
-	}
-	return letters
-}
 
 type marketProductWrite struct {
 	Title       *string                   `json:"title"`
@@ -100,16 +65,16 @@ func (b *marketProductWrite) normalize() bool {
 	if b.Stock != nil && (*b.Stock < 0 || *b.Stock > 1000000) {
 		return false
 	}
-	if b.Category != nil && !validMarketCategory(*b.Category) {
+	if b.Category != nil && !marketplace.ValidCategory(*b.Category) {
 		return false
 	}
-	if b.Condition != nil && !validMarketCondition(*b.Condition) {
+	if b.Condition != nil && !marketplace.ValidCondition(*b.Condition) {
 		return false
 	}
-	if b.City != nil && !validMarketArea(*b.City) {
+	if b.City != nil && !marketplace.ValidArea(*b.City) {
 		return false
 	}
-	if b.District != nil && !validMarketArea(*b.District) {
+	if b.District != nil && !marketplace.ValidArea(*b.District) {
 		return false
 	}
 	if b.Images != nil && len(*b.Images) > maxMarketImages {
@@ -188,8 +153,8 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 	q := strings.TrimSpace(params.Get("q"))
 	city, district := strings.TrimSpace(params.Get("city")), strings.TrimSpace(params.Get("district"))
 	condition := strings.TrimSpace(params.Get("condition"))
-	if category != "" && !validMarketCategory(category) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) ||
-		!validMarketArea(city) || !validMarketArea(district) || condition != "" && !validMarketCondition(condition) {
+	if category != "" && !marketplace.ValidCategory(category) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) ||
+		!marketplace.ValidArea(city) || !marketplace.ValidArea(district) || condition != "" && !marketplace.ValidCondition(condition) {
 		httpx.Error(w, 400, "invalid product filters")
 		return
 	}

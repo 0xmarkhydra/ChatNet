@@ -5,6 +5,8 @@ import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedDiscussion, FeedText, type DiscussionDraft } from './FeedDiscussion'
+import * as commentThreads from '../utils/commentThreads'
+import type { CommentSortOrder, FeedComment } from '../types'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -658,4 +660,53 @@ it('hides a deleted comment immediately and restores it on failure', async () =>
     await act(async () => reject(new Error('Network failure')))
     expect(row()).not.toBeNull()
   } finally { act(() => root.unmount()); host.remove() }
+})
+
+it('does not regroup unchanged comment threads on draft renders and updates when data or sort changes', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  const group = vi.spyOn(commentThreads, 'groupCommentThreads')
+  const order = vi.spyOn(commentThreads, 'orderCommentThreads')
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  const comments: FeedComment[] = [
+    { id: 1, author: 'alice', content: 'First comment', createdAt: '2026-01-01T00:00:00Z' },
+    { id: 2, author: 'bob', content: 'Second comment', createdAt: '2026-01-02T00:00:00Z' },
+    { id: 3, parentId: 1, author: 'alice', content: 'Reply', createdAt: '2026-01-03T00:00:00Z' },
+  ]
+  const render = (items: FeedComment[], draft: string, sortOrder: CommentSortOrder = 'oldest') => act(() => root.render(
+    <FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" comments={items} sortOrder={sortOrder}
+      editor={{ drafts: { 0: draft }, replyTo: null }} updateEditor={vi.fn()}
+      submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
+  ))
+  try {
+    render(comments, '')
+    const initialGroup = group.mock.calls.length
+    const initialOrder = order.mock.calls.length
+    expect(initialGroup).toBeGreaterThan(0)
+    expect(initialOrder).toBeGreaterThan(0)
+    for (let i = 0; i < 20; i++) render(comments, String(i))
+    expect(group).toHaveBeenCalledTimes(initialGroup)
+    expect(order).toHaveBeenCalledTimes(initialOrder)
+
+    render(comments, '', 'newest')
+    expect(group).toHaveBeenCalledTimes(initialGroup)
+    expect(order).toHaveBeenCalledTimes(initialOrder + 1)
+    expect(container.querySelector('[data-slot="comment-thread"]')?.getAttribute('data-root-id')).toBe('2')
+
+    const updated = comments.map(comment => comment.id === 1 ? { ...comment, content: 'Updated comment' } : comment)
+    render(updated, '', 'newest')
+    expect(group).toHaveBeenCalledTimes(initialGroup + 1)
+    expect(order).toHaveBeenCalledTimes(initialOrder + 2)
+    expect(container.textContent).toContain('Updated comment')
+    expect(container.textContent).not.toContain('First comment')
+  } finally {
+    act(() => root.unmount())
+    group.mockRestore()
+    order.mockRestore()
+  }
 })

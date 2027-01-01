@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -88,10 +89,10 @@ func TestBlockReportAndFriendQuotaIntegration(t *testing.T) {
 	}
 	call(1, "POST", "/api/users/1/block", s.blockUser, "", ids[0], 200)
 	call(1, "POST", "/api/users/1/block", s.blockUser, "", ids[0], 200)
-	friendsOf := func(actor int) []friendConnection {
+	friendsOf := func(actor int) []contactsdomain.FriendConnection {
 		t.Helper()
 		raw := call(actor, "GET", "/api/friends", s.listFriends, "", 0, 200).Body.Bytes()
-		var saved []friendConnection
+		var saved []contactsdomain.FriendConnection
 		if err := json.Unmarshal(raw, &saved); err != nil {
 			t.Fatalf("friends for user %d: %s (%v)", actor, raw, err)
 		}

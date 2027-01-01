@@ -1,11 +1,11 @@
 ---
 document_id: OPS-ENV-001
 title: Environment Configuration
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Platform Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -49,7 +49,9 @@ Operators, service owners and release engineers. See [Compose](../../docker-comp
 
 [Client configuration](../../frontend/src/shared/lib/config.ts) prioritizes VITE_API_URL. When empty, VITE_API_PROXY=1 selects same-origin requests. CHATNET_API_PROXY_TARGET controls the [development proxy](../../frontend/vite.config.ts). [Compose](../../docker-compose.yml#L78) defaults to a cloud API even when the local proxy targets backend:8080. Verify the actual browser request origin before any write.
 
-VITE_GIPHY_API_KEY, VITE_JAMENDO_CLIENT_ID and VITE_STORY_REPLY_REFERENCE affect media integration. VITE_FEED_CREATE_IDEMPOTENCY, VITE_FEED_CREATE_PERSISTENCE and VITE_FEED_CREATE_REPLAY control different stages of recovery. Never put server credentials in VITE_* settings. Flutter has its own [build configuration](../05-clients/MOBILE_FLUTTER.md#3-api-configuration).
+VITE_GIPHY_API_KEY, VITE_JAMENDO_CLIENT_ID and VITE_STORY_REPLY_REFERENCE affect media integration. Never put server credentials in VITE_* settings. Flutter has its own [build configuration](../05-clients/MOBILE_FLUTTER.md#3-api-configuration).
+
+**Feed create recovery release gate:** Web `VITE_FEED_CREATE_IDEMPOTENCY`, `VITE_FEED_CREATE_PERSISTENCE` and `VITE_FEED_CREATE_REPLAY` are separate build flags and default to disabled when unset. Flutter equivalents are `FEED_CREATE_IDEMPOTENCY`, `FEED_CREATE_PERSISTENCE` and `FEED_CREATE_REPLAY` (`bool.fromEnvironment`, false by default). Keep all three disabled in production until the owner separately approves rollout after verifying receipt migrations, API compatibility, lost-acknowledgement and session-isolation tests, recovery UX and storage/privacy review in an isolated environment. Local synthetic tests may opt in for their own process only. Do not infer deployed flag values from source defaults or let a receipt migration automatically enable a client flag. See [Feed contract](../04-backend/SOCIAL_FEED.md#topics-and-new-write-contracts).
 
 ## 5. Go environment inventory
 
@@ -94,6 +96,7 @@ Each row links one static reference. Dynamic names, deployment secrets, indirect
 | `PORT` | [backend/cmd/auth/main.go:104](../../backend/cmd/auth/main.go#L104) |
 | `RAILWAY_ENVIRONMENT` | [backend/cmd/auth/local_mail_env.go:56](../../backend/cmd/auth/local_mail_env.go#L56) |
 | `RAILWAY_PROJECT_ID` | [backend/cmd/auth/local_mail_env.go:57](../../backend/cmd/auth/local_mail_env.go#L57) |
+| `CHATNET_CONTACTS_ENTITY_PILOT` | [backend/cmd/chat/entity_contacts.go](../../backend/cmd/chat/entity_contacts.go) |
 | `REDIS_ADDR` | [backend/internal/redisx/redis.go:22](../../backend/internal/redisx/redis.go#L22) |
 | `REDIS_URL` | [backend/internal/redisx/redis.go:16](../../backend/internal/redisx/redis.go#L16) |
 | `REMOVE_BG_API_KEY` | [backend/cmd/chat/sticker_ai.go:84](../../backend/cmd/chat/sticker_ai.go#L84) |
@@ -118,6 +121,8 @@ Each row links one static reference. Dynamic names, deployment secrets, indirect
 Run `node docs/03-interfaces/verify-inventory.cjs` from the repository root. Confirm the deployed configuration through authorized redacted records. Production settings: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Clarified existing Feed recovery build defaults and rollout gate; no deployed configuration or approval changed.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Initial baseline draft.

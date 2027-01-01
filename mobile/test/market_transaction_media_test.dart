@@ -23,7 +23,7 @@ class _TransactionBrowseFixture extends Api {
         '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
       ) =>
         {'orders': const []},
-      ('GET', '/api/marketplace/cart') => {
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
         'items': [
           {
             'id': 81,
@@ -83,7 +83,7 @@ class _MarketActionFailureFixture extends _TransactionBrowseFixture {
       };
     }
     final response = await super.request(method, path, body);
-    if (path == '/api/marketplace/cart') {
+    if (path == '/api/marketplace/cart?limit=200&versioned=1') {
       final data = object(response);
       final items = objects(data['items']);
       return {

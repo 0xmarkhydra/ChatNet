@@ -183,7 +183,7 @@ export default function CommunityBoard(props: Props) {
 function BoardPosts({ id, posts, setPosts, render, oldest }: Props & { oldest: boolean }) {
   const { apiFetch } = useApi()
   const t = useUiTranslation()
-  const { status, fetchPage } = useCommunityPage((before, signal) => listBoardPosts(apiFetch, id, oldest, before, signal), setPosts, 15)
+  const { status, fetchPage } = useCommunityPage((before, signal) => listBoardPosts(apiFetch, id, oldest, before, signal), setPosts, 15, 0, oldest ? 'asc' : 'desc')
   const visible = posts.filter(post => post.communityId === id)
   return <>
     {render(visible)}

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../theme.dart';
-import '../../../feed/presentation/widgets/feed_attachment_image.dart';
+import '../../../feed/feed.dart';
 import '../../../../widgets.dart';
 import '../../../../core/widgets/profile_cover_wave_clipper.dart';
 import '../../../../core/widgets/soco_profile_avatar_frame.dart';

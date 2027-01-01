@@ -22,8 +22,24 @@ class DemoApi extends Api {
   int serial = 100;
   bool _draftPublished = false;
   bool _sellerOrderConfirmed = false;
+  bool _sellerOrderShipped = false;
+  Json get _demoSellerOrder => {
+    'id': 2048,
+    'buyerName': 'Kenji Sato',
+    'buyerUsername': 'kenjisato',
+    'status': _sellerOrderConfirmed ? 'confirmed' : 'pending_confirmation',
+    'items': [
+      {'title': 'MacBook Air M2 16GB', 'quantity': 1},
+    ],
+  };
   final _travelBadges = TravelBadgeDemo();
-  late final _chatRecords = ChatRecordsDemo(this);
+  late final _chatRecords = ChatRecordsDemo(
+    messages: () => messages,
+    rooms: rooms,
+    groupMembers: () => groupMembers,
+    currentUser: () => user,
+    nextId: () => ++serial,
+  );
   final Json preferences = {
     'targetLanguage': 'vi',
     'autoTranslate': true,
@@ -553,7 +569,8 @@ class DemoApi extends Api {
       }
       return <String, dynamic>{};
     }
-    if (path == '/api/marketplace/cart') {
+    if (path == '/api/marketplace/cart' ||
+        path == '/api/marketplace/cart?limit=200&versioned=1') {
       final all = object(await request('GET', '/api/marketplace/products'));
       return {
         'items': [
@@ -566,23 +583,35 @@ class DemoApi extends Api {
     if (path ==
         '/api/marketplace/orders/seller?status=pending_confirmation&limit=50') {
       return {
+        'orders': [if (!_sellerOrderConfirmed) _demoSellerOrder],
+      };
+    }
+    if (path == '/api/marketplace/orders/seller?status=confirmed&limit=50') {
+      return {
         'orders': [
-          if (!_sellerOrderConfirmed)
-            {
-              'id': 2048,
-              'buyerName': 'Kenji Sato',
-              'buyerUsername': 'kenjisato',
-              'status': 'pending_confirmation',
-              'items': [
-                {'title': 'MacBook Air M2 16GB', 'quantity': 1},
-              ],
-            },
+          if (_sellerOrderConfirmed && !_sellerOrderShipped) _demoSellerOrder,
+        ],
+      };
+    }
+    if (path == '/api/marketplace/orders/seller?before=2049&limit=1' ||
+        path ==
+            '/api/marketplace/orders/seller?before=2049&limit=1&status=pending_confirmation') {
+      return {
+        'orders': [
+          if (!_sellerOrderShipped &&
+              (!_sellerOrderConfirmed ||
+                  !path.contains('pending_confirmation')))
+            _demoSellerOrder,
         ],
       };
     }
     if (method == 'PUT' && path == '/api/marketplace/orders/2048/status') {
-      _sellerOrderConfirmed = true;
-      return {'status': 'confirmed'};
+      if (body?['status'] == 'shipping') {
+        _sellerOrderShipped = true;
+      } else {
+        _sellerOrderConfirmed = true;
+      }
+      return {'status': body?['status']};
     }
     if (path == '/api/marketplace/orders') {
       return {

@@ -172,6 +172,15 @@ func TestSocialEventPrivateMatrixIntegration(t *testing.T) {
 		req(actor, "POST", path(e)+"/rsvp", `{"status":"going"}`, 404)
 	}
 	exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member')", group, ids[1])
+	privateRoute := base + "/private"
+	req(0, "POST", privateRoute, fmt.Sprintf(`{"title":"Missing visibility","startsAt":%q}`, start), 400)
+	req(0, "POST", privateRoute, fmt.Sprintf(`{"title":"Public denied","startsAt":%q,"visibility":"public"}`, start), 400)
+	req(0, "POST", privateRoute, fmt.Sprintf(`{"title":"Past denied","startsAt":%q,"visibility":"private","inviteeIds":[%d]}`, time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), ids[1]), 400)
+	var privateEvent socialEvent
+	if err := json.Unmarshal(req(0, "POST", privateRoute, fmt.Sprintf(`{"title":"Private route","startsAt":%q,"visibility":"private","inviteeIds":[%d]}`, start, ids[1]), 201), &privateEvent); err != nil || privateEvent.Visibility != "private" {
+		t.Fatalf("private route response: %+v %v", privateEvent, err)
+	}
+	req(2, "GET", fmt.Sprintf("%s/%d", base, privateEvent.ID), "", 404)
 	pub := create("", 201)
 	req(1, "POST", base, fmt.Sprintf(`{"title":"Member denied","startsAt":%q,"conversationId":%d}`, start, group), 403)
 	var memberEvent socialEvent

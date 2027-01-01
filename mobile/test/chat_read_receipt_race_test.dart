@@ -11,11 +11,19 @@ import 'support/shell_navigation.dart';
 class _ReadRaceApi extends DemoApi {
   Completer<List<Json>>? delayedHistory;
   Completer<void>? delayedRead;
+  Completer<Json>? nextPreferences;
   final historyRequests = <String>[];
   final readRequests = <String>[];
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' &&
+        path == '/api/preferences' &&
+        nextPreferences != null) {
+      final response = nextPreferences!;
+      nextPreferences = null;
+      return response.future;
+    }
     final parts = Uri.parse(path).pathSegments;
     if (parts.length == 4 && parts[0] == 'api' && parts[1] == 'conversations') {
       if (method == 'GET' && parts[3] == 'messages') {
@@ -65,6 +73,39 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('late preferences do not change the current chat', (
+    tester,
+  ) async {
+    final api = _ReadRaceApi();
+    await _open(tester, api);
+    final preferences = Completer<Json>();
+    api.nextPreferences = preferences;
+    await tester.tap(inboxRoom('Linh Nguyễn'));
+    await _waitFor(tester, () => api.nextPreferences == null);
+    await _waitFor(
+      tester,
+      () => find.byTooltip('Quay lại').evaluate().isNotEmpty,
+    );
+    await _switchToAlex(tester);
+    await _waitFor(
+      tester,
+      () => api.readRequests.contains('/api/conversations/3/read'),
+    );
+    final historyRequests = List<String>.of(api.historyRequests);
+    preferences.complete({
+      'targetLanguage': 'ja',
+      'autoTranslate': false,
+      'appLocale': 'ja',
+    });
+    await tester.pumpAndSettle();
+    expect(api.historyRequests, historyRequests);
+    expect(api.readRequests, ['/api/conversations/3/read']);
+    expect(find.byKey(const ValueKey('chat-message-30')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-message-20')), findsNothing);
+    expect(find.byTooltip('Quay lại'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('late history does not acknowledge the previous chat', (
     tester,
   ) async {

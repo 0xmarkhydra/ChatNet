@@ -1,4 +1,4 @@
-import '../api.dart';
+import '../models/json_readers.dart';
 
 /// A presentation-only projection of the same three sources used by the PWA:
 /// incoming invitations, conversations with unread messages, and feed mentions.
@@ -17,29 +17,66 @@ class MobileNotification {
   final String title;
   final String subtitle;
   final String date;
-  final Json data;
+  final JsonMap data;
 
   bool get serverRead => kind == 'mention' && data['readAt'] != null;
 }
 
 /// The server sends these as a system notice, not from a real account.
-bool isModerationNotice(Json mention) =>
+bool isModerationNotice(JsonMap mention) =>
     mention['kind']?.toString().startsWith('moderation_') ?? false;
 
+bool _isPendingRequest(JsonMap friend) =>
+    friend['direction'] == 'incoming' &&
+    (friend['status'] == null || friend['status'] == 'pending') &&
+    friend['id'] is num;
+
+int _roomUnreadCount(JsonMap room) =>
+    (room['unreadCount'] as num?)?.toInt() ?? 0;
+
+bool _isDisplayableMention(JsonMap mention) =>
+    mention['postId'] is num && mention['id'] is num;
+
+String _notificationKey(String prefix, JsonMap row) => '$prefix:${row['id']}';
+
+/// Count the same unique unread rows as the presentation list without
+/// building titles, dates, and sorted notification objects.
+int countUnreadMobileNotifications({
+  required Iterable<JsonMap> requests,
+  required Iterable<JsonMap> conversations,
+  required Iterable<JsonMap> mentions,
+}) {
+  final unread = <String>{
+    for (final friend in requests)
+      if (_isPendingRequest(friend)) _notificationKey('friend', friend),
+    for (final room in conversations)
+      if (_roomUnreadCount(room) > 0) _notificationKey('chat', room),
+  };
+  // The list uses the last eligible row for duplicate keys.
+  for (final mention in mentions) {
+    if (!_isDisplayableMention(mention)) continue;
+    final key = _notificationKey('mention', mention);
+    if (mention['readAt'] == null) {
+      unread.add(key);
+    } else {
+      unread.remove(key);
+    }
+  }
+  return unread.length;
+}
+
 List<MobileNotification> buildMobileNotifications({
-  required Iterable<Json> requests,
-  required Iterable<Json> conversations,
-  required Iterable<Json> mentions,
+  required Iterable<JsonMap> requests,
+  required Iterable<JsonMap> conversations,
+  required Iterable<JsonMap> mentions,
   String Function(String)? translate,
 }) {
   String label(String key, String fallback) => translate?.call(key) ?? fallback;
   final notifications = <MobileNotification>[
     for (final friend in requests)
-      if (friend['direction'] == 'incoming' &&
-          (friend['status'] == null || friend['status'] == 'pending') &&
-          friend['id'] is num)
+      if (_isPendingRequest(friend))
         MobileNotification(
-          key: 'friend:${friend['id']}',
+          key: _notificationKey('friend', friend),
           kind: 'friend',
           title:
               friend['displayName']?.toString() ??
@@ -53,10 +90,9 @@ List<MobileNotification> buildMobileNotifications({
           data: friend,
         ),
     for (final room in conversations)
-      if ((room['unreadCount'] as num?)?.toInt() case final int count
-          when count > 0)
+      if (_roomUnreadCount(room) case final int count when count > 0)
         MobileNotification(
-          key: 'chat:${room['id']}',
+          key: _notificationKey('chat', room),
           kind: 'message',
           title: room['name']?.toString() ?? 'Cuộc trò chuyện',
           subtitle: label(
@@ -70,9 +106,9 @@ List<MobileNotification> buildMobileNotifications({
           data: room,
         ),
     for (final mention in mentions)
-      if (mention['postId'] is num && mention['id'] is num)
+      if (_isDisplayableMention(mention))
         MobileNotification(
-          key: 'mention:${mention['id']}',
+          key: _notificationKey('mention', mention),
           kind: 'mention',
           title: isModerationNotice(mention)
               ? label('notifications.moderationTitle', 'Kiểm duyệt')

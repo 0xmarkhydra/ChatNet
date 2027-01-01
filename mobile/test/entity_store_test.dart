@@ -1,7 +1,73 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/api/entity_store.dart';
 
 void main() {
+  test('reads the shared entity contract fixture', () {
+    final fixture =
+        jsonDecode(File('../testdata/entity-envelope.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final store = EntityStore();
+    for (final step in fixture['steps'] as List<dynamic>) {
+      final payload = step['payload'] as Map<String, dynamic>;
+      if (step['action'] == 'apply') {
+        store.applyResponse(payload);
+        expect(store.getList('users:friends'), step['list']);
+      } else {
+        expect(['reject', 'error', 'resync'], contains(step['action']));
+        expect(() => store.applyResponse(payload), throwsFormatException);
+      }
+    }
+    expect(store.get('users', 2), isNull);
+  });
+
+  test('drops stale list generations and revisions atomically', () {
+    final store = EntityStore();
+    const key = 'users:friends';
+    final old = store.beginList(key), current = store.beginList(key);
+    final snapshot = {
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 1},
+        },
+      },
+      'has': {
+        key: [1],
+      },
+      'meta': {
+        'revisions': {key: 2},
+      },
+    };
+    expect(store.applyListResponse(key, old, snapshot), isFalse);
+    expect(store.applyListResponse(key, current, snapshot), isTrue);
+    store.applyResponse({
+      'changes': {
+        key: {
+          'remove': [1],
+        },
+      },
+      'meta': {
+        'revisions': {key: 1},
+      },
+    });
+    expect(store.getList(key), [1]);
+    expect(
+      () => store.applyResponse({
+        ...snapshot,
+        'meta': {
+          'revisions': {key: -1},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.getList(key), [1]);
+    expect(
+      () => store.applyResponse({...snapshot, 'schema': 'chatnet.entities.v2'}),
+      throwsFormatException,
+    );
+  });
   test('snapshot preserves order and rejects missing objects', () {
     final rows = [
       {'id': 2},
@@ -112,5 +178,64 @@ void main() {
     store.dispose();
     await expectLater(client.remove(1), throwsFormatException);
     expect(calls, 2);
+  });
+
+  test('keeps unaffected list identities and filters removed IDs in order', () {
+    final store = EntityStore();
+    final object = {
+      'users': {
+        for (final id in [1, 2, 3, 4, 5]) '$id': {'id': id, 'version': 1},
+      },
+    };
+    store.applyResponse({
+      'object': object,
+      'has': {
+        'users:all': [1, 2, 3, 4, 5],
+        'users:other': [2, 4],
+        'users:removed': [1, 3, 5],
+      },
+    });
+    final unaffected = store.getList('users:other');
+    final all = store.getList('users:all');
+    store.applyResponse({
+      'object': {
+        'users': {
+          '2': {'id': 2, 'version': 2},
+        },
+      },
+    });
+    expect(store.getList('users:all'), same(all));
+    expect(store.getList('users:other'), same(unaffected));
+    store.applyResponse({
+      'removed': {
+        'users': [
+          for (final id in [1, 3, 5]) {'id': id, 'version': 2},
+        ],
+      },
+    });
+    expect(store.getList('users:all'), [2, 4]);
+    expect(store.getList('users:other'), same(unaffected));
+    expect(store.getList('users:removed'), isEmpty);
+    store.applyResponse({
+      'has': {
+        'users:restored': [1, 2, 3, 4, 5],
+      },
+    });
+    expect(store.getList('users:restored'), [2, 4]);
+    expect(
+      () => store.applyResponse({
+        'has': {
+          'users:all': [1, 2, 99],
+        },
+        'object': {
+          'users': {
+            '4': {'id': 4, 'version': 2},
+          },
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.getList('users:all'), [2, 4]);
+    expect(store.get('users', 4)?['version'], 1);
   });
 }

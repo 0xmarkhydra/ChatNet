@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,9 +42,10 @@ void main() {
         find
             .byKey(const ValueKey('global-interpretation-shortcut'))
             .hitTestable(),
-        // The floating interpreter button sits over every tab but Profile.
-        entry.key == 'profile' ? findsNothing : findsOneWidget,
+        findsNothing,
       );
+      expect(find.byKey(const ValueKey('header-interpretation')).hitTestable(),
+        entry.key == 'chat' ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
       expect(
@@ -105,8 +107,8 @@ void main() {
     await tester.pumpAndSettle();
     final strip = find.byKey(const ValueKey('explore-fixed-tabs'));
     final pane = tester.widget<Container>(strip).decoration! as BoxDecoration;
-    expect(pane.color, SocoDarkColors.surface);
-    expect((pane.border! as Border).bottom.color, SocoDarkColors.line);
+    expect(pane.color, SovoDark.surface);
+    expect((pane.border! as Border).bottom.color, SovoDark.line);
     final all = find.byKey(const ValueKey('explore-tab-all'));
     final people = find.byKey(const ValueKey('explore-tab-people'));
     Color? fill(Finder tab) =>
@@ -120,13 +122,13 @@ void main() {
                     .decoration!
                 as BoxDecoration)
             .color;
-    expect(fill(all), SocoDarkColors.primary);
-    expect(fill(people), SocoDarkColors.surface);
+    expect(fill(all), SovoDark.primary);
+    expect(fill(people), SovoDark.surface);
     final initialY = tester.getTopLeft(strip).dy;
     await tester.tap(people);
     await tester.pumpAndSettle();
-    expect(fill(people), SocoDarkColors.primary);
-    expect(fill(all), SocoDarkColors.surface);
+    expect(fill(people), SovoDark.primary);
+    expect(fill(all), SovoDark.surface);
     expect(find.byKey(const ValueKey('explore-scroll-people')), findsOneWidget);
     expect(tester.getTopLeft(strip).dy, initialY);
     expect(tester.takeException(), isNull);

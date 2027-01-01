@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -47,6 +48,52 @@ func TestRankedFeedWireOrderAndCursor(t *testing.T) {
 	for _, invalid := range []string{"abc", "1:0:5", "1797397200000:2:1", "1797397200000:0:0"} {
 		if _, err := parseRankedFeedCursor(invalid, now); err == nil {
 			t.Fatalf("accepted invalid cursor %q", invalid)
+		}
+	}
+}
+
+func TestRankedFeedExhaustedAuthorSuffixPreservesOrder(t *testing.T) {
+	now := time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC)
+	score := 100
+	posts := []post{
+		{ID: 8, Author: "a", CreatedAt: now.Add(-time.Minute), viewerFriend: true, RecommendationScore: &score},
+		{ID: 7, Author: "a", CreatedAt: now.Add(-time.Hour), viewerFriend: true, RecommendationScore: &score},
+		{ID: 6, Author: "a", RecommendationScore: &score},
+		{ID: 5, Author: "a", RecommendationScore: &score},
+		{ID: 4, Author: "a", RecommendationScore: &score},
+		{ID: 3, Author: "b", RecommendationScore: &score},
+		{ID: 2, Author: "a", RecommendationScore: &score},
+		{ID: 1, Author: "a", RecommendationScore: &score},
+	}
+	// Fresh friends keep their priority. Pull the lone distinct author
+	// forward once, then preserve the stable suffix when no alternative exists.
+	want := []int{0, 1, 2, 5, 3, 4, 6, 7}
+	if got := rankedFeedIndices(posts, now); !slices.Equal(got, want) {
+		t.Fatalf("rank order = %v; want %v", got, want)
+	}
+	ranked := rankFeedPage(posts, now)
+	for idx, original := range want {
+		if ranked[idx].ID != posts[original].ID {
+			t.Fatalf("ranked post at %d = %d; want %d", idx, ranked[idx].ID, posts[original].ID)
+		}
+	}
+}
+
+func TestRankedFeedSameAuthorLargePageRetainsStableOrder(t *testing.T) {
+	now := time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC)
+	const count = 10000
+	score := 10
+	posts := make([]post, count)
+	for i := range posts {
+		posts[i] = post{ID: int64(count - i), Author: "same", RecommendationScore: &score}
+	}
+	got := rankedFeedIndices(posts, now)
+	if len(got) != count {
+		t.Fatalf("ranked %d posts; want %d", len(got), count)
+	}
+	for i, index := range got {
+		if index != i || posts[i].ID != int64(count-i) {
+			t.Fatalf("unstable or mutated row %d => %d", i, index)
 		}
 	}
 }

@@ -204,9 +204,34 @@ func daysAt(sites ...travelSite) func(travelBadgeCheckin) string {
 
 // badgeWords pads normalized words with spaces so " phở " cannot match "phởn".
 func badgeWords(text string) string {
-	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
-	}), " ") + " "
+	var out strings.Builder
+	boundary := true
+	for _, r := range text {
+		var word bool
+		if r < 128 {
+			if r >= 'A' && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			word = r >= 'a' && r <= 'z' || r >= '0' && r <= '9'
+		} else {
+			r = unicode.ToLower(r)
+			word = unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+		}
+		if !word {
+			boundary = true
+			continue
+		}
+		if boundary {
+			out.WriteByte(' ')
+			boundary = false
+		}
+		out.WriteRune(r)
+	}
+	if out.Len() == 0 {
+		return "  "
+	}
+	out.WriteByte(' ')
+	return out.String()
 }
 
 func daysMentioning(terms ...string) func(travelBadgeCheckin) string {
@@ -227,22 +252,25 @@ func daysMentioning(terms ...string) func(travelBadgeCheckin) string {
 }
 
 func provinceIn(codes string) func(travelBadgeCheckin) string {
-	return func(c travelBadgeCheckin) string { return oneOf(codes, c.province) }
+	padded := " " + codes + " "
+	return func(c travelBadgeCheckin) string { return badgeCodeInList(padded, c.province) }
 }
 
 func countryIn(codes string) func(travelBadgeCheckin) string {
-	return func(c travelBadgeCheckin) string { return oneOf(codes, c.country) }
+	padded := " " + codes + " "
+	return func(c travelBadgeCheckin) string { return badgeCodeInList(padded, c.country) }
 }
 
-func oneOf(codes, code string) string {
-	if code == "" || !strings.Contains(" "+codes+" ", " "+code+" ") {
+// The immutable list includes its boundary spaces, prepared once by the rule.
+func badgeCodeInList(padded, code string) string {
+	if code == "" || !strings.Contains(padded, " "+code+" ") {
 		return ""
 	}
 	return code
 }
 
 func coastalSunrise(c travelBadgeCheckin) string {
-	if oneOf("22 31 33 37 38 40 42 44 46 48 51 52 66 56 68 79 82 86 91 92 96", c.province) == "" {
+	if badgeCodeInList(" 22 31 33 37 38 40 42 44 46 48 51 52 66 56 68 79 82 86 91 92 96 ", c.province) == "" {
 		return ""
 	}
 	at := c.at.In(travelBadgeZone)
@@ -259,17 +287,29 @@ var tetDates = map[int]string{
 	2032: "2032-02-11", 2033: "2033-01-31", 2034: "2034-02-19", 2035: "2035-02-08",
 }
 
-// tetDay counts check-ins in Vietnam from three days before Tết to six days after.
+// Precompute local midnight bounds once for the fixed calendar.
+var tetWindows = func() map[int][2]time.Time {
+	windows := make(map[int][2]time.Time, len(tetDates))
+	for year, date := range tetDates {
+		tet, err := time.ParseInLocation(time.DateOnly, date, travelBadgeZone)
+		if err == nil {
+			windows[year] = [2]time.Time{tet.AddDate(0, 0, -3), tet.AddDate(0, 0, 7)}
+		}
+	}
+	return windows
+}()
+
+// tetDay counts local check-ins from three days before Lunar New Year to six days after.
 func tetDay(c travelBadgeCheckin) string {
 	if c.country != "VN" {
 		return ""
 	}
-	day := badgeDay(c)
-	tet, err := time.Parse(time.DateOnly, tetDates[c.at.In(travelBadgeZone).Year()])
-	if err != nil || day < tet.AddDate(0, 0, -3).Format(time.DateOnly) || day > tet.AddDate(0, 0, 6).Format(time.DateOnly) {
+	at := c.at.In(travelBadgeZone)
+	window, ok := tetWindows[at.Year()]
+	if !ok || at.Before(window[0]) || !at.Before(window[1]) {
 		return ""
 	}
-	return day
+	return at.Format(time.DateOnly)
 }
 
 type travelBadgeTally map[string]map[string]struct{}

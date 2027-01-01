@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Images, MapPin } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
@@ -52,14 +52,18 @@ export default function TravelAllTrips({request,username,sessionKey,passport,pho
  // Sorting and paging need the whole list.
  useEffect(()=>{if(cursor&&!busy&&!error)void more()},[cursor,busy,error,more])
  const currentTrip=passport.data?.currentTrip
- const all=currentTrip&&!trips.some(trip=>trip.id===currentTrip.id)?[{...currentTrip,current:true},...trips]:trips
- const featured=featuredTrip(all,today)
- const isPast=(trip:TravelTrip)=>trip.endDate.slice(0,10)<today
- const upcoming=all.filter(trip=>!isPast(trip)&&trip.id!==featured?.id).sort((a,b)=>a.startDate.localeCompare(b.startDate))
- const past=all.filter(isPast)
- const years=[...new Set(past.map(trip=>trip.startDate.slice(0,4)))].sort().reverse()
+ const all=useMemo(()=>currentTrip&&!trips.some(trip=>trip.id===currentTrip.id)
+   ?[{...currentTrip,current:true},...trips]:trips,[currentTrip,trips])
+ const {featured,upcoming,past,years}=useMemo(()=>{
+  const featured=featuredTrip(all,today)
+  const isPast=(trip:TravelTrip)=>trip.endDate.slice(0,10)<today
+  const upcoming=all.filter(trip=>!isPast(trip)&&trip.id!==featured?.id).sort((a,b)=>a.startDate.localeCompare(b.startDate))
+  const past=all.filter(isPast)
+  const years=[...new Set(past.map(trip=>trip.startDate.slice(0,4)))].sort().reverse()
+  return {featured,upcoming,past,years}
+ },[all,today])
  const activeYear=years.includes(year)?year:''
- const filtered=sortTrips(past,sort,activeYear)
+ const filtered=useMemo(()=>sortTrips(past,sort,activeYear),[past,sort,activeYear])
  const pages=Math.max(1,Math.ceil(filtered.length/TRIPS_PER_PAGE)),current=Math.min(page,pages-1)
  const shown=filtered.slice(current*TRIPS_PER_PAGE,(current+1)*TRIPS_PER_PAGE)
  const firstNumber=Math.max(0,Math.min(current-2,pages-5))

@@ -2,9 +2,29 @@ package main
 
 import (
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// Independent legacy regex oracle; production uses exact ASCII validation.
+var mentionUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
+
+func TestMentionUsernameASCIIParity(t *testing.T) {
+	for v := 0; v < 256; v++ {
+		for _, name := range []string{string(byte(v)), "a" + string(byte(v)) + "b"} {
+			if validMentionUsername(name) != mentionUsernamePattern.MatchString(name) {
+				t.Fatalf("byte %d parity mismatch", v)
+			}
+		}
+	}
+	for n := 0; n <= 65; n++ {
+		name := strings.Repeat("a", n)
+		if validMentionUsername(name) != mentionUsernamePattern.MatchString(name) {
+			t.Fatalf("length %d parity mismatch", n)
+		}
+	}
+}
 
 func TestTaggedUsernames(t *testing.T) {
 	cases := []struct {

@@ -545,7 +545,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 			t.Helper()
 			var state string
 			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
-				'post',(SELECT CASE WHEN $2 THEN to_jsonb(p)-'visibility'-'publish_location'-'place_id'-'updated_at'-'content'-'background' ELSE to_jsonb(p) END FROM posts p WHERE id=$1),
+				'post',(SELECT CASE WHEN $2 THEN to_jsonb(p)-'visibility'-'publish_location'-'place_id'-'updated_at'-'content'-'background'-'version' ELSE to_jsonb(p) END FROM posts p WHERE id=$1),
 				'mentions',CASE WHEN $2 THEN NULL ELSE (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id),'[]') FROM post_mentions m WHERE post_id=$1) END,
 				'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
 				'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
@@ -612,6 +612,15 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		}
 		check(true, originalContent, 1200)
 		engagement := snapshot(true)
+		version := func() int64 {
+			t.Helper()
+			var v int64
+			if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", postID).Scan(&v); err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		originalVersion := version()
 		const hidden = "Private trip"
 		privateBody := `{"content":"Private trip","visibility":"private"}`
 		fault("posts", "UPDATE", fmt.Sprintf("NEW.id=%d", postID), privateBody, true, originalContent, 1200)
@@ -626,7 +635,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		checkEvents(t, [3]string{postEvent})
 		check(false, hidden, 0)
 		var cleared bool
-		if err := db.QueryRow(ctx, "SELECT publish_location IS NULL AND place_id IS NULL FROM posts WHERE id=$1", postID).Scan(&cleared); err != nil || !cleared || engagement != snapshot(true) {
+		if err := db.QueryRow(ctx, "SELECT publish_location IS NULL AND place_id IS NULL FROM posts WHERE id=$1", postID).Scan(&cleared); err != nil || !cleared || engagement != snapshot(true) || version() != originalVersion+1 {
 			t.Fatal("privacy edit removed engagement or retained location", err)
 		}
 		freshContent := "👥 Cùng với @" + names[1] + "\nNew public trip"
@@ -642,7 +651,7 @@ func TestPostCommitRecoveryIntegration(t *testing.T) {
 		call(t, 0, "PATCH", endpoint, publicBody, postIDString, 200)
 		checkEvents(t, [3]string{postEvent, mentionEvent})
 		check(true, freshContent, 5)
-		if engagement != snapshot(true) {
+		if engagement != snapshot(true) || version() != originalVersion+2 {
 			t.Fatal("republishing changed existing engagement")
 		}
 		before = snapshot(false)

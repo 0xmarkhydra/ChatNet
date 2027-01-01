@@ -21,7 +21,11 @@ class NotificationStore extends ChangeNotifier {
     mentions: _mentions,
     translate: translate,
   );
-  int get unread => items.where((item) => !item.serverRead).length;
+  int get unread => countUnreadMobileNotifications(
+    requests: _friends,
+    conversations: _chats,
+    mentions: _mentions,
+  );
 
   Future<void> refresh() async {
     if (_disposed) return;

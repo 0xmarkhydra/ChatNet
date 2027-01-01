@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
@@ -49,6 +51,29 @@ class ChatPhotoWallpaper {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// Longest side of a photo that [shrinkPhotoWallpaper] re-encodes.
+const int wallpaperMaxSide = 1600;
+
+/// Scales a photo down to [wallpaperMaxSide] and re-encodes it as PNG.
+/// Returns null when the bytes are not a readable image.
+Future<Uint8List?> shrinkPhotoWallpaper(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(bytes),
+      getTargetSize: (width, height) => width >= height
+          ? ui.TargetImageSize(width: min(width, wallpaperMaxSide))
+          : ui.TargetImageSize(height: min(height, wallpaperMaxSide)),
+    );
+    final image = (await codec.getNextFrame()).image;
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    codec.dispose();
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
   }
 }
 

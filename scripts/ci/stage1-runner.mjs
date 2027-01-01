@@ -40,6 +40,7 @@ export function lanePlan(lane, { sha, targetSha, env = {} }) {
     }
     case 'web':
       return { requires: ['frontend/node_modules'], steps: [
+        { id: 'document-policy', ...node('scripts/document-policy-check.mjs', [], { tri: false }) },
         npm('frontend', 'check:i18n'),
         npm('frontend', 'lint'),
         npm('frontend', 'check:architecture'),

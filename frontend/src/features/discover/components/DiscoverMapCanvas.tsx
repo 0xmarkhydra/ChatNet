@@ -22,7 +22,7 @@ function subscribeTheme(listener: () => void) {
 }
 const darkTheme = () => document.documentElement.dataset.theme === 'dark'
 
-const PIN = 'grid size-9 cursor-pointer place-items-center rounded-full border-2 border-solid border-card bg-primary text-ui-caption font-bold text-primary-foreground shadow-ui-sm motion-safe:transition-transform aria-pressed:z-10 aria-pressed:scale-125 aria-pressed:bg-foreground aria-pressed:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const PIN = 'grid size-9 cursor-pointer place-items-center rounded-full border-2 border-solid border-card bg-primary text-ui-caption font-bold text-primary-foreground shadow-ui-sm motion-safe:transition-transform aria-pressed:scale-125 aria-pressed:bg-foreground aria-pressed:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
 /** The map half of the Discover map hero (kept in its own chunk with maplibre). */
 export default function DiscoverMapCanvas({ places, selected, onSelect, onFailed }: Props) {
@@ -69,7 +69,13 @@ export default function DiscoverMapCanvas({ places, selected, onSelect, onFailed
       button.setAttribute('aria-label', place.name)
       button.onclick = () => onSelectRef.current(place.id)
       pins.current.set(place.id, button)
-      return new maplibregl.Marker({ element: button }).setLngLat([place.longitude, place.latitude]).addTo(instance)
+      // MapLibre translates the anchor. Scale only the button so zoom never scales its position.
+      const anchor = document.createElement('div')
+      anchor.className = 'has-aria-pressed:z-10'
+      anchor.append(button)
+      return new maplibregl.Marker({ element: anchor, subpixelPositioning: true })
+        .setLngLat([place.longitude, place.latitude])
+        .addTo(instance)
     })
     if (places.length > 1) instance.fitBounds(bounds, { padding: { top: 104, right: 56, bottom: 56, left: 56 }, maxZoom: 9, duration: 0 })
     else instance.jumpTo({ center: [places[0].longitude, places[0].latitude], zoom: 9 })

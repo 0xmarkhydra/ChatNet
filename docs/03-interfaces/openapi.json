@@ -2,7 +2,7 @@
   "openapi": "3.2.1",
   "info": {
     "title": "ChatNet HTTP contracts derived from source",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "HTTP methods and paths from Go source. x-source identifies the registration or registration loop. Check each handler before generating an SDK. Inherited schemas have varying verification levels."
   },
   "servers": [
@@ -47,13 +47,29 @@
         "operationId": "subscribeChatEvents",
         "x-source": "backend/cmd/chat/main.go",
         "summary": "Open an account-scoped SSE stream",
-        "description": "SSE emits update or session-revoked. There is no cursor or replay guarantee. Web EventSource passes a query token. Never log tokens or URLs containing them.",
+        "description": "SSE emits update, resync and session-revoked. Durable replay is bounded by retained stream IDs; typing, presence and call signals are live only. Delivery is not exactly once. A transport failure is not proof of revocation. Never log tokens or URLs containing them.",
         "security": [
           {
             "bearerAuth": []
           },
           {
             "eventSourceQuery": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Last applied stream ID; takes precedence over the Last-Event-ID header. An invalid or unavailable retained ID causes resync.",
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Resume cursor when the after query parameter is absent.",
+            "schema": {"type": "string"}
           }
         ],
         "responses": {
@@ -14526,6 +14542,13 @@
                     "cancelledAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "private"
+                      ]
                     }
                   }
                 }
@@ -14537,6 +14560,9 @@
           },
           "401": {
             "description": "Authentication or verification required"
+          },
+          "403": {
+            "description": "Group owner or administrator required."
           },
           "404": {
             "description": "Group not found or no membership"
@@ -14598,6 +14624,23 @@
                   "city": {
                     "type": "string",
                     "maxLength": 120
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "private"
+                    ],
+                    "default": "public"
+                  },
+                  "inviteeIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 1
+                    }
                   }
                 },
                 "required": [
@@ -14726,7 +14769,7 @@
         "x-chatnet-contract-status": "handler-derived",
         "x-chatnet-source": "backend/cmd/feed/events.go#getSocialEvent",
         "x-source": "backend/cmd/feed/events.go",
-        "x-source-line": 97
+        "x-source-line": 98
       },
       "patch": {
         "operationId": "feed_patch_api_feed_events_by_id",
@@ -14898,7 +14941,7 @@
           }
         },
         "x-source": "backend/cmd/feed/events.go",
-        "x-source-line": 98
+        "x-source-line": 99
       },
       "delete": {
         "operationId": "feed_delete_api_feed_events_by_id",
@@ -15013,7 +15056,7 @@
         "x-chatnet-contract-status": "handler-derived",
         "x-chatnet-source": "backend/cmd/feed/events.go#cancelSocialEvent",
         "x-source": "backend/cmd/feed/events.go",
-        "x-source-line": 99
+        "x-source-line": 100
       }
     },
     "/api/feed/moderation/appeals": {
@@ -26401,7 +26444,7 @@
           }
         },
         "x-source": "backend/cmd/feed/events.go",
-        "x-source-line": 100
+        "x-source-line": 101
       }
     },
     "/api/feed/moderation/decisions/{id}/appeal": {
@@ -31133,6 +31176,594 @@
         ],
         "x-rollout": "pilot"
       }
+    },
+    "/api/v1/entities/users/batch": {
+      "post": {
+        "operationId": "batchEntityUsers",
+        "x-source": "backend/cmd/chat/main.go",
+        "x-source-line": 234,
+        "tags": [
+          "chat"
+        ],
+        "summary": "Load visible user entities by ID",
+        "description": "Requires a session. Blocked and missing users are omitted. Duplicate IDs are returned once. Retry as a read; legacy profile routes remain available.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Visible user objects keyed by ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "object"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "chatnet.entities.v1"
+                    },
+                    "object": {
+                      "type": "object",
+                      "required": [
+                        "user"
+                      ],
+                      "properties": {
+                        "user": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/EntityUser"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or ID count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User lookup unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entities/contacts": {
+      "get": {
+        "operationId": "listEntityContacts",
+        "x-source": "backend/cmd/chat/main.go",
+        "x-source-line": 237,
+        "tags": [
+          "chat"
+        ],
+        "summary": "Read a page of visible contacts",
+        "description": "Pilot requires CHATNET_CONTACTS_ENTITY_PILOT=1. Without sync, return an unversioned page. With sync=1, return a revision-bound snapshot or changes since a revision. Each request checks current access. A changed snapshot cursor or expired revision returns CURSOR_EXPIRED. Membership changes return the ordered IDs and tombstones for revoked contacts. Presence is short-lived state. Legacy routes are unchanged.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sync",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Enable revision-bound synchronization."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Return changes after this revision. Cannot be combined with cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible contacts. ETag covers the authorized response.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schema",
+                    "object",
+                    "meta"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "const": "chatnet.entities.v1"
+                    },
+                    "has": {
+                      "type": "object",
+                      "properties": {
+                        "contact:all": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      }
+                    },
+                    "changes": {
+                      "type": "object",
+                      "properties": {
+                        "contact:all": {
+                          "type": "object",
+                          "properties": {
+                            "append": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "object": {
+                      "type": "object",
+                      "required": [
+                        "user",
+                        "contact"
+                      ],
+                      "properties": {
+                        "user": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/EntityUser"
+                          }
+                        },
+                        "contact": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/EntityContact"
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "hasMore"
+                      ],
+                      "properties": {
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": "string"
+                        },
+                        "revisions": {
+                          "type": "object",
+                          "properties": {
+                            "contact:all": {
+                              "type": "integer",
+                              "format": "int64",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "syncCursor": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "removed": {
+                      "type": "object",
+                      "properties": {
+                        "contact": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "state": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "online",
+                          "offlineSince",
+                          "expiresAt"
+                        ],
+                        "properties": {
+                          "online": {
+                            "type": "boolean"
+                          },
+                          "offlineSince": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Authorized response unchanged."
+          },
+          "400": {
+            "description": "Invalid request or expired cursor/revision. Restart the snapshot for CURSOR_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pilot disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Contacts unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feed/events/private": {
+      "post": {
+        "operationId": "feed_post_api_feed_events_private",
+        "tags": [
+          "feed"
+        ],
+        "summary": "Create a private event. Requires an invited user or an authorized group.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "creatorId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "conversationId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "goingCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "interestedCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "myRsvp": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "coverUrl": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "cancelled"
+                      ]
+                    },
+                    "cancelledAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "private"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication or verification required"
+          },
+          "403": {
+            "description": "Group owner or administrator required."
+          },
+          "404": {
+            "description": "Group not found or no membership"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-chatnet-contract-status": "handler-derived",
+        "x-chatnet-source": "backend/cmd/feed/events.go#createSocialEvent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "conversationId": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "coverUrl": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "visibility": {
+                    "const": "private"
+                  },
+                  "inviteeIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "integer",
+                      "format": "int64",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "startsAt",
+                  "visibility"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "inviteeIds"
+                    ],
+                    "properties": {
+                      "inviteeIds": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "conversationId"
+                    ],
+                    "properties": {
+                      "conversationId": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "x-source": "backend/cmd/feed/events.go",
+        "x-source-line": 97,
+        "description": "This route fails closed on servers that do not support private events. The client must verify private visibility in the response."
+      }
     }
   },
   "components": {
@@ -31542,6 +32173,86 @@
           },
           "mutualFriendsCount": {
             "type": "integer"
+          }
+        }
+      },
+      "EntityUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "username",
+          "displayName",
+          "bio",
+          "city",
+          "workplace",
+          "school",
+          "avatarSet",
+          "coverSet"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "workplace": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string"
+          },
+          "avatarSet": {
+            "type": "boolean"
+          },
+          "coverSet": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EntityContact": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "nickname",
+          "note",
+          "favorite"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean"
           }
         }
       }

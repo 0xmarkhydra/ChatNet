@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,11 +99,11 @@ void main() {
     final auto = tester.widget<SwitchListTile>(_field('auto'));
     expect(auto.value, isFalse);
     final dropdown = _dropdown(tester, 'language');
-    expect(dropdown.style!.color, SocoDarkColors.ink);
-    expect(dropdown.dropdownColor, SocoDarkColors.surface);
+    expect(dropdown.style!.color, SovoDark.text);
+    expect(dropdown.dropdownColor, SovoDark.surface);
     expect(
-      (SocoDarkColors.ink.computeLuminance() + .05) /
-          (SocoDarkColors.surface.computeLuminance() + .05),
+      (SovoDark.text.computeLuminance() + .05) /
+          (SovoDark.surface.computeLuminance() + .05),
       greaterThanOrEqualTo(4.5),
     );
     const storage = FlutterSecureStorage();

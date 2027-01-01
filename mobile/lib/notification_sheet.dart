@@ -7,6 +7,8 @@ import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/theme/sovo_colors.dart';
 import 'core/widgets/sky_app_bar.dart';
+import 'core/widgets/sky_scene.dart';
+import 'core/widgets/sovo_card.dart';
 import 'features/feed/presentation/screens/event_detail_screen.dart';
 import 'features/market/market.dart';
 import 'features/profile/profile.dart';
@@ -19,6 +21,8 @@ import 'presentation/notification_store.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
+
+part 'features/feed/presentation/screens/moderation_appeal_screen.dart';
 
 Future<void> showNotificationSheet(
   BuildContext context,
@@ -93,6 +97,15 @@ Future<VoidCallback?> notificationTarget(
   if (kind == 'security.login') {
     return page((_) => SecuritySessionsScreen(api: api));
   }
+  if ((kind == 'moderation_removed' || kind == 'moderation_kept') &&
+      id('moderationDecisionId') > 0) {
+    return page(
+      (_) => ModerationAppealScreen(
+        api: api,
+        decisionId: id('moderationDecisionId'),
+      ),
+    );
+  }
   if (kind.startsWith('event_') && id('eventId') > 0) {
     return page(
       (_) => EventDetailScreen(
@@ -139,6 +152,7 @@ Future<VoidCallback?> notificationTarget(
             body: MarketScreen(
               api: api,
               initialSection: MarketSection.sell,
+              initialSellerOrderId: order,
               onOpenConversation: openRoom,
             ),
           ),

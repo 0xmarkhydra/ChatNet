@@ -1,11 +1,11 @@
 ---
 document_id: WEB-PWA-001
 title: Web and Progressive Web App
-version: 1.1.0
+version: 1.2.0
 status: Draft
 owner: Web Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+baseline_commit: 399eb8e0ff2528d1f47f8220e3129d9d19dacfe0
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -37,7 +37,9 @@ The fetch policy is deliberately restrictive:
 - only explicitly public files and fingerprinted build assets may enter the runtime cache;
 - user-specific HTML and authenticated pages are not retained across logout/account switch.
 
-This behavior supports a safe public-asset cache and offline fallback. It does not establish a complete offline messaging or background-send guarantee.
+This behavior supports a safe public-asset cache and offline fallback. It does not establish a complete offline messaging or background-send guarantee. Non-public responses MUST explicitly declare a non-cacheable policy, such as `private, no-store`; do not rely on browser visibility of cookie headers as a cache-isolation boundary.
+
+Code splitting MUST preserve existing offline behavior. A dynamic chunk that has never been fetched is not guaranteed to be available offline. Any optimization that changes first-use offline availability requires an explicit compatibility decision and corresponding tests.
 
 ## 3. Update flow
 
@@ -66,12 +68,13 @@ From frontend/:
 - npm run test:unit
 - npm run build
 - npm run check:pwa
+- npm run check:pwa-cache-browser (after build; loopback Chromium smoke using the built service worker)
 - npm run check:session
 - npm run check:offline-browser
 - npm run check:onesignal
 - npm run check:incoming-sound
 
-The package contains many additional feature-specific checks. See TEST_CATALOG.md for grouping. These commands were not executed as part of this documentation task.
+The package contains many additional feature-specific checks. See TEST_CATALOG.md for grouping. Record verification results separately; a listed command is not execution evidence.
 
 ### Current Web feature scope
 
@@ -79,9 +82,11 @@ The package contains many additional feature-specific checks. See TEST_CATALOG.m
 
 ## Verification and limitations
 
-Switch accounts, go offline and inspect Cache Storage. Private API responses must not be served from the public asset cache. Runtime checks: NOT RUN.
+Switch accounts, go offline and inspect Cache Storage. Private API responses must not be served from the public asset cache. The loopback browser smoke establishes behavior for synthetic responses with explicit cache policy, not deployment or physical-device acceptance.
 
 ## Change history
+
+- 1.2.0 (2026-12-31) — Clarified explicit cache policy and first-use offline compatibility, and documented the built-worker browser check. Draft; no deployment status assigned.
 
 - 1.1.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.
