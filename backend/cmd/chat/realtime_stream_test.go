@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestResumeCursorPrecedence(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"", "1", "01-0", "-1-0", "1-0\n", "18446744073709551616-0"} {
-		if validStreamID(id) {
+		if _, ok := parseStreamID(id); ok {
 			t.Fatalf("accepted invalid ID %q", id)
 		}
 	}
@@ -86,5 +87,34 @@ func TestRealtimeStreamIntegration(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+func TestRealtimeCursorWindowBoundaries(t *testing.T) {
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	idAt := func(ms int64) string { return strconv.FormatInt(ms, 10) + "-7" }
+	window := int64((24 * time.Hour) / time.Millisecond)
+	for _, tc := range []struct {
+		name string
+		id   string
+		now  int64
+		want bool
+	}{
+		{"now", idAt(now), now, true},
+		{"inside by one millisecond", idAt(now - window + 1), now, true},
+		{"exact boundary", idAt(now - window), now, false},
+		{"older", idAt(now - window - 1), now, false},
+		{"future", idAt(now + 1), now, false},
+		{"zero", "0-0", now, false},
+		{"initial epoch sequence", "0-1", 0, true},
+		{"negative clock", "0-1", -1, false},
+		{"invalid", "bad", now, false},
+		{"maximum timestamp", "18446744073709551615-0", now, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := realtimeCursorInWindow(tc.id, tc.now); got != tc.want {
+				t.Fatalf("eligible=%t, want %t", got, tc.want)
+			}
+		})
 	}
 }

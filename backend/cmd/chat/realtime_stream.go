@@ -18,18 +18,27 @@ type realtimeFrame struct {
 	resync  bool
 }
 
-func validStreamID(id string) bool {
-	parts := strings.Split(id, "-")
-	if len(parts) != 2 {
-		return false
+func parseStreamID(id string) (uint64, bool) {
+	timestamp, sequence, ok := strings.Cut(id, "-")
+	if !ok {
+		return 0, false
 	}
-	for _, part := range parts {
-		n, err := strconv.ParseUint(part, 10, 64)
-		if err != nil || strconv.FormatUint(n, 10) != part {
-			return false
-		}
+	millis, err := strconv.ParseUint(timestamp, 10, 64)
+	if err != nil || strconv.FormatUint(millis, 10) != timestamp {
+		return 0, false
 	}
-	return true
+	seq, err := strconv.ParseUint(sequence, 10, 64)
+	if err != nil || strconv.FormatUint(seq, 10) != sequence {
+		return 0, false
+	}
+	return millis, true
+}
+
+// The replay window is strictly less than 24 hours, using one clock snapshot.
+func realtimeCursorInWindow(id string, nowMillis int64) bool {
+	millis, ok := parseStreamID(id)
+	return ok && id != "0-0" && nowMillis >= 0 &&
+		millis <= uint64(nowMillis) && uint64(nowMillis)-millis < uint64((24*time.Hour)/time.Millisecond)
 }
 
 func resumeCursor(query string, present bool, lastEventID string) (string, bool) {
@@ -55,17 +64,13 @@ func (s *server) streamCursor(ctx context.Context, key, requested string, resume
 		id, err := s.latestStreamID(ctx, key)
 		return id, false, err
 	}
-	if validStreamID(requested) && requested != "0-0" {
-		parts := strings.Split(requested, "-")
-		millis, _ := strconv.ParseUint(parts[0], 10, 64)
-		if millis <= uint64(time.Now().UnixMilli()) && uint64(time.Now().UnixMilli())-millis < 86400000 {
-			rows, err := s.redis.XRangeN(ctx, key, requested, requested, 1).Result()
-			if err != nil {
-				return "", false, err
-			}
-			if len(rows) == 1 {
-				return requested, false, nil
-			}
+	if realtimeCursorInWindow(requested, time.Now().UnixMilli()) {
+		rows, err := s.redis.XRangeN(ctx, key, requested, requested, 1).Result()
+		if err != nil {
+			return "", false, err
+		}
+		if len(rows) == 1 {
+			return requested, false, nil
 		}
 	}
 	id, err := s.latestStreamID(ctx, key)
