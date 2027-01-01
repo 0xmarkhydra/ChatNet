@@ -124,3 +124,22 @@ test('coverage never treats a parent terminal with unfinished subcases as comple
   assert.equal(result.complete, false);
   assert.equal(result.allExpectedTestsPassed, false);
 });
+
+test('coverage reports active subcases in interrupted streams per package', async () => {
+  const other = 'chatnet/other';
+  const result = await reconcileGoTestCoverage({ [pkg]: ['TestA', 'TestB'], [other]: ['TestA'] }, [
+    [event('run', 'TestA'), event('run', 'TestA/child'), event('run', 'TestA/child/grandchild'),
+      event('run', 'TestA', other), event('pass', 'TestA', other)].map(value => JSON.stringify(value)),
+  ]);
+  assert.equal(result.incompleteSubtests, 2);
+  assert.deepEqual(result.byPackage[pkg], { expected: 2, pass: 0, fail: 0, skip: 0, incomplete: 1, notRun: 1 });
+  assert.deepEqual(result.byPackage[other], { expected: 1, pass: 1, fail: 0, skip: 0, incomplete: 0, notRun: 0 });
+});
+
+test('a subsequent complete retry clears the previous active subcase count', async () => {
+  const result = await coverage(['TestA'],
+    [event('run','TestA'), event('run','TestA/child')],
+    [event('run','TestA'), event('run','TestA/child'), event('pass','TestA/child'), event('pass','TestA')]);
+  assert.equal(result.incompleteSubtests, 0);
+  assert.equal(result.allExpectedTestsPassed, true);
+});

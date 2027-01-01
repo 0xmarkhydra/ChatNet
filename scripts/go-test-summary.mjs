@@ -173,9 +173,11 @@ export async function reconcileGoTestCoverage(inventory, runs) {
         entry.outcome = action;
       }
     }
+    for (const [key, subtests] of active) ledger.get(key).incompleteSubtests = subtests.size;
   }
 
   const outcomes = { pass: 0, fail: 0, skip: 0, incomplete: 0, notRun: 0 };
+  const byPackage = Object.fromEntries([...selectedPackages].map(pkg => [pkg, { expected: 0, ...outcomes }]));
   const pending = [];
   let attempts = 0;
   let skippedSubtests = 0;
@@ -183,6 +185,9 @@ export async function reconcileGoTestCoverage(inventory, runs) {
   let incompleteSubtests = 0;
   for (const [test, entry] of ledger) {
     outcomes[entry.outcome]++;
+    const pkg = test.split('::', 1)[0];
+    byPackage[pkg].expected++;
+    byPackage[pkg][entry.outcome]++;
     attempts += entry.attempts;
     skippedSubtests += entry.skippedSubtests;
     failedSubtests += entry.failedSubtests;
@@ -192,7 +197,7 @@ export async function reconcileGoTestCoverage(inventory, runs) {
   const complete = outcomes.incomplete === 0 && outcomes.notRun === 0 && incompleteSubtests === 0 &&
     invalidLines === 0 && unmatchedTerminals === 0 && unexpectedTests.size === 0;
   return {
-    expected: ledger.size, outcomes, attempts, skippedSubtests, failedSubtests, incompleteSubtests,
+    expected: ledger.size, outcomes, byPackage, attempts, skippedSubtests, failedSubtests, incompleteSubtests,
     complete,
     allExpectedTopLevelPassed: complete && outcomes.pass === ledger.size,
     allExpectedTestsPassed: complete && outcomes.pass === ledger.size && skippedSubtests === 0 && failedSubtests === 0,
