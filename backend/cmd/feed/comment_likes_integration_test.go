@@ -101,17 +101,26 @@ func TestCommentLikesIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snapshot := func() string {
+	readState := func(withVersion bool) string {
 		t.Helper()
 		var state string
 		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
- 'post',(SELECT to_jsonb(p) FROM posts p WHERE id=$1),
- 'comment',(SELECT to_jsonb(c) FROM comments c WHERE id=$2),
+ 'post',(SELECT CASE WHEN $3 THEN to_jsonb(p) ELSE to_jsonb(p)-'version' END FROM posts p WHERE id=$1),
+ 'comment',(SELECT CASE WHEN $3 THEN to_jsonb(c) ELSE to_jsonb(c)-'version' END FROM comments c WHERE id=$2),
  'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM comment_likes l WHERE comment_id=$2),
- 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1))::text`, postID, commentID).Scan(&state); err != nil {
+ 'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1))::text`, postID, commentID, withVersion).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		return state
+	}
+	snapshot := func() string { return readState(true) }
+	versions := func() (int64, int64) {
+		t.Helper()
+		var postVersion, commentVersion int64
+		if err := db.QueryRow(ctx, "SELECT (SELECT version FROM posts WHERE id=$1),(SELECT version FROM comments WHERE id=$2)", postID, commentID).Scan(&postVersion, &commentVersion); err != nil {
+			t.Fatal(err)
+		}
+		return postVersion, commentVersion
 	}
 	withCommitFault := func(change, row string, attempt func()) {
 		t.Helper()
@@ -164,6 +173,8 @@ func TestCommentLikesIntegration(t *testing.T) {
 	// A like already stored must remain intact while access is revoked.
 	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
 	before = snapshot()
+	originalContent := readState(false)
+	originalPostVersion, originalCommentVersion := versions()
 	for _, pair := range [][2]int64{{ids[2], ids[1]}, {ids[1], ids[2]}} {
 		exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1])
 		request(1, http.MethodPut, postID, 404)
@@ -191,8 +202,12 @@ func TestCommentLikesIntegration(t *testing.T) {
 		t.Fatal("private post interaction changed data")
 	}
 	exec("UPDATE posts SET visibility='public' WHERE id=$1", postID)
-	if snapshot() != before {
-		t.Fatal("restoring access changed previous like")
+	if readState(false) != originalContent {
+		t.Fatal("restoring access changed previous like or content")
+	}
+	postVersion, commentVersion := versions()
+	if postVersion != originalPostVersion+2 || commentVersion != originalCommentVersion+2 {
+		t.Fatal("visibility changes must advance only their own object revisions")
 	}
 	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
 	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)

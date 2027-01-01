@@ -113,7 +113,10 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 		t.Fatal(edited)
 	}
 	second := parse(req(0, "POST", base, fmt.Sprintf(`{"title":"Second","startsAt":%q,"city":%q}`, start.Format(time.RFC3339), city), 201))
-	req(2, "POST", base, fmt.Sprintf(`{"title":"Past","startsAt":%q,"city":%q}`, start.Add(-96*time.Hour).Format(time.RFC3339), city), 201)
+	past := start.Add(-96 * time.Hour)
+	// New events require a future start; seed a historical row to test listing.
+	req(2, "POST", base, fmt.Sprintf(`{"title":"Past","startsAt":%q,"city":%q}`, past.Format(time.RFC3339), city), 400)
+	exec("INSERT INTO social_events(creator_id,title,starts_at,city) VALUES($1,'Past',$2,$3)", ids[2], past, city)
 	type page struct {
 		Items      []socialEvent
 		NextCursor *string
@@ -162,7 +165,8 @@ func TestSocialEventManagementIntegration(t *testing.T) {
 	if len(getPage(base+"?city="+city).Items) != 1 {
 		t.Fatal("cancelled event visible in upcoming list")
 	}
-	for i := 0; i < 9; i++ {
+	// The rejected past event did not consume an accepted creation slot.
+	for i := 0; i < 10; i++ {
 		req(2, "POST", base, fmt.Sprintf(`{"title":"Rate fixture","startsAt":%q}`, start.Format(time.RFC3339)), 201)
 	}
 	req(2, "POST", base, fmt.Sprintf(`{"title":"Rate fixture","startsAt":%q}`, start.Format(time.RFC3339)), 429)

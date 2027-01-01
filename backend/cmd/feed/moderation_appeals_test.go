@@ -105,15 +105,15 @@ func TestModerationAppealsIntegration(t *testing.T) {
 	exec("INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)", id, ids[1])
 	exec("INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2)", commentID, ids[0])
 	exec("INSERT INTO saved_posts(post_id,user_id) VALUES($1,$2)", id, ids[1])
-	contentState := func() string {
+	contentState := func(withVersion bool) string {
 		t.Helper()
 		var out string
 		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
- 'post',(SELECT to_jsonb(p) FROM posts p WHERE id=$1),
+ 'post',(SELECT CASE WHEN $2 THEN to_jsonb(p) ELSE to_jsonb(p)-'version' END FROM posts p WHERE id=$1),
  'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
  'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
  'commentLikes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY l.comment_id,l.user_id),'[]') FROM comment_likes l JOIN comments c ON c.id=l.comment_id WHERE c.post_id=$1),
- 'saves',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1))::text`, id).Scan(&out); err != nil {
+ 'saves',(SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY user_id),'[]') FROM saved_posts s WHERE post_id=$1))::text`, id, withVersion).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -126,7 +126,7 @@ func TestModerationAppealsIntegration(t *testing.T) {
  'decisions',(SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY id),'[]') FROM moderation_decisions d WHERE target_type='post' AND target_id=$1))::text`, id).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
-		return contentState() + state
+		return contentState(true) + state
 	}
 	channels := make([]string, len(ids))
 	for i, uid := range ids {
@@ -174,7 +174,11 @@ func TestModerationAppealsIntegration(t *testing.T) {
 		defer exec("DROP TRIGGER " + name + " ON moderation_decisions")
 		attempt()
 	}
-	original := contentState()
+	original := contentState(false)
+	var originalVersion int64
+	if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", id).Scan(&originalVersion); err != nil {
+		t.Fatal(err)
+	}
 	// Remove from a real report, keeping evidence private.
 	hide := func(kind string, target int64) int64 {
 		t.Helper()
@@ -248,8 +252,12 @@ func TestModerationAppealsIntegration(t *testing.T) {
 	})
 	req(3, "PATCH", review, `{"decision":"restore"}`, 200)
 	checkEvents(0)
-	if contentState() != original {
+	if contentState(false) != original {
 		t.Fatal("restoration altered original content or engagement")
+	}
+	var restoredVersion int64
+	if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", id).Scan(&restoredVersion); err != nil || restoredVersion != originalVersion+2 {
+		t.Fatal("removal and restoration must each advance the post version", err)
 	}
 	req(3, "PATCH", review, `{"decision":"restore"}`, 409)
 	checkEvents(-1)
