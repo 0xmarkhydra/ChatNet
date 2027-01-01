@@ -1,11 +1,11 @@
 ---
 document_id: DB-MIG-001
 title: PostgreSQL Migration Process
-version: 1.2.1
+version: 1.2.2
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-31
+baseline_commit: 2b624934a85a54ad3e59e9fe8fa2a7810a682280
+last_updated: 2027-01-01
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -13,11 +13,11 @@ normative_basis: "ISO/IEC/IEEE 12207:2026"
 
 ## Summary
 
-Go execution order controls migrations. The shared runner and Chat use separate transactions.
+Go execution order controls shared migrations. Auth, Chat, Feed and Call invoke the same runner at startup, which serializes the shared schema and embedded migration sequence in one transaction. Chat also invokes a separate scheduled-message migration.
 
 ## 1. Scope and audience
 
-Service owners, client developers and integration testers. Source reference: [backend/internal/database/migrate.go:381](../../backend/internal/database/migrate.go#L381).
+Service owners, client developers and integration testers. Source reference: [backend/internal/database/migrate.go:378](../../backend/internal/database/migrate.go#L378).
 
 ### Implemented data model
 
@@ -33,7 +33,7 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 <a name="hiện-trạng-implemented"></a>
 ## 1.1. Mechanism
 
-[The shared runner](../../backend/internal/database/migrate.go#L366) acquires a transaction-scoped advisory lock and executes schema.sql first. [Chat startup](../../backend/cmd/chat/main.go#L44) then invokes [the scheduled-message runner](../../backend/internal/database/scheduled_messages.go#L15) for 019_scheduled_messages.sql in its own transaction.
+[The shared runner](../../backend/internal/database/migrate.go#L385) acquires a transaction-scoped advisory lock, sets a transaction-local lock timeout after acquiring it and executes schema.sql first. [Auth](../../backend/cmd/auth/main.go#L66), [Chat](../../backend/cmd/chat/main.go#L44), [Feed](../../backend/cmd/feed/main.go#L42) and [Call](../../backend/cmd/call/main.go#L62) call the shared runner. Chat then invokes [the scheduled-message runner](../../backend/internal/database/scheduled_messages.go#L15) for 019_scheduled_messages.sql in its own transaction. The shared runner executes all embedded migrations on startup; it does not demonstrate a per-migration applied-version/checksum ledger or independently deployed migration job. Those remain proposals.
 
 <a name="2-embedded-migration-sequence"></a>
 <a name="2-trình-tự-triển-khai-implemented"></a>
@@ -154,13 +154,23 @@ Use compatible schema changes, bounded backfills and lock monitoring. Reconcile 
 
 ## 3. Change control
 
-Inspect go:embed and tx.Exec together. Run twice on disposable PostgreSQL and check constraints, lock waits and compatibility with older clients. [Lock retries](../../backend/internal/database/migrate.go#L343) cannot replace a recovery plan. On failure, pause rollout, identify which transaction committed, then use a reviewed forward fix or a tested restore. Never delete a shared volume as a recovery shortcut.
+Inspect go:embed and tx.Exec together. Changes to already applied migration history require explicit review; prefer an additive forward migration. [Lock retries](../../backend/internal/database/migrate.go#L359) cannot replace a recovery plan. On failure, pause rollout, identify which transaction committed, then use a reviewed forward fix or a tested restore. Never delete a shared volume as a recovery shortcut.
+
+### Proposed migration acceptance gates
+
+- Test a fresh database, an old schema with representative synthetic records, partially applied state, a repeated run and concurrent writes on a disposable PostgreSQL instance. Check primary/foreign keys, duplicate/orphan rows, sequences, media references, authorization/lifecycle invariants and old-client compatibility. No production data in test fixtures.
+- Expand with compatible additions; backfill in bounded, resumable batches with recorded progress; reconcile new writes and deletes before switching reads or the authoritative writer. Contract only after the rollback window and explicit approval.
+- Keep one authoritative writer during transition. A restore of an old backup alone is not a rollback if newer writes exist. Require restore-and-reconcile evidence, measured recovery time and a plan to preserve those writes.
+- Measure DDL locks, duration, query plans and WAL on representative fixtures. PostgreSQL 16 [CREATE INDEX CONCURRENTLY](https://www.postgresql.org/docs/16/sql-createindex.html) cannot run inside a transaction block; do not insert it into the current shared transaction runner. A distinct reviewed migration mechanism is required before choosing concurrent builds.
+- A separate migration job, applied-version/checksum ledger, lock/statement timeout policy and deployment coordination are proposed. Do not change existing startup or transaction behavior without a tested compatibility and recovery plan.
 
 ## Verification and limitations
 
-Run the inventory verifier and test both an empty database and an upgraded disposable copy. Runtime tests: NOT RUN.
+Source inventory and migration wiring checks are PASS at the stated baseline; 113 migration SQL files are tracked, of which 112 are listed in the shared transaction order above and one is the separate scheduled-message migration. This does not prove DDL execution. Empty/upgrade/repeat/concurrent database tests, backup restore and benchmark are NOT RUN for this review; local PostgreSQL/Redis fixture prerequisites are missing.
 
 ## Change history
+
+- 1.2.2 (2027-01-01) — Reconciled source startup/transaction ownership, declared safe forward-migration gates and isolation limits; no migration behavior or approval changed.
 
 - 1.2.1 (2026-12-31) — Recorded migration 111 from C; empty and upgraded isolated database verification remains required.
 

@@ -1,11 +1,11 @@
 ---
 document_id: GOV-APPR-001
 title: ChatNet Document Approval Register
-version: 1.1.31
+version: 1.1.32
 status: Draft
 owner: Engineering Governance
-baseline_commit: a0b18ed7e66ea6915141946b83d701336fae9c91
-last_updated: 2026-12-31
+baseline_commit: 2b624934a85a54ad3e59e9fe8fa2a7810a682280
+last_updated: 2027-01-01
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -96,6 +96,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.29 | Engineering Governance | | | Draft; registered shared test result counter |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.30 | Engineering Governance | | | Draft; registered fixture isolation rules |
 | GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.31 | Engineering Governance | | | Draft; registered fixture tool readiness |
+| GOV-APPR-001 | [ChatNet Document Approval Register](APPROVAL_REGISTER.md) | 1.1.32 | Engineering Governance | | | Draft; registered data architecture and migration fact reconciliation |
 | GOV-STD-001 | [Standards Register and Tailoring Profile](../00-governance/STANDARDS_REGISTER.md) | 1.1.3 | Engineering Governance | | | |
 | GOV-TERM-001 | [ChatNet Glossary](../00-governance/TERMS_GLOSSARY.md) | 2.0.1 | Engineering Governance | | | |
 | PRD-STAT-001 | [ChatNet Feature Status Register](../01-product/FEATURE_STATUS_REGISTER.md) | 2.0.0 | Product and Engineering | | | |
@@ -107,6 +108,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | BA-DOM-001 | [Domain Business and Data Analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) | 0.1.1 | Product and Engineering | | | New |
 | UC-CHATNET-001 | [ChatNet Core Use Cases](../01-product/USE_CASES.md) | 1.0.1 | Product and Engineering | | | |
 | ARC-DATA-001 | [ChatNet Data Architecture](../02-architecture/DATA_ARCHITECTURE.md) | 2.0.2 | Data and Backend Engineering | | | |
+| ARC-DATA-001 | [ChatNet Data Architecture](../02-architecture/DATA_ARCHITECTURE.md) | 2.0.3 | Data and Backend Engineering | | | Draft; source fact reconciliation, review pending |
 | ARC-DEP-001 | [ChatNet Deployment Architecture](../02-architecture/DEPLOYMENT_ARCHITECTURE.md) | 2.0.0 | Platform Engineering | | | |
 | ARC-DEP-001 | [ChatNet Deployment Architecture](../02-architecture/DEPLOYMENT_ARCHITECTURE.md) | 2.0.1 | Platform Engineering | | | Checked-in draft version; review pending |
 | ARC-SYS-001 | [ChatNet System Architecture](../02-architecture/SYSTEM_ARCHITECTURE.md) | 2.0.2 | System Architecture | | | |
@@ -132,6 +134,7 @@ This table lists documents with version metadata. Use the [documentation portal]
 | BE-CHAT-001 | [Messaging, Conversations and Groups](../04-backend/CHAT_AND_GROUPS.md) | 1.2.0 | Messaging Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.1 | Data and Backend Engineering | | | |
+| DB-MIG-001 | [ChatNet Database Migration Process](../04-backend/DATABASE_MIGRATIONS.md) | 1.2.2 | Data and Backend Engineering | | | Draft; migration safeguards and source facts, review pending |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.0 | Data and Backend Engineering | | | |
 | DB-SCHEMA-001 | [ChatNet Database Schema](../04-backend/DATABASE_SCHEMA.md) | 1.2.1 | Data and Backend Engineering | | | |
 | BE-ID-001 | [Identity, Profile, Contacts and Blocking](../04-backend/IDENTITY_AND_CONTACTS.md) | 1.1.1 | Identity and Backend Engineering | | | |
@@ -214,6 +217,8 @@ This row records available evidence. The owner’s approval decision remains bla
 | GOV-LEG-001 | [Legacy Document Register](../00-governance/LEGACY_DOCUMENT_REGISTER.md) | 1.1.3 | Documentation Workstream | | | |
 
 ## Change history
+
+- 1.1.32 (2027-01-01) — Registered draft data architecture and migration source reconciliation; no approval decisions changed.
 
 - 1.1.31 (2026-12-31) — Registered fixture tool readiness; prior approval records unchanged.
 - 1.1.30 (2026-12-31) — Registered fixture isolation rules; prior approval records unchanged.
