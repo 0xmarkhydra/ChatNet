@@ -267,23 +267,26 @@ func (s *server) listLiveContacts(w http.ResponseWriter, r *http.Request, owner 
 	_, _ = w.Write(body)
 }
 
-func (s *server) renderContactChange(ctx context.Context, owner, revision int64) (string, bool) {
+func (s *server) renderContactChange(ctx context.Context, owner, revision int64) (string, bool, error) {
 	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, revision), true
+		return "", false, err
 	}
 	defer tx.Rollback(ctx)
 	head, err := contactHead(ctx, tx, owner)
 	if err != nil {
-		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, revision), true
+		return "", false, err
 	}
 	if head != revision || revision < 1 {
-		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, head), true
+		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, head), true, nil
 	}
 	envelope, err := s.contactDelta(ctx, tx, owner, revision-1, head)
+	if errors.Is(err, errContactResync) {
+		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, head), true, nil
+	}
 	if err != nil {
-		return fmt.Sprintf(`{"type":"contacts.resync","revision":%d}`, head), true
+		return "", false, err
 	}
 	data, err := json.Marshal(map[string]any{"type": "contacts.changed", "revision": head, "entities": envelope})
-	return string(data), err == nil
+	return string(data), err == nil, err
 }

@@ -162,8 +162,7 @@ func (s *server) renderRealtimeChecked(ctx context.Context, payload string, clai
 	}
 	if event.Type == "contact.changed" {
 		// Resolve private contact data only after checking the current viewer's access.
-		rendered, visible := s.renderContactChange(ctx, claims.UserID, event.ContactRevision)
-		return rendered, visible, nil
+		return s.renderContactChange(ctx, claims.UserID, event.ContactRevision)
 	}
 	if event.Type == "conversation.removed" {
 		return fmt.Sprintf(`{"type":"conversation.removed","conversationId":%d}`, event.ConversationID), true, nil
