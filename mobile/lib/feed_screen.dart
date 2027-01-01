@@ -152,6 +152,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   int communityRevision = 0;
   String communityError = '';
   bool morePosts = false;
+  int? _followingBefore;
   bool moreSaved = false;
   bool _timelineRefreshing = false;
   bool _timelinePageLoading = false;

@@ -9,6 +9,20 @@ extension _FeedLoad on _FeedScreenState {
 
   bool get _connections => _friendsOnly || _filter == 'feed.followingTab';
 
+  // Following is a descending-ID legacy list. For You has its own ranking.
+  bool _validFollowingId(Object? id) =>
+      id is int && id > 0 && id <= 9007199254740991;
+
+  int? _followingCursor(List<Json> items, [int? previous]) {
+    final next = items.lastOrNull?['id'];
+    return items.length == 15 &&
+            next is int &&
+            _validFollowingId(next) &&
+            (previous == null || next < previous)
+        ? next
+        : null;
+  }
+
   List<Json> _filterTimeline(List<Json> items) {
     if (_friendsOnly) {
       return items
@@ -46,6 +60,7 @@ extension _FeedLoad on _FeedScreenState {
       if (previous != _connections || wasFriends != _friendsOnly) {
         _rebuild(() {
           posts = [];
+          _followingBefore = null;
           morePosts = false;
           loading = true;
         });
@@ -135,6 +150,7 @@ extension _FeedLoad on _FeedScreenState {
   Future<void> _load() async {
     final revision = ++_feedRevision;
     final friendsOnly = _friendsOnly;
+    final following = _connections;
     _autoPageBlocked = false;
     // A fresh timeline owns the pagination state. In-flight pages from the
     // previous revision are ignored and cannot keep the new cursor busy.
@@ -171,7 +187,7 @@ extension _FeedLoad on _FeedScreenState {
       }
       final timeline = friendsOnly && friendAuthors.isEmpty
           ? <Json>[]
-          : _connections
+          : following
           ? objects(
               await widget.api.request(
                 'GET',
@@ -182,8 +198,18 @@ extension _FeedLoad on _FeedScreenState {
       if (!mounted || revision != _feedRevision) return;
       _rebuild(() {
         _friendAuthors = friendAuthors;
-        posts = timeline;
-        morePosts = posts.length == 15;
+        if (following) {
+          final seen = <Object?>{};
+          posts = timeline
+              .where((p) => _validFollowingId(p['id']) && seen.add(p['id']))
+              .toList();
+          _followingBefore = _followingCursor(timeline);
+          morePosts = _followingBefore != null;
+        } else {
+          posts = timeline;
+          _followingBefore = null;
+          morePosts = posts.length == 15;
+        }
         stories = snapshot.stories
             .where(
               (story) =>
@@ -597,12 +623,16 @@ extension _FeedLoad on _FeedScreenState {
       await _loadSaved(append: true);
       return;
     }
-    if (posts.isEmpty || !morePosts) return;
+    final following = _connections;
+    final previousBefore = _followingBefore;
+    if (!morePosts || (following ? previousBefore == null : posts.isEmpty)) {
+      return;
+    }
     final revision = _feedRevision;
-    final scope = _connections ? '&scope=following' : '';
+    final scope = following ? '&scope=following' : '';
     _rebuild(() => _timelinePageLoading = true);
     try {
-      final before = posts.last['id'];
+      final before = following ? previousBefore : posts.last['id'];
       final items = objects(
         await widget.api.request(
           'GET',
@@ -611,10 +641,22 @@ extension _FeedLoad on _FeedScreenState {
       );
       if (!mounted || revision != _feedRevision) return;
       final seen = posts.map((p) => p['id']).toSet();
-      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      final fresh = items
+          .where(
+            (p) =>
+                (!following || _validFollowingId(p['id'])) &&
+                seen.add(p['id']),
+          )
+          .toList();
       _rebuild(() {
         posts = [...posts, ...fresh];
-        morePosts = items.length == 15 && fresh.isNotEmpty;
+        if (following) {
+          // The raw tail survives local removals and duplicate-only pages.
+          _followingBefore = _followingCursor(items, previousBefore);
+          morePosts = _followingBefore != null;
+        } else {
+          morePosts = items.length == 15 && fresh.isNotEmpty;
+        }
       });
     } catch (err) {
       if (!mounted || revision != _feedRevision) return;

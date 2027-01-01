@@ -91,6 +91,52 @@ class _FeedPagingApi extends DemoApi {
   }
 }
 
+class _FollowingCursorApi extends _FeedPagingApi {
+  final followingCursors = <String?>[];
+  bool failFirstPage = false;
+  bool _failed = false;
+  bool simpleHead = false;
+  bool ownPosts = false;
+  final deletedIds = <int>[];
+
+  @override
+  List<Json> page(int top, int length) => [
+    for (final item in super.page(top, length))
+      {...item, if (ownPosts) 'author': user['username']},
+  ];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    if (method == 'DELETE' && uri.pathSegments.length == 3 &&
+        uri.pathSegments[0] == 'api' && uri.pathSegments[1] == 'posts') {
+      deletedIds.add(int.parse(uri.pathSegments[2]));
+      return <String, dynamic>{};
+    }
+    if (method == 'GET' && uri.path == '/api/posts') {
+      if (uri.queryParameters['scope'] != 'following') return page(100, 1);
+      final before = uri.queryParameters['before'];
+      followingCursors.add(before);
+      if (before == null) {
+        return simpleHead ? page(30, 15) : [...page(30, 14), page(20, 1).single];
+      }
+      if (failFirstPage && !_failed) {
+        _failed = true;
+        throw const ApiError('fixture following page failed');
+      }
+      if (simpleHead) return page(15, 2);
+      if (before == '20') {
+        return [...List.generate(14, (_) => page(18, 1).single), page(17, 1).single];
+      }
+      if (before == '17') {
+        return [...List.generate(14, (_) => page(16, 1).single), page(17, 1).single];
+      }
+      return <Json>[];
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> _open(WidgetTester tester, _FeedPagingApi api) async {
   tester.view.physicalSize = const Size(390, 5500);
   tester.view.devicePixelRatio = 1;
@@ -133,7 +179,83 @@ Future<void> _refresh(WidgetTester tester) async {
   await refresh;
 }
 
+Future<void> _openFollowing(WidgetTester tester, _FollowingCursorApi api) async {
+  await _open(tester, api);
+  final following = find.byKey(const ValueKey('filter-feed.followingTab'));
+  await tester.ensureVisible(following);
+  await tester.tap(following);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _followingMore(WidgetTester tester, _FollowingCursorApi api) async {
+  final count = api.followingCursors.length;
+  final button = find.widgetWithText(OutlinedButton, 'Tải thêm bài viết');
+  expect(button, findsOneWidget);
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  if (api.followingCursors.length == count) {
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+  expect(api.followingCursors.length, count + 1);
+}
+
 void main() {
+  testWidgets('Following deduplicates raw pages and stops a repeated cursor', (tester) async {
+    final api = _FollowingCursorApi();
+    await _openFollowing(tester, api);
+    expect(api.followingCursors, [null]);
+    expect(find.byKey(const ValueKey('feed-post-20')), findsOneWidget);
+    await _followingMore(tester, api);
+    expect(api.followingCursors, [null, '20']);
+    await _followingMore(tester, api);
+    expect(api.followingCursors, [null, '20', '17']);
+    expect(find.widgetWithText(OutlinedButton, 'Tải thêm bài viết'), findsNothing);
+    expect(find.byKey(const ValueKey('feed-post-16')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('Following keeps the raw cursor after deleting the last accepted post', (tester) async {
+    final api = _FollowingCursorApi()
+      ..simpleHead = true
+      ..ownPosts = true;
+    await _openFollowing(tester, api);
+    final options = find.byKey(const ValueKey('feed-post-options-16'));
+    await tester.ensureVisible(options);
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('feed-post-options-sheet'));
+    await tester.tap(find.descendant(of: sheet, matching: find.byType(ListTile)).last);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.tap(find.descendant(of: dialog, matching: find.byType(FilledButton)));
+    await tester.pumpAndSettle();
+    expect(api.deletedIds, [16]);
+    expect(find.byKey(const ValueKey('feed-post-16')), findsNothing);
+    await _followingMore(tester, api);
+    expect(api.followingCursors, [null, '16']);
+    expect(find.byKey(const ValueKey('feed-post-15')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('Following retries the accepted cursor after a failed page', (tester) async {
+    final api = _FollowingCursorApi()..simpleHead = true..failFirstPage = true;
+    await _openFollowing(tester, api);
+    await _followingMore(tester, api);
+    expect(api.followingCursors, [null, '16']);
+    await _followingMore(tester, api);
+    expect(api.followingCursors, [null, '16', '16']);
+    expect(find.byKey(const ValueKey('feed-post-15')), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Tải thêm bài viết'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('Friends hides own and followed-topic posts, unlike Following', (
     tester,
   ) async {
