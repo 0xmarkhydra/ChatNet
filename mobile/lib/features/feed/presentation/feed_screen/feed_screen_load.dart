@@ -251,6 +251,7 @@ extension _FeedLoad on _FeedScreenState {
           .toList();
       _rebuild(() {
         communities = append ? [...communities, ...additions] : additions;
+        _communityDirectory.clear();
         _communitiesOffset = offset + result.length;
         moreCommunities =
             result.length == 100 && _communitiesOffset <= 1000000;
@@ -344,19 +345,7 @@ extension _FeedLoad on _FeedScreenState {
 
   Widget _communitiesPanel() {
     final query = widget.query.trim().toLowerCase();
-    final visible =
-        communities
-            .where(
-              (room) => (room['name']?.toString() ?? '').toLowerCase().contains(
-                query,
-              ),
-            )
-            .toList()
-          ..sort(
-            (a, b) => (a['name']?.toString() ?? '').compareTo(
-              b['name']?.toString() ?? '',
-            ),
-          );
+    final visible = _communityDirectory.select(communities, query);
     final cardColor = context.sovo.surface;
     final borderColor = context.sovo.line;
     final ink = context.sovo.text;

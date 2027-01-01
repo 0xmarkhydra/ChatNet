@@ -32,3 +32,40 @@ List<JsonMap> collapseQuickReposts(Iterable<JsonMap> items) {
         post,
   ];
 }
+
+/// Single-entry view projection. The caller replaces the accepted snapshot
+/// instead of mutating it; the returned list is read-only by convention.
+class CommunityDirectoryProjection {
+  List<JsonMap>? _source;
+  String? _query;
+  List<JsonMap> _visible = const [];
+
+  List<JsonMap> select(List<JsonMap> rooms, String normalizedQuery) {
+    if (identical(_source, rooms) && _query == normalizedQuery) {
+      return _visible;
+    }
+    final visible = normalizedQuery.isEmpty
+        ? List<JsonMap>.of(rooms)
+        : rooms
+              .where(
+                (room) => (room['name']?.toString() ?? '')
+                    .toLowerCase()
+                    .contains(normalizedQuery),
+              )
+              .toList();
+    visible.sort(
+      (a, b) =>
+          (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? ''),
+    );
+    _source = rooms;
+    _query = normalizedQuery;
+    _visible = visible;
+    return visible;
+  }
+
+  void clear() {
+    _source = null;
+    _query = null;
+    _visible = const [];
+  }
+}

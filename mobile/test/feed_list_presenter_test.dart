@@ -2,6 +2,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/presentation/feed_list_presenter.dart';
 
 void main() {
+  test('directory projection preserves old filter, order and row identity', () {
+    final rows = List.generate(
+      1000,
+      (i) => <String, dynamic>{
+        'id': i,
+        'name': i % 19 == 0
+            ? null
+            : i % 23 == 0
+            ? 97
+            : i % 3 == 0
+            ? 'Group ${i % 7}'
+            : 'Cộng đồng ${i % 11}',
+      },
+    );
+    final original = [...rows];
+    final projection = CommunityDirectoryProjection();
+    for (final query in ['', 'group', 'cộng', '97', 'missing', '']) {
+      final expected =
+          rows
+              .where(
+                (room) => (room['name']?.toString() ?? '')
+                    .toLowerCase()
+                    .contains(query),
+              )
+              .toList()
+            ..sort(
+              (a, b) => (a['name']?.toString() ?? '').compareTo(
+                b['name']?.toString() ?? '',
+              ),
+            );
+      final actual = projection.select(rows, query);
+      expect(actual, expected.map(same).toList());
+      expect(projection.select(rows, query), same(actual));
+    }
+    expect(rows, original.map(same).toList());
+  });
+
+  test('directory projection invalidates on new snapshot, query and clear', () {
+    final first = <String, dynamic>{'id': 1, 'name': 'Alpha'};
+    final second = <String, dynamic>{'id': 2, 'name': 'Beta'};
+    final source = [first, second];
+    final projection = CommunityDirectoryProjection();
+    final all = projection.select(source, '');
+    expect(projection.select(source, 'alpha'), [same(first)]);
+    expect(projection.select(source, ''), isNot(same(all)));
+    final updated = <String, dynamic>{'id': 1, 'name': 'Gamma'};
+    final next = [updated, second];
+    final visible = projection.select(next, '');
+    expect(visible, [same(second), same(updated)]);
+    expect(projection.select(next, ''), same(visible));
+    projection.clear();
+    final rebuilt = projection.select(next, '');
+    expect(rebuilt, isNot(same(visible)));
+    expect(rebuilt, [same(second), same(updated)]);
+    expect(projection.select([], ''), isEmpty);
+  });
+
   test('empty feed returns empty and a single original stays unchanged', () {
     final row = <String, dynamic>{'id': 1};
     expect(collapseQuickReposts([]), isEmpty);

@@ -140,6 +140,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   int _communitiesRevision = 0;
   bool _retryCommunitiesAppend = false;
   List<Json> communities = [];
+  final _communityDirectory = CommunityDirectoryProjection();
   Json? activeCommunity;
   List<String>? postTopic;
   List<Json> communityPosts = [];
@@ -222,6 +223,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     if (!widget.showCommunities && oldWidget.showCommunities) {
       _communitiesRevision++;
+      _communityDirectory.clear();
       loadingCommunities = false;
       communityRevision++;
       activeCommunity = null;
