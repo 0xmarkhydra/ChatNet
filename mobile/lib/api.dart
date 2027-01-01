@@ -319,11 +319,15 @@ class Api {
   Future<void> logout() async {
     final previous = session;
     final epoch = generation;
-    // Clear locally only after server acknowledges revocation.
-    if (session != null) {
-      await request('POST', '/api/auth/logout', {
-        'refreshToken': session!['refreshToken'],
-      });
+    if (previous != null) {
+      try {
+        await request('POST', '/api/auth/logout', {
+          'refreshToken': previous['refreshToken'],
+        });
+      } on ApiError {
+        // Sign out this device even when remote revocation is unconfirmed.
+        // The generation check below still protects a replacement session.
+      }
     }
     if (generation != epoch) return;
     final chatKey = chatStateStorageKey;

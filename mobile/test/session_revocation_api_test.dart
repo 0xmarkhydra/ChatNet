@@ -120,6 +120,71 @@ void main() {
   );
 
   test(
+    'offline sign-out clears only its local credential and chat state',
+    () async {
+      const store = FlutterSecureStorage();
+      var calls = 0;
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) {
+              calls++;
+              handler.reject(
+                DioException.connectionError(
+                  requestOptions: request,
+                  reason: 'offline fixture',
+                ),
+              );
+            },
+          ),
+        );
+      final api = Api(storage: store, dio: dio);
+      addTearDown(api.dispose);
+      await api.authenticate(_session(1, 'A1'));
+      await store.write(key: 'soco.chat.1.A1', value: 'original');
+      await store.write(key: 'soco.chat.2.B', value: 'other');
+      await api.logout();
+      expect(calls, 1);
+      expect(api.session, isNull);
+      expect(await store.read(key: _key), isNull);
+      expect(await store.read(key: 'soco.chat.1.A1'), isNull);
+      expect(await store.read(key: 'soco.chat.2.B'), 'other');
+      final reopened = Api(storage: store, dio: dio);
+      addTearDown(reopened.dispose);
+      await reopened.restore();
+      expect(reopened.session, isNull);
+    },
+  );
+
+  test('failed sign-out cannot clear a replacement session', () async {
+    const store = FlutterSecureStorage();
+    final started = Completer<void>();
+    final reply = Completer<({int status, Object body})>();
+    final api = Api(
+      storage: store,
+      dio: _rest((request) async {
+        started.complete();
+        return reply.future;
+      }),
+    );
+    addTearDown(api.dispose);
+    await api.authenticate(_session(1, 'A1'));
+    final logout = api.logout();
+    await started.future.timeout(const Duration(seconds: 3));
+    final replacement = _session(2, 'B');
+    await api.authenticate(replacement);
+    await store.write(key: 'soco.chat.2.B', value: 'replacement');
+    reply.complete((status: 503, body: {'error': 'fixture unavailable'}));
+    await logout;
+    expect(api.session?['token'], replacement['token']);
+    expect(
+      jsonDecode((await store.read(key: _key))!)['token'],
+      replacement['token'],
+    );
+    expect(await store.read(key: 'soco.chat.2.B'), 'replacement');
+  });
+
+  test(
     'delayed frame from previous generation cannot revoke replacement',
     () async {
       final response = StreamController<List<int>>();
