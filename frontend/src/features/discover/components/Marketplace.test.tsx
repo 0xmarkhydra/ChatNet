@@ -596,14 +596,14 @@ describe('Marketplace read fallback', () => {
     }
   })
 
-  it('resends the original signature when the cart changed before an unconfirmed checkout', async () => {
+  it.each([true, false])('resends the original signature and settles only a confirmed rejection (confirmed=%s)', async confirmed => {
     const sent: string[] = []
     let items = [{ ...product, quantity: 1 }]
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/api/marketplace/orders' && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as { cartSignature: string }
         sent.push(body.cartSignature)
-        if (sent.length === 1) throw new TypeError('Request did not reach server')
+        if (sent.length === 1 || !confirmed) throw new TypeError('Request did not reach server')
         return Response.json({ error: 'cart changed' }, { status: 409 })
       }
       if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
@@ -622,8 +622,16 @@ describe('Marketplace read fallback', () => {
       await click('Kiểm tra đơn hàng')
       await click('Gửi lại để xác nhận')
       expect(sent).toEqual([product.id + ':1', product.id + ':1'])
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được yêu cầu đặt hàng')
-      expect(window.localStorage.getItem('chatnet:mutation-queue:v1:96')).toContain('"fingerprint":"' + product.id + ':1"')
+      const alert = host.querySelector('[role="alert"]')?.textContent
+      const journal = window.localStorage.getItem('chatnet:mutation-queue:v1:96')
+      if (confirmed) {
+        expect(alert).toContain('Đơn bị từ chối')
+        expect(journal).toBeNull()
+        expect(window.sessionStorage.getItem('chatnet.checkout-intent.v1:96:2')).toBeNull()
+      } else {
+        expect(alert).toContain('Chưa xác nhận được yêu cầu đặt hàng')
+        expect(journal).toContain('"fingerprint":"' + product.id + ':1"')
+      }
     } finally {
       window.localStorage.removeItem('chatnet:mutation-queue:v1:96')
       window.sessionStorage.removeItem('chatnet.checkout-intent.v1:96:2')
