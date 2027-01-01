@@ -10,7 +10,7 @@ import { usePostReactions } from "./usePostReactions";
 import { usePostComments } from "./usePostComments";
 import { usePostDetailNavigation } from "./usePostDetailNavigation";
 
-type ProfilePosts = Pick<UseProfilePostsDeps, "profilePosts" | "setProfilePosts" | "setProfileHasMore" | "setProfilePostsBusy" | "setProfilePostsError"> & {
+type ProfilePosts = Pick<UseProfilePostsDeps, "setProfilePosts" | "setProfileHasMore" | "setProfilePostsBusy" | "setProfilePostsError"> & {
   profileHeadingRef: UseProfilePostsDeps["headingRef"];
   profileLoadSequence: UseProfilePostsDeps["profileLoadSequenceRef"];
   profilePagingBusy: UseProfilePostsDeps["profilePagingBusyRef"];
@@ -32,7 +32,7 @@ type Options = Pick<UsePostComposerDeps, "actionLocks" | "friends" | "mediaUploa
 export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimelineVisible, sessionId, visiblePosts, visibleProfilePosts, ...context }: Options) {
   const { feedRevision, followingFeed: following, nearbyFeed, postSearch, removeFeedPost: removeFeedDataPost, syncFeedPost: syncFeedDataPost, setPosts, setSavedPosts, patchRoutedPost, refreshPosts, savedPosts, routedPost } = data;
   const followingFeed = nearbyFeed ? { ...following, syncPost: (post: Post) => { following.syncPost(post); nearbyFeed.syncPost(post); }, removePost: (id: number) => { following.removePost(id); nearbyFeed.removePost(id); }, patchPost: (id: number, update: (post: Post) => Post) => { following.patchPost(id, update); nearbyFeed.patchPost(id, update); } } : following;
-  const { profilePosts, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError } = profile;
+  const { setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError } = profile;
   const { removeFeedPost, syncFeedPost } = usePostSync({
     setCommunityPosts: ui.setCommunityPosts, feedRevisionRef: feedRevision, followingFeed, postSearch, removeFeedDataPost, setProfilePosts, syncFeedDataPost,
   });
@@ -40,7 +40,7 @@ export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimeline
     timelineVisible: profileTimelineVisible || tab === "travel",
     headingRef: profile.profileHeadingRef, feedRevisionRef: feedRevision,
     profileLoadSequenceRef: profile.profileLoadSequence, profilePagingBusyRef: profile.profilePagingBusy,
-    profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,
+    setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,
   });
   const composer = usePostComposer({ ...ui, ...context, feedRevisionRef: feedRevision, setPosts, setProfilePosts, setProfileComposerOpen: profile.setProfileComposerOpen, syncFeedPost, tab, profileTimelineVisible });
   const caches = { patchRoutedPost: (id: number, update: (post: Post) => Post) => {
