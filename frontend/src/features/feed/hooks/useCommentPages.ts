@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { getCommentPage } from '../api/comments'
 import type { CommentSortOrder, FeedComment } from '../types'
 import type { ApiRequest } from '../../../shared/types/api'
@@ -182,9 +182,13 @@ export function useCommentPages(request: ApiRequest | undefined, postId: number 
     })
   }
 
-  const active = getPage(cache, sort, 0)
-  const roots = materialize(active, cache.entities)
-  const replies = Object.fromEntries(Object.entries(cache.replies).map(([id, page]) => [id, materialize(page, cache.entities)]))
-  const comments = [...roots.items, ...active.ids.flatMap(id => replies[id]?.items ?? [])]
+  // The normalized snapshot changes only on page or entity updates, not draft renders.
+  const { roots, replies, comments } = useMemo(() => {
+    const active = getPage(cache, sort, 0)
+    const roots = materialize(active, cache.entities)
+    const replies = Object.fromEntries(Object.entries(cache.replies).map(([id, page]) => [id, materialize(page, cache.entities)]))
+    const comments = [...roots.items, ...active.ids.flatMap(id => replies[id]?.items ?? [])]
+    return { roots, replies, comments }
+  }, [cache, sort])
   return { enabled, roots, replies, loadMore, reconcile, comments }
 }

@@ -81,6 +81,50 @@ describe('Marketplace cart pagination', () => {
     expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
   })
 
+
+  it('allows explicit checkout of all 201 paged rows without truncating the journal', async () => {
+    const entries = new Map<string, string>()
+    const fakeLocalStorage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value) },
+      removeItem: (key: string) => { entries.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: fakeLocalStorage })
+    const journalKey = 'chatnet:mutation-queue:v1:1994'
+    const intentKey = 'chatnet.checkout-intent.v1:1994:2'
+    window.sessionStorage.removeItem(intentKey)
+    let submitted = 0
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        submitted++
+        const records = JSON.parse(entries.get(journalKey) ?? '[]')
+        expect(records).toHaveLength(1)
+        expect(records[0].fingerprint.split('|')).toHaveLength(201)
+        expect(records[0].fingerprint.length).toBeGreaterThan(500)
+        expect(JSON.parse(String(init.body)).idempotencyKey).toBe(records[0].idempotencyKey)
+        return Response.json({ id: 191 }, { status: 201 })
+      }
+      if (path === firstPage) return Response.json({ items: lines.slice(0, 200), nextCursor: '2026-12-29T00:00:00Z/501', cartVersion: 'stable' })
+      if (path === nextPage) return Response.json({ items: lines.slice(200), nextCursor: null, cartVersion: 'stable' })
+      return response(path)
+    })
+    try {
+      await act(async () => root.render(<Marketplace userId={1994} searchQuery="" request={request} />))
+      await act(async () => cartTab()?.click())
+      expect(cartTab()?.textContent).toContain('(201)')
+      expect(submitted).toBe(0)
+      await act(async () => checkout()?.click())
+      expect(submitted).toBe(1)
+      expect(entries.get(journalKey)).toBeUndefined()
+      expect(window.sessionStorage.getItem(intentKey)).toBeNull()
+    } finally {
+      window.sessionStorage.removeItem(intentKey)
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
   it('publishes only the restarted cart when another device changes a quantity during pagination', async () => {
     let attempt = 0
     const latest = [{ ...lines[200], title: 'Updated by another device', quantity: 2, stock: 3 }, ...lines.slice(0, 200)]
@@ -552,14 +596,14 @@ describe('Marketplace read fallback', () => {
     }
   })
 
-  it('resends the original signature when the cart changed before an unconfirmed checkout', async () => {
+  it.each([true, false])('resends the original signature and settles only a confirmed rejection (confirmed=%s)', async confirmed => {
     const sent: string[] = []
     let items = [{ ...product, quantity: 1 }]
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/api/marketplace/orders' && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as { cartSignature: string }
         sent.push(body.cartSignature)
-        if (sent.length === 1) throw new TypeError('Request did not reach server')
+        if (sent.length === 1 || !confirmed) throw new TypeError('Request did not reach server')
         return Response.json({ error: 'cart changed' }, { status: 409 })
       }
       if (path.startsWith('/api/marketplace/cart')) return Response.json({ items })
@@ -578,8 +622,16 @@ describe('Marketplace read fallback', () => {
       await click('Kiểm tra đơn hàng')
       await click('Gửi lại để xác nhận')
       expect(sent).toEqual([product.id + ':1', product.id + ':1'])
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được yêu cầu đặt hàng')
-      expect(window.localStorage.getItem('chatnet:mutation-queue:v1:96')).toContain('"fingerprint":"' + product.id + ':1"')
+      const alert = host.querySelector('[role="alert"]')?.textContent
+      const journal = window.localStorage.getItem('chatnet:mutation-queue:v1:96')
+      if (confirmed) {
+        expect(alert).toContain('Đơn bị từ chối')
+        expect(journal).toBeNull()
+        expect(window.sessionStorage.getItem('chatnet.checkout-intent.v1:96:2')).toBeNull()
+      } else {
+        expect(alert).toContain('Chưa xác nhận được yêu cầu đặt hàng')
+        expect(journal).toContain('"fingerprint":"' + product.id + ':1"')
+      }
     } finally {
       window.localStorage.removeItem('chatnet:mutation-queue:v1:96')
       window.sessionStorage.removeItem('chatnet.checkout-intent.v1:96:2')
@@ -809,4 +861,57 @@ describe('Marketplace read fallback', () => {
     expect(request.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
   })
 
+})
+
+describe('Marketplace confirmed checkout rejection', () => {
+  it('clears both records, refreshes a changed cart, and sends a new key only on explicit retry', async () => {
+    const entries = new Map<string, string>()
+    const fakeLocalStorage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value) },
+      removeItem: (key: string) => { entries.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: fakeLocalStorage })
+    const journalKey = 'chatnet:mutation-queue:v1:1917'
+    const intentKey = 'chatnet.checkout-intent.v1:1917:2'
+    window.sessionStorage.removeItem(intentKey)
+    const keys: string[] = []
+    let quantity = 1
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && path === '/api/marketplace/orders') {
+        keys.push(JSON.parse(String(init.body)).idempotencyKey)
+        if (keys.length === 1) {
+          quantity = 2
+          return Response.json({ error: 'cart changed' }, { status: 409 })
+        }
+        return Response.json({ id: 91 }, { status: 201 })
+      }
+      if (path === '/api/marketplace/cart?limit=200&versioned=1')
+        return Response.json({ items: [{ ...product, stock: 3, quantity }], nextCursor: null })
+      return response(path)
+    })
+    try {
+      await act(async () => root.render(<Marketplace userId={1917} searchQuery="" request={request} />))
+      const cart = [...host.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.textContent?.includes('Giỏ'))
+      await act(async () => cart?.click())
+      const checkout = () => [...host.querySelectorAll<HTMLButtonElement>('button')]
+        .find(b => b.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      expect(checkout()?.disabled).toBe(false)
+      await act(async () => checkout()?.click())
+      expect(keys).toHaveLength(1)
+      expect(entries.get(journalKey)).toBeUndefined()
+      expect(window.sessionStorage.getItem(intentKey)).toBeNull()
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Đơn bị từ chối')
+      expect(request.mock.calls.filter(([path]) => path === '/api/marketplace/cart?limit=200&versioned=1')).toHaveLength(2)
+      await act(async () => checkout()?.click())
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).not.toBe(keys[0])
+      expect(host.textContent).toContain('Đã lưu yêu cầu #91')
+    } finally {
+      window.sessionStorage.removeItem(intentKey)
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
 })

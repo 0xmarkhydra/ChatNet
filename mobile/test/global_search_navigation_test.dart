@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -6,6 +6,7 @@ import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/search/presentation/global_search_screen.dart';
 import 'package:soco/home_shell.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 
 /// One hit of every kind that leaves the search page for the app shell.
@@ -80,7 +81,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         kind == 'person'
-            ? find.descendant(of: row, matching: find.byType(FilledButton))
+            ? find.descendant(
+                of: row,
+                matching: find.text(tr(tester.element(row), 'search.message')),
+              )
             : row,
       );
       await tester.pumpAndSettle();

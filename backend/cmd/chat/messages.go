@@ -219,7 +219,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 			    (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		)
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
-		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
+		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),CASE WHEN rm.kind IN ('sticker','sticker_vi') THEN '[Sticker]' ELSE COALESCE(rm.text,'') END,
 		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
@@ -308,7 +308,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	var m message
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
-		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
+		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),CASE WHEN rm.kind IN ('sticker','sticker_vi') THEN '[Sticker]' ELSE COALESCE(rm.text,'') END,
 		       m.forwarded,m.silent,m.expires_at,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id

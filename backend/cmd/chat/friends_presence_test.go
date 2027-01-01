@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -175,7 +176,7 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb}
 	probe := &friendPresenceProbe{pool: db, failedKey: presenceKey(ids[1])}
 	rdb.AddHook(probe)
-	loadFor := func(userID int64, path string, handler http.HandlerFunc) []friendConnection {
+	loadFor := func(userID int64, path string, handler http.HandlerFunc) []contactsdomain.FriendConnection {
 		t.Helper()
 		token, err := authx.Sign("fixture", userID, base+"_viewer", base+"_viewer")
 		if err != nil {
@@ -188,14 +189,14 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: status %d; %s", path, w.Code, w.Body.String())
 		}
-		var items []friendConnection
+		var items []contactsdomain.FriendConnection
 		if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
 			t.Fatal(err)
 		}
 		return items
 	}
 
-	load := func(path string, handler http.HandlerFunc) []friendConnection {
+	load := func(path string, handler http.HandlerFunc) []contactsdomain.FriendConnection {
 		return loadFor(viewer, path, handler)
 	}
 
@@ -206,7 +207,7 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 		blockedByMe    bool
 		blockedByOther bool
 	}
-	project := func(items []friendConnection, status string) []row {
+	project := func(items []contactsdomain.FriendConnection, status string) []row {
 		t.Helper()
 		rows := make([]row, 0, len(items))
 		for _, item := range items {
@@ -293,7 +294,7 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 	})
 
 	t.Run("batch is bounded across the cap and preserves the last result", func(t *testing.T) {
-		items := make([]friendConnection, friendPresenceBatchSize+1)
+		items := make([]contactsdomain.FriendConnection, friendPresenceBatchSize+1)
 		eligible := make([]int, len(items))
 		for i := range items {
 			eligible[i] = i

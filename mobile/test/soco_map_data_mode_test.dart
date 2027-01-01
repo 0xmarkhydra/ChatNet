@@ -1,3 +1,4 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -92,10 +93,10 @@ void main() {
           expect(sampleFilter, findsOneWidget);
           if (dark) {
             final chips = ChipTheme.of(tester.element(sampleFilter));
-            expect(chips.color?.resolve({}), SocoDarkColors.surface);
+            expect(chips.color?.resolve({}), SovoDark.surface);
             expect(
               chips.color?.resolve({WidgetState.selected}),
-              SocoDarkColors.primary,
+              SovoDark.primary,
             );
             final locate = tester.widget<IconButton>(
               find.descendant(
@@ -105,7 +106,7 @@ void main() {
             );
             expect(
               locate.style?.backgroundColor?.resolve({}),
-              SocoDarkColors.surface,
+              SovoDark.surface,
             );
           }
           expect(find.text('Bản minh họa'), findsOneWidget);

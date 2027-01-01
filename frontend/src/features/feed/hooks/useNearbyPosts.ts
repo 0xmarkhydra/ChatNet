@@ -27,7 +27,11 @@ async function requestPage(request: ApiRequest, signal: AbortSignal, location: L
   const data = await response.json() as { posts: (Post & { distanceMeters: number })[]; nextCursor: Cursor | null }
   const validDistance = (distance: number) => Number.isSafeInteger(distance) && distance >= 0 && distance <= NEARBY_FEED_RADIUS_KM * 1000
   if (!data || !Array.isArray(data.posts) || (data.nextCursor !== null && (!data.nextCursor || !Number.isSafeInteger(data.nextCursor.id) || data.nextCursor.id <= 0 || !validDistance(data.nextCursor.distanceMeters)))) throw new Error('Dữ liệu bài viết không hợp lệ.')
-  return { posts: data.posts.filter(post => post && post.visibility === 'public' && Number.isSafeInteger(post.id) && post.id > 0 && typeof post.author === 'string' && typeof post.content === 'string' && typeof post.createdAt === 'string' && typeof post.likes === 'number' && typeof post.liked === 'boolean' && Array.isArray(post.comments) && validDistance(post.distanceMeters)), cursor: data.nextCursor }
+  // The backend orders distance ASC, then ID DESC for posts at the same distance.
+  const next = data.nextCursor
+  const advances = next && (!cursor || next.distanceMeters > cursor.distanceMeters ||
+    (next.distanceMeters === cursor.distanceMeters && next.id < cursor.id))
+  return { posts: data.posts.filter(post => post && post.visibility === 'public' && Number.isSafeInteger(post.id) && post.id > 0 && typeof post.author === 'string' && typeof post.content === 'string' && typeof post.createdAt === 'string' && typeof post.likes === 'number' && typeof post.liked === 'boolean' && Array.isArray(post.comments) && validDistance(post.distanceMeters)), cursor: advances ? next : null }
 }
 
 export function useNearbyPosts({ sessionId, enabled, request, query = '' }: { sessionId?: string; enabled: boolean; request: ApiRequest; query?: string }) {
@@ -60,7 +64,7 @@ export function useNearbyPosts({ sessionId, enabled, request, query = '' }: { se
       location.current = point
       try {
         const page = await requestPage(requestRef.current, controller.signal, point, keyword, null)
-        if (!controller.signal.aborted) setState({ ...empty, ...page, loaded: true })
+        if (!controller.signal.aborted) setState({ ...empty, ...page, posts: appendUniquePosts([], page.posts), loaded: true })
       } catch {
         if (!controller.signal.aborted) setState({ ...empty, loaded: true, error: 'Không thể tải bài viết quanh bạn.' })
       }

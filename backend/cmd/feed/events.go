@@ -94,6 +94,7 @@ func (s *server) registerSocialEvents(mux *http.ServeMux) {
 	}
 	mux.Handle("GET /api/feed/events", wrap(s.listSocialEvents))
 	mux.Handle("POST /api/feed/events", wrap(s.createSocialEvent))
+	mux.Handle("POST /api/feed/events/private", wrap(s.createSocialEvent))
 	mux.Handle("GET /api/feed/events/{id}", wrap(s.getSocialEvent))
 	mux.Handle("PATCH /api/feed/events/{id}", wrap(s.updateSocialEvent))
 	mux.Handle("DELETE /api/feed/events/{id}", wrap(s.cancelSocialEvent))
@@ -225,13 +226,20 @@ func (s *server) createSocialEvent(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	var in socialEventInput
 	var ev socialEvent
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in) != nil || !in.apply(&ev) {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in) != nil || !in.apply(&ev) || !ev.StartsAt.After(time.Now()) {
 		httpx.Error(w, 400, "invalid event fields")
 		return
 	}
 	visibility := "public"
 	if in.Visibility != nil {
 		visibility = *in.Visibility
+	}
+	// This route fails closed on older servers that do not support private events.
+	if r.URL.Path == "/api/feed/events/private" {
+		if in.Visibility == nil || visibility != "private" {
+			httpx.Error(w, 400, "invalid event fields")
+			return
+		}
 	}
 	if (visibility != "public" && visibility != "private") || len(in.InviteeIDs) > 100 || (visibility == "public" && len(in.InviteeIDs) > 0) {
 		httpx.Error(w, 400, "invalid event fields")

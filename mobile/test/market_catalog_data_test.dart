@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -34,7 +35,9 @@ class _MarketBrowseFixture extends Api {
           },
         ],
       },
-      ('GET', '/api/marketplace/cart') => {'items': const []},
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1') => {
+        'items': const [],
+      },
       ('GET', '/api/marketplace/orders') => {'orders': const []},
       ('GET', '/api/marketplace/products/mine') => {'products': const []},
       (
@@ -42,6 +45,9 @@ class _MarketBrowseFixture extends Api {
         '/api/marketplace/orders/seller?status=pending_confirmation&limit=50',
       ) =>
         {'orders': const []},
+      ('GET', '/api/marketplace/orders/seller?status=confirmed&limit=50') => {
+        'orders': const [],
+      },
       _ => throw StateError('Fixture must browse without writing'),
     };
   }
@@ -86,10 +92,7 @@ void main() {
     await tester.tap(find.text('View shop'));
     await tester.pumpAndSettle();
     final shop = find.byKey(const ValueKey('market-shop-canvas'));
-    expect(
-      tester.widget<Scaffold>(shop).backgroundColor,
-      SocoDarkColors.canvas,
-    );
+    expect(tester.widget<Scaffold>(shop).backgroundColor, SovoDark.bg);
     expect(
       find.byKey(const ValueKey('market-shop-seller-panel')),
       findsOneWidget,
@@ -124,17 +127,14 @@ void main() {
     await tester.tap(find.text('Sổ tay'));
     await tester.pumpAndSettle();
     final detail = find.byKey(const ValueKey('market-detail-canvas'));
-    expect(
-      tester.widget<Scaffold>(detail).backgroundColor,
-      SocoDarkColors.canvas,
-    );
+    expect(tester.widget<Scaffold>(detail).backgroundColor, SovoDark.bg);
     final photo = find.byKey(const ValueKey('market-detail-photo-placeholder'));
-    expect(tester.widget<ColoredBox>(photo).color, SocoDarkColors.surfaceSoft);
+    expect(tester.widget<ColoredBox>(photo).color, SovoDark.surface2);
     expect(find.text('Product photo unavailable'), findsOneWidget);
     final actions = find.byKey(const ValueKey('market-detail-actions-surface'));
     expect(
       (tester.widget<Container>(actions).decoration! as BoxDecoration).color,
-      SocoDarkColors.surface,
+      SovoDark.surface,
     );
     expect(
       find.byKey(const ValueKey('detail-add-cart')).hitTestable(),
@@ -173,17 +173,17 @@ void main() {
       final card = find.byKey(const ValueKey('market-card-surface-81'));
       final surface =
           tester.widget<Container>(card).decoration! as BoxDecoration;
-      expect(surface.color, dark ? SocoDarkColors.surface : Colors.white);
+      expect(surface.color, dark ? SovoDark.surface : Colors.white);
       if (dark) {
-        expect((surface.border! as Border).top.color, SocoDarkColors.line);
+        expect((surface.border! as Border).top.color, SovoDark.line);
         final text = tester.widget<Text>(
           find.descendant(of: card, matching: find.text('Sổ tay')),
         );
-        expect(text.style!.color, SocoDarkColors.ink);
+        expect(text.style!.color, SovoDark.text);
         final price = tester.widget<Text>(
           find.descendant(of: card, matching: find.textContaining('32')),
         );
-        expect(price.style!.color, SocoDarkColors.accentText);
+        expect(price.style!.color, SovoDark.accent);
       }
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.text('Product photo unavailable'), findsOneWidget);
@@ -272,7 +272,7 @@ void main() {
     expect(find.text('Sổ tay'), findsOneWidget);
     expect(api.calls, [
       ('GET', '/api/marketplace/products'),
-      ('GET', '/api/marketplace/cart'),
+      ('GET', '/api/marketplace/cart?limit=200&versioned=1'),
       ('GET', '/api/marketplace/orders'),
       ('GET', '/api/marketplace/products/mine'),
       (
@@ -486,7 +486,11 @@ void main() {
       await tester.enterText(title, 'Bản nháp thử');
       await tester.pumpAndSettle();
       expect(find.text('Bản nháp thử'), findsOneWidget);
-      expect(api.calls.length, 5);
+      expect(api.calls.length, 6);
+      expect(api.calls.last, (
+        'GET',
+        '/api/marketplace/orders/seller?status=confirmed&limit=50',
+      ));
       expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
     });
   }

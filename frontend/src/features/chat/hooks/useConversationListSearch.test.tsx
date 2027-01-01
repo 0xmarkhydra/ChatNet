@@ -7,8 +7,15 @@ import { CHAT_LIST_PAGE_SIZE } from '../types'
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 const oldAct = globals.IS_REACT_ACT_ENVIRONMENT
-beforeEach(() => { globals.IS_REACT_ACT_ENVIRONMENT = true })
-afterEach(() => { globals.IS_REACT_ACT_ENVIRONMENT = oldAct; vi.restoreAllMocks() })
+beforeEach(() => {
+  globals.IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  globals.IS_REACT_ACT_ENVIRONMENT = oldAct
+  vi.restoreAllMocks()
+})
 
 function deferred() {
   let resolve!: (response: Response) => void
@@ -42,13 +49,37 @@ function setup() {
       await act(async () => root.render(<Probe sessionId={sessionId} query={query} filter={filter} />))
     },
     async startSearch() {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 470)) })
+      const count = pending.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(449) })
+      expect(pending).toHaveLength(count)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(pending).toHaveLength(count + 1)
     },
     async close() { await act(async () => root.unmount()); host.remove() },
   }
 }
 
 describe('conversation list search visit ownership', () => {
+  it('cancels the debounce when the search is cleared before 450ms', async () => {
+    const probe = setup()
+    try {
+      await probe.render('A')
+      await act(async () => { await vi.advanceTimersByTimeAsync(449) })
+      expect(probe.pending).toHaveLength(0)
+      await probe.render('A', '')
+      await act(async () => { await vi.advanceTimersByTimeAsync(450) })
+      expect(probe.pending).toHaveLength(0)
+      expect(probe.current.active).toBe(false)
+      expect(probe.host.textContent).toBe('')
+      await probe.render('A', 'hello')
+      await probe.startSearch()
+      await act(async () => probe.pending[0].resolve(Response.json([{ id: 7 }])))
+      expect(probe.host.textContent).toBe('7')
+    } finally {
+      await probe.close()
+    }
+  })
+
   it('does not resurrect previously loaded A results after A → B → A', async () => {
     const probe = setup()
     try {

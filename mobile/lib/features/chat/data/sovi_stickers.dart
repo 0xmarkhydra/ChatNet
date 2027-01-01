@@ -90,6 +90,26 @@ class CatalogSticker {
   }
 }
 
+CatalogSticker? bundledSticker(String slug) {
+  for (final pack in defaultStickerPacks) {
+    for (final item in pack.stickers) {
+      if (item.slug == slug) return item;
+    }
+  }
+  return null;
+}
+
+CatalogSticker? bundledStickerForSelection(String selection) {
+  if (!selection.startsWith('asset:assets/stickers/')) return null;
+  final path = selection.substring('asset:assets'.length);
+  for (final pack in defaultStickerPacks) {
+    for (final item in pack.stickers) {
+      if (item.imageUrl == path || item.memeViUrl == path) return item;
+    }
+  }
+  return null;
+}
+
 class StickerPack {
   const StickerPack({
     required this.slug,
@@ -197,51 +217,79 @@ List<StickerPack> parseStickerPacksResponse(dynamic body) {
   return packs.isEmpty ? defaultStickerPacks : packs;
 }
 
-/// Ranks stickers matching a chat composer draft with Vietnamese diacritic folding.
+const _ambiguousStickerWords = {
+  'ha',
+  'cho',
+  'doi',
+  'tim',
+  'bay',
+  'sang',
+  'ai',
+  'em',
+  'anh',
+  'ban',
+  'qua',
+  'roi',
+  'day',
+  'the',
+  'is',
+  'to',
+  'an',
+  'me',
+  'no',
+  'on',
+  'do',
+  'lu',
+  'co',
+  'di',
+  'la',
+  'lo',
+  'ra',
+  've',
+  'nao',
+  'meo',
+};
+final _kanaOrHan = RegExp(r'[\u3040-\u30ff\u3400-\u9fff]', unicode: true);
+final _letterOrNumber = RegExp(r'[\p{L}\p{N}/]', unicode: true);
+
+bool _stickerPhraseMatches(String query, String phrase) {
+  if (phrase.isEmpty || _ambiguousStickerWords.contains(phrase)) return false;
+  if (_kanaOrHan.hasMatch(phrase)) {
+    return phrase.runes.length == 1 ? query == phrase : query.contains(phrase);
+  }
+  if (phrase.length < 3 && phrase != 'hi' && phrase != 'ok') return false;
+  return ' $query '.contains(' $phrase ');
+}
+
+final _stickerPhrases = Expando<List<String>>();
+
+List<String> _suggestionPhrases(CatalogSticker item) =>
+    _stickerPhrases[item] ??= [
+      ...item.suggestPhrases.split(','),
+      ...item.labels.values,
+    ].map(_normalizeSearch).where((phrase) => phrase.isNotEmpty).toList();
+
+/// Suggest only stickers with a complete matching phrase or label.
 List<CatalogSticker> suggestCatalogStickers(
   List<StickerPack> packs,
   String rawText, {
   int limit = 6,
 }) {
-  final normQ = _normalizeSearch(rawText);
-  if (normQ.length < 2 || rawText.trim().startsWith('/') || limit <= 0) {
+  final query = _normalizeSearch(rawText);
+  if (query.isEmpty || rawText.trim().startsWith('/') || limit <= 0) {
     return const [];
   }
-  final paddedQ = ' $normQ ';
-  final tokens = normQ.split(' ').where((t) => t.length >= 2).toList();
   final scored = <(CatalogSticker, int)>[];
   for (final pack in packs) {
     for (final item in pack.stickers) {
       var score = 0;
-      if (item.suggestPhrases.isNotEmpty) {
-        for (final rawPhrase in item.suggestPhrases.split(',')) {
-          final p = _normalizeSearch(rawPhrase);
-          if (p.isEmpty) continue;
-          if (p == normQ) {
-            score += 100;
-          } else if (paddedQ.contains(' $p ')) {
-            score += 70 + p.split(' ').length * 10;
-          } else if (p.startsWith(normQ)) {
-            score += 40;
-          }
+      for (final phrase in _suggestionPhrases(item)) {
+        if (_stickerPhraseMatches(query, phrase)) {
+          final matchScore = (phrase == query ? 100 : 50) + phrase.length;
+          if (matchScore > score) score = matchScore;
         }
       }
-      final kwNorm = ' ${_normalizeSearch(item.keywords)} ';
-      for (final tok in tokens) {
-        if (kwNorm.contains(' $tok ')) score += 20;
-      }
-      for (final label in item.labels.values) {
-        final nl = _normalizeSearch(label);
-        if (nl == normQ) {
-          score += 80;
-        } else if (nl.contains(normQ)) {
-          score += 25;
-        }
-      }
-      if (score > 0) {
-        if (item.favorite) score += 15;
-        scored.add((item, score));
-      }
+      if (score > 0) scored.add((item, score + (item.favorite ? 1 : 0)));
     }
   }
   scored.sort((a, b) => b.$2.compareTo(a.$2));
@@ -270,9 +318,7 @@ String _normalizeSearch(String input) {
   for (final rune in value.runes) {
     final ch = String.fromCharCode(rune);
     final mapped = map[ch] ?? ch;
-    final code = mapped.codeUnitAt(0);
-    final isWord =
-        (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || mapped == '/';
+    final isWord = _letterOrNumber.hasMatch(mapped);
     if (isWord) {
       buffer.write(mapped);
       lastSpace = false;

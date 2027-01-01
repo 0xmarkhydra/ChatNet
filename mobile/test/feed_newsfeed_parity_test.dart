@@ -1,9 +1,9 @@
+﻿import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
-import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
@@ -80,14 +80,14 @@ void main() {
     );
     expect(
       tester.widget<BottomSheet>(wrapper).backgroundColor,
-      SocoDarkColors.surface,
+      SovoDark.surface,
     );
     final text = find
         .descendant(of: sheet, matching: find.byType(ListTile))
         .first;
     final row = tester.widget<ListTile>(text);
-    expect((row.title! as Text).style!.color, SocoDarkColors.ink);
-    expect((row.leading! as AppIcon).color, SocoDarkColors.ink);
+    expect((row.title! as Text).style!.color, SovoDark.text);
+    expect((row.leading! as AppIcon).color, SovoDark.text);
     Navigator.of(tester.element(sheet)).pop();
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
@@ -96,7 +96,7 @@ void main() {
       final button = tester.widget<IconButton>(
         find.byKey(ValueKey('feed-post-$action-$quoteId')),
       );
-      expect((button.icon as AppIcon).color, SocoDarkColors.muted);
+      expect((button.icon as AppIcon).color, SovoDark.text2);
       expect(button.onPressed, isNotNull);
     }
     final like = tester.widget<TextButton>(
@@ -104,7 +104,7 @@ void main() {
     );
     expect(
       like.style!.foregroundColor!.resolve(<WidgetState>{}),
-      SocoDarkColors.muted,
+      SovoDark.text2,
     );
     expect(like.onPressed, isNotNull);
     final scroll = find
@@ -119,8 +119,8 @@ void main() {
       find.byKey(ValueKey('feed-original-surface-$quoteId')),
     );
     final decoration = container.decoration! as BoxDecoration;
-    expect(decoration.color, SocoDarkColors.surfaceSoft);
-    expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+    expect(decoration.color, SovoDark.surface2);
+    expect((decoration.border! as Border).top.color, SovoDark.line);
     expect(
       find.descendant(
         of: preview,

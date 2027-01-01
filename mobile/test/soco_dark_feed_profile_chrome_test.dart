@@ -1,3 +1,5 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +47,7 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
+      final canvas = dark ? SovoDark.bg : SovoHues.canvas;
       expect(
         find.descendant(
           of: find.byKey(key),

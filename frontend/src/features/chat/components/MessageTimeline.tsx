@@ -19,6 +19,7 @@ import LinkPreview from "./LinkPreview";
 import { replyPreview } from "../utils/conversationPreview";
 import { isPackStickerFile } from "../utils/stickerPacks";
 import { isGiphyMedia } from "../api/giphy";
+import { bundledSticker, resolveStickerImage, resolveStickerLabel } from "../utils/soviStickers";
 import MediaAttachmentsView from "../../../shared/ui/MediaAttachmentsView";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type { useMessageLongPress } from "../hooks/useMessageLongPress";
@@ -220,15 +221,19 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         Không tải được hoạt động nhóm. Nhấn để thử lại.
                       </button>
                     )}
-                    {queuedMessages.map((item) => (
+                    {queuedMessages.map((item) => {
+                      const sticker = item.kind === 'sticker' || item.kind === 'sticker_vi' ? bundledSticker(item.text) : undefined
+                      return (
                       <article className="message mine outgoing-preview chat-outbox-message" key={item.clientId} aria-busy={item.status !== 'failed'}>
                         {item.replyToStoryId && <StoryReplyCard storyId={item.replyToStoryId} mine author={activeConversation.otherUsername} />}
                         {item.replyToMessageId && (
                           <div className="message-reply-quote">
-                            <strong>{item.replyToSender || trUi("chat.reply")}</strong><span>{replyPreview(item.replyToText || '')}</span>
+                            <strong>{item.replyToSender || trUi("chat.reply")}</strong><span>{replyPreview(item.replyToText || '', trUi('chat.stickerLabel'))}</span>
                           </div>
                         )}
-                        {item.text && (isGiphyMedia(item.text.trim()) ? <img src={item.text.trim()} alt="Sticker GIPHY" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="block h-auto max-h-48 w-40 max-w-full object-contain" /> : <div className="bubble"><span className="message-selectable-text">{item.text}</span></div>)}
+                        {sticker ? <img src={resolveStickerImage(sticker, item.kind === 'sticker_vi')}
+                          alt={resolveStickerLabel(sticker, uiLocale)} className="block size-36 max-w-full object-contain" />
+                          : item.text && (isGiphyMedia(item.text.trim()) ? <img src={item.text.trim()} alt="Sticker GIPHY" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="block h-auto max-h-48 w-40 max-w-full object-contain" /> : <div className="bubble"><span className="message-selectable-text">{item.kind === 'sticker' || item.kind === 'sticker_vi' ? trUi('chat.stickerLabel') : item.text}</span></div>)}
                         <MediaAttachmentsView items={item.attachments} />
                         <div className="chat-outbox-footer">
                           {(item.status === 'failed' || !chatOnline || item.replyToStoryId) && (
@@ -247,7 +252,8 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                           )}
                         </div>
                       </article>
-                    ))}
+                      );
+                    })}
                     <div ref={bottomRef} />
                   </div>
       <JumpToLatest messagesScrollRef={messagesScrollRef} />
@@ -292,7 +298,9 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
   const groupStart = groupPosition === 'single' || groupPosition === 'start'
   const groupEnd = groupPosition === 'single' || groupPosition === 'end'
   const giphyUrl = !message.deleted && isGiphyMedia(message.text.trim()) ? message.text.trim() : ''
-  const translatedText = !message.deleted && !giphyUrl ? translation : ''
+  const stickerMessage = !message.deleted && (message.kind === 'sticker' || message.kind === 'sticker_vi')
+  const sticker = stickerMessage ? bundledSticker(message.text) : undefined
+  const translatedText = !message.deleted && !giphyUrl && !stickerMessage ? translation : ''
   const photoOnly = !message.deleted && !message.text && message.attachments?.length === 1 && message.attachments[0].kind === 'image' && Boolean(message.attachments[0].url)
   const packSticker = photoOnly && isPackStickerFile(message.attachments?.[0]?.name ?? '')
   const translationEnabled = effectiveAutoTranslate || manualTranslation
@@ -306,7 +314,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
   const hasTranslation = Boolean(translatedText?.trim() && translatedText.trim() !== message.text.trim())
   const longTranslation = hasTranslation && translationEnabled && (translationDisplay === 'translated' ||
     (translationDisplay !== 'bilingual' && Array.from(message.text).length > 100))
-  const isTranslating = !giphyUrl && translationBusy
+  const isTranslating = !giphyUrl && !stickerMessage && translationBusy
   const hideManualTranslation = !effectiveAutoTranslate && translationView.mode === 'dual'
   const translationActionLabel = hideManualTranslation ? trUi('chat.hideTranslation') : translationFailed && !hasTranslation ? trUi('chat.retryTranslation') : trUi('common.ui.translateMessage')
   const handleTranslationAction = () => {
@@ -377,7 +385,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
       {message.replyToMessageId && (
         <div className="message-reply-quote">
           <strong>{userLabel(message.replyToDisplayName, message.replyToSender)}</strong>
-          <span>{replyPreview(message.replyToText || '') || trUi('chat.recalled')}</span>
+          <span>{replyPreview(message.replyToText || '', trUi('chat.stickerLabel')) || trUi('chat.recalled')}</span>
         </div>
       )}
       {message.deleted ? (
@@ -388,7 +396,11 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
             <span className="chat-forwarded-caption">{trUi("chat.forwardedOne")}</span>
           )}
           {giphyUrl && <div className="chat-message-media"><img src={giphyUrl} alt="Sticker GIPHY" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="block h-auto max-h-48 w-40 max-w-full object-contain" /></div>}
-          {message.text && !giphyUrl && (
+          {sticker && <img src={resolveStickerImage(sticker, message.kind === 'sticker_vi')}
+            alt={resolveStickerLabel(sticker, uiLocale)} loading="lazy" decoding="async"
+            className="block size-36 max-w-full object-contain" />}
+          {stickerMessage && !sticker && <div className="bubble">{trUi('chat.stickerLabel')}</div>}
+          {message.text && !giphyUrl && !stickerMessage && (
             <div className={`bubble${translationView.mode === 'dual' ? ' chat-translation-dual' : ''}${translationView.mode === 'translated' ? ' translated-bubble translation-flip-bubble' : ''}`}>
               <span
                 key={`${message.id}-${translationView.mode}-${originalVisible ? 'original' : 'translated'}`}
@@ -463,7 +475,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
               <MediaAttachmentsView items={message.attachments} deferVideo />
             </div>
           )}
-          {(!message.text || giphyUrl) && reactionControls}
+          {(!message.text || giphyUrl || stickerMessage) && reactionControls}
           {!conversationBlocked && (
             <div className="chat-message-hover-toolbar" role="group" aria-label={trUi("common.ui.messageActions")}>
               <button type="button" title={trUi("chat.reply")} aria-label={trUi("common.ui.replyMessage")}
@@ -474,7 +486,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
                 onClick={() => onForwardMessage(message)}>
                 <Forward size={18} aria-hidden="true" />
               </button>
-              {Boolean(message.text.trim()) && !giphyUrl && (
+              {Boolean(message.text.trim()) && !giphyUrl && !stickerMessage && (
                 <button type="button" title={translationActionLabel} aria-label={translationActionLabel}
                   disabled={isTranslating}
                   onClick={handleTranslationAction}>

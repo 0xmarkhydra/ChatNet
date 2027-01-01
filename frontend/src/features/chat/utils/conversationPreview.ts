@@ -5,11 +5,13 @@ export function stickerPreviewUrl(text: string): string {
   return !/\s/.test(value) && isGiphyMedia(value) ? value : ''
 }
 
-/** Conversation summaries contain plain text, not the original message type. */
-export function conversationPreview(text: string): string {
+/** Conversation summaries use a marker for catalog stickers. */
+export function conversationPreview(text: string, stickerLabel = 'Đã gửi một sticker'): string {
+  if (text === '[Sticker]') return stickerLabel
   return stickerPreviewUrl(text) ? 'Đã gửi một sticker' : text
 }
 
-export function replyPreview(text: string): string {
+export function replyPreview(text: string, stickerLabel = '[Sticker]'): string {
+  if (text === '[Sticker]') return stickerLabel
   return stickerPreviewUrl(text) ? '[Sticker]' : text
 }

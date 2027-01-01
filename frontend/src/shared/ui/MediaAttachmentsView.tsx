@@ -96,7 +96,7 @@ function MediaAttachmentsView({
               </div>
             )}
             {hiddenCount > 0 && index === visible.length - 1 && (
-              <span data-slot="media-more" className="pointer-events-none absolute inset-0 grid place-items-center bg-black/50 text-ui-display font-bold text-white">+{hiddenCount}</span>
+              <span data-slot="media-more" className="pointer-events-none absolute inset-0 grid place-items-center bg-black/50 text-ui-display font-bold text-white">+{hiddenCount + 1}</span>
             )}
             {onRemove && (
               <button type="button" className={carousel ? "media-carousel-remove right-2 top-2 z-10 grid size-8 place-items-center rounded-full border-0 bg-black/70 p-0 text-white hover:bg-black" : "media-remove"} onClick={() => onRemove(index)} aria-label={trUi("common.ui.removeNamed", { v1: String(item.name) })}>×</button>

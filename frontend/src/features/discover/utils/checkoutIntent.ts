@@ -69,3 +69,17 @@ export function acknowledgeCheckout(intent: CheckoutIntent, storage?: StorageLik
     if (saved?.key === intent.key) storage?.removeItem(path)
   } catch { /* ignore storage errors; no replay is triggered */ }
 }
+
+/** Called only for a definitive server cart rejection, inside the queue lock.
+ * Unlike success cleanup, failure here must preserve the durable queue record.
+ */
+export function releaseRejectedCheckout(intent: CheckoutIntent, storage: StorageLike): void {
+  const path = storageKey(intent.buyerId, intent.sellerId)
+  const raw = storage.getItem(path)
+  if (raw === null) return
+  const saved = JSON.parse(raw) as Partial<CheckoutIntent> | null
+  if (saved?.buyerId !== intent.buyerId || saved.sellerId !== intent.sellerId ||
+      saved.key !== intent.key || saved.signature !== intent.signature)
+    throw new UnconfirmedCheckoutError()
+  storage.removeItem(path)
+}

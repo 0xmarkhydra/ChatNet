@@ -1,11 +1,11 @@
 ---
 document_id: BE-FEED-001
 title: Feed, Comments, Stories and Notifications
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: Social Platform Engineering
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -81,7 +81,8 @@ See [Test catalog](../07-quality/TEST_CATALOG.md) for verification grouping.
 
 - [Topics source](../../backend/cmd/feed/topics.go): `GET /api/feed/topics` aggregates public non-community posts visible to the viewer. Discovery requires two distinct visible authors; `suggest=1` permits one. The endpoint accepts `q`, `limit` (1–100; default 10), `offset` (0–1,000,000), and `paged=1` for `items`, `hasMore` and `nextOffset` instead of an array. A post accepts at most five submitted topic labels; labels are cleaned, normalized and deduplicated. Topics are not Chat group membership.
 - [Feed router](../../backend/cmd/feed/main.go), [reposts](../../backend/cmd/feed/reposts.go), [comment pages](../../backend/cmd/feed/comment_pages.go), and [activity notifications](../../backend/cmd/feed/activity_notifications.go) cover nearby/content discovery, reposts, comment paging and activity notification state.
-- [Create receipt code](../../backend/cmd/feed/idempotency.go) and [receipt DDL](../../backend/internal/database/migrations/027_feed_create_receipts.sql) record idempotency for eligible write paths; consult the specific handler before retrying an ambiguous mutation.
+- [Create receipt code](../../backend/cmd/feed/idempotency.go) and [receipt DDL](../../backend/internal/database/migrations/027_feed_create_receipts.sql) support an optional `Idempotency-Key` on Post, Comment and Story creation. Preserve legacy behavior when the key is absent. Reuse only the same authenticated account, operation, key and effective payload; changed payload is a conflict. The receipt and business write must finalize in the same transaction. Store the payload digest and resource identity, not the full content or signed media URLs.
+- An acknowledged retry must be reconciled against current authoritative state and permissions; do not treat a cached list or matching text as acknowledgement. Receipt retention/expiry requires an explicit policy, and account deletion follows its separately approved rules. Do not enable automatic replay on unrelated mutations or imply permanent exactly-once delivery. Follow the [client rollout gate](../08-operations/ENVIRONMENT_CONFIGURATION.md#4-client-build-and-proxy).
 - Travel Passport is a separate [Feed surface](TRAVEL_PASSPORT.md).
 
 ## Verification and limitations
@@ -89,6 +90,8 @@ See [Test catalog](../07-quality/TEST_CATALOG.md) for verification grouping.
 Change friendship between [ranked pages](../../backend/cmd/feed/ranking.go#L31). Compare a fresh read. Check [comments](../../backend/cmd/feed/comment_pages.go#L193), [stories](../../backend/cmd/feed/stories.go#L45) and [notifications](../../backend/cmd/feed/notification_center.go#L231). Runtime tests: NOT RUN.
 
 ## Change history
+
+- 1.2.1 (2026-12-31) — Consolidated stable receipt and retry safeguards; no API, runtime or acceptance status changed.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.0.0 (2026-11-19) — Aligned the content and reconciled it with the baseline.

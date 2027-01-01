@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -99,7 +100,7 @@ func TestFriendRequestsIntegration(t *testing.T) {
 		}
 	}
 	eventBoth := func() { t.Helper(); events(true) }
-	request := func(actor int, endpoint http.HandlerFunc, method, query string, want int) friendConnection {
+	request := func(actor int, endpoint http.HandlerFunc, method, query string, want int) contactsdomain.FriendConnection {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/friends/test"+query, nil)
 		r.SetPathValue("id", fmt.Sprint(ids[1-actor]))
@@ -109,7 +110,7 @@ func TestFriendRequestsIntegration(t *testing.T) {
 		if w.Code != want {
 			t.Fatalf("%s %s: got %d %s, want %d", method, query, w.Code, w.Body.String(), want)
 		}
-		var item friendConnection
+		var item contactsdomain.FriendConnection
 		_ = json.Unmarshal(w.Body.Bytes(), &item)
 		return item
 	}

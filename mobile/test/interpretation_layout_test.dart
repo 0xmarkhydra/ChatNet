@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -116,16 +117,13 @@ void main() {
           (widget) => widget is IconButton && widget.tooltip == 'Đổi ngôn ngữ',
         ),
       );
-      expect(
-        swap.style?.foregroundColor?.resolve({}),
-        SocoDarkColors.accentText,
-      );
+      expect(swap.style?.foregroundColor?.resolve({}), SovoDark.accent);
       final emptyIcon = tester.widget<AppIcon>(
         find.byKey(const ValueKey('interpretation-transcript-empty-icon')),
       );
-      expect(emptyIcon.color, SocoDarkColors.accentText);
-      final fg = SocoDarkColors.accentText.computeLuminance();
-      final bg = SocoDarkColors.surface.computeLuminance();
+      expect(emptyIcon.color, SovoDark.accent);
+      final fg = SovoDark.accent.computeLuminance();
+      final bg = SovoDark.surface.computeLuminance();
       expect(fg + .05, greaterThanOrEqualTo(4.5 * (bg + .05)));
       expect(api.requests, isEmpty);
       expect(tester.takeException(), isNull);

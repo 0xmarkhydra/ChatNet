@@ -1,11 +1,11 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.2.0
+version: 1.2.2
 status: Draft
 owner: Backend Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+baseline_commit: 727a882a29aee992ee24a38c762b259b5398bea3
+last_updated: 2027-01-01
 normative_basis: "RFC 9110"
 ---
 
@@ -13,7 +13,7 @@ normative_basis: "RFC 9110"
 
 ## Summary
 
-The Chat SSE endpoint sends two named frames. The update frame carries an event type. The session-revoked frame ends the session.
+The Chat SSE endpoint sends update, resync and session-revoked frames. The update frame carries an event type. The session-revoked frame ends the session.
 
 ## 1. Scope and audience
 
@@ -22,14 +22,15 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 <a name="5-security-and-delivery-notes"></a>
 ## 2. Implemented transport
 
-[Chat subscribes to Redis Pub/Sub](../../backend/cmd/chat/realtime.go#L53) for the authenticated user. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
+[Chat reads the user Redis Stream](../../backend/cmd/chat/realtime_stream.go) and subscribes to Pub/Sub for transient signals. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
 
 | Frame | Source | Consumer action |
 |---|---|---|
 | update | [realtime.go:161](../../backend/cmd/chat/realtime.go#L161) | Dispatch by JSON type. Ignore unsupported types safely. |
+| resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
 | session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
-### 25 update types
+### 27 update types
 
 | Type | Publisher | Minimum handling |
 |---|---|---|
@@ -40,6 +41,8 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | call.reminder | [callback_reminders.go:186](../../backend/cmd/call/callback_reminders.go#L186) | Use callId to reconcile the call session. |
 | call.updated | [calls.go:240](../../backend/cmd/call/calls.go#L240) | Use callId to reconcile the call session. |
 | category.updated | [categories.go:40](../../backend/cmd/chat/categories.go#L40) | Check viewer scope before applying conversationId. Zero is allowed. |
+| contacts.changed | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Apply the authorized envelope only at the next revision. Otherwise sync. |
+| contacts.resync | [entity_contacts_sync.go](../../backend/cmd/chat/entity_contacts_sync.go) | Sync Contacts from the last applied revision. |
 | conversation.created | [conversations.go:473](../../backend/cmd/chat/conversations.go#L473) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.read | [read_state.go:64](../../backend/cmd/chat/read_state.go#L64) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.removed | [groups.go:558](../../backend/cmd/chat/groups.go#L558) | Check viewer scope before applying conversationId. Zero is allowed. |
@@ -60,15 +63,19 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | trusted-contact.updated | [trusted_contacts.go:182](../../backend/cmd/chat/trusted_contacts.go#L182) | Check viewer scope before applying conversationId. Zero is allowed. |
 
 <a name="3-đề-xuất-proposed"></a>
-## 3. Proposed recovery
+## 3. Implemented recovery
 
-Share one connection per tab. Recheck current permissions during replay. If a cursor expires, reload the affected scope. Expire typing and presence locally. Do not replay them. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
+Resume with `after` set to the last applied stream ID. The server prefers it to Last-Event-ID. The stream retains at most 1,000 events or 24 hours. An invalid or no-longer-retained resume ID produces scope `all`; an initial connection starts at the latest ID and requires the normal initial snapshot. The server rechecks current permissions during replay. A temporary dependency error closes the connection without acknowledging an unprocessed durable frame; a confirmed filtered frame is not delivered. Clients must reconnect from their last applied cursor or reconcile a fresh snapshot when no cursor exists. Typing, presence and call signals are live only; do not assume ordering between transient and durable lanes or exactly-once delivery. Share one connection per tab. See [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md).
 
 ## Verification and limitations
 
-Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Reconnect, cross-device ordering and revocation tests: NOT RUN.
+Run `uv run --python 3.12 docs/03-interfaces/verify-asyncapi-payload.py`. Fixtures validate the [minimum payload](realtime.asyncapi.json). Focused isolated PostgreSQL/Redis tests verify replay, terminal frame, recovery, and viewer scope; mobile session/reconnect tests use mocked transport. Full cross-device ordering, production traffic and hosted CI are not certified.
 
 ## Change history
+
+- 1.2.2 (2027-01-01) - Reconciled implemented replay and transport recovery with source; no approval or rollout change.
+
+- 1.2.1 (2026-12-31) — Recorded Contacts revision events and recovery contract; no rollout approval.
 
 - 1.2.0 (2026-12-30) — Updated the English specification, source references and verification boundaries for a868c2c7.
 - 1.1.1 (2026-12-15) — Clarified presence, known-type and future-type payload rules.

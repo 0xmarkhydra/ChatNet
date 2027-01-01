@@ -1,6 +1,7 @@
 package database
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,10 +10,10 @@ import (
 	"testing"
 )
 
-// SOCCO-237: every table has one owning service. Another service may touch it
-// only through an entry in crossServiceAccess, which says why. The list may
-// shrink as access moves behind service APIs or events; a new cross-service
-// query fails this test until someone writes down the reason.
+// SOCCO-237: every referenced table has one declared or inferred owner.
+// Cross-service reads require a documented reason. Cross-service writes are
+// legacy debt, not an approval to add new writers. Move writes behind their
+// owner; reducing the debt registry is expected as boundaries are refactored.
 
 // ownerOverride names the owner of tables that more than one service writes.
 // Every other table is owned by its only writer (or only reader).
@@ -31,8 +32,8 @@ var ownerOverride = map[string]string{
 	"users":                     "auth",
 }
 
-// crossServiceAccess: "table service mode" -> reason. mode is r or w.
-var crossServiceAccess = map[string]string{
+// crossServiceReads: "table service r" -> documented read dependency.
+var crossServiceReads = map[string]string{
 	"event_invitees chat r":                      "event group join checks audience",
 	"social_event_rsvps chat r":                  "event group join checks RSVP",
 	"social_events chat r":                       "event group join checks linked event",
@@ -64,18 +65,12 @@ var crossServiceAccess = map[string]string{
 	"market_order_items auth r":                  "draft account data export (not mounted) copies the user's own rows",
 	"market_orders auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"message_attachments auth r":                 "draft account data export (not mounted) copies the user's own rows",
-	"message_attachments feed w":                 "feed moderation removes a reported chat message and its pins, files and translations in one decision",
-	"message_pins feed w":                        "feed moderation removes a reported chat message and its pins, files and translations in one decision",
 	"message_reports feed r":                     "the shared moderation queue lists chat message reports",
-	"message_reports feed w":                     "feed moderation removes a reported chat message and its pins, files and translations in one decision",
-	"message_translations feed w":                "feed moderation removes a reported chat message and its pins, files and translations in one decision",
-	"messages feed w":                            "feed moderation removes a reported chat message and its pins, files and translations in one decision",
 	"notification_preferences auth r":            "draft account data export (not mounted) copies the user's own rows",
 	"post_attachments auth r":                    "draft account data export (not mounted) copies the user's own rows",
 	"post_attachments chat r":                    "orphan media cleanup keeps files still used by posts",
 	"posts auth r":                               "draft account data export (not mounted) copies the user's own rows",
 	"safety_alert_recipients feed r":             "the activity inbox lists safety alerts sent to the user",
-	"safety_alert_recipients feed w":             "marking activity read or hidden includes safety alerts",
 	"safety_alerts feed r":                       "the activity inbox shows the alert a recipient row points to",
 	"stories auth r":                             "draft account data export (not mounted) copies the user's own rows",
 	"travel_collections auth r":                  "draft account data export (not mounted) copies the user's own rows",
@@ -96,15 +91,11 @@ var crossServiceAccess = map[string]string{
 	"travel_wishes auth r":                       "draft account data export (not mounted) copies the user's own rows",
 	"user_blocks auth r":                         "draft account data export (not mounted) copies the user's own rows",
 	"user_follow_notifications feed r":           "the activity inbox lists new followers",
-	"user_follow_notifications feed w":           "marking activity read or hidden includes follow notices",
 	"user_follows feed r":                        "the following feed includes public posts from followed accounts",
 	"user_preferences auth r":                    "draft account data export (not mounted) copies the user's own rows",
-	"users feed w":                               "sellers edit their storefront introduction on their own account row",
 	"conversations feed r":                       "posts shared into groups and group moderation read the group",
 	"message_translations chat r":                "messages are listed with the caller's saved translation",
 	"users chat r":                               "profiles, search and member lists read accounts",
-	"activity_notifications chat w":              "group activity events notify members in the same transaction",
-	"call_revocations chat w":                    "removing a member or blocking a user revokes call access atomically",
 	"conversation_members auth r":                "E2EE key packages are released only to fellow members",
 	"conversation_members call r":                "only members may start or join a conversation call",
 	"conversation_members feed r":                "sharing a post into a chat checks membership",
@@ -112,20 +103,46 @@ var crossServiceAccess = map[string]string{
 	"conversations translate r":                  "group messages hidden by a block are not translated, as in the chat history",
 	"user_blocks translate r":                    "group messages hidden by a block are not translated, as in the chat history",
 	"conversations call r":                       "calls need the conversation type",
-	"conversations feed w":                       "feed moderation makes a reported public group private",
 	"e2ee_devices chat r":                        "MLS bootstrap reads the registered devices",
 	"friend_connections feed r":                  "friends-only posts and stories",
 	"group_activities feed r":                    "activity notifications link to the activity",
-	"message_translations chat w":                "editing or deleting a message drops its stale translations",
 	"stories chat r":                             "story replies render inside chat",
 	"user_blocks call r":                         "blocked users cannot call",
 	"user_blocks feed r":                         "blocked users cannot see or react to posts",
-	"users chat w":                               "profile and privacy columns are edited in the chat service",
 	"users feed r":                               "post authors and mentions show names and avatars",
 	"auth_sessions internal/authx r":             "the session middleware in every service checks the session row",
 	"conversation_members internal/onesignalx r": "push previews are hidden for a recipient who locked that chat",
 	"push_subscriptions internal/onesignalx r":   "the push helper used by chat, call and feed reads subscriptions",
 	"users internal/onesignalx r":                "push preferences are read per account",
+}
+
+// legacyCrossServiceWrites: "table service w" -> reason the legacy atomic
+// operation still crosses its owner boundary. This is a migration debt list,
+// not an extension point. Any addition requires an explicitly approved
+// architecture decision; removing an entry requires eliminating the write.
+var legacyCrossServiceWrites = map[string]string{
+	"message_attachments feed w":       "feed moderation removes a reported chat message and its pins, files and translations in one decision",
+	"message_pins feed w":              "feed moderation removes a reported chat message and its pins, files and translations in one decision",
+	"message_reports feed w":           "feed moderation removes a reported chat message and its pins, files and translations in one decision",
+	"message_translations feed w":      "feed moderation removes a reported chat message and its pins, files and translations in one decision",
+	"messages feed w":                  "feed moderation removes a reported chat message and its pins, files and translations in one decision",
+	"safety_alert_recipients feed w":   "marking activity read or hidden includes safety alerts",
+	"user_follow_notifications feed w": "marking activity read or hidden includes follow notices",
+	"users feed w":                     "sellers edit their storefront introduction on their own account row",
+	"activity_notifications chat w":    "group activity events notify members in the same transaction",
+	"call_revocations chat w":          "removing a member or blocking a user revokes call access atomically",
+	"conversations feed w":             "feed moderation makes a reported public group private",
+	"message_translations chat w":      "editing or deleting a message drops its stale translations",
+	"users chat w":                     "profile and privacy columns are edited in the chat service",
+}
+
+func declaredAccess(key, mode string) bool {
+	if mode == "w" {
+		_, ok := legacyCrossServiceWrites[key]
+		return ok
+	}
+	_, ok := crossServiceReads[key]
+	return mode == "r" && ok
 }
 
 // sharedDataPackages lists internal packages whose SQL runs inside several
@@ -156,6 +173,28 @@ func knownTables(t *testing.T) map[string]bool {
 	return tables
 }
 
+// runtimeGoFiles scans the full service tree, including future domain modules.
+// Test fixtures, generated testdata and hidden directories are not runtime code.
+func runtimeGoFiles(dir string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if path != dir && (entry.Name() == "testdata" || strings.HasPrefix(entry.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(entry.Name(), ".go") && !strings.HasSuffix(entry.Name(), "_test.go") {
+			files = append(files, path)
+		}
+		return nil
+	})
+	return files, err
+}
+
 // tableAccess returns table -> service -> set of modes from service sources.
 func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map[string]bool {
 	t.Helper()
@@ -175,25 +214,24 @@ func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map
 		if filepath.Base(filepath.Dir(dir)) == ".." {
 			service = "internal/" + service
 		}
-		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		entry, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		files, err := runtimeGoFiles(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, f := range files {
-			if strings.HasSuffix(f, "_test.go") {
-				continue
-			}
 			src, err := os.ReadFile(f)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, m := range tableUseRe.FindAllStringSubmatch(string(src), -1) {
-				table := m[2]
-				if !tables[table] {
-					continue
-				}
-				mode := "r"
-				switch strings.ToUpper(m[1]) {
-				case "INTO", "UPDATE", "DELETE FROM":
-					mode = "w"
-				}
+			for use := range sourceTableUses(string(src), tables) {
+				table, mode := use.table, use.mode
 				if out[table] == nil {
 					out[table] = map[string]map[string]bool{}
 				}
@@ -253,20 +291,73 @@ func TestEveryCrossServiceTableAccessIsDeclared(t *testing.T) {
 			for mode := range modes {
 				key := table + " " + svc + " " + mode
 				seen[key] = true
-				if _, ok := crossServiceAccess[key]; !ok {
-					t.Errorf("undeclared cross-service access: %s (owner %s); add a reason to crossServiceAccess or move it behind the owner", key, owner[table])
+				if !declaredAccess(key, mode) {
+					if mode == "w" {
+						t.Errorf("new cross-service write: %s (owner %s); move it behind the owning service, do not add a read exception", key, owner[table])
+					} else {
+						t.Errorf("undeclared cross-service read: %s (owner %s); document the read dependency or move it behind the owner", key, owner[table])
+					}
 				}
 			}
 		}
 	}
-	for key := range crossServiceAccess {
-		if !seen[key] {
-			t.Errorf("crossServiceAccess entry %q no longer happens; remove it", key)
+	for _, registry := range []map[string]string{crossServiceReads, legacyCrossServiceWrites} {
+		for key := range registry {
+			if !seen[key] {
+				t.Errorf("cross-service dependency %q no longer happens; remove it", key)
+			}
 		}
 	}
 	for table, o := range ownerOverride {
 		if _, ok := access[table]; !ok {
 			t.Errorf("ownerOverride names %s (owner %s) but no service uses it", table, o)
 		}
+	}
+}
+
+func TestRuntimeGoFilesIncludesNestedDomainModules(t *testing.T) {
+	dir := t.TempDir()
+	paths := []string{"entry.go", "marketplace/repository.go", "travel/stages/store.go", "travel/store_test.go", "testdata/fixture.go", ".scratch/old.go", "README.md"}
+	for _, name := range paths {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("package fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := runtimeGoFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, file := range files {
+		rel, err := filepath.Rel(dir, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, filepath.ToSlash(rel))
+	}
+	sort.Strings(got)
+	want := "entry.go,marketplace/repository.go,travel/stages/store.go"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("runtime sources = %v; want %s", got, want)
+	}
+}
+
+func TestCrossServiceRegistriesSeparateReadAndLegacyWrite(t *testing.T) {
+	for key, reason := range crossServiceReads {
+		if !strings.HasSuffix(key, " r") || strings.TrimSpace(reason) == "" || declaredAccess(key, "w") {
+			t.Errorf("invalid read dependency %q", key)
+		}
+	}
+	for key, reason := range legacyCrossServiceWrites {
+		if !strings.HasSuffix(key, " w") || strings.TrimSpace(reason) == "" || declaredAccess(key, "r") {
+			t.Errorf("invalid legacy write %q", key)
+		}
+	}
+	if declaredAccess("new_table other_service w", "w") {
+		t.Fatal("new write must not be admitted")
 	}
 }

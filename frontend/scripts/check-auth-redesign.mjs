@@ -7,6 +7,10 @@ import { createServer } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const output = resolve(root, 'output')
+// The browser gate uses only its local fixture, even on a configured workstation.
+process.env.VITE_API_URL = 'http://localhost:8080'
+process.env.VITE_API_PROXY = '0'
+process.env.CHATNET_API_PROXY_TARGET = ''
 const server = await createServer({
   root, configFile: resolve(root, 'vite.config.ts'), logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, strictPort: false },
@@ -17,7 +21,16 @@ try {
   await server.listen()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   browser = await chromium.launch({ channel: 'chrome', headless: true })
-  const context = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
+  const newFixtureContext = async (options) => {
+    const fixture = await browser.newContext(options)
+    // Specific mocked API routes are installed after this catch-all.
+    await fixture.route('**/*', route =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort('blockedbyclient'))
+    return fixture
+  }
+  const context = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   const requests = []
   const session = {
     token: 'test.' + Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64url') + '.signed',
@@ -79,7 +92,7 @@ try {
   assert.ok(requests.some(request => request.path === '/api/auth/email/verify' && request.data.code === '654321'))
   console.log('PASS đăng nhập bằng mã: lỗi, xác minh, phiên đăng nhập')
 
-  const contextSignup = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
+  const contextSignup = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
   await contextSignup.route('http://localhost:8080/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -138,7 +151,7 @@ try {
   assert.equal(await signup.evaluate(() => localStorage.getItem('chatnet-app-locale')), 'vi')
   console.log('PASS OTP: lỗi, gửi lại, xác minh, thiết lập ba bước, đồng bộ ngôn ngữ')
 
-  const mobileContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
+  const mobileContext = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
   // Mobile previews opened via http://192.168.x.x are not secure contexts:
   // randomUUID is absent, but getRandomValues is still available.
   await mobileContext.addInitScript(() => {
@@ -191,7 +204,7 @@ try {
   assert.ok(mobileSession.sessionId && mobileSession.sessionId !== session.sessionId,
     'HTTP/LAN OTP login must create a fresh session ID without randomUUID')
   console.log('PASS mobile HTTP/LAN OTP verification without crypto.randomUUID')
-  const failingContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
+  const failingContext = await newFixtureContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   await failingContext.route('http://localhost:8080/**', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       return route.fulfill({ status: 204, headers: {

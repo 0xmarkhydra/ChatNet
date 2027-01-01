@@ -127,12 +127,13 @@ func (*expiryReadFault) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQuery
 
 var errFixtureExpiryPublish = errors.New("fixture publication interrupted")
 
+// Durable publication is one Redis EVAL per recipient (stream + legacy signal).
 type expiryPublishFault struct{ failAt, sent atomic.Int64 }
 
 func (*expiryPublishFault) DialHook(next redis.DialHook) redis.DialHook { return next }
 func (h *expiryPublishFault) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if cmd.Name() != "publish" {
+		if cmd.Name() != "eval" {
 			return next(ctx, cmd)
 		}
 		if h.failAt.Load() > 0 && h.sent.Load() >= h.failAt.Load() {
@@ -147,7 +148,7 @@ func (h *expiryPublishFault) ProcessHook(next redis.ProcessHook) redis.ProcessHo
 }
 func (h *expiryPublishFault) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return func(ctx context.Context, cmds []redis.Cmder) error {
-		if len(cmds) == 0 || cmds[0].Name() != "publish" {
+		if len(cmds) == 0 || cmds[0].Name() != "eval" {
 			return next(ctx, cmds)
 		}
 		if left := h.failAt.Load() - h.sent.Load(); h.failAt.Load() > 0 && left < int64(len(cmds)) {

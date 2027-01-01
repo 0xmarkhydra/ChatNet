@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/features/travel/travel.dart' show TravelHubScreen;
+import 'package:soco/localization.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/profile/data/country_stamps.dart';
@@ -90,6 +92,7 @@ Future<void> _open(
         home: TravelPassportBookScreen(
           api: api,
           book: PassportBook.fromResponse(response),
+          travelHubBuilder: (_) => TravelHubScreen(api: api),
         ),
       ),
     ),
@@ -338,6 +341,33 @@ void main() {
     expect(find.bySemanticsLabel('Hà Nội'), findsNothing);
   });
 
+  testWidgets('last passport page opens the hub with the same API', (
+    tester,
+  ) async {
+    await _open(tester, still: true);
+    final book = find.byType(TravelPassportBookScreen);
+    final api = tester.widget<TravelPassportBookScreen>(book).api;
+    final hubEntry = find.byKey(const ValueKey('passport-book-travel-hub'));
+    for (
+      var turn = 0;
+      turn < 12 && hubEntry.hitTestable().evaluate().isEmpty;
+      turn++
+    ) {
+      await tester.tap(_next);
+      await tester.pumpAndSettle();
+    }
+    expect(hubEntry.hitTestable(), findsOneWidget);
+    await tester.tap(hubEntry);
+    await tester.pumpAndSettle();
+    final hub = find.byType(TravelHubScreen);
+    expect(hub, findsOneWidget);
+    expect(tester.widget<TravelHubScreen>(hub).api, same(api));
+    await tester.tap(find.byTooltip(tr(tester.element(hub), 'common.back')));
+    await tester.pumpAndSettle();
+    expect(book, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the summary opens the book without another request', (
     tester,
   ) async {
@@ -347,7 +377,12 @@ void main() {
     final api = _PassportApi();
     addTearDown(api.dispose);
     await tester.pumpWidget(
-      MaterialApp(home: TravelPassportSummaryScreen(api: api)),
+      MaterialApp(
+        home: TravelPassportSummaryScreen(
+          api: api,
+          travelHubBuilder: (_) => TravelHubScreen(api: api),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('passport-open-book')));

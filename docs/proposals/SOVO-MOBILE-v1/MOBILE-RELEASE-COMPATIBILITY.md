@@ -50,3 +50,16 @@ Tên module dưới đây là phạm vi điều khiển đề xuất, chưa ph�
 Mỗi rollout ghi SHA, artifact digest, schema, module, cohort, phiên bản tối thiểu và người duyệt. Chạy fixture theo bốn tổ hợp client cũ/mới và backend cũ/mới, gồm offline, lỗi, đổi phiên và replay. Mô phỏng policy bật/tắt mỗi module, xác minh UI và request server tương ứng. Diễn tập rollback với dữ liệu thử nghiệm, giữ bản ghi pending và đối chiếu số lượng trước/sau. Dừng rollout khi có lỗi tương thích ảnh hưởng dữ liệu hoặc quyền. Chỉ mở lại sau khi QA và owner xác nhận.
 
 Runtime, device, migration, rollout và rollback thực tế đều NOT RUN. Không có quyết định nâng min version hoặc gỡ contract trong đợt tài liệu này.
+
+## Thứ tự phát hành đề xuất
+
+AGENT-63 dùng thứ tự dưới đây để chuẩn bị nghiệm thu. Mỗi lần chuyển đợt cần quyết định riêng của chủ phát hành. Chưa bật production hoặc thay đổi phiên bản tối thiểu.
+
+| Đợt | Phạm vi | Điều kiện chuyển tiếp |
+| --- | --- | --- |
+| 0 · Fixture | Auth, chat, danh bạ, Feed và các luồng quyền riêng tư trên môi trường cô lập | Kiểm hợp đồng cũ/mới, dữ liệu, quyền, offline và rollback. Ghi SHA và kết quả kiểm thử. |
+| 1 · Nội bộ | Bản mobile đã ký cho nhóm kiểm thử, giữ Web/PWA hiện hữu | Kiểm iOS và Android trên máy thật, đăng nhập, gửi tin, cuộc gọi, thông báo và khôi phục. Ghi lỗi cùng thiết bị và phiên bản hệ điều hành. |
+| 2 · Pilot | Chỉ tài khoản đồng ý tham gia, bật từng capability đã nghiệm thu | Chủ phát hành duyệt cohort, thời gian quan sát và ngân sách đo. Dừng khi có lỗi quyền, mất dữ liệu, lỗi crash hoặc vượt ngân sách đã duyệt. |
+| 3 · Mở rộng | Mở theo nhóm sau pilot, giữ khả năng quay lại | Cần bằng chứng QA, Security và Store cho phạm vi tương ứng. Chủ phát hành duyệt từng lần tăng. Chưa có bằng chứng thì giữ nguyên đợt. |
+
+Ưu tiên đăng nhập, chat và khôi phục trước tính năng bổ sung. E2EE, AI mới, tìm bạn đồng hành và xóa tài khoản giữ trạng thái theo quyết định riêng. Không hạ mức mã hóa để khôi phục dịch vụ. Khi dừng, tắt capability mới ở server, giữ dữ liệu đang chờ và kiểm tra hợp đồng trước khi thử lại.

@@ -1,33 +1,10 @@
-import 'sovo_colors.dart';
 import 'package:flutter/material.dart';
 
 import 'soco_accent_palette.dart';
 import 'soco_tokens.dart';
+import 'sovo_colors.dart';
 import 'sovo_font.dart';
-
-/// FigCraft DS-007 / DS-11 OLED colors. Media is not filtered by this theme.
-abstract final class SocoDarkColors {
-  static const canvas = Color(0xFF080D1A);
-  static const surface = Color(0xFF121B30);
-  static const surfaceSoft = Color(0xFF192644);
-  static const surfaceMuted = Color(0xFF162139);
-  static const accentSoft = Color(0x701E3A8A);
-  static const violet = Color(0xFFA78BFA);
-  static const skeletonBase = surfaceSoft;
-  static const skeletonHighlight = line;
-  static const line = Color(0xFF23314E);
-  static const ink = Color(0xFFF4F7FC);
-  static const muted = Color(0xFFA1B2CA);
-  static const accentText = Color(0xFF60A5FA);
-  static const primary = Color(0xFF2563EB);
-  static const onPrimary = Color(0xFFFFFFFF);
-  static const reactionLike = Color(0xFFFB7185);
-  static const greenText = Color(0xFF2DD4BF);
-  static const emeraldText = Color(0xFF4ADE80);
-  static const orangeText = Color(0xFFFBBF24);
-  static const navSurface = Color(0xDB0F172A);
-  static const navMuted = Color(0xFF94A3B8);
-}
+import 'sovo_palette.g.dart';
 
 /// Real dark Material theme for migrated surfaces. Do not nest it inside the
 /// legacy color filter: routes using fixed light colors migrate separately.
@@ -36,52 +13,52 @@ ThemeData buildSocoDarkTheme({
 }) {
   final scheme = ColorScheme.dark(
     primary: accent.primary,
-    onPrimary: SocoDarkColors.onPrimary,
+    onPrimary: SovoDark.onPrimary,
     secondary: accent.accentTextDark,
-    onSecondary: SocoDarkColors.canvas,
-    tertiary: SocoDarkColors.greenText,
-    onTertiary: SocoDarkColors.canvas,
-    error: SocoDarkColors.reactionLike,
-    onError: SocoDarkColors.canvas,
-    surface: SocoDarkColors.surface,
-    onSurface: SocoDarkColors.ink,
-    onSurfaceVariant: SocoDarkColors.muted,
-    surfaceContainer: SocoDarkColors.surfaceSoft,
-    surfaceContainerLow: SocoDarkColors.surface,
-    surfaceContainerHigh: SocoDarkColors.surfaceSoft,
-    outline: SocoDarkColors.muted,
-    outlineVariant: SocoDarkColors.line,
+    onSecondary: SovoDark.bg,
+    tertiary: SovoDark.info,
+    onTertiary: SovoDark.bg,
+    error: SovoDark.like,
+    onError: SovoDark.bg,
+    surface: SovoDark.surface,
+    onSurface: SovoDark.text,
+    onSurfaceVariant: SovoDark.text2,
+    surfaceContainer: SovoDark.surface2,
+    surfaceContainerLow: SovoDark.surface,
+    surfaceContainerHigh: SovoDark.surface2,
+    outline: SovoDark.text2,
+    outlineVariant: SovoDark.line,
     surfaceTint: Colors.transparent,
   );
   return ThemeData(
     extensions: const [SovoColors.dark],
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: SocoDarkColors.canvas,
+    scaffoldBackgroundColor: SovoDark.bg,
     fontFamily: kSovoFontFamily,
     appBarTheme: const AppBarTheme(
-      backgroundColor: SocoDarkColors.canvas,
-      foregroundColor: SocoDarkColors.ink,
+      backgroundColor: SovoDark.bg,
+      foregroundColor: SovoDark.text,
       surfaceTintColor: Colors.transparent,
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: SocoDarkColors.surface),
+    dialogTheme: const DialogThemeData(backgroundColor: SovoDark.surface),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: SocoDarkColors.surface,
+      backgroundColor: SovoDark.surface,
       showDragHandle: true,
     ),
-    dividerTheme: const DividerThemeData(color: SocoDarkColors.line),
+    dividerTheme: const DividerThemeData(color: SovoDark.line),
     chipTheme: sovoChipTheme(SovoColors.dark),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: SocoDarkColors.surfaceSoft,
-      hintStyle: const TextStyle(color: SocoDarkColors.muted),
+      fillColor: SovoDark.surface2,
+      hintStyle: const TextStyle(color: SovoDark.text2),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: SocoDarkColors.line),
+        borderSide: const BorderSide(color: SovoDark.line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: SocoDarkColors.line),
+        borderSide: const BorderSide(color: SovoDark.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -103,7 +80,7 @@ ThemeData buildSocoDarkTheme({
         textStyle: socoButtonLabel,
         foregroundColor: accent.accentTextDark,
         minimumSize: const Size(48, 46),
-        side: const BorderSide(color: SocoDarkColors.line),
+        side: const BorderSide(color: SovoDark.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),

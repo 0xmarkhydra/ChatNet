@@ -41,6 +41,11 @@ func Error(w http.ResponseWriter, status int, message string) {
 	JSON(w, status, map[string]string{"error": message})
 }
 
+// CodedError preserves the legacy error string for new API routes.
+func CodedError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	JSON(w, status, map[string]string{"error": message, "code": code, "requestId": r.Header.Get("X-Request-ID")})
+}
+
 // DecodeStrictJSON accepts exactly one JSON value and rejects unknown fields.
 // Callers own body limits and the HTTP response for invalid input.
 func DecodeStrictJSON(r io.Reader, dst any) bool {

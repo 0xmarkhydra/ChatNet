@@ -21,12 +21,13 @@ type Props = {
   userId?: number
   onSelectGiphy?: (url: string) => void
   onSelectSticker?: (file: File) => void
+  onSelectCatalogSticker?: (slug: string, captionVi: boolean) => void
   onSchedule?: () => void
   onQuickReplies?: () => void
   onGroupActivity?: (kind: GroupActivityKind) => void
 }
 
-export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, request, userId, onSelectSticker, onSelectGiphy, onSchedule, onQuickReplies, onGroupActivity }: Props) {
+export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, request, userId, onSelectSticker, onSelectCatalogSticker, onSelectGiphy, onSchedule, onQuickReplies, onGroupActivity }: Props) {
   const trUi = useUiTranslation()
 
   const [mode, setMode] = useState<MenuMode>('closed')
@@ -187,7 +188,7 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
                 onFile={onSelectSticker ? file => choose(() => onSelectSticker(file)) : undefined}
                 onSelect={url => choose(() => onSelectGiphy(url))} />
                 : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker request={request} userId={userId} disabled={disabled}
-                  onSelect={file => choose(() => onSelectSticker(file))} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} />
+                  onSelect={file => choose(() => onSelectSticker(file))} onSelectCatalog={onSelectCatalogSticker ? (slug, captionVi) => choose(() => onSelectCatalogSticker(slug, captionVi)) : undefined} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} />
                 : <ChatEmojiPicker onSelect={emoji => choose(() => onInsertEmoji(emoji))} />}
             </>
           )}

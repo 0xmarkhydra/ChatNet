@@ -1,6 +1,6 @@
 # SOVO Mobile: đối chiếu design system
 
-Đối chiếu DS-001–012 trong [MASTER](MASTER.md#4-design-system) với [chuẩn SocCO](../../engineering/DESIGN_SYSTEM.md) và Flutter tại `8fd4c409`. Các liên kết FigCraft trỏ tới bản đang mở ngày 2026-12-20. Bản này có thay đổi chưa lưu. Các giá trị dưới đây cần đối chiếu lại sau khi lưu và duyệt thiết kế.
+Đối chiếu DS-001–012 trong [MASTER](../../archive/proposals/SOVO-MOBILE-v1/MASTER.md#4-design-system) với [chuẩn SocCO](../../engineering/DESIGN_SYSTEM.md) và Flutter tại `8fd4c409`. Các liên kết FigCraft trỏ tới bản đang mở ngày 2026-12-20. Bản này có thay đổi chưa lưu. Các giá trị dưới đây cần đối chiếu lại sau khi lưu và duyệt thiết kế.
 
 | Mã | FigCraft và SocCO | Flutter và việc cần kiểm |
 | --- | --- | --- |
@@ -18,3 +18,14 @@
 | DS-012 | [Scale](figcraft://node/267) có `touchMin` 44 và các token kích thước. | `SocoTokens.touch` là 44. Bàn giao tên token, trạng thái chọn, lỗi, tải và vô hiệu hóa cùng màn thiết kế. |
 
 Chưa có phê duyệt đầy đủ cho các biến thể trên. Cần lưu bản thiết kế, chốt màu lệch và kiểm token tối trước khi xác nhận khớp Flutter. Kiểm tra thiết bị và WCAG còn chưa chạy.
+
+## Đối chiếu bản tích hợp ngày 2026-12-30
+
+Các dòng trên ghi nhận baseline `8fd4c409`. Bản hiện tại dùng
+`SovoColors` và palette sinh từ `design/tokens/sovo.tokens.json`.
+Giá trị Flutter được ghi trong [quy chuẩn UI](../../engineering/FLUTTER_UI_STANDARDS.md).
+Đối chiếu Light/Dark của F01 với các vai trò `bg`, `surface`,
+`surfaceMuted`, `line`, `text`, `text2`, `surface2` và `bubbleIn`.
+Màu nhấn tối và chuyển màu bong bóng theo quyết định trong quy chuẩn UI.
+Không đổi thiết kế nguồn. Kiểm tra token sinh tự động và test theme trong
+Flutter. Kiểm tra thiết bị và nghiệm thu từng màn thuộc các phiếu riêng.

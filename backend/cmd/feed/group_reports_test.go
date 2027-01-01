@@ -95,7 +95,7 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 	groupMetadata := func(id int64) string {
 		t.Helper()
 		var state string
-		if err := db.QueryRow(ctx, `SELECT jsonb_build_object('group',(SELECT to_jsonb(c)-'group_visibility' FROM conversations c WHERE id=$1),'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1))::text`, id).Scan(&state); err != nil {
+		if err := db.QueryRow(ctx, `SELECT jsonb_build_object('group',(SELECT to_jsonb(c)-ARRAY['group_visibility','version'] FROM conversations c WHERE id=$1),'members',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY user_id),'[]') FROM conversation_members m WHERE conversation_id=$1))::text`, id).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		return state
@@ -188,6 +188,10 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 	exec("DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2", room, ids[3])
 	before = groupState(room)
 	metadata := groupMetadata(room)
+	var originalVersion int64
+	if err := db.QueryRow(ctx, "SELECT version FROM conversations WHERE id=$1", room).Scan(&originalVersion); err != nil {
+		t.Fatal(err)
+	}
 	reportEvidence := func() string {
 		t.Helper()
 		var state string
@@ -212,6 +216,10 @@ func TestGroupReportModerationIntegration(t *testing.T) {
 	}
 	if groupMetadata(room) != metadata || groupState(independent) != otherState || reportEvidence() != evidence {
 		t.Fatal("successful delist altered unrelated data")
+	}
+	var updatedVersion int64
+	if err := db.QueryRow(ctx, "SELECT version FROM conversations WHERE id=$1", room).Scan(&updatedVersion); err != nil || updatedVersion != originalVersion+1 {
+		t.Fatal("group visibility change must advance the entity version exactly once", err)
 	}
 	var resolved string
 	if err := db.QueryRow(ctx, "SELECT status FROM feed_reports WHERE id=$1 AND reviewed_by=$2 AND reviewed_at IS NOT NULL", reportID, ids[3]).Scan(&resolved); err != nil || resolved != "removed" {

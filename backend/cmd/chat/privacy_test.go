@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "chatnet/cmd/chat/internal/contacts"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -203,7 +204,7 @@ func TestPrivacyIntegration(t *testing.T) {
 		t.Fatalf("accepted friend invite failed: %d %s", res.Code, res.Body.String())
 	}
 	res = call(0, "GET", "/api/friends", s.listFriends, nil, 0)
-	var friends []friendConnection
+	var friends []contactsdomain.FriendConnection
 	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &friends) != nil || len(friends) != 1 || friends[0].Online {
 		t.Fatalf("accepted friends leaked presence: %d %s", res.Code, res.Body.String())
 	}

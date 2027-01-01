@@ -30,6 +30,7 @@ export async function getConversationEncryptionStatus(
 }
 
 export type SendMessageInput = {
+  kind?: 'sticker' | 'sticker_vi'
   conversationId: number;
   text: string;
   attachments: unknown;
@@ -45,6 +46,7 @@ export function sendMessage(request: ApiRequest, item: SendMessageInput) {
     headers: JSON_HEADERS,
     body: JSON.stringify({
       text: item.text,
+      ...(item.kind ? { kind: item.kind } : {}),
       attachments: item.attachments,
       clientId: item.clientId,
       ...(item.channelId ? { channelId: item.channelId } : {}),

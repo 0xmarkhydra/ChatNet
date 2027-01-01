@@ -115,4 +115,31 @@ void main() {
     );
     expect(suggestCatalogStickers(defaultStickerPacks, '/help'), isEmpty);
   });
+
+  test('requires a complete, relevant phrase', () {
+    for (final draft in [
+      'em đang ở nhà',
+      'cho mình hỏi',
+      'doi',
+      'hungr',
+      '/hello',
+      'xyz',
+    ]) {
+      expect(suggestCatalogStickers(defaultStickerPacks, draft), isEmpty);
+    }
+    expect(
+      suggestCatalogStickers(
+        defaultStickerPacks,
+        'mình đói bụng quá',
+      ).map((item) => item.slug),
+      contains('daily-hungry'),
+    );
+    expect(
+      suggestCatalogStickers(
+        defaultStickerPacks,
+        '你好',
+      ).map((item) => item.slug),
+      contains('sovi-hi'),
+    );
+  });
 }

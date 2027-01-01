@@ -24,9 +24,9 @@ export function PlaceSearchResults({ id, label, items, active, onSelect, loading
       </div>)}
     </div> : message}
     <div id={id} role="listbox" aria-label={label} className="max-h-60 overflow-y-auto overscroll-contain">
-      {items.map((item,i) => <Button key={item.key} type="button" variant="ghost" id={id+'-'+i}
+      {items.map((item,i) => <Button key={item.key} type="button" variant="ghost" size="content" id={id+'-'+i}
         role="option" tabIndex={-1} aria-selected={!!item.selected} data-active={active===i}
-        className="h-auto! min-h-12 w-full min-w-0 cursor-pointer justify-start gap-3 rounded-ui-sm border-0 bg-transparent px-2.5 py-1.5 text-start font-normal shadow-none hover:bg-accent data-[active=true]:bg-accent"
+        className="min-h-12 w-full min-w-0 cursor-pointer justify-start gap-3 rounded-ui-sm border-0 bg-transparent px-2.5 py-1.5 text-start font-normal shadow-none hover:bg-accent data-[active=true]:bg-accent"
         onMouseDown={event=>event.preventDefault()} onClick={()=>onSelect(i)}>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MapPin size={16}/></span>
         <span className="grid min-w-0 flex-1 gap-0.5">

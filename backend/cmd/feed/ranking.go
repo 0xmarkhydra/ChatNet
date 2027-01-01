@@ -83,14 +83,17 @@ func rankedFeedIndices(posts []post, now time.Time) []int {
 	for i := range order {
 		// Keep author diversity outside the recent-friend priority group.
 		if i > 0 && !fresh(posts[order[i]]) && !fresh(posts[order[i-1]]) && posts[order[i]].Author == posts[order[i-1]].Author {
-			for j := i + 1; j < len(order); j++ {
-				if posts[order[j]].Author != posts[order[i-1]].Author {
-					next := order[j]
-					copy(order[i+1:j+1], order[i:j])
-					order[i] = next
-					break
-				}
+			j := i + 1
+			for j < len(order) && posts[order[j]].Author == posts[order[i-1]].Author {
+				j++
 			}
+			if j == len(order) {
+				// The remaining suffix has only this author; no later swap is possible.
+				break
+			}
+			next := order[j]
+			copy(order[i+1:j+1], order[i:j])
+			order[i] = next
 		}
 	}
 	return order

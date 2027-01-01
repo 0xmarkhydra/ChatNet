@@ -582,12 +582,14 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 		if got.ID <= 0 || got.AmountTotal != o.Amount || got.PriceUnit != o.Currency || got.Status != "pending_confirmation" || !got.InventoryReserved {
 			t.Fatal("checkout mismatch", got)
 		}
+		checkCart(o.Buyer, nil)
 		decode(call(o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), 200), &replay)
 		fanout(o.Key+"-replay", nil)
 		if replay != got {
 			t.Fatal("checkout replay changed receipt")
 		}
-		// Checkout empties the ordered lines from the cart.
+		// Successful checkout atomically removes the ordered cart snapshot.
+		// The preceding failed commit preserves it; replay must not recreate it.
 		checkCart(o.Buyer, nil)
 	}
 	stock("camera", 0)
@@ -717,7 +719,13 @@ func TestStandardMarketScenarioIntegration(t *testing.T) {
 	checkProducts(true)
 	for _, o := range data.Orders {
 		var replay marketOrder
+		var expectedCart map[string]int
+		if o.Buyer == "friend" {
+			expectedCart = data.Reorder.Added
+		}
+		checkCart(o.Buyer, expectedCart)
 		decode(call(o.Buyer, "POST", base+"/orders", checkoutBody(o.Key), 200), &replay)
+		checkCart(o.Buyer, expectedCart)
 		if replay.ID != orders[o.Key] || replay.Status != o.History[len(o.History)-1] || replay.AmountTotal != o.Amount || replay.PriceUnit != o.Currency || replay.InventoryReserved {
 			t.Fatal("restarted checkout replay mismatch", o.Key)
 		}

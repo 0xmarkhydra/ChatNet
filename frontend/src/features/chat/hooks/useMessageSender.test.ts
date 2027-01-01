@@ -67,7 +67,7 @@ async function setup(overrides: Partial<UseMessageSenderDeps> = {}) {
     setReplyingTo,
     setChannelDrafts,
     begin,
-    sendSticker: (sticker: string | File) => act(async () => { await send(null, sticker) }),
+    sendSticker: (sticker: string | File | { stickerSlug: string; captionVi?: boolean; replaceDraft?: boolean }) => act(async () => { await send(null, sticker) }),
     sendingRef: deps.sendingRef,
     rerender: async () => act(async () => root.render(createElement(Harness))),
     updateChatOutbox,
@@ -227,6 +227,27 @@ describe('instant sticker delivery', () => {
     expect(upload).toHaveBeenCalledWith([file], 'chat')
     expect(sender.updateChatOutbox.mock.results[0].value[0]).toMatchObject({ text: '', attachments: [{ storageRef: 'sticker-ref' }] })
     expect(sender.setMessageDrafts).not.toHaveBeenCalled()
+    await sender.cleanup()
+  })
+
+  it('queues a catalog sticker by slug without uploading a file', async () => {
+    const upload = vi.fn()
+    const sender = await setup({ uploadMediaFiles: upload })
+    await sender.sendSticker({ stickerSlug: 'sovi-hi' })
+    expect(upload).not.toHaveBeenCalled()
+    expect(sender.updateChatOutbox.mock.results[0].value[0]).toMatchObject({
+      kind: 'sticker', text: 'sovi-hi', attachments: [],
+    })
+    await sender.cleanup()
+  })
+
+  it('preserves the selected caption and clears only the matching draft', async () => {
+    const sender = await setup()
+    await sender.sendSticker({ stickerSlug: 'cat-16-glare', captionVi: true, replaceDraft: true })
+    expect(sender.updateChatOutbox.mock.results[0].value[0]).toMatchObject({
+      kind: 'sticker_vi', text: 'cat-16-glare', attachments: [],
+    })
+    expect(sender.setMessageDrafts).toHaveBeenCalled()
     await sender.cleanup()
   })
 

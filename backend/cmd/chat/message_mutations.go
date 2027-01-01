@@ -41,7 +41,7 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	var conversationID int64
 	if err := tx.QueryRow(r.Context(), `
 		SELECT conversation_id FROM active_chat_messages
-		WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2)
+		WHERE id=$1 AND user_id=$2 AND kind NOT IN ('sticker','sticker_vi') AND deleted_at IS NULL AND chat_channel_visible(conversation_id,channel_id,$2)
 	`, messageID, claims.UserID).Scan(&conversationID); err != nil {
 		httpx.Error(w, http.StatusNotFound, "message not found or cannot be edited")
 		return

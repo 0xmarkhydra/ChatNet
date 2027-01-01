@@ -114,7 +114,7 @@ void main() {
   );
 
   testWidgets(
-    'Explore interpretation tab opens the floating-button modal without the microphone',
+    'Explore interpretation opens the live modal without the microphone',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -128,9 +128,8 @@ void main() {
       final shortcut = find.byKey(
         const ValueKey('global-interpretation-shortcut'),
       );
-      expect(shortcut.hitTestable(), findsOneWidget);
-      expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-      // The Explore tab opens the same live modal as the floating button.
+      expect(shortcut, findsNothing);
+      // Explore opens the live interpretation modal.
       await tester.tap(
         find.byKey(const ValueKey('nav-discover')).hitTestable(),
       );
@@ -175,7 +174,7 @@ void main() {
         find.byKey(const ValueKey('explore-fixed-tabs')).hitTestable(),
         findsOneWidget,
       );
-      expect(shortcut.hitTestable(), findsOneWidget);
+      expect(shortcut, findsNothing);
       // A swipe past the last category does not open the interpreter.
       await tester.ensureVisible(
         find.byKey(const ValueKey('explore-tab-recent')),
@@ -198,7 +197,7 @@ void main() {
     },
   );
 
-  testWidgets('AI-01 compact interpretation shortcut has a usable edge', (
+  testWidgets('AI-01 compact chat interpretation action opens the modal', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -207,11 +206,9 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    final shortcut = find.byKey(
-      const ValueKey('global-interpretation-shortcut'),
-    );
-    expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-    await tester.tapAt(tester.getCenter(shortcut) + const Offset(-21, 0));
+    final action = find.byKey(const ValueKey('header-interpretation'));
+    expect(action.hitTestable(), findsOneWidget);
+    await tester.tap(action);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),

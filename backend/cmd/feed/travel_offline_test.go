@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
 	"github.com/google/uuid"
@@ -452,7 +453,7 @@ func TestTravelOfflineIntegration(t *testing.T) {
 		INSERT INTO travel_expense_shares(user_id,trip_id,expense_id,participant_id,amount_minor)
 		SELECT $1,$2::uuid,id,$1,amount_minor/2+amount_minor%2 FROM inserted
 		UNION ALL SELECT $1,$2::uuid,id,$3,amount_minor/2 FROM inserted`
-		exec(insertExpenses, ids[0], trip, ids[1], 1, offlineMaxItems-1, maxExpenseMinor)
+		exec(insertExpenses, ids[0], trip, ids[1], 1, offlineMaxItems-1, traveldomain.MaxExpenseMinor)
 		// Refresh statistics after synthetic bulk seeding, as in volume tests.
 		exec("ANALYZE travel_expenses; ANALYZE travel_expense_shares")
 		capOwner := req(0, "GET", owner+"/offline-package", "", "", 200)
@@ -468,7 +469,7 @@ func TestTravelOfflineIntegration(t *testing.T) {
 			e, ok := seen[fmt.Sprintf("capacity expense %d", i)]
 			amount, currency := int64(101), "USD"
 			if i%2 == 0 {
-				amount, currency = maxExpenseMinor, "JPY"
+				amount, currency = traveldomain.MaxExpenseMinor, "JPY"
 			}
 			if !ok || e.AmountMinor != amount || e.Currency != currency || e.PaidBy != ids[0] ||
 				e.CreatorID != ids[0] || e.Version != 1 || e.SplitMethod != "equal" || len(e.Participants) != 2 ||
@@ -491,7 +492,7 @@ func TestTravelOfflineIntegration(t *testing.T) {
 		if err != nil || string(memberExpenses) != string(ownerExpenses) {
 			t.Fatal("owner/member expense snapshots disagree")
 		}
-		exec(insertExpenses, ids[0], trip, ids[1], offlineMaxItems, offlineMaxItems, maxExpenseMinor)
+		exec(insertExpenses, ids[0], trip, ids[1], offlineMaxItems, offlineMaxItems, traveldomain.MaxExpenseMinor)
 		assertTooLarge(req(0, "GET", owner+"/offline-package", "", capOwner.Header().Get("ETag"), 413))
 		assertTooLarge(req(0, "GET", owner+"/offline-package", "", "*", 413))
 		assertTooLarge(req(1, "GET", member+"/offline-package", "", capMember.Header().Get("ETag"), 413))

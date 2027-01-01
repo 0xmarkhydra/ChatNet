@@ -1,3 +1,5 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,7 +48,7 @@ void main() {
       final header = find.byKey(const ValueKey('contacts-compact-header'));
       expect(
         tester.widget<ColoredBox>(header).color,
-        dark ? SocoDarkColors.canvas : socoCanvas,
+        dark ? SovoDark.bg : SovoHues.canvas,
       );
       final search = find.byKey(const ValueKey('contacts-search-open'));
       final card = tester.widget<Container>(
@@ -54,7 +56,7 @@ void main() {
       );
       expect(
         (card.decoration! as BoxDecoration).color,
-        dark ? SocoDarkColors.surface : Colors.white,
+        dark ? SovoDark.surface : Colors.white,
       );
       await tester.tap(search);
       expect(searches, 1);

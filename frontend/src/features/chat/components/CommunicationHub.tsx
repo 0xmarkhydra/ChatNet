@@ -73,7 +73,7 @@ export default function CommunicationHub({
                   <span>{conversation.type === 'group'
                     ? `${conversation.memberCount} thành viên`
                     : conversation.online ? trUi("profile.active") : trUi("app.privateChat")}</span>
-                  {groups && conversation.lastMessage && <small>{conversationPreview(conversation.lastMessage)}</small>}
+                  {groups && conversation.lastMessage && <small>{conversationPreview(conversation.lastMessage, trUi('chat.stickerLabel'))}</small>}
                 </div>
                 {groups ? (
                   <button type="button" className="communication-hub-open" onClick={() => onOpenChat(conversation.id)}>

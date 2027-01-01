@@ -1,3 +1,4 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -135,24 +136,21 @@ void main() {
         final dialogWidget = tester.widget<Dialog>(
           find.ancestor(of: dialog, matching: find.byType(Dialog)),
         );
-        expect(dialogWidget.backgroundColor, SocoDarkColors.surface);
+        expect(dialogWidget.backgroundColor, SovoDark.surface);
         final facts = tester.widget<Container>(_key('call-details-facts'));
-        expect(
-          (facts.decoration! as BoxDecoration).color,
-          SocoDarkColors.surfaceSoft,
-        );
+        expect((facts.decoration! as BoxDecoration).color, SovoDark.surface2);
         expect(
           tester.widget<Text>(find.text(title)).style!.color,
-          SocoDarkColors.ink,
+          SovoDark.text,
         );
         expect(
           tester.widget<Text>(find.text(duration)).style!.color,
-          SocoDarkColors.muted,
+          SovoDark.text2,
         );
         final audio = tester.widget<IconButton>(_key('call-details-audio'));
         expect(
           audio.style!.backgroundColor!.resolve({WidgetState.disabled}),
-          SocoDarkColors.surfaceSoft,
+          SovoDark.surface2,
         );
         expect(
           tester.getSize(_key('call-details-close')),

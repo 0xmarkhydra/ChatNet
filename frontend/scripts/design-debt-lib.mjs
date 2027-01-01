@@ -100,8 +100,9 @@ export function measureDesignDebt(frontendRoot) {
   const tokens = JSON.parse(readFileSync(join(frontendRoot, '../design/tokens/sovo.tokens.json'), 'utf8'))
   validateSovoTokens(tokens)
   const generatedCss = generateSovoCss(tokens)
-  if (readFileSync(tokenPath, 'utf8') !== generatedCss ||
-      readFileSync(join(frontendRoot, '../mobile/lib/core/theme/sovo_palette.g.dart'), 'utf8') !== generateSovoDart(tokens)) {
+  // Match the generator's --check: Git may check out identical text with CRLF.
+  if (readFileSync(tokenPath, 'utf8').replaceAll('\r\n', '\n') !== generatedCss ||
+      readFileSync(join(frontendRoot, '../mobile/lib/core/theme/sovo_palette.g.dart'), 'utf8').replaceAll('\r\n', '\n') !== generateSovoDart(tokens)) {
     throw new Error('Sovo tokens out of date. Run node scripts/sovo-tokens.mjs and commit the result.')
   }
   const counts = {}

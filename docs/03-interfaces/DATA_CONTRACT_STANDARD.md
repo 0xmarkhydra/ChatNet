@@ -13,7 +13,7 @@ normative_basis: "IETF RFC 9110; OpenAPI Specification 3.2.1; ADR-0007, ADR-0008
 
 ## Summary
 
-New routes return data in the `has` / `object` / `changes` / `removed` / `meta` envelope. The server decides authorization, validation, persistence, idempotency and conflicts. The client keeps a per-session store that is only a projection. This document supersedes [`DATA_STANDARDS.md`](../engineering/DATA_STANDARDS.md) and [`ENTITY_DATA_BA.md`](../engineering/ENTITY_DATA_BA.md) (merged from PR #633). Where they differ, this document wins. The underlying decision is [ADR-0007](../09-decisions/0007-normalized-entity-contract.md).
+New routes return data in the `has` / `object` / `changes` / `removed` / `meta` envelope. The server decides authorization, validation, persistence, idempotency and conflicts. The client keeps a per-session store that is only a projection. This document supersedes [`DATA_STANDARDS.md`](../archive/engineering/DATA_STANDARDS.md) and [`ENTITY_DATA_BA.md`](../archive/engineering/ENTITY_DATA_BA.md) (merged from PR #633). Where they differ, this document wins. The underlying decision is [ADR-0007](../09-decisions/0007-normalized-entity-contract.md).
 
 ## 1. Scope and audience
 

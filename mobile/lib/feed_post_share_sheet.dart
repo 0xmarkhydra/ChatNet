@@ -45,6 +45,15 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   String error = '';
   bool busy = false;
   List<Json> conversations = [];
+  late final Api _api;
+  late final int _epoch;
+  late final String? _scope;
+  Future<List<Json>>? _conversationRead;
+  bool get _current =>
+      mounted &&
+      identical(widget.api, _api) &&
+      _api.generation == _epoch &&
+      _api.chatStateStorageKey == _scope;
 
   int get id => (widget.post['id'] as num).toInt();
   bool get repostable =>
@@ -74,15 +83,31 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   @override
   void initState() {
     super.initState();
+    _api = widget.api;
+    _epoch = _api.generation;
+    _scope = _api.chatStateStorageKey;
     if (widget.post['visibility'] != 'private') _loadRecent();
   }
 
+  // Share only in-flight reads; a later explicit open must fetch fresh data.
+  Future<List<Json>> _readConversations() {
+    final pending = _conversationRead;
+    if (pending != null) return pending;
+    late final Future<List<Json>> flight;
+    flight = Future<dynamic>.sync(
+      () => _api.request('GET', '/api/conversations?limit=100'),
+    ).then<List<Json>>(objects).whenComplete(() {
+      if (identical(_conversationRead, flight)) _conversationRead = null;
+    });
+    _conversationRead = flight;
+    return flight;
+  }
+
   Future<void> _loadRecent() async {
+    if (!_current) return;
     try {
-      final items = objects(
-        await widget.api.request('GET', '/api/conversations?limit=100'),
-      );
-      if (mounted) setState(() => recent = items.take(4).toList());
+      final items = await _readConversations();
+      if (_current) setState(() => recent = items.take(4).toList());
     } catch (_) {
       /* The strip stays empty; "Find a conversation" still works. */
     }
@@ -97,14 +122,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
 
   Future<void> _react(String emoji) async {
     final react = widget.onReact;
-    if (react == null || busy) return;
+    if (!_current || react == null || busy) return;
     Navigator.of(context).pop();
     await react(emoji);
   }
 
   Future<void> _toggleSave() async {
     final save = widget.onToggleSave;
-    if (save == null || busy) return;
+    if (!_current || save == null || busy) return;
     Navigator.of(context).pop();
     await save();
   }
@@ -124,7 +149,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   }
 
   Future<void> _repost(String kind) async {
-    if (busy || !repostable) return;
+    if (!_current || busy || !repostable) return;
     final text = quoteController.text.trim();
     if (kind == 'quote' && (text.isEmpty || text.runes.length > 5000)) return;
     setState(() {
@@ -134,7 +159,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     try {
       final updated = kind == 'undo'
           ? () async {
-              await widget.api.request('DELETE', '/api/posts/$id/repost');
+              await _api.request('DELETE', '/api/posts/$id/repost');
               return <String, dynamic>{
                 ...widget.post,
                 'myRepostId': null,
@@ -143,13 +168,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                         .clamp(0, 999999),
               };
             }()
-          : widget.api.request('POST', '/api/posts/$id/repost', {
+          : _api.request('POST', '/api/posts/$id/repost', {
               'kind': kind,
               'content': kind == 'quote' ? text : '',
             });
       final result = object(await updated);
+      if (!_current) return;
       await widget.onRepostChanged(result);
-      if (!mounted) return;
+      if (!mounted || !_current) return;
       _notice(
         kind == 'undo'
             ? tr(context, 'feedx.repostRemoved')
@@ -158,8 +184,8 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
             : tr(context, 'feedx.repostedNow'),
       );
       Navigator.of(context).pop();
-    } catch (cause) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && _current) {
         setState(() => error = tr(context, 'feedx.repostFailed'));
       }
     } finally {
@@ -168,13 +194,15 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   }
 
   Future<void> _copyLink() async {
+    if (!_current) return;
     await Clipboard.setData(ClipboardData(text: link.toString()));
-    if (!mounted) return;
+    if (!mounted || !_current) return;
     _notice(tr(context, 'feedx.linkCopied'));
     Navigator.of(context).pop();
   }
 
   Future<void> _nativeShare() async {
+    if (!_current) return;
     try {
       final box = context.findRenderObject() as RenderBox?;
       await SharePlus.instance.share(
@@ -185,51 +213,49 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               : box.localToGlobal(Offset.zero) & box.size,
         ),
       );
-    } catch (cause) {
-      if (mounted) setState(() => error = tr(context, 'feedx.shareFailed'));
+    } catch (_) {
+      if (mounted && _current) setState(() => error = tr(context, 'feedx.shareFailed'));
     }
   }
 
   Future<void> _openChatPicker() async {
-    if (busy) return;
+    if (!_current || busy) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      final items = objects(
-        await widget.api.request('GET', '/api/conversations?limit=100'),
-      );
-      if (!mounted) return;
+      final items = await _readConversations();
+      if (!_current) return;
       setState(() {
         conversations = items;
         view = 'chat';
       });
-    } catch (cause) {
-      if (mounted) setState(() => error = tr(context, 'feedx.chatsFailed'));
+    } catch (_) {
+      if (mounted && _current) setState(() => error = tr(context, 'feedx.chatsFailed'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> _sendChat(Json room) async {
-    if (busy) return;
+    if (!_current || busy) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      await widget.api
+      await _api
           .request('POST', '/api/conversations/${room['id']}/messages', {
             'clientId': DateTime.now().microsecondsSinceEpoch.toString(),
             'text': link.toString(),
             if (room['type'] == 'group') 'channelId': 0,
           });
-      if (!mounted) return;
+      if (!mounted || !_current) return;
       _notice(tr(context, 'feedx.linkSent'));
       Navigator.of(context).pop();
-    } catch (cause) {
-      if (mounted) setState(() => error = tr(context, 'feedx.linkSendFailed'));
+    } catch (_) {
+      if (mounted && _current) setState(() => error = tr(context, 'feedx.linkSendFailed'));
     } finally {
       if (mounted) setState(() => busy = false);
     }

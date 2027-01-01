@@ -2,6 +2,11 @@ package httpx
 
 import "net/http"
 
+type entityListEnvelope[T any] struct {
+	Has    map[string][]int64     `json:"has"`
+	Object map[string]map[int64]T `json:"object"`
+}
+
 // EntityList only accepts rows already projected for this viewer.
 func EntityList[T any](w http.ResponseWriter, kind, list string, rows []T, id func(T) int64) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -16,8 +21,8 @@ func EntityList[T any](w http.ResponseWriter, kind, list string, rows []T, id fu
 		ids = append(ids, key)
 		objects[key] = row
 	}
-	JSON(w, http.StatusOK, map[string]any{
-		"has":    map[string][]int64{kind + ":" + list: ids},
-		"object": map[string]map[int64]T{kind: objects},
+	JSON(w, http.StatusOK, entityListEnvelope[T]{
+		Has:    map[string][]int64{kind + ":" + list: ids},
+		Object: map[string]map[int64]T{kind: objects},
 	})
 }

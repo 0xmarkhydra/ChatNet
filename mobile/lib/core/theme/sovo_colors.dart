@@ -96,6 +96,7 @@ class SovoColors extends ThemeExtension<SovoColors> {
   /// Status fills and icons. In light mode they are too pale for small text.
   Color get success => isDark ? SovoDark.success : SovoLight.success;
   Color get warning => isDark ? SovoDark.warning : SovoLight.warning;
+  Color get danger => isDark ? SovoDark.danger : SovoLight.danger;
   Color get info => isDark ? SovoDark.info : SovoLight.info;
 
   static const light = SovoColors(

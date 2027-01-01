@@ -19,6 +19,7 @@ const buttonVariants = cva(
         sm: "h-control-sm px-3",
         lg: "h-control-touch px-6",
         icon: "size-control-md px-0",
+        content: "h-auto",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

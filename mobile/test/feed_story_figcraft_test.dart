@@ -11,18 +11,46 @@ import 'package:soco/localization.dart';
 
 class _StoryReactionApi extends DemoApi {
   final reactions = <({String method, String path, String? emoji})>[];
+  Completer<void>? pendingReaction;
+  Completer<Json>? pendingRead;
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (path == '/api/stories/701/like') {
+      if (method == 'GET' && pendingRead != null) return pendingRead!.future;
       if (method != 'GET') {
         reactions.add((
           method: method,
           path: path,
           emoji: body?['emoji'] as String?,
         ));
+        await pendingReaction?.future;
       }
       return <String, dynamic>{};
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _StoryMenuApi extends DemoApi {
+  int reports = 0;
+  int highlights = 0;
+  int viewerReads = 0;
+  final viewers = Completer<Json>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/feed/reports') {
+      reports++;
+      return <String, dynamic>{};
+    }
+    if (method == 'PUT' && path == '/api/stories/701/highlight') {
+      highlights++;
+      return <String, dynamic>{};
+    }
+    if (method == 'GET' && path == '/api/stories/701/views') {
+      viewerReads++;
+      return viewers.future;
     }
     return super.request(method, path, body);
   }
@@ -523,4 +551,268 @@ void main() {
       },
     );
   }
+
+  testWidgets('progress notifications rebuild only the active segment', (
+    tester,
+  ) async {
+    await _showStory(
+      tester,
+      const Size(390, 844),
+      1,
+      stories: [
+        for (var i = 0; i < 10; i++)
+          <String, dynamic>{
+            'id': 1100 + i,
+            'author': 'fixture-author',
+            'text': 'Story segment $i',
+          },
+      ],
+    );
+    final active = find.byKey(const ValueKey('story-active-progress'));
+    final builder = tester.widget<ValueListenableBuilder<double>>(
+      find.ancestor(
+        of: active,
+        matching: find.byType(ValueListenableBuilder<double>),
+      ),
+    );
+    final notifier = builder.valueListenable as ValueNotifier<double>;
+    List<LinearProgressIndicator> inactive() => tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .where((bar) => bar.key == null)
+        .toList();
+    final before = inactive();
+    expect(before, hasLength(9));
+    for (var frame = 1; frame <= 30; frame++) {
+      final value = frame / 100;
+      notifier.value = value;
+      await tester.pump();
+      expect(tester.widget<LinearProgressIndicator>(active).value, value);
+      final after = inactive();
+      expect(after, hasLength(9));
+      for (var i = 0; i < before.length; i++) {
+        expect(identical(before[i], after[i]), isTrue);
+      }
+    }
+    final rect = tester.getRect(
+      find.byKey(const ValueKey('story-gesture-surface')),
+    );
+    await tester.tapAt(Offset(rect.left + rect.width * .8, rect.center.dy));
+    await tester.pump();
+    expect(find.text('Story segment 1'), findsOneWidget);
+    expect(inactive().first.value, 1);
+    expect(inactive().skip(1).every((bar) => bar.value == 0), isTrue);
+    expect(active, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Drain the DemoApi response for the newly opened story.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'reaction from an inactive story visit does not start a new update',
+    (tester) async {
+      final api = _StoryReactionApi();
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      api.generation++;
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final node = tester.getSemantics(love);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(api.reactions, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'late reaction response does not change feedback in a new visit',
+    (tester) async {
+      final api = _StoryReactionApi();
+      final pending = Completer<void>();
+      api.pendingReaction = pending;
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final node = tester.getSemantics(love);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(api.reactions, hasLength(1));
+      api.generation++;
+      pending.completeError(const ApiError('fixture failure'));
+      await tester.pump();
+      final selection = tester
+          .widget<Semantics>(
+            find.descendant(of: love, matching: find.byType(Semantics)).first,
+          )
+          .properties
+          .selected;
+      expect(selection, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'reaction lookup from a previous visit cannot replace current feedback',
+    (tester) async {
+      final api = _StoryReactionApi();
+      final pending = Completer<Json>();
+      api.pendingRead = pending;
+      await _showStory(tester, const Size(390, 844), 1, fixture: api);
+      api.generation++;
+      pending.complete({'liked': true, 'emoji': '❤️'});
+      await tester.pump();
+      final love = find.byKey(const ValueKey('story-reaction-❤️'));
+      final selection = tester
+          .widget<Semantics>(
+            find.descendant(of: love, matching: find.byType(Semantics)).first,
+          )
+          .properties
+          .selected;
+      expect(selection, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  Future<void> openMenu(WidgetTester tester, String action) async {
+    await tester.tap(find.byKey(const ValueKey('story-owner-menu')));
+    await tester.pumpAndSettle();
+    final item = find.byWidgetPredicate(
+      (w) => w is PopupMenuItem<String> && w.value == action,
+    );
+    expect(item, findsOneWidget);
+    await tester.tap(item);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
+  for (final action in ['report', 'highlight']) {
+    for (final stale in [false, true]) {
+      testWidgets('story $action form preserves its visit ($stale)', (
+        tester,
+      ) async {
+        final api = _StoryMenuApi();
+        await _showStory(
+          tester,
+          const Size(390, 844),
+          1,
+          fixture: api,
+          stories: [
+            {
+              'id': 701,
+              'author': action == 'highlight'
+                  ? api.user['username']
+                  : 'other-fixture',
+              'text': 'Story fixture',
+            },
+          ],
+        );
+        await openMenu(tester, action);
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        await tester.enterText(
+          find.descendant(of: dialog, matching: find.byType(TextField)),
+          'Synthetic fixture text',
+        );
+        await tester.pump();
+        if (stale) api.generation++;
+        await tester.tap(
+          find.descendant(of: dialog, matching: find.byType(FilledButton)),
+        );
+        await tester.pumpAndSettle();
+        expect(api.reports + api.highlights, stale ? 0 : 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  for (final stale in [false, true]) {
+    testWidgets('story viewer list applies only a current response ($stale)', (
+      tester,
+    ) async {
+      final api = _StoryMenuApi();
+      await _showStory(
+        tester,
+        const Size(390, 844),
+        1,
+        fixture: api,
+        stories: [
+          {'id': 701, 'author': api.user['username'], 'text': 'Story fixture'},
+        ],
+      );
+      await openMenu(tester, 'views');
+      expect(api.viewerReads, 1);
+      if (stale) api.generation++;
+      api.viewers.complete({
+        'viewers': [
+          {
+            'id': 9,
+            'username': 'fixture-viewer',
+            'displayName': 'Fixture viewer',
+          },
+        ],
+        'total': 1,
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.text('Fixture viewer'),
+        stale ? findsNothing : findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'late reply lookup failure preserves the original draft without retry feedback',
+    (tester) async {
+      final api = _StoryReplyExpiryApi();
+      final now = DateTime.now();
+      await _showStory(
+        tester,
+        const Size(390, 844),
+        1,
+        fixture: api,
+        stories: [
+          {
+            'id': 701,
+            'author': 'fixture-sender',
+            'text': 'Synthetic story reply',
+            'createdAt': now.toIso8601String(),
+            'expiresAt': now.add(const Duration(minutes: 15)).toIso8601String(),
+          },
+        ],
+      );
+      const draft = 'Synthetic local draft';
+      final field = find.byType(TextField);
+      await tester.enterText(field, draft);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+      await tester.pump();
+      expect(api.recipientReads, 1);
+      final state = ChatLocalState.shared(api);
+      final original = state.storyReplyDrafts[701];
+      expect(original?.text, draft);
+      api.generation++;
+      api.recipient.completeError(const ApiError('fixture failure'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.bySemanticsLabel('Chưa gửi được. Thử lại'), findsNothing);
+      expect(state.storyReplyDrafts[701], original);
+      expect(api.messageWrites, 0);
+      expect(tester.widget<TextField>(field).controller!.text, draft);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

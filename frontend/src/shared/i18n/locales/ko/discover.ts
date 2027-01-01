@@ -286,6 +286,7 @@ export default {
   "discover.reviewPendingOrders": "주문 확인",
   "discover.cartIncomplete": "장바구니가 모두 로드되지 않았습니다. 주문하기 전에 다시 불러오세요.",
   "discover.checkoutUnconfirmed": "주문 요청이 확인되지 않았습니다. 서버에서 이미 받았을 수 있습니다. 주문을 확인하고, 재시도할 때는 같은 장바구니를 사용하세요.",
+  "discover.checkoutRejected": "주문이 거부되었습니다. 장바구니를 확인한 뒤 다시 시도하세요.",
   "discover.savedPlaces.title": "저장한 장소",
   "discover.savedPlaces.namePlaceholder": "장소 이름",
   "discover.savedPlaces.addressPlaceholder": "주소",

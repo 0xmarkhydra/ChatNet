@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from './checkoutIntent'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, releaseRejectedCheckout, UnconfirmedCheckoutError } from './checkoutIntent'
 
 function storage() {
   const values = new Map<string, string>()
@@ -50,4 +50,16 @@ it('fails closed on corrupt stored intent and cannot clear a more recent operati
   acknowledgeCheckout(first, store)
   const second = checkoutIntentFor(1, 2, [{ id: 7, sellerId: 2, quantity: 1 }], { storage: store, createKey: () => 'newKey56789' })
   expect(second.key).toBe('newKey56789')
+})
+
+it('clears only the matching rejected companion record; storage errors surface', () => {
+  const store = storage()
+  const primary = checkoutIntentFor(11, 9, cart, { storage: store, createKey: () => 'rejectedKey123' })
+  const other = checkoutIntentFor(11, 4, cart, { storage: store, createKey: () => 'otherSellerKey123' })
+  expect(() => releaseRejectedCheckout({ ...primary, key: 'differentKey123' }, store)).toThrow(UnconfirmedCheckoutError)
+  expect(() => releaseRejectedCheckout(primary, { ...store, removeItem: () => { throw new Error('disk unavailable') } })).toThrow('disk unavailable')
+  expect(checkoutIntentFor(11, 9, cart, { storage: store, createKey: () => 'unusedKey123' })).toEqual(primary)
+  releaseRejectedCheckout(primary, store)
+  expect(checkoutIntentFor(11, 4, cart, { storage: store, createKey: () => 'unusedKey123' })).toEqual(other)
+  expect(checkoutIntentFor(11, 9, [{ ...cart[0], quantity: 2 }, ...cart.slice(1)], { storage: store, createKey: () => 'newKey12345' }).key).toBe('newKey12345')
 })

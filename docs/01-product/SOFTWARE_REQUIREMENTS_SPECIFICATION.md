@@ -1,10 +1,10 @@
 ---
 document_id: REQ-SRS-001
 title: ChatNet software requirements specification
-version: 1.2.3
+version: 1.2.5
 status: Draft
 owner: Product and Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 29148:2018"
 ---
@@ -280,22 +280,22 @@ The [standards register](../00-governance/STANDARDS_REGISTER.md) lists the refer
 
 Shared design sources: [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [ADR-0008](../09-decisions/0008-realtime-resume-and-outbox.md), [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md). Applies to Web, PWA and Flutter.
 
-ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The requirements below remain unaccepted at runtime. The Contacts pilot on D uses full unversioned snapshots and a scoped Web adapter, not a versioned shared store: see [Identity and Contacts](../04-backend/IDENTITY_AND_CONTACTS.md) and [Web Client Architecture](../05-clients/FRONTEND_ARCHITECTURE.md). Conditional reads, delta sync, cursor pagination and stream replay are not implemented by these pilot routes. AGENT-188 (shared Go/TS/Dart fixtures) and AGENT-189 (measurements) are still open; no quantitative budgets or full acceptance results are inferred.
+ADR-0007–0009 and the data contract standard were approved on 2026-12-30. The Contacts pilot provides versioned, paginated snapshots and conditional reads. Client fixtures cover live snapshots, deltas and recovery. Physical-device and production measurements remain unverified. [Local measurements](../archive/quality/CONTACTS_PILOT_MEASUREMENTS.md) cover initial and unchanged reads and a changed full page. No quantitative budgets or full acceptance results are inferred.
 
 | ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-sync-001"></a>[NFR-SYNC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-001) | P0 | After logout or account switch, the client shows no data from the previous session, even when that session's responses arrive late. | Proposed, ADR-0007 item 6 | No shared store yet. Web has a central logout (`frontend/src/app/lifecycle/createAppLogout.ts`). Not accepted. |
-| <a name="nfr-sync-002"></a>[NFR-SYNC-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-002) | P0 | When the server reports revoked access to an object, the client removes that object from every list and cache, including on disk. A late content event does not bring it back. | Proposed, data contract standard section 3 | Not implemented |
-| <a name="nfr-sync-003"></a>[NFR-SYNC-003](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-003) | P1 | Data with an older version or revision does not overwrite newer data already shown. | Proposed, ADR-0007 item 4 | The `EntityStore` SDK (Pilot, from PR #633) checks object versions, not list revisions. |
-| <a name="nfr-sync-004"></a>[NFR-SYNC-004](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-004) | P1 | After a realtime interruption, the client converges to server state and reloads only the affected scope. | Proposed, ADR-0008 | SSE has no `id:` and no resume (`backend/cmd/chat/realtime.go:102`). The client reloads. |
-| <a name="nfr-sync-005"></a>[NFR-SYNC-005](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-005) | P0 | Events in the must-deliver class (messages, group membership, friendships, blocks, access revocation) are not lost when the process stops between commit and publish. | Proposed, ADR-0008 | Gap between commit and publish (`backend/cmd/chat/message_send.go:383`, `:403`) |
+| <a name="nfr-sync-001"></a>[NFR-SYNC-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-001) | P0 | After logout or account switch, the client shows no data from the previous session, even when that session's responses arrive late. | Proposed, ADR-0007 item 6 | Session-scoped stores and focused isolation tests exist. Full application acceptance remains pending. |
+| <a name="nfr-sync-002"></a>[NFR-SYNC-002](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-002) | P0 | When the server reports revoked access to an object, the client removes that object from every list and cache, including on disk. A late content event does not bring it back. | Proposed, data contract standard section 3 | Server replay rechecks current access. Complete client revocation and disk-cache acceptance remains pending. |
+| <a name="nfr-sync-003"></a>[NFR-SYNC-003](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-003) | P1 | Data with an older version or revision does not overwrite newer data already shown. | Proposed, ADR-0007 item 4 | Web and Flutter live Contacts apply versioned deltas and reject stale generations. Focused tests cover session changes and revocation. |
+| <a name="nfr-sync-004"></a>[NFR-SYNC-004](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-004) | P1 | After a realtime interruption, the client converges to server state and reloads only the affected scope. | Proposed, ADR-0008 | SSE supports cursor replay and resync. Focused Web and Flutter Contacts tests cover scoped recovery. Other domains remain outside this pilot. |
+| <a name="nfr-sync-005"></a>[NFR-SYNC-005](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-sync-005) | P0 | Events in the must-deliver class (messages, group membership, friendships, blocks, access revocation) are not lost when the process stops between commit and publish. | Proposed, ADR-0008 | PostgreSQL outbox and Redis stream integration tests cover messages, membership and privacy changes. Full acceptance remains pending. |
 
 ### Scalability and bandwidth
 
 | ID | Priority | Testable requirement | Source / authority | Status at baseline |
 |---|---|---|---|---|
-| <a name="nfr-scale-001"></a>[NFR-SCALE-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-scale-001) | P1 | New list routes return at most a server-defined number of items per page, with a cursor for the next page. | Proposed, [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) | Existing routes have unbounded lists (`backend/cmd/chat/conversations.go:234`) |
-| <a name="nfr-net-001"></a>[NFR-NET-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-net-001) | P2 | Rereading unchanged data on an entity route does not resend objects the client already holds at the latest version. | Proposed, data contract standard section 5 | Only Travel offline uses `ETag` (`backend/cmd/feed/travel_offline.go:265`) |
+| <a name="nfr-scale-001"></a>[NFR-SCALE-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-scale-001) | P1 | New list routes return at most a server-defined number of items per page, with a cursor for the next page. | Proposed, [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) | Contacts pilot supports capped cursor pages. Other routes remain outside this evidence. |
+| <a name="nfr-net-001"></a>[NFR-NET-001](../07-quality/TRACEABILITY_MATRIX.md#trace-nfr-net-001) | P2 | Rereading unchanged data on an entity route does not resend objects the client already holds at the latest version. | Proposed, data contract standard section 5 | The live Contacts pilot returns 304 for unchanged data and a delta for one change. The first read is larger than legacy. See local measurements. |
 
 ### Maintainability
 
@@ -324,6 +324,8 @@ Owners in column 3 are proposals and not yet confirmed. No quantitative, compati
 | TBD-08 | Resolved 2026-12-30: durable offline storage only for Travel packs the user downloads; Contacts, conversations and messages are session-only cache; wider storage is reconsidered in phase C after measurement and a security review | Product, Security | NFR-SYNC-001/002 |
 
 ## Change history
+
+- 1.2.4 (2026-12-30) — Recorded partial Contacts, SSE and entity SDK evidence. Full acceptance remains pending.
 
 - 1.2.3 (2026-12-30) — Reconciled the approved ADR authority and Contacts pilot limitations; AGENT-188/189 evidence remains pending.
 - 1.2.2 (2026-12-30) — Resolved TBD-07 and TBD-08 by delegation of the project owner.

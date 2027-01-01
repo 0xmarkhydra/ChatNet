@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/features/travel/travel.dart' show TravelHubScreen;
 import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
@@ -55,7 +56,10 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: TravelPassportSummaryScreen(api: api),
+          home: TravelPassportSummaryScreen(
+            api: api,
+            travelHubBuilder: (_) => TravelHubScreen(api: api),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -107,7 +111,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildSocoDarkTheme(),
-          home: TravelPassportSummaryScreen(api: api),
+          home: TravelPassportSummaryScreen(
+            api: api,
+            travelHubBuilder: (_) => TravelHubScreen(api: api),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -143,7 +150,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           key: ValueKey(demo),
-          home: TravelPassportSummaryScreen(api: api),
+          home: TravelPassportSummaryScreen(
+            api: api,
+            travelHubBuilder: (_) => TravelHubScreen(api: api),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -187,7 +197,10 @@ void main() {
               ).copyWith(textScaler: const TextScaler.linear(1.6)),
               child: child!,
             ),
-            home: TravelPassportSummaryScreen(api: api),
+            home: TravelPassportSummaryScreen(
+              api: api,
+              travelHubBuilder: (_) => TravelHubScreen(api: api),
+            ),
           ),
         );
         await tester.pumpAndSettle();

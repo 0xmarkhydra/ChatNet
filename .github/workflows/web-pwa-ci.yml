@@ -36,6 +36,11 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Validate controlled document metadata and register
+        working-directory: .
+        run: |
+          node --test scripts/document-policy-check.test.mjs
+          node scripts/document-policy-check.mjs
       - run: npm ci --no-audit --no-fund
       - name: Enforce Tailwind-only CSS changes in pull requests
         if: github.event_name == 'pull_request'
@@ -68,6 +73,7 @@ jobs:
         run: npm run test:unit
       - run: npm run build
       - run: npm run check:pwa
+      - run: npm run check:pwa-cache-browser
       - run: npm run check:incoming-sound
       - run: npm run check:onesignal
       - run: npm run check:session
@@ -117,12 +123,18 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Script self-tests
         working-directory: .
-        run: node --test scripts/ci/go-integration.test.mjs scripts/api-contract-check.test.mjs
-      - name: Client API paths match backend routes
+        run: node --test scripts/ci/go-integration.test.mjs scripts/go-test-summary.test.mjs scripts/api-contract-check.test.mjs scripts/check-openapi-routes.test.mjs
+      - name: Public route inventory and client API paths match
         working-directory: .
         run: node scripts/api-contract-check.mjs
+      - name: Verify documented source inventory
+        working-directory: .
+        run: node docs/03-interfaces/verify-inventory.cjs
       - name: Go vet and every Go test, integration included (PostgreSQL + Redis)
         working-directory: .
         env:

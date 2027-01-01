@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -19,6 +20,36 @@ class _MediaApi extends Api {
 }
 
 void main() {
+  test('concurrent drains send queued messages once and in order', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = _DelayedSendApi();
+    addTearDown(api.dispose);
+    final state = ChatLocalState(api);
+    final first = ChatLocalState.clientId(), second = ChatLocalState.clientId();
+    for (final (id, text) in [(first, 'first'), (second, 'second')]) {
+      await state.enqueue({
+        'clientId': id,
+        'roomId': 2,
+        'channelId': 0,
+        'body': {'clientId': id, 'text': text},
+      });
+    }
+    final draining = state.drain(foreground: () => true);
+    await api.started.future;
+    await state.drain(foreground: () => true);
+    expect(api.bodies, [
+      {'clientId': first, 'text': 'first'},
+    ]);
+    expect(state.outbox.first['status'], 'sending');
+    api.release.complete();
+    await draining;
+    expect(api.bodies, [
+      {'clientId': first, 'text': 'first'},
+      {'clientId': second, 'text': 'second'},
+    ]);
+    expect(state.outbox, isEmpty);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   group('removed composer file', () {
     const file = {'storageRef': 'removed'};
@@ -271,6 +302,100 @@ void main() {
       expect(api.messages.length, 1);
     },
   );
+
+  for (final status in [400, 403, 409, 408, 429, 500, 503]) {
+    test('HTTP $status preserves the outgoing message for recovery', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = _ReconnectApi()
+        ..loseFirstAck = false
+        ..responseStatus = status;
+      addTearDown(api.dispose);
+      final state = ChatLocalState(api);
+      final id = ChatLocalState.clientId();
+      await state.enqueue({
+        'clientId': id,
+        'roomId': 2,
+        'channelId': 5,
+        'body': {'clientId': id, 'channelId': 5, 'text': 'pending'},
+      });
+      await state.drain(foreground: () => true);
+      final permanent = status < 500 && status != 408 && status != 429;
+      final row = state.outbox.single;
+      expect(row['status'], permanent ? 'failed' : 'queued');
+      expect(api.attempts, [id]);
+      if (permanent) {
+        await state.drain(foreground: () => true);
+        expect(api.attempts, [id]);
+        await state.retry(row);
+      }
+      api.responseStatus = null;
+      await state.drain(foreground: () => true);
+      expect(api.attempts, [id, id]);
+      expect(state.outbox, isEmpty);
+    });
+  }
+
+  test('a late send cannot acknowledge a different session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = _DelayedSendApi();
+    addTearDown(api.dispose);
+    final state = ChatLocalState.shared(api);
+    final events = <Json?>[];
+    final subscription = state.changes.stream.listen(events.add);
+    addTearDown(subscription.cancel);
+    final id = ChatLocalState.clientId();
+    await state.enqueue({
+      'clientId': id,
+      'roomId': 2,
+      'channelId': 0,
+      'body': {'clientId': id, 'text': 'private'},
+    });
+    final draining = state.drain(foreground: () => true);
+    await api.started.future;
+    api.generation++;
+    api.session = {
+      'token':
+          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'other', 'uid': 2})))}.sig',
+      'user': {'id': 2},
+    };
+    final other = ChatLocalState.shared(api);
+    await other.restore();
+    api.release.complete();
+    await draining;
+    await Future<void>.delayed(Duration.zero);
+    expect(other.outbox, isEmpty);
+    expect(other.drafts, isEmpty);
+    expect(events.whereType<Json>(), isEmpty);
+    expect(api.bodies, hasLength(1));
+  });
+}
+
+class _DelayedSendApi extends Api {
+  _DelayedSendApi() {
+    session = {
+      'token':
+          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'delayed-send', 'uid': 1})))}.sig',
+      'user': {'id': 1},
+    };
+  }
+
+  final started = Completer<void>(), release = Completer<void>();
+  final bodies = <Json>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    expect('$method $path', 'POST /api/conversations/2/messages');
+    bodies.add({...body!});
+    if (bodies.length == 1) {
+      started.complete();
+      await release.future;
+    }
+    return {
+      'id': bodies.length,
+      'conversationId': 2,
+      'clientId': body['clientId'],
+    };
+  }
 }
 
 class _OfflineApi extends Api {
@@ -298,6 +423,7 @@ class _ReconnectApi extends Api {
   }
 
   bool loseFirstAck = true;
+  int? responseStatus;
   Json? receipt;
   final attempts = <String>[];
   final messages = <String, Json>{};
@@ -309,6 +435,9 @@ class _ReconnectApi extends Api {
     }
     final id = body!['clientId'] as String;
     attempts.add(id);
+    if (responseStatus != null) {
+      throw ApiError('Synthetic send failure', responseStatus);
+    }
     final message = messages.putIfAbsent(
       id,
       () => {'id': 9, 'clientId': id, 'conversationId': 2, 'channelId': 5},

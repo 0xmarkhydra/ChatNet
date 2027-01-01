@@ -1,6 +1,7 @@
 package main
 
 import (
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"context"
 	"encoding/json"
@@ -76,8 +77,8 @@ func (f travelForecast) valid(now time.Time, ttl time.Duration) bool {
 }
 
 func (u *travelUtilities) exchangeRate(w http.ResponseWriter, r *http.Request) {
-	from, okFrom := normalizeExpenseCurrency(r.URL.Query().Get("from"))
-	to, okTo := normalizeExpenseCurrency(r.URL.Query().Get("to"))
+	from, okFrom := traveldomain.NormalizeExpenseCurrency(r.URL.Query().Get("from"))
+	to, okTo := traveldomain.NormalizeExpenseCurrency(r.URL.Query().Get("to"))
 	if !okFrom || !okTo || from == to {
 		httpx.Error(w, 400, "invalid currency pair")
 		return

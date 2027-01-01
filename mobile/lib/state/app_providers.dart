@@ -49,8 +49,7 @@ final sessionSnapshotProvider = Provider<SessionSnapshot>((ref) {
   );
 });
 
-/// Reconcile-only SSE transport: server has no replay cursor. One subscription
-/// per provider container, shared across all consumers and canceled on logout.
+/// One replayable SSE subscription per provider container, shared by consumers.
 final sessionEventsProvider = Provider.autoDispose<Stream<Json>>((ref) {
   final api = ref.watch(apiProvider);
   return api
@@ -79,9 +78,8 @@ final realtimeRevisionProvider = Provider.autoDispose<AsyncValue<int>>(
       .whenData((event) => event['_revision'] as int),
 );
 
-/// Screens await these providers with `ref.read(provider.future)`. Riverpod's
-/// automatic retry pauses while nobody listens, so that future would never
-/// complete after a failure. The screens offer their own retry instead.
+/// Screens awaiting these providers own their retry actions. Automatic
+/// retries can leave an imperative read waiting while nobody listens.
 Duration? _noRetry(int retryCount, Object error) => null;
 
 class ConversationsNotifier extends AsyncNotifier<List<Conversation>> {
@@ -231,9 +229,16 @@ final avatarStoryStatusesProvider = Provider<Map<String, AvatarStoryStatus>>((
 });
 
 class FeedSnapshot {
-  const FeedSnapshot({required this.posts, required this.stories});
+  const FeedSnapshot({
+    required this.posts,
+    required this.stories,
+    this.ranked = false,
+    this.nextCursor,
+  });
   final List<FeedPost> posts;
   final List<Story> stories;
+  final bool ranked;
+  final String? nextCursor;
 }
 
 class FeedNotifier extends AsyncNotifier<FeedSnapshot> {
@@ -241,14 +246,19 @@ class FeedNotifier extends AsyncNotifier<FeedSnapshot> {
   Future<FeedSnapshot> build() async {
     final repo = ref.watch(feedRepositoryProvider);
     // An optional Story failure must not hide an otherwise available feed.
-    final posts = await repo.posts();
+    final timeline = await repo.timelineHead();
     List<Story> stories;
     try {
       stories = await repo.stories();
     } catch (_) {
       stories = const [];
     }
-    return FeedSnapshot(posts: posts, stories: stories);
+    return FeedSnapshot(
+      posts: timeline.posts,
+      stories: stories,
+      ranked: timeline.ranked,
+      nextCursor: timeline.nextCursor,
+    );
   }
 
   Future<void> refresh() async {

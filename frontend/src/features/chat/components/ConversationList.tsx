@@ -251,7 +251,7 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                         </div>
                         {conversation.type === 'group' && conversation.hasTopics && <small className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</small>}
                         <div>
-                          <span>{conversation.lastMessage && (conversation.lastMessageSender || conversation.lastMessageSenderId === session.user.id) ? `${conversation.lastMessageSenderId === session.user.id ? trUi('common.you') : conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
+                          <span>{conversation.lastMessage && (conversation.lastMessageSender || conversation.lastMessageSenderId === session.user.id) ? `${conversation.lastMessageSenderId === session.user.id ? trUi('common.you') : conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage, trUi('chat.stickerLabel')) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
                         </div>
                       </div>
                       {(conversation.unreadCount > 0 || conversation.manualUnread) && <b className="grid h-5.25 min-w-5.25 shrink-0 self-center place-items-center rounded-full bg-primary px-1.5 text-chat-badge font-semibold whitespace-nowrap text-primary-foreground">{conversation.unreadCount || '•'}</b>}

@@ -321,66 +321,67 @@ func normalizeStickerText(raw string) string {
 	return strings.TrimSpace(b.String())
 }
 
+var ambiguousStickerWords = map[string]bool{"ha": true, "cho": true, "doi": true, "tim": true, "bay": true, "sang": true, "ai": true, "em": true, "anh": true, "ban": true, "qua": true, "roi": true, "day": true, "the": true, "is": true, "to": true, "an": true, "me": true, "no": true, "on": true, "do": true, "lu": true, "co": true, "di": true, "la": true, "lo": true, "ra": true, "ve": true, "nao": true, "meo": true}
+
+func stickerPhraseMatches(query, phrase string) bool {
+	if phrase == "" || ambiguousStickerWords[phrase] {
+		return false
+	}
+	if strings.ContainsFunc(phrase, func(r rune) bool { return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) }) {
+		if len([]rune(phrase)) == 1 {
+			return query == phrase
+		}
+		return strings.Contains(query, phrase)
+	}
+	if len(phrase) < 3 && phrase != "hi" && phrase != "ok" {
+		return false
+	}
+	return strings.Contains(" "+query+" ", " "+phrase+" ")
+}
+
 func rankStickerSuggestions(items []catalogSticker, rawQuery string, limit int) []catalogSticker {
-	normQ := normalizeStickerText(rawQuery)
-	if normQ == "" || limit <= 0 {
+	query := normalizeStickerText(rawQuery)
+	if query == "" || strings.HasPrefix(strings.TrimSpace(rawQuery), "/") || limit <= 0 {
 		return []catalogSticker{}
 	}
-	paddedQ := " " + normQ + " "
-	tokens := strings.Fields(normQ)
-
 	type scored struct {
 		item  catalogSticker
 		score int
 	}
 	hits := []scored{}
 	for _, item := range items {
-		score := 0
-		if item.SuggestPhrases != "" {
-			for _, rawPhrase := range strings.Split(item.SuggestPhrases, ",") {
-				p := normalizeStickerText(rawPhrase)
-				if p == "" {
-					continue
-				}
-				if p == normQ {
-					score += 100
-				} else if strings.Contains(paddedQ, " "+p+" ") {
-					score += 70 + len(strings.Fields(p))*10
-				} else if len(normQ) >= 2 && strings.HasPrefix(p, normQ) {
-					score += 40
-				}
-			}
-		}
-		kwNorm := " " + normalizeStickerText(item.Keywords) + " "
-		for _, tok := range tokens {
-			if len(tok) >= 2 && strings.Contains(kwNorm, " "+tok+" ") {
-				score += 20
-			}
-		}
+		phrases := strings.Split(item.SuggestPhrases, ",")
 		for _, label := range item.Labels {
-			nl := normalizeStickerText(label)
-			if nl == normQ {
-				score += 80
-			} else if len(normQ) >= 2 && strings.Contains(nl, normQ) {
-				score += 25
+			phrases = append(phrases, label)
+		}
+		score := 0
+		for _, rawPhrase := range phrases {
+			phrase := normalizeStickerText(rawPhrase)
+			if !stickerPhraseMatches(query, phrase) {
+				continue
+			}
+			matchScore := 50 + len([]rune(phrase))
+			if phrase == query {
+				matchScore += 50
+			}
+			if matchScore > score {
+				score = matchScore
 			}
 		}
 		if score > 0 {
 			if item.Favorite {
-				score += 15
+				score++
 			}
-			hits = append(hits, scored{item: item, score: score})
+			hits = append(hits, scored{item, score})
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		return hits[i].score > hits[j].score
-	})
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}
 	out := make([]catalogSticker, len(hits))
-	for i, h := range hits {
-		out[i] = h.item
+	for i, hit := range hits {
+		out[i] = hit.item
 	}
 	return out
 }

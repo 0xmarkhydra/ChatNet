@@ -14,28 +14,36 @@ List<Json> checkIns(List<Json> posts) => posts
     .toList();
 
 String placeName(Json post) => checkInDisplayName(namedPostCheckIn(post));
-List<Json> memories(List<Json> posts, List<Json> album) => [
-  for (final p in posts)
-    for (final m in objects(p['attachments']))
-      if (['image', 'video'].contains(m['kind']) &&
-          (m['url'] ?? '').toString().trim().isNotEmpty)
-        {
-          ...m,
-          'place': placeName(p),
-          'postId': p['id'],
-          'createdAt': p['createdAt'],
-        },
-  for (final item in album)
-    if (item['media'] is Json &&
-        ['image', 'video'].contains(object(item['media'])['kind']) &&
-        (object(item['media'])['url'] ?? '').toString().trim().isNotEmpty)
-      {
-        ...object(item['media']),
-        'place': item['place'],
-        'memoryId': item['id'],
-        'createdAt': item['createdAt'],
-      },
-];
+List<Json> memories(List<Json> posts, List<Json> album) {
+  final result = <Json>[];
+  for (final p in posts) {
+    String? place;
+    for (final m in objects(p['attachments'])) {
+      if (!_isMemoryMedia(m)) continue;
+      result.add({
+        ...m,
+        'place': place ??= placeName(p),
+        'postId': p['id'],
+        'createdAt': p['createdAt'],
+      });
+    }
+  }
+  for (final item in album) {
+    final media = item['media'];
+    if (media is! Json || !_isMemoryMedia(media)) continue;
+    result.add({
+      ...media,
+      'place': item['place'],
+      'memoryId': item['id'],
+      'createdAt': item['createdAt'],
+    });
+  }
+  return result;
+}
+
+bool _isMemoryMedia(Json media) =>
+    (media['kind'] == 'image' || media['kind'] == 'video') &&
+    (media['url'] ?? '').toString().trim().isNotEmpty;
 
 class JourneyAlbum {
   const JourneyAlbum(this.key, this.place, this.date, this.media);
@@ -52,14 +60,17 @@ class JourneyAlbum {
 List<JourneyAlbum> journeyAlbums(List<Json> media) {
   final groups = <String, JourneyAlbum>{};
   for (final item in media) {
-    final place = (item['place'] ?? '').toString().trim();
-    final date = DateTime.tryParse((item['createdAt'] ?? '').toString());
     final post = item['postId'];
     final memory = item['memoryId'];
     if (post == null && memory == null) continue;
     // Saved uploads have individual IDs, not an album ID. Keep their identity.
     final key = post != null ? 'post:$post' : 'memory:$memory';
-    (groups[key] ??= JourneyAlbum(key, place, date, [])).media.add(item);
+    (groups[key] ??= JourneyAlbum(
+      key,
+      (item['place'] ?? '').toString().trim(),
+      DateTime.tryParse((item['createdAt'] ?? '').toString()),
+      [],
+    )).media.add(item);
   }
   final albums = groups.values.toList();
   final oldest = DateTime.fromMillisecondsSinceEpoch(0);
@@ -94,7 +105,7 @@ class JourneyData {
   Json get passport => pages['passport'] ?? {};
   List<Json> rows(String key) => objects(pages[key]?[key]);
   List<Json> get places => checkIns(rows('posts'));
-  List<Json> get media => memories(places, rows('items'));
+  List<Json> mediaFor(List<Json> places) => memories(places, rows('items'));
   String? stagesTrip;
   List<Json> stages = const [];
 

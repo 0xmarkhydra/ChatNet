@@ -10,7 +10,7 @@ import '../core/widgets/sovo_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../localization.dart';
-import '../features/feed/presentation/widgets/feed_attachment_image.dart';
+import '../features/feed/feed.dart';
 
 /// Native Dart counterpart of the PWA ProfilePage tabs. The profile editor
 /// remains outside this widget, so tab switching never discards edits.
@@ -77,6 +77,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   static const pageSize = 15;
   int _postsRevision = 0;
   int? _postsEpoch;
+  int? _postsBefore;
 
   @override
   void initState() {
@@ -98,7 +99,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   }
 
   Future<void> _load({bool append = false, bool reset = false}) async {
-    if (append && (loading || loadingMore || !hasMore)) return;
+    final previousCursor = append ? _postsBefore : null;
+    if (append &&
+        (loading || loadingMore || !hasMore || previousCursor == null)) {
+      return;
+    }
     final revision = ++_postsRevision;
     final api = widget.api;
     final epoch = api.generation;
@@ -113,15 +118,14 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       if (reset) {
         posts = [];
         hasMore = false;
+        _postsBefore = null;
       }
       loading = !append;
       loadingMore = append;
       error = '';
     });
     try {
-      final before = append && posts.isNotEmpty
-          ? '&before=${posts.map((post) => (post['id'] as num).toInt()).reduce((a, b) => a < b ? a : b)}'
-          : '';
+      final before = previousCursor == null ? '' : '&before=$previousCursor';
       final response = await api.request(
         'GET',
         '/api/posts?scope=${savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
@@ -137,9 +141,18 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         }
         return seen.add(id);
       }).toList();
+      // Saved and personal feeds use descending server IDs. Deduplicating
+      // visible rows must not change the cursor or stop an advancing page.
+      final tail = result.lastOrNull?['id'];
+      final next = tail is num && tail.isFinite && tail > 0 && tail % 1 == 0
+          ? tail.toInt()
+          : null;
+      final advances =
+          next != null && (previousCursor == null || next < previousCursor);
       setState(() {
         posts = append ? [...posts, ...fresh] : fresh;
-        hasMore = result.length == pageSize && fresh.isNotEmpty;
+        _postsBefore = advances ? next : null;
+        hasMore = result.length == pageSize && advances;
       });
     } catch (_) {
       if (current()) {
@@ -155,17 +168,21 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     }
   }
 
-  List<Json> get visiblePosts => posts
-      .where(
-        (post) =>
-            "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
-                .toLowerCase()
-                .contains(widget.query.trim().toLowerCase()),
-      )
-      .toList();
+  List<Json> get visiblePosts {
+    if (posts.isEmpty) return const [];
+    final query = widget.query.trim().toLowerCase();
+    return posts
+        .where(
+          (post) =>
+              "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+  }
 
-  List<(Json, Json)> get media => [
-    for (final post in visiblePosts)
+  List<(Json, Json)> _mediaFor(List<Json> visible) => [
+    for (final post in visible)
       for (final item in objects(post['attachments']))
         if (item['kind'] == tab &&
             (item['url']?.toString().isNotEmpty ?? false))
@@ -175,6 +192,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   @override
   Widget build(BuildContext context) {
     final sovo = context.sovo;
+    // Evaluate each projection once, and only for the active tab.
+    late final visible = visiblePosts;
+    late final media = _mediaFor(visible);
     return Container(
       key: const ValueKey('profile-timeline'),
       color: sovo.bg,
@@ -395,11 +415,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
             if (loading) const Center(child: CircularProgressIndicator()),
             if (error.isNotEmpty)
               Text(error, style: TextStyle(color: sovo.text2)),
-            if (!loading && visiblePosts.isEmpty && error.isEmpty)
+            if (!loading && visible.isEmpty && error.isEmpty)
               _empty(
                 widget.savedOnly ? 'profile.savedEmpty' : 'profile.postsEmpty',
               ),
-            for (final post in visiblePosts)
+            for (final post in visible)
               if (widget.savedOnly && widget.onOpenPost != null)
                 _savedPostRow(post, widget.onOpenPost!)
               else
@@ -517,7 +537,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 tab == 'image' ? 'profile.photosEmpty' : 'profile.videosEmpty',
               )
             else
-              ..._mediaByMonth(context),
+              ..._mediaByMonth(context, media),
           ],
           if ((tab == 'posts' || tab == 'image' || tab == 'video') && hasMore)
             TextButton(
@@ -571,17 +591,28 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   );
 
   /// Photos in a three-column grid per month; videos in two tall columns.
-  List<Widget> _mediaByMonth(BuildContext context) {
+  List<Widget> _mediaByMonth(BuildContext context, List<(Json, Json)> media) {
     final photos = tab == 'image';
+    if (media.isEmpty) return const [];
     final groups = <String, List<(Json, Json)>>{};
-    for (final entry in media) {
-      final date = DateTime.tryParse(
-        entry.$1['createdAt']?.toString() ?? '',
-      )?.toLocal();
-      final month = !photos || date == null
-          ? ''
-          : MaterialLocalizations.of(context).formatMonthYear(date);
-      (groups[month] ??= []).add(entry);
+    if (!photos) {
+      // Videos form one unlabelled group; reuse the already ordered entries.
+      groups[''] = media;
+    } else {
+      // Media entries from the same post are adjacent. Format its month once.
+      late final localizations = MaterialLocalizations.of(context);
+      Json? previous;
+      var month = '';
+      for (final entry in media) {
+        if (!identical(previous, entry.$1)) {
+          previous = entry.$1;
+          final date = DateTime.tryParse(
+            entry.$1['createdAt']?.toString() ?? '',
+          )?.toLocal();
+          month = date == null ? '' : localizations.formatMonthYear(date);
+        }
+        (groups[month] ??= []).add(entry);
+      }
     }
     return [
       for (final (index, group) in groups.entries.indexed) ...[

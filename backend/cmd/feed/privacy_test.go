@@ -154,7 +154,7 @@ func TestFeedPrivacyThreeAccountsIntegration(t *testing.T) {
 		var out string
 		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
  'post',(SELECT to_jsonb(p) FROM posts p WHERE id=$1),
- 'comments',(SELECT COALESCE(jsonb_agg(CASE WHEN $4 AND c.id=$3 THEN to_jsonb(c)-'content'-'updated_at' ELSE to_jsonb(c) END ORDER BY c.id),'[]') FROM comments c WHERE post_id=$1),
+ 'comments',(SELECT COALESCE(jsonb_agg(CASE WHEN $4 AND c.id=$3 THEN to_jsonb(c)-'content'-'updated_at'-'version' ELSE to_jsonb(c) END ORDER BY c.id),'[]') FROM comments c WHERE post_id=$1),
  'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY l.comment_id,l.user_id),'[]') FROM comment_likes l JOIN comments c ON c.id=l.comment_id WHERE c.post_id=$1),
  'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]') FROM activity_notifications a WHERE post_id=$1),
  'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.user_id,r.idempotency_key),'[]') FROM feed_create_receipts r WHERE user_id=ANY($2::bigint[]) AND operation=$5))::text`, friendsPost, ids, root.id, normalize, fmt.Sprintf("comment:%d", friendsPost)).Scan(&out); err != nil {
@@ -191,13 +191,18 @@ func TestFeedPrivacyThreeAccountsIntegration(t *testing.T) {
 		}
 	})
 	normalized := snapshot(true)
+	var originalVersion int64
+	if err := db.QueryRow(ctx, "SELECT version FROM comments WHERE id=$1", root.id).Scan(&originalVersion); err != nil {
+		t.Fatal(err)
+	}
 	request(1, "PATCH", rootPath, `{"content":"edited root"}`, 200)
 	if snapshot(true) != normalized {
 		t.Fatal("successful edit changed other rows")
 	}
 	var edited string
 	var updated *time.Time
-	if err := db.QueryRow(ctx, "SELECT content,updated_at FROM comments WHERE id=$1", root.id).Scan(&edited, &updated); err != nil || edited != "edited root" || updated == nil {
+	var updatedVersion int64
+	if err := db.QueryRow(ctx, "SELECT content,updated_at,version FROM comments WHERE id=$1", root.id).Scan(&edited, &updated, &updatedVersion); err != nil || edited != "edited root" || updated == nil || updatedVersion != originalVersion+1 {
 		t.Fatal("edit not persisted", err)
 	}
 	// Compare every untouched row and every receipt across successful

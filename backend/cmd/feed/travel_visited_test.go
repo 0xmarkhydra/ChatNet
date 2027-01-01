@@ -168,17 +168,17 @@ func TestJourneyVisited(t *testing.T) {
 				exec("INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind,position) VALUES($1,$2,$3,$4,123,$5,$6)", history[i], "s3://private-media/chatnet/feed/"+name, name, typ, kind, pos)
 			}
 		}
-		snapshot := func() string {
+		snapshot := func(ignoreVersionOf int64) string {
 			t.Helper()
 			var result string
 			if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
- 'posts',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM posts p WHERE p.user_id=$1),
- 'attachments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM post_attachments a JOIN posts p ON p.id=a.post_id WHERE p.user_id=$1))::text`, id).Scan(&result); err != nil {
+ 'posts',(SELECT jsonb_agg(CASE WHEN p.id=$2 THEN to_jsonb(p)-'version' ELSE to_jsonb(p) END ORDER BY p.id) FROM posts p WHERE p.user_id=$1),
+ 'attachments',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM post_attachments a JOIN posts p ON p.id=a.post_id WHERE p.user_id=$1))::text`, id, ignoreVersionOf).Scan(&result); err != nil {
 				t.Fatal(err)
 			}
 			return result
 		}
-		before := snapshot()
+		before := snapshot(0)
 		group := read(id, "?q=lang+may", 200)
 		if len(group.Items) != 1 || group.NextCursor != 0 || group.Items[0].Label != label || group.Items[0].PostID != history[50] || group.Items[0].Visits != 51 ||
 			len(group.Items[0].Media) != 1 || group.Items[0].Media[0].Kind != "image" || !strings.Contains(group.Items[0].Media[0].URL, "visit-27-1.jpg") {
@@ -226,13 +226,18 @@ func TestJourneyVisited(t *testing.T) {
 		if p := read(id, path+fmt.Sprintf("&before=%d", beforeID), 200); len(p.Items) != 0 || p.NextCursor != 0 {
 			t.Fatal("unexpected terminal visit page")
 		}
-		if snapshot() != before {
+		if snapshot(0) != before {
 			t.Fatal("journey reads changed posts or attachments")
 		}
 		// Correct the destination of the latest visit carrying photos in the
 		// fixture. Its media must follow it, with the old destination falling
 		// back to the next older photo. No stored attachments are rewritten.
 		moved := history[27]
+		restorable := snapshot(moved)
+		var originalVersion int64
+		if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", moved).Scan(&originalVersion); err != nil {
+			t.Fatal(err)
+		}
 		originalContent := "📍 Làng Mây\nKỷ niệm 28"
 		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, "📍 Làng Nắng\nKỷ niệm 28")
 		oldGroup := read(id, "?q=lang+may", 200)
@@ -251,9 +256,13 @@ func TestJourneyVisited(t *testing.T) {
 		}
 		exec("UPDATE posts SET content=$2 WHERE id=$1", moved, originalContent)
 		restored := read(id, "?q=lang+may", 200)
-		if snapshot() != before || len(restored.Items) != 1 || restored.Items[0].Visits != 51 || len(restored.Items[0].Media) != 1 ||
+		if snapshot(moved) != restorable || len(restored.Items) != 1 || restored.Items[0].Visits != 51 || len(restored.Items[0].Media) != 1 ||
 			!strings.Contains(restored.Items[0].Media[0].URL, "visit-27-1.jpg") || len(read(id, "?q=lang+nang", 200).Items) != 0 {
 			t.Fatal("restoring destination did not restore exact data and cover")
+		}
+		var restoredVersion int64
+		if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", moved).Scan(&restoredVersion); err != nil || restoredVersion != originalVersion+2 {
+			t.Fatal("destination correction and restoration must advance the revision", err)
 		}
 	})
 }

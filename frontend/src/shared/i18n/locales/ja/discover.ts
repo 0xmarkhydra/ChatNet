@@ -286,6 +286,7 @@ export default {
   "discover.reviewPendingOrders": "注文を確認",
   "discover.cartIncomplete": "カートの読み込みが完了していません。注文前に再読み込みしてください。",
   "discover.checkoutUnconfirmed": "注文リクエストを確認できませんでした。サーバーが受信済みの可能性があります。注文を確認し、再試行する場合は同じカートを使用してください。",
+  "discover.checkoutRejected": "注文が拒否されました。カートを確認してから再試行してください。",
   "discover.savedPlaces.title": "保存した場所",
   "discover.savedPlaces.namePlaceholder": "場所名",
   "discover.savedPlaces.addressPlaceholder": "住所",

@@ -30,8 +30,8 @@ const over = (hex, surface) => {
 };
 
 test('generated Dart and CSS are up to date with the JSON', () => {
-  assert.equal(readFileSync(paths.dart, 'utf8'), dart(tokens));
-  assert.equal(readFileSync(paths.css, 'utf8'), css(tokens));
+  assert.equal(readFileSync(paths.dart, 'utf8').replaceAll('\r\n', '\n'), dart(tokens));
+  assert.equal(readFileSync(paths.css, 'utf8').replaceAll('\r\n', '\n'), css(tokens));
 });
 
 test('light and dark define the same roles in valid colours', () => {

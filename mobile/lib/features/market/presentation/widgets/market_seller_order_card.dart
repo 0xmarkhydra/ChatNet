@@ -13,11 +13,13 @@ class MarketSellerOrderCard extends StatelessWidget {
     super.key,
     required this.order,
     required this.onConfirm,
+    this.onShip,
     required this.onMessage,
   });
 
   final Json order;
   final VoidCallback? onConfirm;
+  final VoidCallback? onShip;
   final VoidCallback onMessage;
 
   @override
@@ -26,6 +28,7 @@ class MarketSellerOrderCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final name = order['buyerName']?.toString() ?? '';
     final buyer = name.isEmpty ? '${order['buyerUsername'] ?? ''}' : name;
+    final confirmed = order['status'] == 'confirmed';
     final button = ButtonStyle(
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
@@ -63,7 +66,10 @@ class MarketSellerOrderCard extends StatelessWidget {
                 ),
               ),
               Text(
-                tr(context, 'market.order.pending'),
+                tr(
+                  context,
+                  confirmed ? 'market.order.confirmed' : 'market.order.pending',
+                ),
                 style: TextStyle(
                   fontSize: SocoTokens.label,
                   fontWeight: FontWeight.w600,
@@ -88,11 +94,16 @@ class MarketSellerOrderCard extends StatelessWidget {
             children: [
               Expanded(
                 child: FilledButton(
-                  key: ValueKey('seller-order-confirm-${order['id']}'),
-                  onPressed: onConfirm,
+                  key: ValueKey(
+                    'seller-order-${confirmed ? 'ship' : 'confirm'}-${order['id']}',
+                  ),
+                  onPressed: confirmed ? onShip : onConfirm,
                   style: button,
                   child: Text(
-                    tr(context, 'market.sellerConfirm'),
+                    tr(
+                      context,
+                      confirmed ? 'market.sellerShip' : 'market.sellerConfirm',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),

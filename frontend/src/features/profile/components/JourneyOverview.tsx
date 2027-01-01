@@ -2,30 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
 import type { Post } from '../../feed'
-import { checkInEntries, splitPlaceLabel } from '../utils/travelEntries'
+import { splitPlaceLabel, type Footprint } from '../utils/travelEntries'
 import TravelCover from './TravelCover'
-
-export type Footprint = { id: string; label: string; count: number; url?: string; posts: Post[] }
-
-// One card per recorded location label, one visit per unique check-in post.
-export function groupFootprints(posts: Post[]): Footprint[] {
-  const groups = new Map<string, Footprint>()
-  const seen = new Set<number>()
-  const entries = checkInEntries(posts).sort((a, b) => b.date.localeCompare(a.date))
-  for (const entry of entries) {
-    if (seen.has(entry.post.id)) continue
-    const label = entry.label.trim()
-    if (!label) continue
-    seen.add(entry.post.id)
-    const id = label.normalize('NFC').toLowerCase().replace(/\s+/g, ' ')
-    const group = groups.get(id) ?? { id, label, count: 0, posts: [] }
-    group.count++
-    group.posts.push(entry.post)
-    group.url ??= entry.media.find(item => item.kind === 'image')?.url
-    groups.set(id, group)
-  }
-  return [...groups.values()]
-}
 
 export function FootprintPlaces({ places, target, onOpen, more }: { places: Footprint[]; target: string | null; onOpen: (post: Post) => void; more: boolean }) {
   const t = useUiTranslation()

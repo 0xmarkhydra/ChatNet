@@ -49,7 +49,7 @@ export default function CommunitySuggestions({ communities, items, showMore, joi
     {communities.joinMessage && <p className="explore-note" role="status">{communities.joinMessage}</p>}
     {communities.status === 'loading' && visibleItems.length === 0 && <>
       <div className="explore-community-grid" aria-hidden="true">
-        {[0, 1, 2].map(id => <Skeleton key={id} className="explore-community-card explore-skeleton motion-reduce:animate-none!" />)}
+        {[0, 1, 2].map(id => <Skeleton key={id} className="explore-community-card explore-skeleton" />)}
       </div>
       <p className="text-sm text-muted-foreground" role="status">{trUi('discover.loadingCommunities')}</p>
     </>}

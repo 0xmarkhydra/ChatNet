@@ -6,6 +6,34 @@ class SocialEvents {
 
   final Api api;
 
+  Future<Json> create({
+    required String title,
+    required String location,
+    required String description,
+    required DateTime startsAt,
+    required bool private,
+    required List<int> inviteeIds,
+  }) async {
+    final event = object(
+      await api.request(
+        'POST',
+        private ? '/api/feed/events/private' : '/api/feed/events',
+        {
+          'title': title,
+          'location': location,
+          'description': description,
+          'startsAt': startsAt.toUtc().toIso8601String(),
+          'visibility': private ? 'private' : 'public',
+          if (private) 'inviteeIds': inviteeIds,
+        },
+      ),
+    );
+    if (private && event['visibility'] != 'private') {
+      throw const ApiError('Server did not confirm private visibility.');
+    }
+    return event;
+  }
+
   Future<Json> event(int id) async =>
       object(await api.request('GET', '/api/feed/events/$id'));
 

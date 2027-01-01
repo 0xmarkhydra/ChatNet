@@ -1,6 +1,7 @@
 package main
 
 import (
+	profiledomain "chatnet/cmd/chat/internal/profile"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"encoding/json"
@@ -10,8 +11,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 type profileNote struct {
@@ -22,17 +21,6 @@ type profileNote struct {
 	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
-func validProfileNote(content, visibility string) bool {
-	if !utf8.ValidString(content) || utf8.RuneCountInString(content) < 1 || utf8.RuneCountInString(content) > 60 {
-		return false
-	}
-	for _, r := range content {
-		if unicode.IsControl(r) && r != '\n' {
-			return false
-		}
-	}
-	return visibility == "public" || visibility == "friends" || visibility == "private"
-}
 func (s *server) getProfileNote(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	w.Header().Set("Cache-Control", "no-store")
@@ -80,7 +68,7 @@ func (s *server) saveProfileNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Content = strings.TrimSpace(body.Content)
-	if !validProfileNote(body.Content, body.Visibility) {
+	if !profiledomain.ValidNote(body.Content, body.Visibility) {
 		httpx.Error(w, 400, "Ghi chú cần 1–60 ký tự và quyền xem hợp lệ.")
 		return
 	}

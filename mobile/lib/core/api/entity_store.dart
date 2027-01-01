@@ -44,6 +44,8 @@ class EntityStore {
   var _rows = <String, EntityRow>{};
   var _deleted = <String, int>{};
   var _lists = <String, List<int>>{};
+  var _revisions = <String, int>{};
+  final _generations = <String, int>{};
   final _listeners = <void Function()>{};
   bool _closed = false;
 
@@ -51,6 +53,19 @@ class EntityStore {
   List<EntityRow?> getMany(String kind, Iterable<int> ids) =>
       ids.map((id) => get(kind, id)).toList();
   List<int>? getList(String key) => _lists[key];
+  int? getRevision(String key) => _revisions[key];
+  bool get isClosed => _closed;
+  int beginList(String key) {
+    _check(!_closed);
+    return _generations.update(key, (value) => value + 1, ifAbsent: () => 1);
+  }
+
+  bool applyListResponse(String key, int generation, Object? value) {
+    if (_closed || _generations[key] != generation) return false;
+    applyResponse(value);
+    return true;
+  }
+
   void Function() watch(void Function() notify) {
     _check(!_closed);
     _listeners.add(notify);
@@ -62,6 +77,8 @@ class EntityStore {
     _rows.clear();
     _deleted.clear();
     _lists.clear();
+    _revisions.clear();
+    _generations.clear();
     _listeners.clear();
   }
 
@@ -69,10 +86,33 @@ class EntityStore {
     _check(!_closed);
     final data = _record(value);
     _check(
+      !data.containsKey('schema') || data['schema'] == 'chatnet.entities.v1',
+    );
+    _check(
       !data.containsKey('error') &&
           ['has', 'object', 'changes', 'removed'].any(data.containsKey),
     );
     final rows = {..._rows}, deleted = {..._deleted}, lists = {..._lists};
+    final revisions = {..._revisions}, stale = <String>{};
+    final incomingRevisions = _record(
+      _record(data['meta'] ?? <String, dynamic>{})['revisions'] ??
+          <String, dynamic>{},
+    );
+    for (final item in incomingRevisions.entries) {
+      final revision = item.value;
+      _check(revision is int && revision >= 0 && revision <= 9007199254740991);
+      final value = revision as int;
+      if (value < (revisions[item.key] ?? 0)) {
+        stale.add(item.key);
+      } else if (_record(
+            data['has'] ?? <String, dynamic>{},
+          ).containsKey(item.key) ||
+          _record(
+            data['changes'] ?? <String, dynamic>{},
+          ).containsKey(item.key)) {
+        revisions[item.key] = value;
+      }
+    }
     EntityRow section(String key) =>
         data.containsKey(key) ? _record(data[key]) : {};
     for (final group in section('object').entries) {
@@ -88,7 +128,8 @@ class EntityStore {
     }
     final has = section('has');
     for (final item in has.entries) {
-      lists[item.key] = List.unmodifiable(_ids(item.value));
+      final next = _ids(item.value);
+      if (!stale.contains(item.key)) lists[item.key] = List.unmodifiable(next);
     }
     for (final item in section('changes').entries) {
       final delta = _record(item.value);
@@ -97,7 +138,7 @@ class EntityStore {
       _check(['append', 'prepend', 'remove'].contains(op));
       final incoming = _ids(delta.values.single).toSet();
       final current = lists[item.key];
-      if (current == null) continue;
+      if (current == null || stale.contains(item.key)) continue;
       lists[item.key] = List.unmodifiable(switch (op) {
         'remove' => current.where((id) => !incoming.contains(id)),
         'append' => {...current, ...incoming},
@@ -119,17 +160,23 @@ class EntityStore {
     for (final item in lists.entries) {
       final kind = _name(item.key.split(':').first);
       _check(item.key.length > kind.length + 1);
-      final kept = item.value
-          .where((id) => !deleted.containsKey('$kind:$id'))
-          .toList();
-      _check(kept.every((id) => rows.containsKey('$kind:$id')));
-      if (kept.length != item.value.length) {
-        lists[item.key] = List.unmodifiable(kept);
+      List<int>? kept;
+      final list = item.value;
+      for (var i = 0; i < list.length; i++) {
+        final id = list[i], ref = '$kind:$id';
+        if (deleted.isNotEmpty && deleted.containsKey(ref)) {
+          kept ??= list.sublist(0, i);
+        } else {
+          _check(rows.containsKey(ref));
+          kept?.add(id);
+        }
       }
+      if (kept != null) lists[item.key] = List.unmodifiable(kept);
     }
     _rows = rows;
     _deleted = deleted;
     _lists = lists;
+    _revisions = revisions;
     for (final notify in _listeners.toList()) {
       notify();
     }

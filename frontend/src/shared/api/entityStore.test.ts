@@ -1,5 +1,38 @@
 import { expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { EntityClient, EntityStore, readSnapshot } from './entityStore'
+
+it('reads the shared entity contract fixture', () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../../testdata/entity-envelope.json', import.meta.url), 'utf8'))
+  const store = new EntityStore()
+  for (const step of fixture.steps) {
+    if (step.action === 'apply') {
+      store.applyResponse(step.payload)
+      expect(store.getList('users:friends')).toEqual(step.list)
+    } else if (step.action === 'reject' || step.action === 'error' || step.action === 'resync') {
+      expect(() => store.applyResponse(step.payload)).toThrow()
+    } else {
+      throw new Error('Unknown fixture action')
+    }
+  }
+  expect(store.get('users', 2)).toBeUndefined()
+})
+
+it('drops stale list generations and revisions atomically', () => {
+  const store = new EntityStore(), key = 'users:friends'
+  const old = store.beginList(key), current = store.beginList(key)
+  const snapshot = {
+    object: { users: { 1: { id: 1, version: 1 } } },
+    has: { [key]: [1] }, meta: { revisions: { [key]: 2 } },
+  }
+  expect(store.applyListResponse(key, old, snapshot)).toBe(false)
+  expect(store.applyListResponse(key, current, snapshot)).toBe(true)
+  store.applyResponse({ changes: { [key]: { remove: [1] } }, meta: { revisions: { [key]: 1 } } })
+  expect(store.getList(key)).toEqual([1])
+  expect(() => store.applyResponse({ ...snapshot, meta: { revisions: { [key]: -1 } } })).toThrow()
+  expect(() => store.applyResponse({ ...snapshot, schema: 'chatnet.entities.v2' })).toThrow()
+  expect(store.getList(key)).toEqual([1])
+})
 
 it('supports legacy arrays and validates server order and completeness', () => {
   const rows = [{ id: 2 }, { id: 1 }]
@@ -42,4 +75,24 @@ it('applies remote writes once and never retries ambiguous failures', async () =
   store.dispose()
   await expect(client.remove(1)).rejects.toThrow()
   expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('keeps unaffected list identities and filters removed IDs in order', () => {
+  const store = new EntityStore()
+  const object = { users: Object.fromEntries([1, 2, 3, 4, 5].map(id => [id, { id, version: 1 }])) }
+  store.applyResponse({ object, has: { 'users:all': [1, 2, 3, 4, 5], 'users:other': [2, 4], 'users:removed': [1, 3, 5] } })
+  const unaffected = store.getList('users:other')
+  const all = store.getList('users:all')
+  store.applyResponse({ object: { users: { 2: { id: 2, version: 2 } } } })
+  expect(store.getList('users:all')).toBe(all)
+  expect(store.getList('users:other')).toBe(unaffected)
+  store.applyResponse({ removed: { users: [1, 3, 5].map(id => ({ id, version: 2 })) } })
+  expect(store.getList('users:all')).toEqual([2, 4])
+  expect(store.getList('users:other')).toBe(unaffected)
+  expect(store.getList('users:removed')).toEqual([])
+  store.applyResponse({ has: { 'users:restored': [1, 2, 3, 4, 5] } })
+  expect(store.getList('users:restored')).toEqual([2, 4])
+  expect(() => store.applyResponse({ has: { 'users:all': [1, 2, 99] }, object: { users: { 4: { id: 4, version: 2 } } } })).toThrow()
+  expect(store.getList('users:all')).toEqual([2, 4])
+  expect(store.get('users', 4)?.version).toBe(1)
 })

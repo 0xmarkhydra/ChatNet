@@ -14,9 +14,11 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/mediax"
+	"chatnet/internal/redisx"
 )
 
 type realtimeEvent struct {
+	ContactRevision   int64         `json:"revision,omitempty"`
 	CategoryID        *int64        `json:"categoryId,omitempty"`
 	Type              string        `json:"type"`
 	ConversationID    int64         `json:"conversationId"`
@@ -38,7 +40,20 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
-
+	pubsub := s.redis.Subscribe(r.Context(), userChannel(claims.UserID))
+	defer pubsub.Close()
+	if _, err := pubsub.Receive(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "realtime unavailable")
+		return
+	}
+	query := r.URL.Query()
+	requested, resume := resumeCursor(query.Get("after"), query.Has("after"), r.Header.Get("Last-Event-ID"))
+	key := realtimeStreamKey(claims.UserID)
+	cursor, resync, err := s.streamCursor(r.Context(), key, requested, resume)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "realtime unavailable")
+		return
+	}
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return
@@ -50,25 +65,40 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		s.updatePresence(ctx, claims.UserID, connection, false)
 	}()
-	pubsub := s.redis.Subscribe(r.Context(), userChannel(claims.UserID))
-	defer pubsub.Close()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 	fmt.Fprint(w, ": connected\n\n")
+	if resync {
+		fmt.Fprintf(w, "id: %s\nevent: resync\ndata: {\"scope\":\"all\"}\n\n", cursor)
+	}
 	flusher.Flush()
 
+	stream := s.readRealtimeStream(r.Context(), key, cursor)
 	ch := pubsub.Channel()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastPing := time.Now()
-
+	render := func(payload string) (string, bool, error) {
+		return s.renderRealtimeChecked(r.Context(), payload, claims)
+	}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case frame, open := <-stream:
+			if !open {
+				return
+			}
+			// A transient render failure ends the stream without acknowledging
+			// this frame. A confirmed filtered event may advance the cursor.
+			if err := writeReplayFrame(w, frame, render); err != nil {
+				return
+			}
+			cursor = frame.id
+			flusher.Flush()
 		case item, open := <-ch:
 			if !open {
 				return
@@ -79,94 +109,29 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				if !active {
-					fmt.Fprint(w, "event: session-revoked\ndata: {}\n\n")
+					fmt.Fprintf(w, "id: %s\nevent: session-revoked\ndata: {}\n\n", cursor)
 					flusher.Flush()
 					return
 				}
 				continue
 			}
+			// Transient signals never enter the replay stream or advance its cursor.
 			var event realtimeEvent
-			if json.Unmarshal([]byte(item.Payload), &event) != nil {
+			if json.Unmarshal([]byte(item.Payload), &event) != nil ||
+				(event.Type != "conversation.typing" && event.Type != "presence.changed" && !strings.HasPrefix(event.Type, "call.")) {
 				continue
 			}
-			// A locked chat stays silent until this session enters the PIN.
-			// Calls still ring, and list changes only name the conversation.
-			if event.ConversationID > 0 && !strings.HasPrefix(event.Type, "call.") {
-				locked, err := s.conversationLocked(r.Context(), event.ConversationID, claims)
-				if err != nil {
-					continue
-				}
-				if locked {
-					switch event.Type {
-					case "conversation.created", "conversation.updated", "conversation.removed":
-						fmt.Fprintf(w, "event: update\ndata: {\"type\":%q,\"conversationId\":%d}\n\n", event.Type, event.ConversationID)
-						flusher.Flush()
-					}
-					continue
-				}
+			if payload, visible := s.renderRealtime(r.Context(), item.Payload, claims); visible {
+				fmt.Fprintf(w, "id: %s\nevent: update\ndata: %s\n\n", cursor, payload)
+				flusher.Flush()
 			}
-			channelID := event.ChannelID
-			if event.Message != nil {
-				channelID = event.Message.ChannelID
-			} else if event.MessageID > 0 {
-				var ok bool
-				channelID, ok = s.channelForMessage(r.Context(), event.MessageID)
-				if !ok {
-					continue
-				}
-			} else if event.Type == "conversation.read" && event.LastReadMessageID > 0 {
-				var ok bool
-				channelID, ok = s.channelForMessage(r.Context(), event.LastReadMessageID)
-				if !ok {
-					continue
-				}
-			}
-			if channelID > 0 && !s.groupChannelVisible(r.Context(), event.ConversationID, channelID, claims.UserID) {
-				continue
-			}
-			actorID := int64(0)
-			if event.Message != nil {
-				actorID = event.Message.SenderID
-			}
-			if event.Type == "conversation.read" {
-				actorID = event.ReaderID
-			}
-			if actorID > 0 && actorID != claims.UserID {
-				blocked, err := s.blockedPair(r.Context(), claims.UserID, actorID)
-				if err != nil || blocked {
-					continue
-				} // Also cover in-flight messages after a block.
-			}
-			if event.Type == "pins.updated" && !s.isMember(r.Context(), event.ConversationID, claims.UserID) {
-				continue
-			}
-			// Reload in the recipient's privacy scope. C replying to B
-			// must not expose B's quoted text or reaction identities to A.
-			payload := item.Payload
-			if event.Message != nil {
-				if !s.isMember(r.Context(), event.ConversationID, claims.UserID) {
-					continue
-				}
-				personalized, err := s.loadMessage(r.Context(), event.Message.ID, claims.UserID)
-				if err != nil {
-					continue
-				}
-				event.Message = &personalized
-				filtered, err := json.Marshal(event)
-				if err != nil {
-					continue
-				}
-				payload = string(filtered)
-			}
-			fmt.Fprintf(w, "event: update\ndata: %s\n\n", payload)
-			flusher.Flush()
 		case <-ticker.C:
 			active, err := authx.SessionActiveCached(r.Context(), s.db, s.redis, claims)
 			if err != nil {
-				return // Stream is closed on database outage; never treat it as a revocation.
+				return
 			}
 			if !active {
-				fmt.Fprint(w, "event: session-revoked\ndata: {}\n\n")
+				fmt.Fprintf(w, "id: %s\nevent: session-revoked\ndata: {}\n\n", cursor)
 				flusher.Flush()
 				return
 			}
@@ -228,7 +193,11 @@ func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, 
 		for start := 0; start < len(userIDs); start += 128 {
 			pipe := s.redis.Pipeline()
 			for _, userID := range userIDs[start:min(start+128, len(userIDs))] {
-				pipe.Publish(ctx, userChannel(userID), data)
+				if event.Type == "conversation.typing" {
+					pipe.Publish(ctx, userChannel(userID), data)
+				} else {
+					_ = redisx.PublishRealtime(ctx, pipe, userID, data)
+				}
 			}
 			_, _ = pipe.Exec(ctx)
 		}
@@ -256,7 +225,11 @@ func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, 
 		if err != nil {
 			continue
 		}
-		_ = s.redis.Publish(ctx, userChannel(userID), data).Err()
+		if event.Type == "message" || event.Type == "conversation.typing" {
+			_ = s.redis.Publish(ctx, userChannel(userID), data).Err()
+		} else {
+			_ = redisx.PublishRealtime(ctx, s.redis, userID, data)
+		}
 	}
 }
 

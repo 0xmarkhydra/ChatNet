@@ -1,11 +1,11 @@
 ---
 document_id: GOV-LEG-001
 title: Legacy Document Register
-version: 1.1.3
+version: 1.1.5
 status: Draft
 owner: Documentation Workstream
 baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 normative_basis: "ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -40,11 +40,12 @@ Use **Classification** to distinguish historical records, proposals and active g
 
 | Original file | Classification | Read next |
 |---|---|---|
-| [ENTITY_DATA_BA.md](../engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` now points to the successor (2026-12-30). | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
-| [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
+| [ENTITY_DATA_BA.md](../archive/engineering/ENTITY_DATA_BA.md), [DATA_STANDARDS.md](../archive/engineering/DATA_STANDARDS.md) (merged from PR #633) | Superseded. The envelope and routing conventions conflict. `AGENTS.md` now points to the successor (2026-12-30). | [Data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [ADR-0007](../09-decisions/0007-normalized-entity-contract.md), [Domain business analysis](../01-product/DOMAIN_BUSINESS_ANALYSIS.md) |
+| [ENTITY_DATA_ARCHITECTURE_REVIEW.md](../archive/engineering/ENTITY_DATA_ARCHITECTURE_REVIEW.md), [ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md](../archive/engineering/ARCHITECTURE_AND_DOCS_UPGRADE_PROPOSAL.md) | Review records dated 2026-12-30, retained as evidence | [ADR-0007](../09-decisions/0007-normalized-entity-contract.md) through [ADR-0009](../09-decisions/0009-cursor-pagination-standard.md) |
 | [FRONTEND_STRUCTURE.md](../engineering/FRONTEND_STRUCTURE.md) | Detailed navigation map referenced by AGENTS.md. Verify specific paths against the source tree. | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
 | [AI_SKILLS_SETUP.md](../engineering/AI_SKILLS_SETUP.md) | Retain as tool-specific setup guidance | [Agent workflow](AGENT_WORKFLOW.md) |
 | [engineering/FRONTEND_STANDARDS.md](../engineering/FRONTEND_STANDARDS.md) | Active project guidance; remains applicable | [Frontend architecture](../05-clients/FRONTEND_ARCHITECTURE.md) |
+| [Frontend mutation stage reports and audits](../archive/engineering/) | Historical 2026-12-03/04/20 evidence; the stable retry, cache, reconciliation and journal rules are consolidated into active guidance. Dated implementation claims are not current release evidence. | [Frontend standards](../engineering/FRONTEND_STANDARDS.md), [data contract standard](../03-interfaces/DATA_CONTRACT_STANDARD.md), [Marketplace](../04-backend/MARKETPLACE.md) |
 | [engineering/UI_FOUNDATION.md](../engineering/UI_FOUNDATION.md) | Active UI implementation guidance; remains applicable | [Design/accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md) |
 | [engineering/AGENT_FILE_OWNERSHIP.md](../engineering/AGENT_FILE_OWNERSHIP.md) | Active concurrency and file ownership policy | [Agent workflow](AGENT_WORKFLOW.md) |
 | [engineering/UI_SKILL_ORCHESTRATION.md](../engineering/UI_SKILL_ORCHESTRATION.md) | Active UI skill dispatch policy | [Agent workflow](AGENT_WORKFLOW.md) |
@@ -91,17 +92,22 @@ Each entry below is a **retained evidence record, original content and baseline 
 
 | Record | Reason for retention |
 |---|---|
-| [SOCCO_247_BASELINE_20261220](../06-security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
-| [SOCCO_129_DESKTOP_SMOKE_20261220](../07-quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
-| [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../07-quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
-| [SOCCO_144_WEB_CI_8FD4C409](../07-quality/SOCCO_144_WEB_CI_8FD4C409.md) | Web and Tailwind CI evidence tied to commit `8fd4c409`. |
-| [SOCCO_229_GO_CHARACTERIZATION_20261220](../07-quality/SOCCO_229_GO_CHARACTERIZATION_20261220.md) | Go characterization results tied to the compared revisions. |
-| [SOCCO_243_REGRESSION_20261220](../07-quality/SOCCO_243_REGRESSION_20261220.md) | Integration regression results for the recorded run on 2026-12-20. |
-| [SOCCO_243_REGRESSION_8FD4C409](../07-quality/SOCCO_243_REGRESSION_8FD4C409.md) | Separate regression results tied to commit `8fd4c409`. |
+| [API contract verification history](../archive/quality/API_CONTRACT_VERIFICATION_HISTORY.md) | Dated schema, route, gateway and event verification evidence from API-GOV-001 v1.3.1; current rules remain in [contract governance](../03-interfaces/CONTRACT_GOVERNANCE.md). |
+| [SOCCO_247_BASELINE_20261220](../archive/security/SOCCO_247_BASELINE_20261220.md) | Security scan scope and results on the recorded checkout. |
+| [SOCCO_129_DESKTOP_SMOKE_20261220](../archive/quality/SOCCO_129_DESKTOP_SMOKE_20261220.md) | Desktop package checks for the recorded build and environment. |
+| [SOCCO_130_WEB_LAYOUT_BASELINE_20261220](../archive/quality/SOCCO_130_WEB_LAYOUT_BASELINE_20261220.md) | Web layout reference for the recorded viewport checks. |
+| [SOCCO_144_WEB_CI_8FD4C409](../archive/quality/SOCCO_144_WEB_CI_8FD4C409.md) | Web and Tailwind CI evidence tied to commit `8fd4c409`. |
+| [SOCCO_229_GO_CHARACTERIZATION_20261220](../archive/quality/SOCCO_229_GO_CHARACTERIZATION_20261220.md) | Go characterization results tied to the compared revisions. |
+| [SOCCO_243_REGRESSION_20261220](../archive/quality/SOCCO_243_REGRESSION_20261220.md) | Integration regression results for the recorded run on 2026-12-20. |
+| [SOCCO_243_REGRESSION_8FD4C409](../archive/quality/SOCCO_243_REGRESSION_8FD4C409.md) | Separate regression results tied to commit `8fd4c409`. |
 
-The [historical documentation audit](../07-quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
+The [historical documentation audit](../archive/quality/DOCS_BASELINE_AUDIT.md#summary) retains `16071abb` because it compares that revision with `40c1f1b`. Changing the baseline would misattribute its route counts to the merged code. Use the [API catalog](../03-interfaces/API_CATALOG.md) for the current inventory.
 
 ## Change history
+
+- 1.1.5 (2026-12-31) — Registered archived API contract verification history; retained original evidence checkpoints.
+
+- 1.1.4 (2026-12-31) — Registered historical mutation reviews and the active rule successor; retained document approval and baseline.
 
 - 1.1.3 (2026-12-30) — AGENTS.md now points to DATA_CONTRACT_STANDARD instead of the superseded DATA_STANDARDS.
 - 1.1.2 (2026-12-30) — Registered seven historical evidence records and documented the audit baseline exception.

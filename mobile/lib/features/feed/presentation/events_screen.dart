@@ -5,11 +5,14 @@ import '../../../core/theme/soco_tokens.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/soco_skeleton.dart';
 import '../../../localization.dart';
+import '../../../data/chatnet_repositories.dart';
+import '../../../models/models.dart';
 import '../../../core/theme/sovo_colors.dart';
 import '../../../core/widgets/sky_app_bar.dart';
 import '../../../core/widgets/sky_scene.dart';
 import '../data/social_events.dart';
 import 'screens/event_detail_screen.dart';
+part 'widgets/event_create_dialog.dart';
 
 /// FD-09: Social events & RSVP synced with `/api/feed/events`.
 class SocialEventsScreen extends StatefulWidget {
@@ -111,90 +114,36 @@ class _SocialEventsScreenState extends State<SocialEventsScreen> {
   }
 
   Future<void> _createEvent() async {
-    final titleCtrl = TextEditingController();
-    final locationCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final draft = await showDialog<EventDraft>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(tr(dialogContext, 'events.createTitle')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                decoration: InputDecoration(
-                  labelText: tr(dialogContext, 'events.fieldTitle'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: locationCtrl,
-                decoration: InputDecoration(
-                  labelText: tr(dialogContext, 'events.fieldLocation'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: tr(dialogContext, 'events.fieldDesc'),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(tr(dialogContext, 'common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(tr(dialogContext, 'events.create')),
-          ),
-        ],
-      ),
+      builder: (_) => EventCreateDialog(api: widget.api),
     );
-    final title = titleCtrl.text.trim();
-    final location = locationCtrl.text.trim();
-    final desc = descCtrl.text.trim();
-    titleCtrl.dispose();
-    locationCtrl.dispose();
-    descCtrl.dispose();
-    if (ok != true || title.isEmpty || !mounted) return;
-    final startsAt = DateTime.now()
-        .add(const Duration(days: 3))
-        .toUtc()
-        .toIso8601String();
+    if (draft == null || !mounted) return;
     if (widget.api.isDemo) {
-      setState(
-        () => _events = [
-          {
-            'id': DateTime.now().millisecondsSinceEpoch,
-            'title': title,
-            'location': location,
-            'description': desc,
-            'startsAt': startsAt,
-            'goingCount': 1,
-            'interestedCount': 0,
-            'myRsvp': 'going',
-          },
-          ..._events,
-        ],
-      );
+      setState(() => _events = [
+        {
+          'id': DateTime.now().millisecondsSinceEpoch,
+          'title': draft.title,
+          'location': draft.location,
+          'description': draft.description,
+          'startsAt': draft.startsAt.toIso8601String(),
+          'visibility': draft.private ? 'private' : 'public',
+          'goingCount': 1,
+          'interestedCount': 0,
+          'myRsvp': 'going',
+        },
+        ..._events,
+      ]);
       return;
     }
     try {
-      final created = object(
-        await widget.api.request('POST', '/api/feed/events', {
-          'title': title,
-          'location': location,
-          'description': desc,
-          'startsAt': startsAt,
-        }),
+      final created = await SocialEvents(widget.api).create(
+        title: draft.title,
+        location: draft.location,
+        description: draft.description,
+        startsAt: draft.startsAt,
+        private: draft.private,
+        inviteeIds: draft.inviteeIds,
       );
       if (mounted) setState(() => _events = [created, ..._events]);
     } catch (_) {

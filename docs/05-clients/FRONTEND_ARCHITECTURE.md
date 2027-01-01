@@ -1,10 +1,10 @@
 ---
 document_id: WEB-ARC-001
 title: Web Client Architecture
-version: 1.1.0
+version: 1.1.2
 status: Draft
 owner: Web Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
@@ -21,11 +21,11 @@ Client developers, designers and QA engineers. Source reference: [frontend/src/a
 
 ### Experimental Contacts pilot
 
-The [Web and PWA adapter](../../frontend/src/features/contacts/api/contacts.ts#L9) requests the entity routes first. Only a 404 on a request that has not been aborted triggers legacy fallback. [readSnapshot](../../frontend/src/shared/api/entityStore.ts#L27) restores array order. The SDK provides [EntityStore](../../frontend/src/shared/api/entityStore.ts#L41) and [EntityClient](../../frontend/src/shared/api/entityStore.ts#L119). The current adapter does not write unversioned rows to the live store.
+The [Web and PWA adapter](../../frontend/src/features/contacts/api/contacts.ts#L9) requests the friend snapshot routes first. Only a 404 on a request that has not been aborted triggers legacy fallback. [readSnapshot](../../frontend/src/shared/api/entityStore.ts#L27) restores array order. The session-scoped SDK reads versions and list revisions. The [live Contacts store](../../frontend/src/features/contacts/api/liveContacts.ts) applies authorized contact events and fetches deltas after a gap. The server gates the route.
 
 ### Proposed session ownership
 
-Keep ordered IDs separate from versioned objects. Scope cached projections by viewer and query. Reject responses from previous generations. Keep transient state outside durable data and advance syncCursor only after successful batch application.
+Keep ordered IDs separate from versioned objects. Scope cached projections by viewer and query. Reject responses from previous generations. Keep transient state outside durable data. The shared SSE connection resumes with the last applied stream ID and handles resync frames.
 
 ## 1.1.Technology baseline
 

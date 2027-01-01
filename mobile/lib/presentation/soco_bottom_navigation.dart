@@ -275,9 +275,9 @@ class _SocoBottomNavigationBarState extends State<SocoBottomNavigationBar>
           child: Container(
             constraints: const BoxConstraints(minWidth: 20),
             padding: const EdgeInsets.symmetric(horizontal: 5),
-            decoration: const BoxDecoration(
-              color: socoRed,
-              borderRadius: BorderRadius.all(Radius.circular(8)),
+            decoration: BoxDecoration(
+              color: context.sovo.badge,
+              borderRadius: const BorderRadius.all(Radius.circular(8)),
             ),
             child: Center(
               widthFactor: 1,

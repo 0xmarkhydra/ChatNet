@@ -1,0 +1,72 @@
+{
+  "steps": [
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1, 2] },
+        "object": { "users": { "1": { "id": 1, "version": 1 }, "2": { "id": 2, "version": 1 } } },
+        "meta": { "revisions": { "users:friends": 1 } }
+      },
+      "list": [1, 2]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "users": { "3": { "id": 3, "version": 1 } } },
+        "changes": { "users:friends": { "append": [3] } },
+        "meta": { "revisions": { "users:friends": 2 } }
+      },
+      "list": [1, 2, 3]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "users": { "4": { "id": 4, "version": 1 } } },
+        "changes": { "users:friends": { "append": [3, 4] } },
+        "meta": { "revisions": { "users:friends": 2 } }
+      },
+      "list": [1, 2, 3, 4]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:friends": { "append": [3, 4] } },
+        "meta": { "revisions": { "users:friends": 2 } }
+      },
+      "list": [1, 2, 3, 4]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1, 2] },
+        "meta": { "revisions": { "users:friends": 1 } }
+      },
+      "list": [1, 2, 3, 4]
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "removed": { "users": [{ "id": 2, "version": 2, "reason": "revoked" }] }
+      },
+      "list": [1, 3, 4]
+    },
+    {
+      "action": "reject",
+      "payload": { "schema": "chatnet.entities.v1", "object": { "users": { "4": { "id": 5, "version": 1 } } } }
+    },
+    {
+      "action": "error",
+      "payload": { "error": "invalid cursor", "code": "INVALID_CURSOR", "requestId": "fixture-request" }
+    },
+    {
+      "action": "resync",
+      "payload": { "scope": "all" }
+    }
+  ]
+}

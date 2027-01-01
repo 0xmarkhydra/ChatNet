@@ -89,6 +89,108 @@ class _MultipleTopicFixture extends _CommunityFixture {
   }
 }
 
+class _DelayedDirectoryFixture extends _MultipleTopicFixture {
+  int directoryReads = 0;
+  final refreshed = Completer<List<Json>>();
+  List<Json>? authoritativePage;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path.startsWith('/api/groups/public?')) {
+      directoryReads++;
+      if (directoryReads > 2 && authoritativePage != null) {
+        return authoritativePage!;
+      }
+      if (directoryReads > 1) return refreshed.future;
+    }
+    return super.request(method, path, body);
+  }
+
+  List<Json> stalePage() => [
+    {
+      'id': 41,
+      'name': 'Bảo tàng cuối tuần',
+      'topic': 'Văn hóa',
+      'description': 'Chia sẻ kế hoạch tham quan.',
+      'visibility': 'public',
+      'memberCount': 12,
+    },
+    {
+      'id': 42,
+      'name': 'Đi xa cuối tuần',
+      'topic': 'Hành trình',
+      'description': 'Một nhóm gợi ý khác.',
+      'visibility': 'public',
+      'memberCount': 3,
+    },
+    {
+      'id': 43,
+      'name': 'Khám phá mới',
+      'topic': 'Hành trình',
+      'description': 'Nhóm mới từ lần tải hiện tại.',
+      'visibility': 'public',
+      'memberCount': 4,
+    },
+  ];
+}
+
+class _OverlappingDirectoryFixture extends _MultipleTopicFixture {
+  int directoryReads = 0;
+  final older = Completer<List<Json>>();
+  final newer = Completer<List<Json>>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path.startsWith('/api/groups/public?')) {
+      directoryReads++;
+      if (directoryReads == 2) return older.future;
+      if (directoryReads == 3) return newer.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
+Future<Finder> _openCommunityDirectory(
+  WidgetTester tester,
+  _CommunityFixture api,
+) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(api.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: ExploreScreen(api: api, query: ''),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final compact = find.byKey(const ValueKey('explore-compact-all'));
+  final trending = find.byKey(const ValueKey('explore-topic-0'));
+  await tester.scrollUntilVisible(
+    trending,
+    140,
+    scrollable: find.descendant(
+      of: compact,
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    ),
+  );
+  await Scrollable.ensureVisible(tester.element(trending), alignment: .5);
+  await tester.pumpAndSettle();
+  await tester.tap(trending.hitTestable());
+  await tester.pumpAndSettle();
+  return find.byKey(const ValueKey('explore-scroll-communities'));
+}
+
+Future<void> _refreshDirectory(WidgetTester tester, Finder list) => tester
+    .widget<RefreshIndicator>(
+      find.ancestor(of: list, matching: find.byType(RefreshIndicator)),
+    )
+    .onRefresh();
+
 void main() {
   for (final (width, status, result) in [
     (320.0, 'member', 'Đã tham gia cộng đồng.'),
@@ -428,4 +530,93 @@ void main() {
     expect(tester.widget<ChoiceChip>(chip('Tất cả')).selected, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  for (final status in ['member', 'pending']) {
+    testWidgets('directory refresh cannot restore acknowledged join: $status', (
+      tester,
+    ) async {
+      final api = _DelayedDirectoryFixture();
+      final list = await _openCommunityDirectory(tester, api);
+      final join = find
+          .descendant(
+            of: list,
+            matching: find.widgetWithText(OutlinedButton, 'Tham gia'),
+          )
+          .first;
+      await Scrollable.ensureVisible(tester.element(join), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(join.hitTestable());
+      await tester.pump();
+      expect(api.requests, ['/api/groups/41/join']);
+
+      final refresh = _refreshDirectory(tester, list);
+      await tester.pump();
+      expect(api.directoryReads, 2);
+      api.joined.complete(status);
+      await tester.pump();
+      api.refreshed.complete(api.stalePage());
+      await tester.pumpAndSettle();
+      await refresh;
+
+      expect(find.text('Bảo tàng cuối tuần'), findsNothing);
+      expect(find.text('Đi xa cuối tuần'), findsOneWidget);
+      expect(find.text('Khám phá mới'), findsOneWidget);
+      expect(api.requests, ['/api/groups/41/join']);
+
+      // A subsequent authoritative read may legitimately offer the group
+      // again (for example after leaving/cancelling). No permanent exclusion.
+      api.authoritativePage = api.stalePage();
+      final later = _refreshDirectory(tester, list);
+      await tester.pumpAndSettle();
+      await later;
+      expect(api.directoryReads, 3);
+      expect(find.text('Bảo tàng cuối tuần'), findsOneWidget);
+      expect(api.requests, ['/api/groups/41/join']);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  }
+
+  for (final failure in [false, true]) {
+    testWidgets('latest directory read wins over obsolete response: $failure', (
+      tester,
+    ) async {
+      final api = _OverlappingDirectoryFixture();
+      final list = await _openCommunityDirectory(tester, api);
+      final older = _refreshDirectory(tester, list);
+      await tester.pump();
+      final newer = _refreshDirectory(tester, list);
+      await tester.pump();
+      expect(api.directoryReads, 3);
+      api.newer.complete([
+        {
+          'id': 43,
+          'name': 'Khám phá mới',
+          'topic': 'Hành trình',
+          'description': 'Nhóm mới từ lần tải hiện tại.',
+          'visibility': 'public',
+          'memberCount': 4,
+        },
+      ]);
+      await tester.pumpAndSettle();
+      await newer;
+      if (failure) {
+        api.older.completeError(StateError('fixture obsolete directory'));
+      } else {
+        api.older.complete(<Json>[]);
+      }
+      await tester.pumpAndSettle();
+      await older;
+      expect(find.text('Khám phá mới'), findsOneWidget);
+      expect(
+        find.text('Không tải được cộng đồng công khai. Vui lòng thử lại.'),
+        findsNothing,
+      );
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  }
 }

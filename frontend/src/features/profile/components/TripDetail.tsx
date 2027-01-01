@@ -91,7 +91,7 @@ export default function TripDetail({ request, trip, username, today, initialDay,
     {past && memories}
     {plan}
     {!past && memories}
-    <div className="grid min-w-0 gap-4 @min-[560px]:grid-cols-2 @min-[860px]:grid-cols-3">
+    <div className="grid min-w-0 gap-4 @min-[560px]:grid-cols-2 @journey-wide:grid-cols-3">
       {!past && <TripPacking request={request} trip={trip} data={packing} />}
       <TripCosts request={request} trip={trip} username={username} past={past} people={1 + members.items.filter(member => member.accepted).length} />
       <TripBox title={t('profile.tripWith')}>

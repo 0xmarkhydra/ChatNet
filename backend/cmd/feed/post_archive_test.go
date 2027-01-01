@@ -212,12 +212,12 @@ func TestPostArchiveIntegration(t *testing.T) {
 	checkDiscovery(0, true)
 	checkDiscovery(2, true)
 	// Check exact values, not just counts, for archived data and engagement.
-	// The only permitted state difference is archived_at on the source.
-	snapshot := func(includeArchive bool) string {
+	// Successful archive transitions may change archived_at and the source revision; failed/no-op writes preserve the entire snapshot.
+	readState := func(includeArchive, includeVersion bool) string {
 		t.Helper()
 		var state string
 		if err := db.QueryRow(ctx, `SELECT jsonb_build_object(
- 'source',(SELECT CASE WHEN $3 THEN to_jsonb(p) ELSE to_jsonb(p)-'archived_at' END FROM posts p WHERE id=$1),
+ 'source',(SELECT CASE WHEN $3 AND $6 THEN to_jsonb(p) WHEN $3 THEN to_jsonb(p)-'version' ELSE to_jsonb(p)-ARRAY['archived_at','version'] END FROM posts p WHERE id=$1),
  'repost',(SELECT to_jsonb(p) FROM posts p WHERE id=$2),
  'comments',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY id),'[]') FROM comments c WHERE post_id=$1),
  'likes',(SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY user_id),'[]') FROM post_likes l WHERE post_id=$1),
@@ -225,10 +225,19 @@ func TestPostArchiveIntegration(t *testing.T) {
  'collection',(SELECT COALESCE(jsonb_agg(to_jsonb(i) ORDER BY collection_id,user_id),'[]') FROM saved_collection_items i WHERE post_id=$1),
  'views',(SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY viewer_id,view_day),'[]') FROM post_views v WHERE post_id=$1),
  'activity',(SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY id),'[]') FROM activity_notifications a WHERE post_id=$1),
- 'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY idempotency_key),'[]') FROM feed_create_receipts r WHERE user_id=$4 AND operation=$5))::text`, id, repostID, includeArchive, ids[2], fmt.Sprintf("comment:%d", id)).Scan(&state); err != nil {
+ 'receipts',(SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY idempotency_key),'[]') FROM feed_create_receipts r WHERE user_id=$4 AND operation=$5))::text`, id, repostID, includeArchive, ids[2], fmt.Sprintf("comment:%d", id), includeVersion).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
 		return state
+	}
+	snapshot := func(includeArchive bool) string { return readState(includeArchive, includeArchive) }
+	version := func() int64 {
+		t.Helper()
+		var v int64
+		if err := db.QueryRow(ctx, "SELECT version FROM posts WHERE id=$1", id).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
 	}
 	channels := []string{authx.UserChannel(ids[0]), authx.UserChannel(ids[1]), authx.UserChannel(ids[2])}
 	sub := rdb.Subscribe(ctx, channels...)
@@ -278,6 +287,8 @@ func TestPostArchiveIntegration(t *testing.T) {
 		attempt()
 	}
 	original := snapshot(true)
+	originalContent := readState(true, false)
+	originalVersion := version()
 	history := snapshot(false)
 	before := call(0, "GET", base+"/insights", "", 200)
 	call(1, "PUT", base+"/archive", `{"archived":true}`, 404)
@@ -295,8 +306,8 @@ func TestPostArchiveIntegration(t *testing.T) {
 	call(0, "PUT", base+"/archive", `{"archived":true}`, 200)
 	checkEvents(true)
 	archived := snapshot(true)
-	if snapshot(false) != history {
-		t.Fatal("archive changed engagement history")
+	if snapshot(false) != history || version() != originalVersion+1 {
+		t.Fatal("archive changed engagement history or object revision")
 	}
 	// Repeating from another real owner session preserves archived_at.
 	firstToken := tokens[0]
@@ -349,8 +360,8 @@ func TestPostArchiveIntegration(t *testing.T) {
 	})
 	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
 	checkEvents(true)
-	if snapshot(true) != original {
-		t.Fatal("restore failed to preserve original data")
+	if readState(true, false) != originalContent || version() != originalVersion+2 {
+		t.Fatal("restore failed to preserve original data or advance revision")
 	}
 	tokens[0] = firstToken
 	if !has(call(1, "GET", savedPath, "", 200), id) {
@@ -411,16 +422,16 @@ func TestPostArchiveIntegration(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	checkEvents(false)
-	if snapshot(false) != history {
-		t.Fatal("rejected queued comment changed engagement or receipt")
+	if snapshot(false) != history || version() != originalVersion+3 {
+		t.Fatal("rejected queued comment changed engagement, receipt or revision")
 	}
 	call(2, "GET", base, "", 404)
 	call(2, "GET", repostPath, "", 404)
 	checkCount(0)
 	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
 	checkEvents(true)
-	if snapshot(true) != original {
-		t.Fatal("archive race restoration lost original state")
+	if readState(true, false) != originalContent || version() != originalVersion+4 {
+		t.Fatal("archive race restoration lost original state or revision")
 	}
 	call(2, "POST", base+"/comments", body, 201, key)
 	checkEvents(true, `{"type":"feed.notification.updated","conversationId":0}`)
@@ -432,6 +443,8 @@ func TestPostArchiveIntegration(t *testing.T) {
 		t.Fatal("retry did not create exactly one comment, receipt and notice", comments, receipts, notifications, err)
 	}
 	retried := snapshot(true)
+	retriedContent := readState(true, false)
+	retriedVersion := version()
 	call(2, "POST", base+"/comments", body, 201, key)
 	checkEvents(false)
 	if snapshot(true) != retried {
@@ -502,13 +515,13 @@ func TestPostArchiveIntegration(t *testing.T) {
 		}
 	}
 	checkEvents(false)
-	if repostSnapshot() != oldReposts || snapshot(false) != oldEngagement {
+	if repostSnapshot() != oldReposts || snapshot(false) != oldEngagement || version() != retriedVersion+1 {
 		t.Fatal("rejected reposts changed original rows, engagement or mentions")
 	}
 	call(2, "GET", repostPath, "", 404)
 	call(0, "PUT", base+"/archive", `{"archived":false}`, 200)
 	checkEvents(true)
-	if repostSnapshot() != oldReposts || snapshot(true) != retried {
+	if repostSnapshot() != oldReposts || readState(true, false) != retriedContent || version() != retriedVersion+2 {
 		t.Fatal("restore after queued repost lost original state")
 	}
 	call(2, "POST", base+"/repost", quickBody, 201)
@@ -528,7 +541,7 @@ func TestPostArchiveIntegration(t *testing.T) {
  (SELECT count(*) FROM post_mentions m JOIN posts p ON p.id=m.post_id WHERE p.repost_of=$1 AND p.user_id=$2 AND m.user_id=$3 AND (p.repost_kind='quick' AND m.kind='repost' OR p.repost_kind='quote' AND m.kind='quote'))`, id, ids[2], ids[0]).Scan(&quickCount, &quoteCount, &mentionCount); err != nil || quickCount != 1 || quoteCount != 1 || mentionCount != 2 {
 		t.Fatal("repost retry rows incorrect", quickCount, quoteCount, mentionCount, err)
 	}
-	if snapshot(false) != oldEngagement {
+	if snapshot(false) != oldEngagement || version() != retriedVersion+2 {
 		t.Fatal("repost retry changed preserved source or previous engagement")
 	}
 

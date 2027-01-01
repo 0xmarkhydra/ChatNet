@@ -6,55 +6,28 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
-	"time"
-	"unicode"
-	"unicode/utf8"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
-const maxExpenseMinor int64 = 9007199254740991
-
-type expenseShareInput struct {
-	UserID      int64  `json:"userId"`
-	AmountMinor *int64 `json:"amountMinor,omitempty"`
-	Parts       *int64 `json:"parts,omitempty"`
-}
-type travelExpenseInput struct {
-	ID           string              `json:"id,omitempty"`
-	Name         string              `json:"name"`
-	AmountMinor  int64               `json:"amountMinor"`
-	Currency     string              `json:"currency"`
-	PaidBy       int64               `json:"paidBy"`
-	Day          string              `json:"day"`
-	SplitMethod  string              `json:"splitMethod"`
-	Participants []expenseShareInput `json:"participants"`
-	Version      int64               `json:"version,omitempty"`
-}
-type travelExpenseShare struct {
-	UserID      int64  `json:"userId"`
-	AmountMinor int64  `json:"amountMinor"`
-	Parts       *int64 `json:"parts,omitempty"`
-}
 type travelExpense struct {
-	ID           string               `json:"id"`
-	CreatorID    int64                `json:"creatorId"`
-	Name         string               `json:"name"`
-	AmountMinor  int64                `json:"amountMinor"`
-	Currency     string               `json:"currency"`
-	PaidBy       int64                `json:"paidBy"`
-	Day          string               `json:"day"`
-	SplitMethod  string               `json:"splitMethod"`
-	Version      int64                `json:"version"`
-	Participants []travelExpenseShare `json:"participants"`
+	ID           string                      `json:"id"`
+	CreatorID    int64                       `json:"creatorId"`
+	Name         string                      `json:"name"`
+	AmountMinor  int64                       `json:"amountMinor"`
+	Currency     string                      `json:"currency"`
+	PaidBy       int64                       `json:"paidBy"`
+	Day          string                      `json:"day"`
+	SplitMethod  string                      `json:"splitMethod"`
+	Version      int64                       `json:"version"`
+	Participants []traveldomain.ExpenseShare `json:"participants"`
 	createHash   string
 	deleted      bool
 }
@@ -62,79 +35,6 @@ type travelBudget struct {
 	Currency    string `json:"currency"`
 	AmountMinor int64  `json:"amountMinor"`
 	Version     int64  `json:"version"`
-}
-
-func normalizeExpenseCurrency(raw string) (string, bool) {
-	v := strings.ToUpper(strings.TrimSpace(raw))
-	if len(v) != 3 {
-		return "", false
-	}
-	for _, r := range v {
-		if r < 'A' || r > 'Z' {
-			return "", false
-		}
-	}
-	return v, true
-}
-
-func normalizeExpense(input *travelExpenseInput) ([]travelExpenseShare, bool) {
-	input.Name = strings.TrimSpace(input.Name)
-	var currencyOK bool
-	input.Currency, currencyOK = normalizeExpenseCurrency(input.Currency)
-	day, err := time.Parse("2006-01-02", input.Day)
-	if err != nil || day.Year() < 1900 || day.Year() > 2100 || !currencyOK || input.PaidBy <= 0 || input.AmountMinor <= 0 || input.AmountMinor > maxExpenseMinor ||
-		!utf8.ValidString(input.Name) || utf8.RuneCountInString(input.Name) < 1 || utf8.RuneCountInString(input.Name) > 120 || strings.IndexFunc(input.Name, unicode.IsControl) >= 0 ||
-		len(input.Participants) < 1 || len(input.Participants) > 51 {
-		return nil, false
-	}
-	sort.Slice(input.Participants, func(i, j int) bool { return input.Participants[i].UserID < input.Participants[j].UserID })
-	shares := make([]travelExpenseShare, len(input.Participants))
-	var total int64
-	for i, p := range input.Participants {
-		if p.UserID <= 0 || i > 0 && p.UserID == input.Participants[i-1].UserID {
-			return nil, false
-		}
-		shares[i].UserID = p.UserID
-		switch input.SplitMethod {
-		case "equal":
-			if p.AmountMinor != nil || p.Parts != nil {
-				return nil, false
-			}
-			total++
-		case "amount":
-			if p.AmountMinor == nil || p.Parts != nil || *p.AmountMinor < 0 || *p.AmountMinor > input.AmountMinor-total {
-				return nil, false
-			}
-			shares[i].AmountMinor = *p.AmountMinor
-			total += *p.AmountMinor
-		case "parts":
-			if p.Parts == nil || p.AmountMinor != nil || *p.Parts <= 0 || *p.Parts > maxExpenseMinor-total {
-				return nil, false
-			}
-			total += *p.Parts
-			shares[i].Parts = p.Parts
-		default:
-			return nil, false
-		}
-	}
-	if input.SplitMethod == "amount" {
-		return shares, total == input.AmountMinor
-	}
-	var assigned int64
-	for i := range shares {
-		weight := int64(1)
-		if shares[i].Parts != nil {
-			weight = *shares[i].Parts
-		}
-		value := new(big.Int).Mul(big.NewInt(input.AmountMinor), big.NewInt(weight))
-		value.Quo(value, big.NewInt(total))
-		shares[i].AmountMinor = value.Int64()
-		assigned += shares[i].AmountMinor
-	}
-	for i := int64(0); i < input.AmountMinor-assigned; i++ {
-		shares[i].AmountMinor++
-	}
-	return shares, true
 }
 
 func (s *server) mountTravelExpenses(mux *http.ServeMux) {
@@ -200,7 +100,7 @@ func readTravelExpense(ctx context.Context, tx pgx.Tx, owner int64, trip, id str
 	return scanTravelExpense(tx.QueryRow(ctx, expenseSelectSQL+" WHERE e.user_id=$1 AND e.trip_id=$2::uuid AND e.id=$3::uuid", owner, trip, id))
 }
 
-func expenseParticipantsAllowed(ctx context.Context, tx pgx.Tx, owner int64, trip string, input travelExpenseInput, prior *travelExpense) (bool, error) {
+func expenseParticipantsAllowed(ctx context.Context, tx pgx.Tx, owner int64, trip string, input traveldomain.ExpenseInput, prior *travelExpense) (bool, error) {
 	allowed := map[int64]bool{owner: true}
 	if prior != nil {
 		allowed[prior.PaidBy] = true
@@ -235,7 +135,7 @@ func expenseParticipantsAllowed(ctx context.Context, tx pgx.Tx, owner int64, tri
 	return true, nil
 }
 
-func writeExpenseShares(ctx context.Context, tx pgx.Tx, owner int64, trip, id string, shares []travelExpenseShare) error {
+func writeExpenseShares(ctx context.Context, tx pgx.Tx, owner int64, trip, id string, shares []traveldomain.ExpenseShare) error {
 	if _, err := tx.Exec(ctx, "DELETE FROM travel_expense_shares WHERE user_id=$1 AND trip_id=$2::uuid AND expense_id=$3::uuid", owner, trip, id); err != nil {
 		return err
 	}
@@ -395,11 +295,11 @@ func (s *server) writeTravelExpense(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var input travelExpenseInput
+	var input traveldomain.ExpenseInput
 	if !travelDecodeLimit(w, r, &input, 16384) {
 		return
 	}
-	shares, valid := normalizeExpense(&input)
+	shares, valid := traveldomain.NormalizeExpense(&input)
 	if !valid {
 		httpx.Error(w, 400, "invalid expense or split")
 		return
@@ -515,7 +415,7 @@ func (s *server) writeTravelBudget(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "trip owner required")
 		return
 	}
-	currency, valid := normalizeExpenseCurrency(r.PathValue("currency"))
+	currency, valid := traveldomain.NormalizeExpenseCurrency(r.PathValue("currency"))
 	var input struct {
 		Currency    string `json:"currency"`
 		AmountMinor *int64 `json:"amountMinor"`
@@ -524,7 +424,7 @@ func (s *server) writeTravelBudget(w http.ResponseWriter, r *http.Request) {
 	if !travelDecodeLimit(w, r, &input, 2048) {
 		return
 	}
-	if !valid || input.AmountMinor == nil || *input.AmountMinor < 0 || *input.AmountMinor > maxExpenseMinor || input.Version < 0 || (input.Currency != "" && input.Currency != currency) {
+	if !valid || input.AmountMinor == nil || *input.AmountMinor < 0 || *input.AmountMinor > traveldomain.MaxExpenseMinor || input.Version < 0 || (input.Currency != "" && input.Currency != currency) {
 		httpx.Error(w, 400, "invalid budget")
 		return
 	}

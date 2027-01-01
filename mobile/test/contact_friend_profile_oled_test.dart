@@ -1,3 +1,5 @@
+import 'package:soco/core/theme/sovo_palette.g.dart';
+import 'package:soco/core/theme/sovo_hues.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/app_icon.dart';
@@ -45,7 +47,7 @@ void main() {
                 find.byKey(const ValueKey('friend-profile-page')),
               )
               .backgroundColor,
-          dark ? SocoDarkColors.canvas : socoCanvas,
+          dark ? SovoDark.bg : SovoHues.canvas,
         );
         final call = find.widgetWithIcon(IconButton, LucideIcons.phone);
         expect(tester.widget<IconButton>(call).onPressed, isNull);

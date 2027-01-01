@@ -1,10 +1,10 @@
 ---
 document_id: OPS-REL-001
 title: Release Management
-version: 1.1.1
+version: 1.1.3
 status: Draft
 owner: Platform Engineering
-baseline_commit: a868c2c7182a1fbb1321e57047820b256cd67005
+baseline_commit: df711347df997560d1be2131dd4f02d898563f98
 last_updated: 2026-12-30
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
@@ -36,7 +36,9 @@ Stop expansion when agreed error, latency or correctness limits are crossed. Ide
 
 ## 4. Contacts entity-route pilot (AGENT-191)
 
-The current D snapshot exposes legacy and versioned friends/request reads in parallel. The Web adapter selects the new route directly and falls back only on a non-aborted 404. It is not a server-controlled rollout flag. Before activating a pilot, the client owner must implement and verify a session-scoped, default-off selection of legacy versus entity routes; do not enable it by changing authentication, making 401/403 into fallback, or persisting cross-account data. Keep legacy reads and writes compatible.
+The friends and requests adapters use separate snapshot routes and fall back only on a non-aborted 404. The Contacts entity route is separate and defaults off unless `CHATNET_CONTACTS_ENTITY_PILOT=1`. Web and Flutter Contacts can use the live entity projection when the server enables the pilot. Before activating a pilot, verify session-scoped client selection, authorization, live updates and rollback. Never treat 401 or 403 as fallback. Keep legacy reads and writes compatible.
+
+Deploy migration 111 and compatible services before enabling the flag. Keep the flag off by default. The isolated live fixture covers snapshots, 304, deltas, revocation and session changes. Revert by disabling the flag and invalidating client session caches. Do not replay writes.
 
 | Phase | Gate before expansion |
 |---|---|

@@ -181,6 +181,32 @@ describe('auth screen edge cases', () => {
     } finally { await ui.close() }
   })
 
+  it('keeps the dialog stable during a pending code request, then resets on close', async () => {
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const load = vi.fn().mockReturnValue(pending)
+    vi.stubGlobal('fetch', load)
+    const ui = await mount()
+    try {
+      await ui.fill('auth-email', 'qa@example.test')
+      await ui.click('Gửi mã OTP')
+      const dialog = ui.host.querySelector('dialog')!
+      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })) })
+      expect(dialog.open).toBe(true)
+      expect(load).toHaveBeenCalledOnce()
+      await act(async () => { finish(json(validOtp, 202)) })
+      expect(ui.host.querySelector('h2')?.textContent).toBe('Xác thực email')
+      await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })) })
+      expect(dialog.open).toBe(false)
+      await act(async () => { ui.host.querySelector<HTMLButtonElement>('.auth-content > button')!.click() })
+      expect(dialog.open).toBe(true)
+      expect(ui.host.querySelector<HTMLInputElement>('#auth-email')?.value).toBe('qa@example.test')
+      expect(ui.host.querySelector('#auth-otp-code')).toBeNull()
+      expect(load).toHaveBeenCalledOnce()
+      expect(ui.save).not.toHaveBeenCalled()
+    } finally { await ui.close() }
+  })
+
   it('switches between the five languages and preserves the entered email without submitting', async () => {
     const ui = await mount()
     try {
