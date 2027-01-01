@@ -326,20 +326,27 @@ extension _FeedActions on _FeedScreenState {
   }
 
   Future<void> _sharePost(Json post) async {
+    if (!mounted) return;
+    final (:api, :isCurrent) = _captureFeedVisit();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
       builder: (_) => FeedPostShareSheet(
-        api: widget.api,
+        api: api,
         post: post,
         onRepostChanged: (updated) async {
+          if (!isCurrent()) return;
           _applyUpdatedPost(updated);
           await _load();
         },
-        onReact: (emoji) => _like(_latestReactionPost(post), emoji: emoji),
-        onToggleSave: () => _postAction(_latestReactionPost(post), 'save'),
+        onReact: (emoji) async {
+          if (isCurrent()) await _like(_latestReactionPost(post), emoji: emoji);
+        },
+        onToggleSave: () async {
+          if (isCurrent()) await _postAction(_latestReactionPost(post), 'save');
+        },
       ),
     );
   }
