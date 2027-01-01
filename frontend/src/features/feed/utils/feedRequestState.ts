@@ -2,7 +2,11 @@ import type { Post } from '../types'
 
 export function appendUniquePosts(current: Post[], incoming: Post[]): Post[] {
   const ids = new Set(current.map(post => post.id))
-  return [...current, ...incoming.filter(post => !ids.has(post.id))]
+  return [...current, ...incoming.filter(post => {
+    if (ids.has(post.id)) return false
+    ids.add(post.id)
+    return true
+  })]
 }
 
 type FeedRequestState = {

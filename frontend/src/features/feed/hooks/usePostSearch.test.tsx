@@ -169,4 +169,45 @@ describe('post search pagination lifecycle', () => {
       actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousAct
     }
   })
+
+  it('deduplicates page results while preserving the raw cursor and page size', async () => {
+    vi.useFakeTimers()
+    const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const previousAct = actEnvironment.IS_REACT_ACT_ENVIRONMENT
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    const root = createRoot(document.createElement('div'))
+    const cursors: Array<string | null> = []
+    const request = async (path: string) => {
+      const params = new URL('https://example.test' + path).searchParams
+      const before = params.get('before')
+      cursors.push(before)
+      const ids = before === '6' ? [6, 5, 5, 4, 5] : before === '5' ? [4, 4, 3] : [10, 9, 8, 7, 6]
+      return Response.json(ids.map((id, position) => ({ id, content: String(position) })))
+    }
+    const latest: { current?: ReturnType<typeof usePostSearch> } = {}
+    function Probe({ query }: { query: string }) {
+      const result = usePostSearch({ query, scope: 'all', enabled: true, sessionId: 'sid', request })
+      useLayoutEffect(() => { latest.current = result })
+      return null
+    }
+    try {
+      await act(async () => root.render(<Probe query="beach" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      await act(async () => { await latest.current?.loadMore() })
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7, 6, 5, 4])
+      expect(latest.current?.posts.find(post => post.id === 5)?.content).toBe('1')
+      expect(latest.current?.hasMore).toBe(true)
+      await act(async () => root.render(<Probe query="other" />))
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      await act(async () => root.render(<Probe query="beach" />))
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7, 6, 5, 4])
+      await act(async () => { await latest.current?.loadMore() })
+      expect(cursors).toEqual([null, '6', null, '5'])
+      expect(latest.current?.posts.map(post => post.id)).toEqual([10, 9, 8, 7, 6, 5, 4, 3])
+      expect(latest.current?.hasMore).toBe(false)
+    } finally {
+      await act(async () => root.unmount())
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousAct
+    }
+  })
 })

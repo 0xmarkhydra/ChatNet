@@ -4,6 +4,7 @@ import type { ApiRequest } from "../../../shared/types/api";
 import type { Post } from "../types";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { patchPostList } from "../utils/postCacheMutation";
+import { appendUniquePosts } from "../utils/feedRequestState";
 
 const SEARCH_PAGE_SIZE = 5;
 
@@ -169,8 +170,7 @@ export function usePostSearch({
       const posts = (await response.json()) as Post[];
       if (abort.signal.aborted || currentKey.current !== key) return;
       const append = (previous: SearchState): SearchState => {
-        const existing = new Set(previous.posts.map(post => post.id));
-        return { ...previous, posts: [...previous.posts, ...posts.filter(post => !existing.has(post.id))],
+        return { ...previous, posts: appendUniquePosts(previous.posts, posts),
           before: posts[posts.length - 1]?.id ?? null,
           hasMore: posts.length === SEARCH_PAGE_SIZE, loadingMore: false, error: "" };
       };
