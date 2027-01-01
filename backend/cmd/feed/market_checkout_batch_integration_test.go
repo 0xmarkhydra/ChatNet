@@ -32,6 +32,8 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	fixtureApp := fmt.Sprintf("checkout_batch_fixture_%d", time.Now().UnixNano())
+	cfg.ConnConfig.RuntimeParams["application_name"] = fixtureApp
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -301,5 +303,88 @@ func TestMarketCheckoutBatchIntegration(t *testing.T) {
 	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], refreshed)
 	count(2, "SELECT count(*) FROM market_products WHERE id IN ($1,$2) AND stock=4", changed, refreshed)
 	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
+	takeEvent(true)
+	// One unchanged cart snapshot must yield at most one committed order,
+	// even when separate devices use different request identities and stock is sufficient.
+	exec("DROP TRIGGER " + editFixture + " ON market_order_items")
+	exec("DROP FUNCTION " + editFixture + "()")
+	exec("UPDATE market_products SET stock=10 WHERE id IN ($1,$2)", changed, refreshed)
+	hold, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Rollback(context.Background())
+	if _, err = hold.Exec(ctx, "SELECT id FROM market_products WHERE id IN ($1,$2) ORDER BY id FOR UPDATE", changed, refreshed); err != nil {
+		t.Fatal(err)
+	}
+	type keyedResult struct {
+		key string
+		result
+	}
+	finished := make(chan keyedResult, 2)
+	for _, key := range []string{"batch-distinct-key-a", "batch-distinct-key-b"} {
+		go func() { finished <- keyedResult{key, call(1, key)} }()
+	}
+	// Wait for both request transactions to be contending, not arbitrary sleeps.
+	// This is scoped to this test's connection label in the disposable fixture.
+	wait, stop := context.WithTimeout(ctx, 10*time.Second)
+	var waiters int
+	var waitErr error
+	for wait.Err() == nil && waiters < 2 {
+		waitErr = db.QueryRow(wait, "SELECT count(*) FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock'", fixtureApp).Scan(&waiters)
+		if waitErr != nil || waiters >= 2 {
+			break
+		}
+		select {
+		case <-wait.Done():
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	stop()
+	releaseErr := hold.Rollback(ctx)
+	var results []keyedResult
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-finished:
+			results = append(results, r)
+		case <-ctx.Done():
+			t.Fatal("distinct-key checkout timed out")
+		}
+	}
+	if waitErr != nil || waiters < 2 || releaseErr != nil {
+		t.Fatalf("controlled concurrent fixture unavailable: waiters=%d wait=%v release=%v", waiters, waitErr, releaseErr)
+	}
+	var created keyedResult
+	var rejected keyedResult
+	createdCount, rejectedCount := 0, 0
+	for _, r := range results {
+		switch r.status {
+		case 201:
+			created, createdCount = r, createdCount+1
+		case 409:
+			rejected, rejectedCount = r, rejectedCount+1
+		default:
+			t.Fatalf("unexpected distinct-key status=%d", r.status)
+		}
+	}
+	if createdCount != 1 || rejectedCount != 1 {
+		t.Fatalf("unchanged cart must yield one checkout: created=%d rejected=%d", createdCount, rejectedCount)
+	}
+	count(4, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
+	count(1, "SELECT count(*) FROM market_order_items WHERE order_id=$1 AND product_id=$2 AND quantity=2", created.order.ID, changed)
+	count(1, "SELECT count(*) FROM market_order_items WHERE order_id=$1 AND product_id=$2 AND quantity=1", created.order.ID, refreshed)
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=8", changed)
+	count(1, "SELECT count(*) FROM market_products WHERE id=$1 AND stock=9", refreshed)
+	count(1, "SELECT count(*) FROM market_order_history WHERE order_id=$1 AND status=$2", created.order.ID, marketOrderPending)
+	count(1, "SELECT count(*) FROM market_order_notifications WHERE order_id=$1 AND recipient_role='seller' AND status=$2", created.order.ID, marketOrderPending)
+	count(0, "SELECT count(*) FROM market_cart_items c JOIN market_products p ON p.id=c.product_id WHERE c.buyer_id=$1 AND p.seller_id=$2", ids[1], ids[0])
+	count(1, "SELECT count(*) FROM market_cart_items WHERE buyer_id=$1 AND product_id=$2 AND quantity=1", ids[1], unrelated)
+	if replay := call(1, created.key); replay.status != 200 || replay.order.ID != created.order.ID {
+		t.Fatal("accepted key did not replay the committed receipt")
+	}
+	if replay := call(1, rejected.key); replay.status != 409 {
+		t.Fatalf("empty cart retry status=%d", replay.status)
+	}
+	count(4, "SELECT count(*) FROM market_orders WHERE seller_id=$1", ids[0])
 	takeEvent(true)
 }

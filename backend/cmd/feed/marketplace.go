@@ -390,6 +390,12 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
 	}
+	// Different request keys must not consume the same seller cart snapshot.
+	// Acquire the pair lock before quoting, after resolving an existing receipt.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('chatnet:market-cart-checkout:' || $1::bigint::text || ':' || $2::bigint::text,0))`, buyer, b.SellerID); err != nil {
+		httpx.Error(w, 503, "checkout unavailable")
+		return
+	}
 	rows, err := tx.Query(ctx, `SELECT p.id,p.title,p.price_amount,p.price_unit,p.stock,c.quantity,c.updated_at
  FROM market_cart_items c JOIN market_products p ON p.id=c.product_id
  WHERE c.buyer_id=$1 AND p.seller_id=$2 AND p.status='published' AND p.moderation_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=p.seller_id) OR (b.blocker_id=p.seller_id AND b.blocked_id=$1))
