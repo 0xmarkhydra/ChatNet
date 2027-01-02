@@ -1,6 +1,7 @@
 package main
 
 import (
+	socialdomain "chatnet/cmd/feed/internal/social"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/searchx"
@@ -8,51 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 )
-
-// Topic communities are public post collections, independent of chat groups.
-func cleanTopic(value string) string {
-	return strings.Join(strings.Fields(strings.TrimLeft(strings.TrimSpace(value), "# \t")), " ")
-}
-func normalizeTopic(value string) string { return strings.ToLower(cleanTopic(value)) }
-func validTopic(value string) bool {
-	if utf8.RuneCountInString(value) > 80 {
-		return false
-	}
-	for _, r := range value {
-		if unicode.IsControl(r) {
-			return false
-		}
-	}
-	return true
-}
-
-const maxPostTopics = 5
-
-func normalizeTopics(raw []string) ([]string, []string, bool) {
-	names, keys := []string{}, []string{}
-	if len(raw) > maxPostTopics {
-		return nil, nil, false
-	}
-	seen := map[string]bool{}
-	for _, value := range raw {
-		name := cleanTopic(value)
-		key := normalizeTopic(name)
-		if name == "" || key == "" || !validTopic(name) || !validTopic(key) {
-			return nil, nil, false
-		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		names = append(names, name)
-		keys = append(keys, key)
-	}
-	return names, keys, true
-}
 
 type topicSummary struct {
 	Key         string `json:"key"`
@@ -124,8 +81,8 @@ func buildTopicListSQL(exact bool) string {
 
 func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	q := normalizeTopic(r.URL.Query().Get("q"))
-	if !validTopic(q) {
+	q := socialdomain.NormalizeTopic(r.URL.Query().Get("q"))
+	if !socialdomain.ValidTopic(q) {
 		httpx.Error(w, 400, "invalid topic query")
 		return
 	}
@@ -202,9 +159,9 @@ func (s *server) listTopics(w http.ResponseWriter, r *http.Request) {
 // custom topics cannot be followed or muted by guessing their key.
 func (s *server) changeTopicPreference(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	key := normalizeTopic(r.URL.Query().Get("key"))
+	key := socialdomain.NormalizeTopic(r.URL.Query().Get("key"))
 	preference := r.URL.Query().Get("preference")
-	if key == "" || !validTopic(key) || (r.Method == http.MethodPut && preference != "follow" && preference != "mute") {
+	if key == "" || !socialdomain.ValidTopic(key) || (r.Method == http.MethodPut && preference != "follow" && preference != "mute") {
 		httpx.Error(w, 400, "invalid topic preference")
 		return
 	}
@@ -289,8 +246,8 @@ func (s *server) topicOnboarding(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	for _, raw := range body.Keys {
-		key := normalizeTopic(raw)
-		if key == "" || !validTopic(key) {
+		key := socialdomain.NormalizeTopic(raw)
+		if key == "" || !socialdomain.ValidTopic(key) {
 			httpx.Error(w, 400, "invalid interest")
 			return
 		}

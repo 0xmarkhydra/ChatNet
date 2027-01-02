@@ -1,6 +1,7 @@
 package main
 
 import (
+	socialdomain "chatnet/cmd/feed/internal/social"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -216,8 +217,8 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rawTopic := params.Get("topic")
-	topicKey := normalizeTopic(rawTopic)
-	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
+	topicKey := socialdomain.NormalizeTopic(rawTopic)
+	if (rawTopic != "" && topicKey == "") || !socialdomain.ValidTopic(topicKey) {
 		httpx.Error(w, 400, "invalid topic")
 		return
 	}
@@ -439,13 +440,14 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	body.Content = strings.TrimSpace(body.Content)
-	destination, err := normalizeCreatePostDestination(body.Topics, body.Topic, body.Visibility, body.Background, body.CommunityID)
+	// Normalize the destination only after the decoded request has been hashed.
+	destination, err := socialdomain.NormalizePostDestination(body.Topics, body.Topic, body.Visibility, body.Background, body.CommunityID)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	body.Visibility = destination.visibility
-	topicNames, topicKeys := destination.topicNames, destination.topicKeys
+	body.Visibility = destination.Visibility
+	topicNames, topicKeys := destination.TopicNames, destination.TopicKeys
 	var topicName, topicKey string
 	if len(topicNames) > 0 {
 		topicName, topicKey = topicNames[0], topicKeys[0]

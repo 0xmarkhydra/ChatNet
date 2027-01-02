@@ -9,29 +9,6 @@ import (
 	"chatnet/internal/authx"
 )
 
-func TestFeedVisibilityAndBackgroundValidation(t *testing.T) {
-	for _, v := range []string{"public", "friends", "private"} {
-		if !validVisibility(v) {
-			t.Errorf("expected visibility %q", v)
-		}
-	}
-	for _, v := range []string{"", "PUBLIC", "everyone", "public; DROP TABLE posts"} {
-		if validVisibility(v) {
-			t.Errorf("unexpected visibility %q", v)
-		}
-	}
-	for _, v := range []string{"", "violet", "blue", "sunset", "mint", "night"} {
-		if !validBackground(v) {
-			t.Errorf("expected background %q", v)
-		}
-	}
-	for _, v := range []string{"black", "url(javascript:)", "../../root"} {
-		if validBackground(v) {
-			t.Errorf("unexpected background %q", v)
-		}
-	}
-}
-
 func TestFeedManagementInvalidIDs(t *testing.T) {
 	s := &server{}
 	for _, value := range []string{"0", "-1", "not-id", "999999999999999999999"} {

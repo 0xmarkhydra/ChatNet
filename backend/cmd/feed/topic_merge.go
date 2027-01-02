@@ -1,6 +1,7 @@
 package main
 
 import (
+	socialdomain "chatnet/cmd/feed/internal/social"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"encoding/json"
@@ -32,8 +33,8 @@ func (s *server) mergeTopic(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid topic merge")
 		return
 	}
-	source, target := normalizeTopic(body.Source), normalizeTopic(body.Target)
-	if source == "" || target == "" || !validTopic(source) || !validTopic(target) || source == target {
+	source, target := socialdomain.NormalizeTopic(body.Source), socialdomain.NormalizeTopic(body.Target)
+	if source == "" || target == "" || !socialdomain.ValidTopic(source) || !socialdomain.ValidTopic(target) || source == target {
 		httpx.Error(w, 400, "invalid topic pair")
 		return
 	}

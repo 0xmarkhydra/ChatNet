@@ -16,51 +16,6 @@ import (
 	"chatnet/internal/database"
 )
 
-func TestNormalizeTopic(t *testing.T) {
-	for _, tc := range []struct{ input, want string }{
-		{"  # Flutter   Dev  ", "flutter dev"},
-		{"FLUTTER dev", "flutter dev"},
-		{"  # Công nghệ ", "công nghệ"},
-		{"##", ""},
-	} {
-		if got := normalizeTopic(tc.input); got != tc.want {
-			t.Errorf("normalizeTopic(%q)=%q want %q", tc.input, got, tc.want)
-		}
-	}
-	if validTopic(strings.Repeat("a", 81)) || validTopic("a\x00b") {
-		t.Fatal("invalid topic accepted")
-	}
-}
-
-func TestNormalizeTopics(t *testing.T) {
-	names, keys, ok := normalizeTopics([]string{"# Flutter", "flutter", "AI", " Công nghệ "})
-	if !ok || strings.Join(names, ",") != "Flutter,AI,Công nghệ" || strings.Join(keys, ",") != "flutter,ai,công nghệ" {
-		t.Fatalf("unexpected topics %v %v %v", names, keys, ok)
-	}
-	for _, invalid := range [][]string{{"##"}, {strings.Repeat("a", 81)}, {"1", "2", "3", "4", "5", "6"}} {
-		if _, _, ok := normalizeTopics(invalid); ok {
-			t.Fatalf("accepted invalid topics %v", invalid)
-		}
-	}
-}
-
-func TestNormalizeTopicsCanonicalKey(t *testing.T) {
-	// Unicode whitespace can disappear during display-name normalization.
-	// A normalized topic must still have a non-empty canonical key.
-	for _, topic := range []string{"#\u00a0#", "#\u2003##"} {
-		if _, _, ok := normalizeTopics([]string{topic}); ok {
-			t.Fatal("accepted a topic without a canonical key")
-		}
-	}
-	if !validTopic("") {
-		t.Fatal("empty discovery filter must still be accepted")
-	}
-	names, keys, ok := normalizeTopics([]string{"#\u00a0# Travel", "travel"})
-	if !ok || len(names) != 1 || len(keys) != 1 || names[0] != "# Travel" || keys[0] != "travel" {
-		t.Fatalf("valid Unicode topic changed: %v %v %v", names, keys, ok)
-	}
-}
-
 func TestTopicDiscoveryIntegration(t *testing.T) {
 	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if dsn == "" {

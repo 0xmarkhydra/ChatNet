@@ -1,6 +1,7 @@
 package main
 
 import (
+	socialdomain "chatnet/cmd/feed/internal/social"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"context"
@@ -36,14 +37,6 @@ const feedRepostAccessSQL = ` AND (p.repost_of IS NULL OR EXISTS (
 
 const feedAccessSQL = directPostAccessSQL + feedRepostAccessSQL
 
-func validVisibility(s string) bool { return s == "public" || s == "friends" || s == "private" }
-func validBackground(s string) bool {
-	switch s {
-	case "", "violet", "blue", "sunset", "mint", "night":
-		return true
-	}
-	return false
-}
 func feedID(w http.ResponseWriter, s string) (int64, bool) {
 	id, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || id < 1 {
@@ -133,7 +126,7 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Content = strings.TrimSpace(b.Content)
-	if !validVisibility(b.Visibility) || !validBackground(b.Background) || utf8.RuneCountInString(b.Content) > 5000 {
+	if !socialdomain.ValidVisibility(b.Visibility) || !socialdomain.ValidBackground(b.Background) || utf8.RuneCountInString(b.Content) > 5000 {
 		httpx.Error(w, 400, "invalid post")
 		return
 	}
