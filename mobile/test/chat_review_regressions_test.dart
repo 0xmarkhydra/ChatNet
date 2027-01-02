@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/features/chat/presentation/widgets/seen_avatars.dart';
 import 'package:soco/features/chat/presentation/widgets/swipe_to_reply.dart';
 
 import 'support/chat_gesture_harness.dart';
@@ -21,7 +22,41 @@ class _LateMemberApi extends RecordingApi {
   }
 }
 
+class _DuplicateMemberApi extends RecordingApi {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final result = await super.request(method, path, body);
+    if (method == 'GET' && path == '/api/conversations/1/members') {
+      final members = (result as List).cast<Json>();
+      final reader = members.firstWhere((item) => item['id'] == 3);
+      return [
+        ...members.where((item) => item['id'] != 3),
+        {...reader, 'displayName': 'First reader', 'username': 'firstreader'},
+        {...reader, 'displayName': 'Later reader', 'username': 'laterreader'},
+      ];
+    }
+    return result;
+  }
+}
+
 void main() {
+  testWidgets('duplicate member IDs preserve the first reader profile', (
+    tester,
+  ) async {
+    final api = _DuplicateMemberApi();
+    api.rooms.firstWhere((item) => item['id'] == 1)['hasTopics'] = false;
+    api.channels[1]!.removeWhere((channel) => channel['id'] != 0);
+    api.messages[1] = [
+      row(api, 302, 1, DateTime(2026, 1, 12, 9), room: 1, readBy: [3]),
+    ];
+    await openChat(tester, api, room: 1);
+    final avatars = tester.widget<SeenAvatars>(
+      find.byKey(const ValueKey('chat-seen-302')),
+    );
+    expect(avatars.readers, [(name: 'First reader', username: 'firstreader')]);
+    await closeChat(tester);
+  });
+
   testWidgets('a reader who joined after member load gets an avatar', (
     tester,
   ) async {

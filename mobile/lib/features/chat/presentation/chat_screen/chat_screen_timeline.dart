@@ -606,10 +606,12 @@ extension _ChatTimeline on _ChatScreenState {
         username: active?['otherUsername']?.toString(),
       );
     }
-    final member = mentionMembers.where((c) => c.userId == id).firstOrNull;
-    return member == null
-        ? null
-        : (name: member.displayName, username: member.username);
+    for (final member in mentionMembers) {
+      if (member.userId == id) {
+        return (name: member.displayName, username: member.username);
+      }
+    }
+    return null;
   }
 
   /// Quoted message: inside the bubble, or on its own above an attachment.
