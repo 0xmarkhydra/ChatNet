@@ -144,5 +144,76 @@ func TestVersionedMigrationFixtureAtomicConcurrent(t *testing.T) {
 	if got, err := VerifyVersionedFixture(ctx, pool); err != nil || got.Applied != 0 || got.Recorded != rows {
 		t.Fatalf("verification after fixture repair result=%+v err=%v", got, err)
 	}
+
+	// A recorded fixture can be verified without waiting for normal application
+	// row writes. Keep one transaction open while the second pool connection
+	// verifies/repeats the migration; check both commit and rollback outcomes.
+	t.Run("recorded_history_with_live_writes", func(t *testing.T) {
+		var before, after string
+		const ledgerSnapshot = "SELECT jsonb_agg(to_jsonb(l) ORDER BY lane,ordinal)::text FROM public.chatnet_fixture_migration_ledger l"
+		if err := pool.QueryRow(ctx, ledgerSnapshot).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		for _, commit := range []bool{true, false} {
+			func() {
+				tx, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback(ctx)
+				label := "committed synthetic write"
+				if !commit {
+					label = "rolled back synthetic write"
+				}
+				if _, err := tx.Exec(ctx, "UPDATE public.users SET display_name=$1 WHERE id=$2", label, id); err != nil {
+					t.Fatal(err)
+				}
+				eventKey := "00000000-0000-4000-8000-000000000021"
+				if !commit {
+					eventKey = "00000000-0000-4000-8000-000000000022"
+				}
+				if _, err := tx.Exec(ctx, "INSERT INTO public.realtime_outbox(event_key,event_type,recipients) VALUES($1,'fixture.d02',ARRAY[$2]::bigint[])", eventKey, id); err != nil {
+					t.Fatal(err)
+				}
+				for _, operation := range []struct {
+					name string
+					run  func(context.Context, *pgxpool.Pool) (FixtureMigrationResult, error)
+				}{{"verify", VerifyVersionedFixture}, {"repeat", MigrateVersionedFixture}} {
+					checkCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+					started := time.Now()
+					got, err := operation.run(checkCtx, pool)
+					stop()
+					if err != nil || got.Applied != 0 || got.Recorded != rows {
+						t.Fatalf("%s with pending writer: result=%+v err=%v", operation.name, got, err)
+					}
+					t.Logf("%s while writer open, duration=%s", operation.name, time.Since(started))
+				}
+				var visible int
+				if err := pool.QueryRow(ctx, "SELECT count(*) FROM public.realtime_outbox WHERE event_key=$1", eventKey).Scan(&visible); err != nil || visible != 0 {
+					t.Fatalf("pending event visible to separate transaction: count=%d err=%v", visible, err)
+				}
+				if commit {
+					err = tx.Commit(ctx)
+				} else {
+					err = tx.Rollback(ctx)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}()
+		}
+		var display string
+		var events, linked int
+		if err := pool.QueryRow(ctx, "SELECT display_name FROM public.users WHERE id=$1", id).Scan(&display); err != nil || display != "committed synthetic write" {
+			t.Fatalf("committed user changed or rollback escaped: %q, %v", display, err)
+		}
+		if err := pool.QueryRow(ctx, "SELECT count(*), count(*) FILTER (WHERE event_key='00000000-0000-4000-8000-000000000021' AND recipients=ARRAY[$1]::bigint[]) FROM public.realtime_outbox WHERE event_type='fixture.d02'", id).Scan(&events, &linked); err != nil || events != 1 || linked != 1 {
+			t.Fatalf("expected exact committed outbox event: events=%d linked=%d err=%v", events, linked, err)
+		}
+		if err := pool.QueryRow(ctx, ledgerSnapshot).Scan(&after); err != nil || before != after {
+			t.Fatalf("recorded migration history changed during live writes: %v", err)
+		}
+		t.Log("live writer commit and rollback preserved exact user/outbox/ledger")
+	})
 	t.Logf("rollback left no objects; concurrent applied=%v; %d unique entries; repeat=0; marker preserved; read-only verify rejects missing/mismatch", applied, rows)
 }
