@@ -144,3 +144,53 @@ func TestRevocationWorkerStopsWhenClaimFails(t *testing.T) {
 		t.Fatal("worker touched jobs after a failed claim")
 	}
 }
+
+type cancellationRevocationStore struct {
+	*fakeRevocationStore
+	entered chan struct{}
+	release chan struct{}
+	claims  int
+}
+
+func (f *cancellationRevocationStore) claim(ctx context.Context, _ int) ([]callRevocation, error) {
+	f.claims++
+	if f.claims == 1 {
+		close(f.entered)
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-f.release:
+		return nil, errors.New("test cleanup")
+	}
+}
+
+func TestRevocationWorkerShutdownCancelsPendingClaim(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := &cancellationRevocationStore{
+		fakeRevocationStore: newFakeRevocationStore(),
+		entered:             make(chan struct{}),
+		release:             make(chan struct{}),
+	}
+	defer close(store.release)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&server{revocations: store}).processCallRevocations(ctx)
+	}()
+	select {
+	case <-store.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not enter claim")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not stop after canceling claim")
+	}
+	if store.claims != 1 || len(store.completed) != 0 || len(store.retried) != 0 || len(store.deadLetters) != 0 || len(store.deferred) != 0 {
+		t.Fatal("canceled claim must not acknowledge, retry or touch jobs")
+	}
+}
