@@ -18,14 +18,23 @@ func ValidText(value string, max int) bool {
 
 // ValidNote admits line breaks and tabs but requires non-whitespace text.
 func ValidNote(content string) bool {
-	if !utf8.ValidString(content) {
+	if strings.TrimSpace(content) == "" {
 		return false
 	}
-	n := utf8.RuneCountInString(content)
-	return n >= 1 && n <= 2000 && strings.TrimSpace(content) != "" &&
-		strings.IndexFunc(content, func(r rune) bool {
-			return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
-		}) < 0
+	n := 0
+	for i, r := range content {
+		if r == utf8.RuneError {
+			_, size := utf8.DecodeRuneInString(content[i:])
+			if size == 1 {
+				return false
+			}
+		}
+		n++
+		if n > 2000 || (unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t') {
+			return false
+		}
+	}
+	return n > 0
 }
 
 // ValidTrip checks the existing trip text, calendar and companion rules.

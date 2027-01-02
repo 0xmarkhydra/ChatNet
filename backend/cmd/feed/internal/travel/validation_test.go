@@ -2,6 +2,7 @@ package travel
 
 import (
 	"fmt"
+	"math/rand"
 	"strings"
 	"testing"
 	"unicode"
@@ -29,6 +30,28 @@ func travelTextOracle(s string, limit int, note bool) bool {
 		}
 	}
 	return n > 0 && (!note || nonSpace)
+}
+
+func TestValidNoteMixedUnicodeParity(t *testing.T) {
+	rng := rand.New(rand.NewSource(6527))
+	samples := []string{"", " ", "abc", "\u0111a", "\u0301", "\uFFFD", "\xff", "a\tb", "\n\r\t", "\u00a0", "\u0085", "\u200b", "\U0001F600"}
+	for i := 0; i < 4000; i++ {
+		parts := make([]string, rng.Intn(100))
+		for j := range parts {
+			parts[j] = samples[rng.Intn(len(samples))]
+		}
+		value := strings.Join(parts, "")
+		if got, want := ValidNote(value), travelTextOracle(value, 2000, true); got != want {
+			t.Fatalf("fixture %d: valid=%v want %v", i, got, want)
+		}
+	}
+	for _, n := range []int{1999, 2000, 2001} {
+		for _, value := range []string{strings.Repeat("a", n), strings.Repeat("\u1ec5", n), strings.Repeat(" ", n), strings.Repeat("\U0001F600", n)} {
+			if got, want := ValidNote(value), travelTextOracle(value, 2000, true); got != want {
+				t.Fatalf("boundary %d: valid=%v want %v", n, got, want)
+			}
+		}
+	}
 }
 
 func FuzzTravelTextAndNoteValidation(f *testing.F) {
