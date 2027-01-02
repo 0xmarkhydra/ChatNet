@@ -269,6 +269,30 @@
       "list": [1, 4],
       "lists": { "friendConnections:friends": [2] },
       "revisions": { "users:friends": 3, "friendConnections:friends": 6 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:friends": { "append": [4, 1] } },
+        "meta": { "revisions": { "users:friends": 4 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 2, "4": 3 },
+      "lists": { "users:recent": [3, 4], "friendConnections:friends": [2] },
+      "revisions": { "users:friends": 4, "friendConnections:friends": 6 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:friends": { "append": [4, 3, 1] } },
+        "meta": { "revisions": { "users:friends": 5 } }
+      },
+      "list": [1, 4, 3],
+      "rows": { "1": 1, "2": null, "3": 2, "4": 3 },
+      "lists": { "users:recent": [3, 4], "friendConnections:friends": [2] },
+      "revisions": { "users:friends": 5, "friendConnections:friends": 6 }
     }
   ]
 }
