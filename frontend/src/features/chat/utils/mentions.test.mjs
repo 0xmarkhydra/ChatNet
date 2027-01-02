@@ -35,6 +35,33 @@ describe('chat mentions', () => {
     assert.deepEqual(insertMention('@a', { start: 0, end: 2, query: 'a' }, 'all'), { text: '@all ', cursor: 5 })
   })
 
+  it('does not read members for plain text, email or @all', () => {
+    let reads = 0
+    const counted = members.map(member => ({
+      ...member,
+      get username() { reads++; return member.username },
+    }))
+    for (const text of ['', 'Hello', 'x@minhanh.com', 'Hi @ALL!']) {
+      const parts = splitMessageMentions(text, counted)
+      assert.equal(parts.map(part => part.text).join(''), text)
+      assert.equal(parts.filter(part => part.username || part.all).length, text.includes('@ALL') ? 1 : 0)
+    }
+    assert.equal(reads, 0)
+  })
+
+  it('builds the known username set once for multiple named mentions', () => {
+    let reads = 0
+    const counted = members.map(member => ({
+      ...member,
+      get username() { reads++; return member.username },
+    }))
+    const text = '@MINHANH @all @unknown @trung @MINHANH'
+    const parts = splitMessageMentions(text, counted)
+    assert.equal(parts.map(part => part.text).join(''), text)
+    assert.deepEqual(parts.filter(part => part.username || part.all).map(part => part.text),
+      ['@MINHANH', '@all', '@trung', '@MINHANH'])
+    assert.equal(reads, members.length)
+  })
   it('highlights known users and @all while preserving ordinary text', () => {
     assert.deepEqual(splitMessageMentions('Chào @minhanh và @unknown', members), [
       { text: 'Chào ' },

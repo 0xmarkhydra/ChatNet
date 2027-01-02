@@ -44,13 +44,20 @@ export function insertMention(text: string, mention: MentionQuery, username: str
 export type MentionPart = { text: string; username?: string; all?: boolean }
 
 export function splitMessageMentions(text: string, members: GroupMember[]): MentionPart[] {
-  const known = new Set(members.map(member => member.username.toLocaleLowerCase()))
+  let known: Set<string> | undefined
   const parts: MentionPart[] = []
   let cursor = 0
   for (const match of text.matchAll(MENTION_PATTERN)) {
     const username = match[2]
-    const isAll = username.toLocaleLowerCase() === 'all'
-    if (!isAll && !known.has(username.toLocaleLowerCase())) continue
+    const normalized = username.toLocaleLowerCase()
+    const isAll = normalized === 'all'
+    if (!isAll) {
+      if (!known) {
+        known = new Set()
+        for (const member of members) known.add(member.username.toLocaleLowerCase())
+      }
+      if (!known.has(normalized)) continue
+    }
     const at = (match.index || 0) + match[1].length
     if (at > cursor) parts.push({ text: text.slice(cursor, at) })
     parts.push(isAll ? { text: '@' + username, all: true } : { text: '@' + username, username })
