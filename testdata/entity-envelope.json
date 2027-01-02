@@ -220,6 +220,55 @@
       "rows": { "1": 1, "2": null, "3": 2, "4": 2 },
       "lists": { "users:recent": [3, 4], "users:unloaded": [4, 1, 3], "users:empty": [] },
       "revisions": { "users:friends": 3, "users:recent": 1, "users:unloaded": 8, "users:empty": 0 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "friendConnections": { "2": { "id": 2, "version": 1 }, "4": { "id": 4, "version": 1 } } },
+        "has": { "friendConnections:friends": [2, 4] },
+        "meta": { "revisions": { "friendConnections:friends": 5 } }
+      },
+      "objects": { "users": { "2": null, "4": 2 }, "friendConnections": { "2": 1, "4": 1 } },
+      "list": [1, 4],
+      "lists": { "friendConnections:friends": [2, 4] },
+      "revisions": { "users:friends": 3, "friendConnections:friends": 5 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "removed": { "friendConnections": [{ "id": 4, "version": 2, "reason": "deleted" }, { "id": 2, "version": 0, "reason": "deleted" }] },
+        "object": { "users": { "4": { "id": 4, "version": 3 } } }
+      },
+      "objects": { "users": { "2": null, "4": 2 }, "friendConnections": { "2": 1, "4": 1 } },
+      "list": [1, 4],
+      "lists": { "friendConnections:friends": [2, 4] },
+      "revisions": { "users:friends": 3, "friendConnections:friends": 5 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "removed": { "friendConnections": [{ "id": 4, "version": 2, "reason": "deleted" }] }
+      },
+      "objects": { "users": { "2": null, "4": 2 }, "friendConnections": { "2": 1, "4": null } },
+      "list": [1, 4],
+      "lists": { "friendConnections:friends": [2] },
+      "revisions": { "users:friends": 3, "friendConnections:friends": 5 }
+    },
+    {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "friendConnections": { "4": { "id": 4, "version": 2 } }, "users": { "4": { "id": 4, "version": 3 } } },
+        "changes": { "friendConnections:friends": { "append": [4] } },
+        "meta": { "revisions": { "friendConnections:friends": 6 } }
+      },
+      "objects": { "users": { "2": null, "4": 3 }, "friendConnections": { "2": 1, "4": null } },
+      "list": [1, 4],
+      "lists": { "friendConnections:friends": [2] },
+      "revisions": { "users:friends": 3, "friendConnections:friends": 6 }
     }
   ]
 }

@@ -17,6 +17,11 @@ it('reads the shared entity contract fixture', () => {
     for (const [id, version] of Object.entries(step.rows ?? {})) {
       expect(store.get('users', Number(id))?.version ?? null).toEqual(version)
     }
+    for (const [kind, rows] of Object.entries(step.objects ?? {})) {
+      for (const [id, version] of Object.entries(rows as Record<string, unknown>)) {
+        expect(store.get(kind, Number(id))?.version ?? null).toEqual(version)
+      }
+    }
     for (const [key, list] of Object.entries(step.lists ?? {})) {
       expect(store.getList(key) ?? null).toEqual(list)
     }

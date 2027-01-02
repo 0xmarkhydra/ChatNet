@@ -38,7 +38,7 @@ func TestEntityEnvelopeFixture(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			valid := validFixtureMembership(step.Payload)
+			valid := validFixtureMembership(step.Payload) && validFixtureRemovals(step.Payload)
 			for _, group := range objects {
 				for key, row := range group {
 					if key != fmt.Sprint(row.ID) || row.ID < 1 || row.ID > 1<<53-1 || row.Version < 1 || row.Version > 1<<53-1 {
@@ -108,6 +108,31 @@ func validFixtureIDs(ids []int64) bool {
 			return false
 		}
 		seen[id] = struct{}{}
+	}
+	return true
+}
+
+func validFixtureRemovals(payload map[string]json.RawMessage) bool {
+	raw, exists := payload["removed"]
+	if !exists {
+		return true
+	}
+	var groups map[string][]struct {
+		ID      int64 `json:"id"`
+		Version int64 `json:"version"`
+	}
+	if json.Unmarshal(raw, &groups) != nil || groups == nil {
+		return false
+	}
+	for _, rows := range groups {
+		if rows == nil {
+			return false
+		}
+		for _, row := range rows {
+			if row.ID < 1 || row.ID > 1<<53-1 || row.Version < 1 || row.Version > 1<<53-1 {
+				return false
+			}
+		}
 	}
 	return true
 }

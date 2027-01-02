@@ -29,6 +29,16 @@ void main() {
           entry.value,
         );
       }
+      final objects = (step['objects'] as Map<String, dynamic>?) ?? {};
+      for (final group in objects.entries) {
+        final rows = group.value as Map<String, dynamic>;
+        for (final entry in rows.entries) {
+          expect(
+            store.get(group.key, int.parse(entry.key))?['version'],
+            entry.value,
+          );
+        }
+      }
       final lists = (step['lists'] as Map<String, dynamic>?) ?? {};
       for (final entry in lists.entries) {
         expect(store.getList(entry.key), entry.value);
