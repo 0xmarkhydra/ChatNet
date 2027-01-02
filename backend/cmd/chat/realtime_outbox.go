@@ -47,33 +47,65 @@ func realtimeStreamKey(userID int64) string {
 	return redisx.RealtimeStreamKey(userID)
 }
 
-func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEvent) error {
-	pipe := s.redis.Pipeline()
+type outboxConversationPayload struct {
+	ConversationID int64  `json:"conversationId"`
+	MessageID      int64  `json:"messageId,omitempty"`
+	Type           string `json:"type"`
+}
+
+type outboxContactPayload struct {
+	MessageID int64  `json:"messageId,omitempty"`
+	Revision  int64  `json:"revision"`
+	Type      string `json:"type"`
+}
+
+func forEachOutboxDelivery(event realtimeOutboxEvent, emit func(int64, []byte)) error {
 	revisions := make(map[int64]int64, len(event.ContactChanges))
 	for _, change := range event.ContactChanges {
 		revisions[change.OwnerID] = change.Revision
 	}
+	messageID := max(0, event.MessageID)
+	// Common conversation events are immutable within this publication.
+	// Contact revisions are recipient-specific and must never share a payload.
+	var common, removed []byte
 	for _, userID := range event.Recipients {
 		kind := event.Type
+		cached := &common
 		if userID == event.RemovedUserID {
 			kind = "conversation.removed"
+			cached = &removed
 		}
-		payload := map[string]any{"type": kind, "conversationId": event.ConversationID}
 		if kind == "contact.changed" {
-			if revisions[userID] < 1 {
+			revision := revisions[userID]
+			if revision < 1 {
 				return errOutboxMissingContactRevision
 			}
-			payload = map[string]any{"type": kind, "revision": revisions[userID]}
+			data, err := json.Marshal(outboxContactPayload{MessageID: messageID, Revision: revision, Type: kind})
+			if err != nil {
+				return err
+			}
+			emit(userID, data)
+			continue
 		}
-		if event.MessageID > 0 {
-			payload["messageId"] = event.MessageID
+		if *cached == nil {
+			data, err := json.Marshal(outboxConversationPayload{ConversationID: event.ConversationID, MessageID: messageID, Type: kind})
+			if err != nil {
+				return err
+			}
+			*cached = data
 		}
-		data, err := json.Marshal(payload)
-		if err != nil {
-			return err
-		}
+		emit(userID, *cached)
+	}
+	return nil
+}
+
+func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEvent) error {
+	pipe := s.redis.Pipeline()
+	if err := forEachOutboxDelivery(event, func(userID int64, data []byte) {
 		key := realtimeStreamKey(userID)
 		appendRealtimeEvent.Eval(ctx, pipe, []string{key, key + ":outbox:" + event.Key}, data)
+	}); err != nil {
+		return err
 	}
 	_, err := pipe.Exec(ctx)
 	return err
