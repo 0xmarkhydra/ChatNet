@@ -170,3 +170,24 @@ func TestRealtimeOutboxRetryObservability(t *testing.T) {
 		t.Error("retry log must include duration and avoid arbitrary error text")
 	}
 }
+
+func TestRealtimeOutboxInvalidContactRevisionObservability(t *testing.T) {
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	runRealtimeOutboxLoop(ctx, func(context.Context) (bool, error) {
+		calls++
+		return false, fmt.Errorf("synthetic private detail: %w", errOutboxMissingContactRevision)
+	}, make(chan time.Time), func(context.Context, time.Duration) bool {
+		cancel()
+		return false
+	})
+	got := logs.String()
+	if calls != 1 || !strings.Contains(got, "category=invalid_contact_revision") || strings.Contains(got, "synthetic private detail") {
+		t.Fatal("invalid revision must produce only fixed diagnostic category")
+	}
+}

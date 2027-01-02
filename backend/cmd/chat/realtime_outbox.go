@@ -13,6 +13,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+var errOutboxMissingContactRevision = errors.New("missing contact revision")
+
 type realtimeOutboxEvent struct {
 	ID             int64
 	Key            string
@@ -58,7 +60,7 @@ func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEve
 		payload := map[string]any{"type": kind, "conversationId": event.ConversationID}
 		if kind == "contact.changed" {
 			if revisions[userID] < 1 {
-				return errors.New("missing contact revision")
+				return errOutboxMissingContactRevision
 			}
 			payload = map[string]any{"type": kind, "revision": revisions[userID]}
 		}
@@ -156,7 +158,9 @@ func runRealtimeOutboxLoop(ctx context.Context, drain func(context.Context) (boo
 				retryDelay = min(max(realtimeOutboxPollInterval, retryDelay*2), realtimeOutboxMaxRetryDelay)
 				consecutiveFailures++
 				category := "other"
-				if errors.Is(err, context.DeadlineExceeded) {
+				if errors.Is(err, errOutboxMissingContactRevision) {
+					category = "invalid_contact_revision"
+				} else if errors.Is(err, context.DeadlineExceeded) {
 					category = "timeout"
 				} else if errors.Is(err, context.Canceled) {
 					category = "canceled"

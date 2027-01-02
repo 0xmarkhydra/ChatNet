@@ -404,3 +404,92 @@ func TestRealtimeOutboxWorkerRestartAfterCommitFailureIntegration(t *testing.T) 
 		}
 	}
 }
+
+// A malformed synthetic head must preserve both recipient streams and later
+// queue rows. Repair is explicit in this fixture, never an automatic skip.
+func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("disposable PostgreSQL and Redis required")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	host, _, addrErr := net.SplitHostPort(addr)
+	if err != nil || cfg.ConnConfig.Host != "127.0.0.1" || cfg.ConnConfig.Database != "test_d" || addrErr != nil || host != "127.0.0.1" {
+		t.Fatal("isolated test_d PostgreSQL and Redis required")
+	}
+	db := newChatVolumeFixturePool(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 15})
+	defer rdb.Close()
+	random := uuid.New()
+	a := int64(binary.BigEndian.Uint64(random[:8])&((1<<51)-1)) + (1 << 51)
+	b := a + 1
+	ka, kb := realtimeStreamKey(a), realtimeStreamKey(b)
+	poisonKey, laterKey := uuid.NewString(), uuid.NewString()
+	keys := []string{ka, kb, ka + ":outbox:" + poisonKey, kb + ":outbox:" + poisonKey, ka + ":outbox:" + laterKey, kb + ":outbox:" + laterKey}
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("fixture keys occupied")
+	}
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error(err)
+		}
+	}()
+	invalid, err := json.Marshal([]map[string]int64{{"ownerId": a, "revision": 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO realtime_outbox(id,event_key,event_type,recipients,contact_changes) VALUES(1,$1,'contact.changed',$3,$4::jsonb),(2,$2,'friend.updated',$3,NULL)`, poisonKey, laterKey, []int64{a, b}, string(invalid)); err != nil {
+		t.Fatal(err)
+	}
+	assertQueue := func(want ...int64) {
+		t.Helper()
+		var got []int64
+		if err := db.QueryRow(ctx, "SELECT COALESCE(array_agg(id ORDER BY id),ARRAY[]::bigint[]) FROM realtime_outbox").Scan(&got); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("queue=%v want=%v err=%v", got, want, err)
+		}
+	}
+	s := &server{db: db, redis: rdb}
+	for range 2 {
+		drained, err := s.drainRealtimeOutbox(ctx)
+		if drained || !errors.Is(err, errOutboxMissingContactRevision) {
+			t.Fatalf("malformed head result=%t err=%v", drained, err)
+		}
+		assertQueue(1, 2)
+		if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+			t.Fatal("partial delivery or dedup key escaped invalid head")
+		}
+	}
+	repaired, err := json.Marshal([]map[string]int64{{"ownerId": a, "revision": 1}, {"ownerId": b, "revision": 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only this disposable row is corrected to prove ordered recovery.
+	if tag, err := db.Exec(ctx, "UPDATE realtime_outbox SET contact_changes=$1::jsonb WHERE id=1 AND event_key=$2", string(repaired), poisonKey); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("fixture repair failed")
+	}
+	if drained, err := s.drainRealtimeOutbox(ctx); !drained || err != nil {
+		t.Fatalf("repaired drain=%t err=%v", drained, err)
+	}
+	assertQueue(2)
+	if drained, err := s.drainRealtimeOutbox(ctx); !drained || err != nil {
+		t.Fatalf("later drain=%t err=%v", drained, err)
+	}
+	assertQueue()
+	for _, tc := range []struct {
+		key      string
+		revision string
+	}{{ka, `{"revision":1,"type":"contact.changed"}`}, {kb, `{"revision":2,"type":"contact.changed"}`}} {
+		rows, err := rdb.XRange(ctx, tc.key, "-", "+").Result()
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("unexpected recovered stream rows=%d err=%v", len(rows), err)
+		}
+		if rows[0].Values["data"] != tc.revision || rows[1].Values["data"] != `{"conversationId":0,"type":"friend.updated"}` {
+			t.Fatal("recovered stream order or recipient revision differs")
+		}
+	}
+	t.Log("invalid head retained; no partial Redis data; fixture repair restored ordered delivery")
+}
