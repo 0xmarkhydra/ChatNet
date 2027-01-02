@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,6 +39,53 @@ func TestTranslationStreamsRejectInvalidTickets(t *testing.T) {
 				t.Fatalf("invalid ticket produced unexpected event: %v", event)
 			} else if err != nil && !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestTranslationStreamCancellationBeforeHandshake(t *testing.T) {
+	s := &server{}
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+	}{
+		{"call-translation", s.streamCallTranslation},
+		{"interpretation", s.streamInterpretation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan struct{})
+			local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer close(done)
+				tc.handler(w, r.WithContext(ctx))
+			}))
+			defer local.Close()
+			dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+			conn, resp, err := dialer.Dial("ws"+strings.TrimPrefix(local.URL, "http"), http.Header{"Origin": []string{"http://127.0.0.1:5173"}})
+			if err != nil {
+				if resp != nil {
+					resp.Body.Close()
+				}
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			// No ticket or audio is sent; cancellation must unblock the real
+			// handshake read without contacting storage or an AI provider.
+			cancel()
+			if _, _, err := conn.ReadMessage(); err == nil {
+				t.Fatal("canceled stream returned a frame")
+			} else if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+				t.Fatal("socket was not closed on cancellation")
+			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("handshake handler did not exit on cancellation")
 			}
 		})
 	}
