@@ -13,9 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
@@ -70,7 +69,7 @@ func (s *server) mountTravelDocuments(mux *http.ServeMux) {
 }
 
 func travelDocumentText(v string, min, max int) bool {
-	return utf8.ValidString(v) && utf8.RuneCountInString(v) >= min && utf8.RuneCountInString(v) <= max && strings.IndexFunc(v, unicode.IsControl) < 0
+	return traveldomain.ValidTextRange(v, min, max)
 }
 func readTravelDocumentInput(w http.ResponseWriter, r *http.Request) (travelDocumentInput, *travelDocumentUpload, bool) {
 	var in travelDocumentInput

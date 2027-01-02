@@ -9,11 +9,17 @@ import (
 
 // ValidText preserves the existing nonempty, rune-count and control rules.
 func ValidText(value string, max int) bool {
+	return ValidTextRange(value, 1, max)
+}
+
+// ValidTextRange is the shared inclusive rune-count rule, including
+// optional fields whose minimum is zero.
+func ValidTextRange(value string, min, max int) bool {
 	if !utf8.ValidString(value) {
 		return false
 	}
 	n := utf8.RuneCountInString(value)
-	return n > 0 && n <= max && strings.IndexFunc(value, unicode.IsControl) < 0
+	return n >= min && n <= max && strings.IndexFunc(value, unicode.IsControl) < 0
 }
 
 // ValidNote admits line breaks and tabs but requires non-whitespace text.

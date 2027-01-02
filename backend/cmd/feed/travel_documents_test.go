@@ -25,6 +25,26 @@ import (
 	"time"
 )
 
+func TestTravelDocumentTextRange(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		min, max int
+		want     bool
+	}{
+		{"", 0, 120, true},
+		{"", 1, 120, false},
+		{strings.Repeat("\u1ec5", 120), 1, 120, true},
+		{strings.Repeat("\u1ec5", 121), 1, 120, false},
+		{strings.Repeat("a", 180), 1, 180, true},
+		{strings.Repeat("a", 181), 1, 180, false},
+		{"a\tb", 1, 180, false},
+	} {
+		if got := travelDocumentText(tc.text, tc.min, tc.max); got != tc.want {
+			t.Fatalf("length range %d..%d: got %v want %v", tc.min, tc.max, got, tc.want)
+		}
+	}
+}
+
 func TestTravelDocumentsIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {

@@ -32,6 +32,29 @@ func travelTextOracle(s string, limit int, note bool) bool {
 	return n > 0 && (!note || nonSpace)
 }
 
+func TestValidTextRangeMatchesPreviousRules(t *testing.T) {
+	rng := rand.New(rand.NewSource(781))
+	samples := []string{"", " ", "abc", "\u0111a", "\u0301", "\uFFFD", "\xff", "a\tb", "\n", "\u00a0", "\u0085", "\u200b", "\U0001F600"}
+	limits := [][2]int{{0, 120}, {1, 120}, {1, 180}, {0, 0}, {-1, 1}, {3, 2}}
+	for i := 0; i < 1600; i++ {
+		parts := make([]string, rng.Intn(200))
+		for j := range parts {
+			parts[j] = samples[rng.Intn(len(samples))]
+		}
+		value := strings.Join(parts, "")
+		for _, limit := range limits {
+			min, max := limit[0], limit[1]
+			want := utf8.ValidString(value) && utf8.RuneCountInString(value) >= min && utf8.RuneCountInString(value) <= max && strings.IndexFunc(value, unicode.IsControl) < 0
+			if got := ValidTextRange(value, min, max); got != want {
+				t.Fatalf("fixture %d, limit %v: got %v want %v", i, limit, got, want)
+			}
+			if got, want := ValidText(value, max), travelTextOracle(value, max, false); got != want {
+				t.Fatalf("fixture %d, text max %d: got %v want %v", i, max, got, want)
+			}
+		}
+	}
+}
+
 func TestValidNoteMixedUnicodeParity(t *testing.T) {
 	rng := rand.New(rand.NewSource(6527))
 	samples := []string{"", " ", "abc", "\u0111a", "\u0301", "\uFFFD", "\xff", "a\tb", "\n\r\t", "\u00a0", "\u0085", "\u200b", "\U0001F600"}
