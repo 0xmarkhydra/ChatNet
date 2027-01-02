@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,14 +28,7 @@ func (trace *interruptedMigrationTrace) TraceQueryStart(ctx context.Context, _ *
 func (*interruptedMigrationTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestMigrateInterruptedTransactionRecovers(t *testing.T) {
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL database required")
-	}
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil || cfg.ConnConfig.Host != "127.0.0.1" || (cfg.ConnConfig.Database != "test_d" && cfg.ConnConfig.Database != "chatnet_it") {
-		t.Fatal("migration interruption fixture requires local test_d or chatnet_it")
-	}
+	cfg := migrationFixtureConfig(t, "test_d", "chatnet_it")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	admin, err := pgxpool.NewWithConfig(ctx, cfg)

@@ -3,7 +3,6 @@ package database
 import (
 	"bytes"
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -16,21 +15,9 @@ import (
 // Separate schemas allow both historical layouts to be exercised without
 // replacing shared test tables or touching a developer's data.
 func TestMigratePreservesLegacyDomainData(t *testing.T) {
-	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("disposable PostgreSQL database required")
-	}
+	cfg := migrationFixtureConfig(t, "test_d", "chatnet_it")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal("invalid disposable database configuration")
-	}
-	// The fixture creates and drops only its own isolated schema. Restrict it
-	// to the same local disposable databases used by backend CI and local QA.
-	if cfg.ConnConfig.Host != "127.0.0.1" || (cfg.ConnConfig.Database != "test_d" && cfg.ConnConfig.Database != "chatnet_it") {
-		t.Fatal("legacy data fixture requires a local test_d or chatnet_it database")
-	}
 	admin, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
