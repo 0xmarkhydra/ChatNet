@@ -23,6 +23,7 @@ type realtimeOutboxEvent struct {
 	MessageID      int64
 	RemovedUserID  int64
 	Recipients     []int64
+	CreatedAt      time.Time
 	ContactChanges []struct {
 		OwnerID  int64 `json:"ownerId"`
 		Revision int64 `json:"revision"`
@@ -78,7 +79,12 @@ func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEve
 	return err
 }
 
-func (s *server) drainRealtimeOutbox(ctx context.Context) (bool, error) {
+func (s *server) drainRealtimeOutbox(ctx context.Context) (drained bool, resultErr error) {
+	defer func() {
+		if resultErr != nil {
+			s.outboxDrain.failed.Add(1)
+		}
+	}()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -86,14 +92,19 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (bool, error) {
 	defer tx.Rollback(ctx)
 	// Serialize publishers to preserve each user's stream order across workers.
 	var locked bool
-	if err = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('chatnet:realtime-outbox',0))").Scan(&locked); err != nil || !locked {
+	if err = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('chatnet:realtime-outbox',0))").Scan(&locked); err != nil {
 		return false, err
 	}
+	if !locked {
+		s.outboxDrain.lockBusy.Add(1)
+		return false, nil
+	}
 	var event realtimeOutboxEvent
-	err = tx.QueryRow(ctx, `SELECT id,event_key::text,event_type,conversation_id,message_id,removed_user_id,recipients,contact_changes
+	err = tx.QueryRow(ctx, `SELECT id,event_key::text,event_type,conversation_id,message_id,removed_user_id,recipients,contact_changes,created_at
 		FROM realtime_outbox ORDER BY id LIMIT 1 FOR UPDATE`).Scan(&event.ID, &event.Key, &event.Type,
-		&event.ConversationID, &event.MessageID, &event.RemovedUserID, &event.Recipients, &event.ContactChanges)
+		&event.ConversationID, &event.MessageID, &event.RemovedUserID, &event.Recipients, &event.ContactChanges, &event.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
+		s.outboxDrain.empty.Add(1)
 		return false, nil
 	}
 	if err != nil {
@@ -105,7 +116,11 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (bool, error) {
 	if _, err = tx.Exec(ctx, "DELETE FROM realtime_outbox WHERE id=$1", event.ID); err != nil {
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return true, err
+	}
+	s.outboxDrain.recordCommitted(event.CreatedAt, time.Now())
+	return true, nil
 }
 
 const (

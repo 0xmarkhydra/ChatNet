@@ -149,6 +149,12 @@ func TestRealtimeOutboxDrainRecoveryIntegration(t *testing.T) {
 	}
 	assertQueue()
 	assertStream("friend.updated", "privacy.updated")
+	if got := s.outboxDrain.snapshot(); got.committed != 2 || got.lockBusy != 1 || got.empty != 1 || got.failed != 0 || got.lastCommittedAgeMS < 0 {
+		t.Fatalf("unexpected successful worker metrics: %+v", got)
+	}
+	if got := failed.outboxDrain.snapshot(); got.failed != 1 || got.committed != 0 {
+		t.Fatalf("unexpected failed worker metrics: %+v", got)
+	}
 	// Rows from concurrent transactions become drainable only after commit.
 	// Characterize the existing visible-ID ordering without changing it:
 	// an earlier allocated ID may commit after a later ID has been drained.
@@ -463,6 +469,9 @@ func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
 			t.Fatal("partial delivery or dedup key escaped invalid head")
 		}
 	}
+	if got := s.outboxDrain.snapshot(); got.failed != 2 || got.committed != 0 {
+		t.Fatalf("unexpected invalid-head metrics: %+v", got)
+	}
 	repaired, err := json.Marshal([]map[string]int64{{"ownerId": a, "revision": 1}, {"ownerId": b, "revision": 2}})
 	if err != nil {
 		t.Fatal(err)
@@ -490,6 +499,9 @@ func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
 		if rows[0].Values["data"] != tc.revision || rows[1].Values["data"] != `{"conversationId":0,"type":"friend.updated"}` {
 			t.Fatal("recovered stream order or recipient revision differs")
 		}
+	}
+	if got := s.outboxDrain.snapshot(); got.failed != 2 || got.committed != 2 {
+		t.Fatalf("unexpected recovered worker metrics: %+v", got)
 	}
 	t.Log("invalid head retained; no partial Redis data; fixture repair restored ordered delivery")
 }
