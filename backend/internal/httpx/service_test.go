@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -121,14 +122,96 @@ func TestReadyMissingDependencies(t *testing.T) {
 	}
 }
 
+func readinessLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func readinessPGConfig(dsn string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, errors.New("invalid readiness PostgreSQL fixture")
+	}
+	conn := cfg.ConnConfig
+	if !readinessLoopback(conn.Host) || (conn.Database != "chatnet_it" && (!strings.HasPrefix(conn.Database, "test_") || len(conn.Database) == len("test_"))) {
+		return nil, errors.New("readiness requires loopback disposable PostgreSQL")
+	}
+	for _, fallback := range conn.Fallbacks {
+		if !readinessLoopback(fallback.Host) {
+			return nil, errors.New("readiness fixture fallback must remain loopback")
+		}
+	}
+	return cfg, nil
+}
+
+func readinessRedisOptions(raw string) (*redis.Options, error) {
+	opts, err := redis.ParseURL(raw)
+	if err != nil {
+		return nil, errors.New("invalid readiness Redis fixture")
+	}
+	host, _, err := net.SplitHostPort(opts.Addr)
+	if err != nil || opts.Network != "tcp" || !readinessLoopback(host) {
+		return nil, errors.New("readiness requires loopback Redis")
+	}
+	return opts, nil
+}
+
+func TestReadinessFixtureConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, dsn string
+		valid     bool
+	}{
+		{"ci", "postgres://u@127.0.0.1/test_d?sslmode=disable", true},
+		{"local", "postgres://u@[::1]/test_ready?sslmode=disable", true},
+		{"legacy", "postgres://u@127.0.0.1/chatnet_it?sslmode=disable", true},
+		{"non-test", "postgres://u@127.0.0.1/chatnet?sslmode=disable", false},
+		{"empty-name", "postgres://u@127.0.0.1/test_?sslmode=disable", false},
+		{"nonlocal", "postgres://u@192.0.2.10/test_d?sslmode=disable", false},
+		{"fallback", "postgres://u@127.0.0.1,192.0.2.10/test_d?sslmode=disable", false},
+		{"invalid", "not a connection string", false},
+	} {
+		t.Run("pg/"+tc.name, func(t *testing.T) {
+			_, err := readinessPGConfig(tc.dsn)
+			if (err == nil) != tc.valid {
+				t.Fatal("unexpected fixture validation")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name, raw string
+		valid     bool
+	}{
+		{"ci", "redis://127.0.0.1:6380/0", true},
+		{"local", "redis://[::1]:6379/15", true},
+		{"nonlocal", "redis://192.0.2.10:6379/0", false},
+		{"hostname", "redis://localhost:6379/0", false},
+		{"socket", "unix:///tmp/redis.sock", false},
+		{"invalid", "not a URL", false},
+	} {
+		t.Run("redis/"+tc.name, func(t *testing.T) {
+			_, err := readinessRedisOptions(tc.raw)
+			if (err == nil) != tc.valid {
+				t.Fatal("unexpected fixture validation")
+			}
+		})
+	}
+}
 func TestReadyIntegration(t *testing.T) {
 	dsn, redisURL := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_URL")
 	if dsn == "" || redisURL == "" {
 		t.Skip("isolated PostgreSQL and Redis required")
 	}
+	cfg, e := readinessPGConfig(dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	opts, e := readinessRedisOptions(redisURL)
+	if e != nil {
+		t.Fatal(e)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	db, e := pgxpool.New(ctx, dsn)
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -136,10 +219,7 @@ func TestReadyIntegration(t *testing.T) {
 	if e = db.Ping(ctx); e != nil {
 		t.Fatal(e)
 	}
-	opts, e := redis.ParseURL(redisURL)
-	if e != nil {
-		t.Fatal(e)
-	}
+
 	cache := redis.NewClient(opts)
 	defer cache.Close()
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil)
@@ -179,9 +259,13 @@ func TestReadyCanceledProbeDoesNotOverlapIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("isolated PostgreSQL required")
 	}
+	cfg, err := readinessPGConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
