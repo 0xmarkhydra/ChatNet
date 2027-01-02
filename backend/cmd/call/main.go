@@ -95,7 +95,7 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 	log.Printf("call service listening on :%s", port)
-	return httpx.RunServer(httpServer, s.reapExpiredCalls, s.runCallbackReminders, s.processCallRevocations, diagnoseGeminiLiveOnBoot)
+	return httpx.RunServer(httpServer, s.reapExpiredCalls, s.runCallbackReminders, s.processCallRevocations, diagnoseGeminiLiveOnBoot, database.ObservePool("call", db))
 }
 
 // routes maps every endpoint; session-protected ones validate the cached
