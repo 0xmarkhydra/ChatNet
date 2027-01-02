@@ -19,6 +19,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+func TestTravelFriendNamesQuery(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/me/social?friends=Alice%2C+BOB%2C+Alice&friends=ignored", nil)
+	if got, want := travelFriendNames(r), []string{"alice", "bob", "alice"}; !slices.Equal(got, want) {
+		t.Fatalf("names=%q want %q", got, want)
+	}
+}
+
 func TestTravelSocialIntegration(t *testing.T) {
 	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if uri == "" {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
@@ -16,7 +17,6 @@ import (
 
 const (
 	maxTripMembers       = 50
-	maxTravelCompanions  = 20
 	maxTravelJoinRequest = 20
 )
 
@@ -128,14 +128,7 @@ func (s *server) respondTravelSocial(w http.ResponseWriter, r *http.Request, vie
 }
 
 func travelFriendNames(r *http.Request) []string {
-	names := []string{}
-	for _, name := range strings.Split(r.URL.Query().Get("friends"), ",") {
-		name = strings.ToLower(strings.TrimSpace(name))
-		if validTravelText(name, 64) && len(names) < maxTravelCompanions {
-			names = append(names, name)
-		}
-	}
-	return names
+	return traveldomain.CompanionNames(r.URL.Query().Get("friends"))
 }
 
 // Answered requests stay for an hour so the owner can undo; "later" comes back after a day.
