@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -196,6 +197,49 @@ void main() {
     await expectLater(client.remove(1), throwsFormatException);
     expect(calls, 2);
   });
+
+  test(
+    'rejects an in-flight response after the session store is disposed',
+    () async {
+      final previous = EntityStore(), next = EntityStore();
+      previous.applyResponse({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 1},
+          },
+        },
+      });
+      var notifications = 0, calls = 0;
+      previous.watch(() => notifications++);
+      final response = Completer<Object?>();
+      final client = EntityClient(previous, (action, input) {
+        calls++;
+        return response.future;
+      });
+      final pending = client.get(1);
+
+      previous.dispose();
+      next.applyResponse({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 7},
+          },
+        },
+      });
+      response.complete({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 2},
+          },
+        },
+      });
+      await expectLater(pending, throwsFormatException);
+      expect(previous.get('users', 1), isNull);
+      expect(next.get('users', 1)?['version'], 7);
+      expect(notifications, 0);
+      expect(calls, 1);
+    },
+  );
 
   test('keeps unaffected list identities and filters removed IDs in order', () {
     final store = EntityStore();

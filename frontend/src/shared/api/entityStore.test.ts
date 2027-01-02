@@ -105,3 +105,22 @@ it('keeps unaffected list identities and filters removed IDs in order', () => {
   expect(store.getList('users:all')).toEqual([2, 4])
   expect(store.get('users', 4)?.version).toBe(1)
 })
+
+it('rejects an in-flight response after the session store is disposed', async () => {
+  const previous = new EntityStore(), next = new EntityStore()
+  previous.applyResponse({ object: { users: { 1: { id: 1, version: 1 } } } })
+  const notify = vi.fn()
+  previous.watch(notify)
+  let complete!: (value: unknown) => void
+  const request = vi.fn(() => new Promise<unknown>(resolve => { complete = resolve }))
+  const pending = new EntityClient(previous, request).get(1)
+
+  previous.dispose()
+  next.applyResponse({ object: { users: { 1: { id: 1, version: 7 } } } })
+  complete({ object: { users: { 1: { id: 1, version: 2 } } } })
+  await expect(pending).rejects.toThrow(TypeError)
+  expect(previous.get('users', 1)).toBeUndefined()
+  expect(next.get('users', 1)?.version).toBe(7)
+  expect(notify).not.toHaveBeenCalled()
+  expect(request).toHaveBeenCalledTimes(1)
+})
