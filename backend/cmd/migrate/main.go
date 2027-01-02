@@ -105,13 +105,34 @@ func applyFixture(ctx context.Context, dsn string) error {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: migrate manifest | apply-fixture")
+		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture")
 	}
 	switch args[0] {
 	case "manifest":
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(database.MigrationManifest())
+	case "apply-versioned-fixture":
+		start := time.Now()
+		cfg, err := fixtureConfig(os.Getenv("CHATNET_TEST_DATABASE_URL"))
+		if err != nil {
+			return err
+		}
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			return errors.New("cannot initialize disposable fixture connection")
+		}
+		defer pool.Close()
+		result, err := database.MigrateVersionedFixture(ctx, pool)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(struct {
+			Mode           string `json:"mode"`
+			HistoryTracked bool   `json:"historyTracked"`
+			database.FixtureMigrationResult
+			DurationMS int64 `json:"durationMs"`
+		}{"versioned-fixture-only", true, result, time.Since(start).Milliseconds()})
 	case "apply-fixture":
 		start := time.Now()
 		if err := applyFixture(ctx, os.Getenv("CHATNET_TEST_DATABASE_URL")); err != nil {
@@ -124,7 +145,7 @@ func run(ctx context.Context, args []string) error {
 			DurationMS     int64  `json:"durationMs"`
 		}{"applied", "legacy-fixture-only", false, time.Since(start).Milliseconds()})
 	default:
-		return errors.New("usage: migrate manifest | apply-fixture")
+		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture")
 	}
 }
 
