@@ -1,0 +1,7 @@
+# Migration command (local fixture stage)
+
+From `backend/`, `go run ./cmd/migrate manifest` prints the ordered embedded SQL manifest without opening a database. An occurrence is identified by its lane and ordinal, not the numeric filename; repeated SQL files in the scheduled lane are intentional. SHA-256 is computed after normalizing CRLF to LF. The registry is reconciled against the existing startup runners by tests.
+
+`go run ./cmd/migrate apply-fixture` requires an explicitly provided `CHATNET_TEST_DATABASE_URL` for a disposable database named `test_*` on `127.0.0.1` with an explicit user and port. A fixture provisioner must explicitly mark the database with `COMMENT ON DATABASE test_name IS 'chatnet-disposable-migration-fixture'`; the command checks the exact resolved destination and marker before DDL. The guard is not proof of network isolation; create the fixture in an isolated namespace. The command executes the existing shared and scheduled migrations under their existing transaction/lock/retry semantics. Use an isolated synthetic fixture only; do not use it with a development, shared, or production database.
+
+This first stage does **not** track applied versions, adopt a pre-existing baseline, replace startup migrations, or authorize deployment. A second invocation still executes the legacy migration sequence. Ledger/adoption and mixed-version compatibility must be implemented and verified before deployment changes.
