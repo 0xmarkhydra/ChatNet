@@ -36,13 +36,15 @@ class _MarketLocalizationApi extends Api {
         ],
       };
     }
-    if (path == '/api/marketplace/cart?limit=200&versioned=1')
+    if (path == '/api/marketplace/cart?limit=200&versioned=1') {
       return {'items': []};
+    }
     if (path == '/api/marketplace/orders') return {'orders': []};
     if (path == '/api/marketplace/products/mine') return {'products': []};
     if (path ==
-        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50')
+        '/api/marketplace/orders/seller?status=pending_confirmation&limit=50') {
       return {'orders': []};
+    }
     throw StateError('Unexpected fixture endpoint');
   }
 }
