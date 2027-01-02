@@ -416,7 +416,11 @@ extension _ChatConversation on _ChatScreenState {
                       : null,
                 )
               else
-                _composer(availableHeight: constraints.maxHeight),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: messageController,
+                  builder: (context, value, child) =>
+                      _composer(availableHeight: constraints.maxHeight),
+                ),
             ],
           ),
         );

@@ -56,6 +56,8 @@ final RegExp _mentionPattern = RegExp(
 );
 final RegExp _mentionCursorPattern = RegExp(r'(^|\s)@([^\s@]*)$');
 final RegExp _mentionSuffixPattern = RegExp(r'^[a-zA-Z0-9_.-]*');
+final _searchText =
+    Expando<({String username, String name, String sortName})>();
 
 /// Emails and @-fragments inside a word must remain normal text.
 MentionQuery? findMentionQuery(String text, int cursor) {
@@ -119,11 +121,14 @@ List<MentionCandidate> matchMentionMembers(
             used.contains(member.username.toLowerCase())) {
           return false;
         }
-        return foldMentionText(member.username).contains(needle) ||
-            foldMentionText(member.displayName).contains(needle);
+        final search = _searchText[member] ??= (
+          username: foldMentionText(member.username),
+          name: foldMentionText(member.displayName),
+          sortName: member.displayName.toLowerCase(),
+        );
+        return search.username.contains(needle) || search.name.contains(needle);
       }).toList()..sort(
-        (a, b) =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
+        (a, b) => _searchText[a]!.sortName.compareTo(_searchText[b]!.sortName),
       );
   final results = <MentionCandidate>[
     if (!used.contains('all') && 'all'.contains(needle))
@@ -157,6 +162,8 @@ List<MentionSegment> splitMessageMentions(
   String text,
   List<MentionCandidate> members,
 ) {
+  if (text.isEmpty) return [];
+  if (!text.contains('@')) return [MentionSegment(text)];
   final known = members.map((member) => member.username.toLowerCase()).toSet();
   final parts = <MentionSegment>[];
   var cursor = 0;

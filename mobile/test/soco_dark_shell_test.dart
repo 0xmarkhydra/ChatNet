@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/core/widgets/sky_scene.dart';
 import 'package:soco/demo.dart';
@@ -9,7 +10,58 @@ import 'package:soco/home_shell.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/theme.dart';
 
+class _ForegroundApi extends DemoApi {
+  @override
+  bool get isDemo => false;
+
+  int notificationRequests = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (path == '/api/feed/mentions') notificationRequests++;
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets('shell stops polling in background and refreshes on resume', (
+    tester,
+  ) async {
+    final api = _ForegroundApi();
+    final shell = GlobalKey<HomeShellState>();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          home: HomeShell(
+            key: shell,
+            api: api,
+            onLogout: () async {},
+            onLocaleChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(shell.currentState!.notificationPoll?.isActive, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    final before = api.notificationRequests;
+    await tester.pump(const Duration(seconds: 31));
+    expect(shell.currentState!.notificationPoll, isNull);
+    expect(shell.currentState!.outgoingPoll, isNull);
+    expect(api.notificationRequests, before);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(shell.currentState!.notificationPoll?.isActive, isTrue);
+    expect(api.notificationRequests, greaterThan(before));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
   for (final dark in [false, true]) {
     testWidgets('DS-007 actual inbox shell colors, dark: $dark', (
       tester,

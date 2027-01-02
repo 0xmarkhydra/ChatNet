@@ -368,6 +368,48 @@ void main() {
     expect(events.whereType<Json>(), isEmpty);
     expect(api.bodies, hasLength(1));
   });
+  test(
+    'unversioned local data survives restore and a failed read can retry',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = Api();
+      addTearDown(api.dispose);
+      api.session = {
+        'token':
+            'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'upgrade', 'uid': 1})))}.sig',
+        'user': {'id': 1},
+      };
+      final key = api.chatStateStorageKey!;
+      await api.storage.write(key: key, value: '{interrupted');
+      final state = ChatLocalState(api);
+      await expectLater(state.restore(), throwsFormatException);
+      expect(await api.storage.read(key: key), '{interrupted');
+
+      const id = '0123456789abcdef0123456789abcdef';
+      final saved = jsonEncode({
+        'drafts': {
+          '2:0': {'text': 'unsent draft'},
+        },
+        'outbox': [
+          {
+            'clientId': id,
+            'roomId': 2,
+            'channelId': 0,
+            'status': 'sending',
+            'futureField': true,
+            'body': {'clientId': id, 'text': 'pending'},
+          },
+        ],
+      });
+      await api.storage.write(key: key, value: saved);
+      await state.restore();
+      expect(state.drafts['2:0']?['text'], 'unsent draft');
+      expect(state.outbox.single['clientId'], id);
+      expect(state.outbox.single['status'], 'queued');
+      expect(state.outbox.single['futureField'], isTrue);
+      expect(await api.storage.read(key: key), saved);
+    },
+  );
 }
 
 class _DelayedSendApi extends Api {

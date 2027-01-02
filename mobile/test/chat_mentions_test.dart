@@ -83,4 +83,21 @@ void main() {
     final beforeSpace = findMentionQuery('Hi @ ', 4)!;
     expect(insertMention('Hi @ ', beforeSpace, 'all').text, 'Hi @all ');
   });
+
+  test('mention search uses the current member name after replacement', () {
+    final text = '@nguyen';
+    final query = findMentionQuery(text, text.length)!;
+    const old = MentionCandidate(
+      userId: 9,
+      username: 'member',
+      displayName: 'Nguyễn',
+    );
+    const updated = MentionCandidate(
+      userId: 9,
+      username: 'member',
+      displayName: 'Trần',
+    );
+    expect(matchMentionMembers([old], text, query), [old]);
+    expect(matchMentionMembers([updated], text, query), isEmpty);
+  });
 }

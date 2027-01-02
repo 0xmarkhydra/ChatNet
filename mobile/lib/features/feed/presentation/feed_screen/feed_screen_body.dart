@@ -123,6 +123,7 @@ extension _FeedBody on _FeedScreenState {
           ? _searchResults
           : filterFeedPosts(showingSaved ? savedPosts : _filterTimeline(posts)),
     );
+    Map<String, int>? rowIndices;
     final theme = Theme.of(context);
     final canvas = theme.scaffoldBackgroundColor;
     final compact = MediaQuery.sizeOf(context).width <= 760;
@@ -282,10 +283,12 @@ extension _FeedBody on _FeedScreenState {
                         ),
                         childCount: visible.length,
                         findChildIndexCallback: (key) {
-                          final index = visible.indexWhere(
-                            (post) => key == ValueKey('feed-row-${post['id']}'),
-                          );
-                          return index < 0 ? null : index;
+                          if (key is! ValueKey<String>) return null;
+                          final indices = rowIndices ??= {
+                            for (var i = 0; i < visible.length; i++)
+                              'feed-row-${visible[i]['id']}': i,
+                          };
+                          return indices[key.value];
                         },
                       ),
                     ),
