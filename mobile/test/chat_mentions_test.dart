@@ -12,6 +12,27 @@ void main() {
     MentionCandidate(username: 'thao', displayName: 'Phương Thảo', userId: 5),
   ];
 
+  test('folds Vietnamese precomposed and decomposed vowels equivalently', () {
+    expect(foldMentionText('\u0110\u1eb6ng Nguy\u1ec4n'), 'dang nguyen');
+    expect(
+      foldMentionText('D\u0301a\u0306\u0323ng Nguye\u0302\u0303n'),
+      'dang nguyen',
+    );
+    expect(foldMentionText('\u00c1\u1ebe\u1ec8\u1ed8\u1eee\u1ef4'), 'aeiouy');
+  });
+
+  test('folding preserves unrelated characters and combining boundaries', () {
+    final combining = String.fromCharCodes(
+      List.generate(0x70, (index) => 0x300 + index),
+    );
+    expect(foldMentionText('A${combining}B'), 'ab');
+    expect(
+      foldMentionText('\u02ff\u0371\u{1f600}\u{10400}'),
+      '\u02ff\u0371\u{1f600}\u{10428}',
+    );
+    expect(foldMentionText('  @A._-  '), '  @a._-  ');
+    expect(foldMentionText(''), '');
+  });
   test('mention begins only after whitespace, never inside email', () {
     expect(findMentionQuery('email@example.com', 17), isNull);
     expect(findMentionQuery('hello@hoangnam', 14), isNull);

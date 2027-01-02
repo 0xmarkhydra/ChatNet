@@ -83,21 +83,18 @@ const Map<String, String> _diacritics = {
   'd': 'đ',
 };
 
+final _foldedRunes = <int, int>{
+  for (final entry in _diacritics.entries)
+    for (final rune in entry.value.runes) rune: entry.key.codeUnitAt(0),
+};
+
 String foldMentionText(String value) {
-  final normal = value.toLowerCase();
   final output = StringBuffer();
-  for (final rune in normal.runes) {
-    final char = String.fromCharCode(rune);
-    var converted = char;
-    for (final entry in _diacritics.entries) {
-      if (entry.value.contains(char)) {
-        converted = entry.key;
-        break;
-      }
-    }
-    output.write(converted);
+  for (final rune in value.toLowerCase().runes) {
+    if (rune >= 0x300 && rune <= 0x36f) continue;
+    output.writeCharCode(_foldedRunes[rune] ?? rune);
   }
-  return output.toString().replaceAll(RegExp(r'[\u0300-\u036f]'), '');
+  return output.toString();
 }
 
 /// Like the React picker: @all first, then matching non-duplicate group members.
