@@ -241,6 +241,58 @@ void main() {
     },
   );
 
+  test(
+    'keeps memberships stable during object-only updates with tombstones',
+    () {
+      final store = EntityStore();
+      const key = 'users:friends';
+      store.applyResponse({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 1},
+            '2': {'id': 2, 'version': 1},
+          },
+        },
+        'has': {
+          key: [1, 2],
+        },
+      });
+      store.applyResponse({
+        'removed': {
+          'users': [
+            {'id': 2, 'version': 2},
+          ],
+        },
+      });
+      final list = store.getList(key);
+      var notifications = 0;
+      store.watch(() => notifications++);
+      store.applyResponse({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 2},
+            '2': {'id': 2, 'version': 1},
+            '3': {'id': 3, 'version': 1},
+          },
+        },
+      });
+      expect(identical(store.getList(key), list), isTrue);
+      expect(store.getList(key), [1]);
+      expect(store.get('users', 2), isNull);
+      expect(store.get('users', 3)?['version'], 1);
+      expect(notifications, 1);
+      store.applyResponse({
+        'changes': {
+          key: {
+            'append': [3],
+          },
+        },
+      });
+      expect(store.getList(key), [1, 3]);
+      expect(notifications, 2);
+    },
+  );
+
   test('keeps unaffected list identities and filters removed IDs in order', () {
     final store = EntityStore();
     final object = {

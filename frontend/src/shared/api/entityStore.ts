@@ -104,11 +104,13 @@ export class EntityStore {
         rows.set(ref, Object.freeze({ ...row, id, version }))
       }
     }
-    for (const [key, list] of section('has')) {
+    const has = section('has')
+    for (const [key, list] of has) {
       const next = ids(list)
       if (!stale.has(key)) lists.set(key, Object.freeze(next))
     }
-    for (const [key, change] of section('changes')) {
+    const changes = section('changes')
+    for (const [key, change] of changes) {
       const delta = record(change)
       check(Object.keys(delta).length === 1 && !(key in record(data.has ?? {})))
       const [op, values] = Object.entries(delta)[0]
@@ -119,7 +121,8 @@ export class EntityStore {
       lists.set(key, Object.freeze(op === 'remove' ? current.filter(id => !set.has(id))
         : [...new Set(op === 'append' ? [...current, ...incoming] : [...incoming, ...current])]))
     }
-    for (const [kind, group] of section('removed')) {
+    const removed = section('removed')
+    for (const [kind, group] of removed) {
       check(Array.isArray(group))
       for (const item of group) {
         const row = record(item), id = number(row.id), version = number(row.version)
@@ -129,20 +132,23 @@ export class EntityStore {
         deleted.set(ref, version)
       }
     }
-    for (const [key, list] of lists) {
-      const kind = name(key.split(':')[0])
-      check(key.length > kind.length + 1)
-      let kept: number[] | undefined
-      for (let i = 0; i < list.length; i++) {
-        const id = list[i], ref = kind + ':' + id
-        if (deleted.size && deleted.has(ref)) {
-          kept ??= list.slice(0, i)
-        } else {
-          check(rows.has(ref))
-          kept?.push(id)
+    // Object-only replacements cannot invalidate already-validated memberships.
+    if (has.length || changes.length || removed.length) {
+      for (const [key, list] of lists) {
+        const kind = name(key.split(':')[0])
+        check(key.length > kind.length + 1)
+        let kept: number[] | undefined
+        for (let i = 0; i < list.length; i++) {
+          const id = list[i], ref = kind + ':' + id
+          if (deleted.size && deleted.has(ref)) {
+            kept ??= list.slice(0, i)
+          } else {
+            check(rows.has(ref))
+            kept?.push(id)
+          }
         }
+        if (kept) lists.set(key, Object.freeze(kept))
       }
-      if (kept) lists.set(key, Object.freeze(kept))
     }
     this.rows = rows
     this.deleted = deleted

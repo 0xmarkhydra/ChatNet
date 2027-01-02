@@ -133,7 +133,8 @@ class EntityStore {
       final next = _ids(item.value);
       if (!stale.contains(item.key)) lists[item.key] = List.unmodifiable(next);
     }
-    for (final item in section('changes').entries) {
+    final changes = section('changes');
+    for (final item in changes.entries) {
       final delta = _record(item.value);
       _check(delta.length == 1 && !has.containsKey(item.key));
       final op = delta.keys.single;
@@ -147,7 +148,8 @@ class EntityStore {
         _ => {...incoming, ...current},
       });
     }
-    for (final group in section('removed').entries) {
+    final removed = section('removed');
+    for (final group in removed.entries) {
       final items = group.value;
       if (items is! List) throw const FormatException('Invalid deletions');
       for (final item in items) {
@@ -159,21 +161,24 @@ class EntityStore {
         deleted[ref] = version;
       }
     }
-    for (final item in lists.entries) {
-      final kind = _name(item.key.split(':').first);
-      _check(item.key.length > kind.length + 1);
-      List<int>? kept;
-      final list = item.value;
-      for (var i = 0; i < list.length; i++) {
-        final id = list[i], ref = '$kind:$id';
-        if (deleted.isNotEmpty && deleted.containsKey(ref)) {
-          kept ??= list.sublist(0, i);
-        } else {
-          _check(rows.containsKey(ref));
-          kept?.add(id);
+    // Object-only replacements cannot invalidate already-validated memberships.
+    if (has.isNotEmpty || changes.isNotEmpty || removed.isNotEmpty) {
+      for (final item in lists.entries) {
+        final kind = _name(item.key.split(':').first);
+        _check(item.key.length > kind.length + 1);
+        List<int>? kept;
+        final list = item.value;
+        for (var i = 0; i < list.length; i++) {
+          final id = list[i], ref = '$kind:$id';
+          if (deleted.isNotEmpty && deleted.containsKey(ref)) {
+            kept ??= list.sublist(0, i);
+          } else {
+            _check(rows.containsKey(ref));
+            kept?.add(id);
+          }
         }
+        if (kept != null) lists[item.key] = List.unmodifiable(kept);
       }
-      if (kept != null) lists[item.key] = List.unmodifiable(kept);
     }
     _rows = rows;
     _deleted = deleted;
