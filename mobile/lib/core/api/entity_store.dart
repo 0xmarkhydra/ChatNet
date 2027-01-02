@@ -92,8 +92,19 @@ class EntityStore {
       !data.containsKey('error') &&
           ['has', 'object', 'changes', 'removed'].any(data.containsKey),
     );
-    final rows = {..._rows}, deleted = {..._deleted}, lists = {..._lists};
-    final revisions = {..._revisions}, stale = <String>{};
+    var rows = _rows, deleted = _deleted, lists = _lists;
+    var revisions = _revisions;
+    final stale = <String>{};
+    // Copy on first write so late validation cannot mutate live state.
+    Map<String, EntityRow> writeRows() =>
+        identical(rows, _rows) ? (rows = {...rows}) : rows;
+    Map<String, int> writeDeleted() =>
+        identical(deleted, _deleted) ? (deleted = {...deleted}) : deleted;
+    Map<String, List<int>> writeLists() =>
+        identical(lists, _lists) ? (lists = {...lists}) : lists;
+    Map<String, int> writeRevisions() => identical(revisions, _revisions)
+        ? (revisions = {...revisions})
+        : revisions;
     final incomingRevisions = _record(
       _record(data['meta'] ?? <String, dynamic>{})['revisions'] ??
           <String, dynamic>{},
@@ -112,7 +123,7 @@ class EntityStore {
               ).containsKey(item.key) &&
               lists.containsKey(item.key))) {
         // An unknown list cannot apply a delta or advance its revision.
-        revisions[item.key] = value;
+        writeRevisions()[item.key] = value;
       }
     }
     EntityRow section(String key) =>
@@ -124,14 +135,16 @@ class EntityStore {
         _check(item.key == '$id');
         final ref = '${_name(group.key)}:$id';
         if (version <= (rows[ref]?['version'] ?? deleted[ref] ?? 0)) continue;
-        deleted.remove(ref);
-        rows[ref] = Map.unmodifiable(row);
+        if (deleted.containsKey(ref)) writeDeleted().remove(ref);
+        writeRows()[ref] = Map.unmodifiable(row);
       }
     }
     final has = section('has');
     for (final item in has.entries) {
       final next = _ids(item.value);
-      if (!stale.contains(item.key)) lists[item.key] = List.unmodifiable(next);
+      if (!stale.contains(item.key)) {
+        writeLists()[item.key] = List.unmodifiable(next);
+      }
     }
     final changes = section('changes');
     for (final item in changes.entries) {
@@ -142,7 +155,7 @@ class EntityStore {
       final incoming = _ids(delta.values.single).toSet();
       final current = lists[item.key];
       if (current == null || stale.contains(item.key)) continue;
-      lists[item.key] = List.unmodifiable(switch (op) {
+      writeLists()[item.key] = List.unmodifiable(switch (op) {
         'remove' => current.where((id) => !incoming.contains(id)),
         'append' => {...current, ...incoming},
         _ => {...incoming, ...current},
@@ -157,8 +170,8 @@ class EntityStore {
         final id = _number(row['id']), version = _number(row['version']);
         final ref = '${_name(group.key)}:$id';
         if (version <= (deleted[ref] ?? rows[ref]?['version'] ?? 0)) continue;
-        rows.remove(ref);
-        deleted[ref] = version;
+        if (rows.containsKey(ref)) writeRows().remove(ref);
+        writeDeleted()[ref] = version;
       }
     }
     // Object-only replacements cannot invalidate already-validated memberships.
@@ -177,7 +190,7 @@ class EntityStore {
             kept?.add(id);
           }
         }
-        if (kept != null) lists[item.key] = List.unmodifiable(kept);
+        if (kept != null) writeLists()[item.key] = List.unmodifiable(kept);
       }
     }
     _rows = rows;

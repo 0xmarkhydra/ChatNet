@@ -96,6 +96,111 @@ void main() {
       throwsFormatException,
     );
   });
+  test('late validation rolls back all staged writes and notifications', () {
+    final store = EntityStore();
+    const key = 'users:friends';
+    var notifications = 0;
+    store.watch(() => notifications++);
+    store.applyResponse({
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 1},
+          '2': {'id': 2, 'version': 1},
+        },
+      },
+      'has': {
+        key: [1, 2],
+      },
+      'meta': {
+        'revisions': {key: 1},
+      },
+    });
+    final list = store.getList(key);
+    final first = store.get('users', 1);
+    final second = store.get('users', 2);
+    expect(
+      () => store.applyResponse({
+        'object': {
+          'users': {
+            '1': {'id': 1, 'version': 2},
+          },
+        },
+        'removed': {
+          'users': [
+            {'id': 2, 'version': 3},
+          ],
+        },
+        'has': {
+          key: [1, 99],
+        },
+        'meta': {
+          'revisions': {key: 2},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.get('users', 1), same(first));
+    expect(store.get('users', 2), same(second));
+    expect(store.getList(key), same(list));
+    expect(store.getRevision(key), 1);
+    expect(notifications, 1);
+    store.applyResponse({
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 2},
+          '2': {'id': 2, 'version': 2},
+        },
+      },
+      'has': {
+        key: [2, 1],
+      },
+      'meta': {
+        'revisions': {key: 2},
+      },
+    });
+    expect(store.getMany('users', [1, 2]).map((row) => row?['version']), [
+      2,
+      2,
+    ]);
+    expect(store.getList(key), [2, 1]);
+    expect(store.getRevision(key), 2);
+    expect(notifications, 2);
+  });
+
+  test('valid no-op responses keep identities and notify listeners', () {
+    final store = EntityStore();
+    const key = 'users:friends';
+    store.applyResponse({
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 2},
+        },
+      },
+      'has': {
+        key: [1],
+      },
+      'meta': {
+        'revisions': {key: 2},
+      },
+    });
+    var notifications = 0;
+    store.watch(() => notifications++);
+    final row = store.get('users', 1);
+    final list = store.getList(key);
+    store.applyResponse({'object': <String, dynamic>{}});
+    store.applyResponse({
+      'object': {
+        'users': {
+          '1': {'id': 1, 'version': 1},
+        },
+      },
+    });
+    expect(store.get('users', 1), same(row));
+    expect(store.getList(key), same(list));
+    expect(store.getRevision(key), 2);
+    expect(notifications, 2);
+  });
+
   test('snapshot preserves order and rejects missing objects', () {
     final rows = [
       {'id': 2},
