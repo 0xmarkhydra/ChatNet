@@ -149,10 +149,22 @@ func declaredAccess(key, mode string) bool {
 // services, so their table access is checked like a service's.
 var sharedDataPackages = []string{"authx", "onesignalx"}
 
+// The guard is a conservative SQL-source heuristic, not a complete SQL parser.
+// Recognize ordinary PostgreSQL identifiers and optional schema qualification.
+const sqlOwnershipIdentifier = `(?:"[A-Za-z_][A-Za-z0-9_]*"|[A-Za-z_][A-Za-z0-9_]*)`
+const sqlOwnershipTable = `(?:` + sqlOwnershipIdentifier + `\s*\.\s*)?(` + sqlOwnershipIdentifier + `)`
+
 var (
-	createTableRe = regexp.MustCompile(`(?i)CREATE TABLE (?:IF NOT EXISTS )?(\w+)`)
-	tableUseRe    = regexp.MustCompile(`(?i)\b(DELETE FROM|FROM|JOIN|INTO|UPDATE)\s+(\w+)`)
+	createTableRe = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?` + sqlOwnershipTable)
+	tableUseRe    = regexp.MustCompile(`(?i)\b(DELETE\s+FROM|FROM|JOIN|INTO|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?` + sqlOwnershipTable)
 )
+
+func ownershipTableName(raw string) string {
+	if strings.HasPrefix(raw, "\"") {
+		return strings.Trim(raw, "\"")
+	}
+	return strings.ToLower(raw)
+}
 
 func knownTables(t *testing.T) map[string]bool {
 	t.Helper()
@@ -166,7 +178,7 @@ func knownTables(t *testing.T) map[string]bool {
 		}
 		for _, m := range createTableRe.FindAllStringSubmatch(string(src), -1) {
 			if !strings.EqualFold(m[1], "IF") {
-				tables[m[1]] = true
+				tables[ownershipTableName(m[1])] = true
 			}
 		}
 	}

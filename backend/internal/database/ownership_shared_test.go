@@ -23,15 +23,16 @@ type sourceTableUse struct{ table, mode string }
 func sourceTableUses(src string, tables map[string]bool) map[sourceTableUse]bool {
 	found := map[sourceTableUse]bool{}
 	for _, match := range tableUseRe.FindAllStringSubmatch(src, -1) {
-		if !tables[match[2]] {
+		table := ownershipTableName(match[2])
+		if !tables[table] {
 			continue
 		}
 		mode := "r"
-		switch strings.ToUpper(match[1]) {
-		case "INTO", "UPDATE", "DELETE FROM":
+		switch strings.ToUpper(strings.Join(strings.Fields(match[1]), " ")) {
+		case "INTO", "UPDATE", "DELETE FROM", "TRUNCATE", "TRUNCATE TABLE":
 			mode = "w"
 		}
-		found[sourceTableUse{match[2], mode}] = true
+		found[sourceTableUse{table, mode}] = true
 	}
 	return found
 }
@@ -144,5 +145,35 @@ func TestSharedSQLClassificationRejectsUnrecordedAccess(t *testing.T) {
 				t.Fatalf("error = %v; want error = %v", err, tt.wantError)
 			}
 		})
+	}
+}
+
+func TestOwnershipScannerQualifiedIdentifiers(t *testing.T) {
+	tables := map[string]bool{"users": true, "messages": true}
+	for _, tc := range []struct {
+		name, sql string
+		want      []string
+	}{
+		{"qualified read", "SELECT * FROM public.users JOIN public.messages ON true", []string{"messages r", "users r"}},
+		{"quoted schema and table", `SELECT * FROM "public"."users"`, []string{"users r"}},
+		{"unquoted uppercase", "SELECT * FROM PUBLIC.USERS", []string{"users r"}},
+		{"quoted case sensitive", `SELECT * FROM public."Users"`, nil},
+		{"qualified write", "UPDATE public . users SET x=1", []string{"users w"}},
+		{"delete newline", "DELETE\nFROM ONLY public.messages WHERE id=1", []string{"messages w"}},
+		{"truncate", "TRUNCATE TABLE public.messages", []string{"messages w"}},
+		{"unknown qualified", "SELECT * FROM public.fixture_unknown", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := sharedSourceAccess(tc.sql, tables)
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("got %v want %v", got, tc.want)
+			}
+		})
+	}
+	for _, sql := range []string{"CREATE TABLE IF NOT EXISTS public.users (id bigint)", `CREATE TABLE "public"."users" (id bigint)`, "CREATE\nTABLE PUBLIC.USERS (id bigint)"} {
+		match := createTableRe.FindStringSubmatch(sql)
+		if len(match) != 2 || ownershipTableName(match[1]) != "users" {
+			t.Fatalf("known table declaration not recognized: %q", sql)
+		}
 	}
 }
