@@ -142,12 +142,84 @@
       "revisions": { "users:unloaded": 7 }
     },
     {
+      "action": "apply",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:unloaded": { "prepend": [4, 1] } },
+        "has": { "users:empty": [] },
+        "meta": { "revisions": { "users:unloaded": 8, "users:empty": 0 } }
+      },
+      "list": [1, 4],
+      "lists": { "users:unloaded": [4, 1, 3], "users:empty": [] },
+      "revisions": { "users:friends": 3, "users:unloaded": 8, "users:empty": 0 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1, 1] },
+        "object": { "users": { "1": { "id": 1, "version": 2 } } },
+        "meta": { "revisions": { "users:friends": 4 } }
+      },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 2, "4": 2 },
+      "revisions": { "users:friends": 3 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "has": { "users:friends": [1] },
+        "changes": { "users:friends": { "append": [3] } },
+        "meta": { "revisions": { "users:friends": 4 } }
+      },
+      "list": [1, 4],
+      "revisions": { "users:friends": 3 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:unloaded": { "prepend": [1], "remove": [4] } },
+        "meta": { "revisions": { "users:unloaded": 9 } }
+      },
+      "lists": { "users:unloaded": [4, 1, 3] },
+      "revisions": { "users:unloaded": 8 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "changes": { "users:empty": { "replace": [1] } },
+        "meta": { "revisions": { "users:empty": 1 } }
+      },
+      "lists": { "users:empty": [] },
+      "revisions": { "users:empty": 0 }
+    },
+    {
+      "action": "reject",
+      "payload": {
+        "schema": "chatnet.entities.v1",
+        "object": { "users": { "1": { "id": 1, "version": 9007199254740992 } } }
+      },
+      "rows": { "1": 1 },
+      "list": [1, 4]
+    },
+    {
       "action": "error",
-      "payload": { "error": "invalid cursor", "code": "INVALID_CURSOR", "requestId": "fixture-request" }
+      "payload": { "error": "invalid cursor", "code": "INVALID_CURSOR", "requestId": "fixture-request" },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 2, "4": 2 },
+      "lists": { "users:recent": [3, 4], "users:unloaded": [4, 1, 3], "users:empty": [] },
+      "revisions": { "users:friends": 3, "users:recent": 1, "users:unloaded": 8, "users:empty": 0 }
     },
     {
       "action": "resync",
-      "payload": { "scope": "all" }
+      "payload": { "scope": "all" },
+      "list": [1, 4],
+      "rows": { "1": 1, "2": null, "3": 2, "4": 2 },
+      "lists": { "users:recent": [3, 4], "users:unloaded": [4, 1, 3], "users:empty": [] },
+      "revisions": { "users:friends": 3, "users:recent": 1, "users:unloaded": 8, "users:empty": 0 }
     }
   ]
 }

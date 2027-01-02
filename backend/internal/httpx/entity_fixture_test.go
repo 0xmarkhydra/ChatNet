@@ -38,16 +38,16 @@ func TestEntityEnvelopeFixture(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			valid := true
+			valid := validFixtureMembership(step.Payload)
 			for _, group := range objects {
 				for key, row := range group {
-					if key != fmt.Sprint(row.ID) || row.ID < 1 || row.Version < 1 {
+					if key != fmt.Sprint(row.ID) || row.ID < 1 || row.ID > 1<<53-1 || row.Version < 1 || row.Version > 1<<53-1 {
 						valid = false
 					}
 				}
 			}
 			if valid != (step.Action == "apply") {
-				t.Fatalf("unexpected object validity for %s", step.Action)
+				t.Fatalf("unexpected envelope validity for %s", step.Action)
 			}
 		case "error":
 			for _, key := range []string{"error", "code", "requestId"} {
@@ -63,4 +63,51 @@ func TestEntityEnvelopeFixture(t *testing.T) {
 			t.Fatalf("unknown action %s", step.Action)
 		}
 	}
+}
+
+// Check shared list shape only. Referential completeness and revision ordering
+// require a session store and are exercised by the Web and Dart fixture readers.
+func validFixtureMembership(payload map[string]json.RawMessage) bool {
+	var has map[string][]int64
+	if raw := payload["has"]; raw != nil {
+		if json.Unmarshal(raw, &has) != nil || has == nil {
+			return false
+		}
+		for _, ids := range has {
+			if !validFixtureIDs(ids) {
+				return false
+			}
+		}
+	}
+	var changes map[string]map[string][]int64
+	if raw := payload["changes"]; raw != nil {
+		if json.Unmarshal(raw, &changes) != nil || changes == nil {
+			return false
+		}
+		for key, delta := range changes {
+			if _, exists := has[key]; exists || len(delta) != 1 {
+				return false
+			}
+			for op, ids := range delta {
+				if (op != "append" && op != "prepend" && op != "remove") || !validFixtureIDs(ids) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func validFixtureIDs(ids []int64) bool {
+	if ids == nil {
+		return false
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if _, exists := seen[id]; exists || id < 1 || id > 1<<53-1 {
+			return false
+		}
+		seen[id] = struct{}{}
+	}
+	return true
 }
