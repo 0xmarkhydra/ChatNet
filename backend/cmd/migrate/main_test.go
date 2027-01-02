@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -52,5 +53,12 @@ func TestFixtureConfigRejectsInheritedOptions(t *testing.T) {
 	}
 	if cfg.ConnConfig.Database != "test_d" || cfg.ConnConfig.User != "fixture" || cfg.ConnConfig.Port != 5432 {
 		t.Fatal("resolved fixture target differs")
+	}
+}
+
+func TestVerifyVersionedFixtureRequiresExplicitConfig(t *testing.T) {
+	t.Setenv("CHATNET_TEST_DATABASE_URL", "")
+	if err := run(context.Background(), []string{"verify-versioned-fixture"}); err == nil || !strings.Contains(err.Error(), "explicit disposable loopback test database URL required") {
+		t.Fatalf("unexpected verification error: %v", err)
 	}
 }

@@ -24,6 +24,16 @@ type FixtureMigrationResult struct {
 // MigrateVersionedFixture tracks the fixed historical plan in a fresh,
 // explicitly marked disposable database. It is NOT a deployment runner.
 func MigrateVersionedFixture(ctx context.Context, pool *pgxpool.Pool) (FixtureMigrationResult, error) {
+	return runVersionedFixture(ctx, pool, false)
+}
+
+// VerifyVersionedFixture only inspects an existing, explicitly marked,
+// disposable versioned fixture. It can never create or apply a migration.
+func VerifyVersionedFixture(ctx context.Context, pool *pgxpool.Pool) (FixtureMigrationResult, error) {
+	return runVersionedFixture(ctx, pool, true)
+}
+
+func runVersionedFixture(ctx context.Context, pool *pgxpool.Pool, verifyOnly bool) (FixtureMigrationResult, error) {
 	if pool == nil {
 		return FixtureMigrationResult{}, errors.New("fixture pool is nil")
 	}
@@ -39,15 +49,19 @@ func MigrateVersionedFixture(ctx context.Context, pool *pgxpool.Pool) (FixtureMi
 	var result FixtureMigrationResult
 	err := retryMigration(ctx, func() error {
 		var err error
-		result, err = migrateVersionedFixture(ctx, pool, cfg.Database)
+		result, err = migrateVersionedFixture(ctx, pool, cfg.Database, verifyOnly)
 		return err
 	})
 	return result, err
 }
 
-func migrateVersionedFixture(ctx context.Context, pool *pgxpool.Pool, name string) (FixtureMigrationResult, error) {
+func migrateVersionedFixture(ctx context.Context, pool *pgxpool.Pool, name string, verifyOnly bool) (FixtureMigrationResult, error) {
 	manifest := MigrationManifest()
-	tx, err := pool.Begin(ctx)
+	options := pgx.TxOptions{}
+	if verifyOnly {
+		options.AccessMode = pgx.ReadOnly
+	}
+	tx, err := pool.BeginTx(ctx, options)
 	if err != nil {
 		return FixtureMigrationResult{}, err
 	}
@@ -80,6 +94,9 @@ func migrateVersionedFixture(ctx context.Context, pool *pgxpool.Pool, name strin
 			return FixtureMigrationResult{}, err
 		}
 		return FixtureMigrationResult{Recorded: len(manifest)}, nil
+	}
+	if verifyOnly {
+		return FixtureMigrationResult{}, errors.New("versioned fixture ledger missing")
 	}
 	// Never infer that pre-existing objects represent this historical plan.
 	var nonempty bool

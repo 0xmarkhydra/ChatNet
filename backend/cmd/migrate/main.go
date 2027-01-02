@@ -105,14 +105,14 @@ func applyFixture(ctx context.Context, dsn string) error {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture")
+		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture | verify-versioned-fixture")
 	}
 	switch args[0] {
 	case "manifest":
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(database.MigrationManifest())
-	case "apply-versioned-fixture":
+	case "apply-versioned-fixture", "verify-versioned-fixture":
 		start := time.Now()
 		cfg, err := fixtureConfig(os.Getenv("CHATNET_TEST_DATABASE_URL"))
 		if err != nil {
@@ -123,7 +123,13 @@ func run(ctx context.Context, args []string) error {
 			return errors.New("cannot initialize disposable fixture connection")
 		}
 		defer pool.Close()
-		result, err := database.MigrateVersionedFixture(ctx, pool)
+		mode := "versioned-fixture-only"
+		action := database.MigrateVersionedFixture
+		if args[0] == "verify-versioned-fixture" {
+			mode = "verify-versioned-fixture-only"
+			action = database.VerifyVersionedFixture
+		}
+		result, err := action(ctx, pool)
 		if err != nil {
 			return err
 		}
@@ -132,7 +138,7 @@ func run(ctx context.Context, args []string) error {
 			HistoryTracked bool   `json:"historyTracked"`
 			database.FixtureMigrationResult
 			DurationMS int64 `json:"durationMs"`
-		}{"versioned-fixture-only", true, result, time.Since(start).Milliseconds()})
+		}{mode, true, result, time.Since(start).Milliseconds()})
 	case "apply-fixture":
 		start := time.Now()
 		if err := applyFixture(ctx, os.Getenv("CHATNET_TEST_DATABASE_URL")); err != nil {
@@ -145,7 +151,7 @@ func run(ctx context.Context, args []string) error {
 			DurationMS     int64  `json:"durationMs"`
 		}{"applied", "legacy-fixture-only", false, time.Since(start).Milliseconds()})
 	default:
-		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture")
+		return errors.New("usage: migrate manifest | apply-fixture | apply-versioned-fixture | verify-versioned-fixture")
 	}
 }
 

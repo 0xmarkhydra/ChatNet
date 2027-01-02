@@ -55,6 +55,10 @@ func TestVersionedMigrationFixtureAtomicConcurrent(t *testing.T) {
 		}
 	}
 	assertEmpty()
+	if got, err := VerifyVersionedFixture(ctx, pool); err == nil || !strings.Contains(err.Error(), "versioned fixture ledger missing") || got != (FixtureMigrationResult{}) {
+		t.Fatalf("fresh verify must fail without applying: result=%+v err=%v", got, err)
+	}
+	assertEmpty()
 	// Inject a failing statement into a copy of the registry in this test binary
 	// only. No runtime switch or production migration is modified.
 	func() {
@@ -108,6 +112,10 @@ func TestVersionedMigrationFixtureAtomicConcurrent(t *testing.T) {
 	if err := pool.QueryRow(ctx, "INSERT INTO public.users(email,username,password_hash,display_name) VALUES('migration-c03-fixture@example.invalid','migration_c03_fixture','!','Synthetic migration marker') RETURNING id").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
+	verified, err := VerifyVersionedFixture(ctx, pool)
+	if err != nil || verified.Applied != 0 || verified.Recorded != rows {
+		t.Fatalf("read-only verification: result=%+v err=%v", verified, err)
+	}
 	got, err := MigrateVersionedFixture(ctx, pool)
 	if err != nil || got.Applied != 0 || got.Recorded != rows {
 		t.Fatalf("repeat result=%+v err=%v", got, err)
@@ -116,5 +124,25 @@ func TestVersionedMigrationFixtureAtomicConcurrent(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM public.users WHERE id=$1 AND username='migration_c03_fixture' AND display_name='Synthetic migration marker')", id).Scan(&preserved); err != nil || !preserved {
 		t.Fatalf("synthetic row not preserved: %v, %v", preserved, err)
 	}
-	t.Logf("rollback left no objects; concurrent applied=%v; %d unique entries; repeat=0; marker preserved", applied, rows)
+	var originalChecksum string
+	if err := pool.QueryRow(ctx, "SELECT checksum FROM public.chatnet_fixture_migration_ledger WHERE lane='shared' AND ordinal=1").Scan(&originalChecksum); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE public.chatnet_fixture_migration_ledger SET checksum=repeat('0',64) WHERE lane='shared' AND ordinal=1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := VerifyVersionedFixture(ctx, pool); err == nil || !strings.Contains(err.Error(), "fixture ledger mismatch") || got != (FixtureMigrationResult{}) {
+		t.Fatalf("mismatched read-only verification result=%+v err=%v", got, err)
+	}
+	var checksum string
+	if err := pool.QueryRow(ctx, "SELECT checksum FROM public.chatnet_fixture_migration_ledger WHERE lane='shared' AND ordinal=1").Scan(&checksum); err != nil || checksum != strings.Repeat("0", 64) {
+		t.Fatalf("verification changed synthetic ledger: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE public.chatnet_fixture_migration_ledger SET checksum=$1 WHERE lane='shared' AND ordinal=1", originalChecksum); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := VerifyVersionedFixture(ctx, pool); err != nil || got.Applied != 0 || got.Recorded != rows {
+		t.Fatalf("verification after fixture repair result=%+v err=%v", got, err)
+	}
+	t.Logf("rollback left no objects; concurrent applied=%v; %d unique entries; repeat=0; marker preserved; read-only verify rejects missing/mismatch", applied, rows)
 }
