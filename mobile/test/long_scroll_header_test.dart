@@ -76,6 +76,11 @@ void main() {
       await settle();
       await tester.tap(key('nav-$tab').hitTestable());
       await settle(150);
+      if (tab == 'profile') {
+        // The overview opens Trips by default. The seeded long list is Posts.
+        await tester.tap(key('profile-tab-posts').hitTestable());
+        await settle(150);
+      }
 
       final list = scrollerFor(tab).first;
       final scrollable = find
@@ -129,10 +134,11 @@ void main() {
       final extent = position().maxScrollExtent;
       // ignore: avoid_print
       print('$tab: reached ${deep.round()} of ${extent.round()} px');
-      if (extent < 200) {
-        // Too short in the demo data to be a long-page test.
-        return;
-      }
+      expect(
+        extent,
+        greaterThanOrEqualTo(200),
+        reason: '$tab fixture must support long-scroll checks',
+      );
       expect(deep, greaterThan(200), reason: tab);
       expect(headerShown(), isFalse, reason: '$tab header away when deep');
       expect(arrow.hitTestable(), findsOneWidget, reason: tab);
