@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -98,4 +99,31 @@ func TestBatchEntityUsersIntegration(t *testing.T) {
 	if len(users) != 2 || users[fmt.Sprint(ids[0])].Version < 1 || users[fmt.Sprint(ids[1])].Version < 1 || strings.Contains(w.Body.String(), "secret") || strings.Contains(w.Body.String(), "@example.invalid") {
 		t.Fatalf("unexpected user projection: %s", w.Body.String())
 	}
+
+	// The exact documented batch limit includes duplicate and absent IDs.
+	// A wide request must return the same permitted projections, with no cacheable response.
+	limitIDs := []int64{ids[0], ids[1], ids[1], ids[2], ids[3]}
+	for len(limitIDs) < maxEntityUserBatch {
+		limitIDs = append(limitIDs, (1<<53)-1-int64(len(limitIDs)))
+	}
+	limitBody, err := json.Marshal(map[string][]int64{"ids": limitIDs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limitRequest := httptest.NewRequest(http.MethodPost, "/api/v1/entities/users/batch", strings.NewReader(string(limitBody)))
+	limitRequest.Header.Set("Authorization", "Bearer "+token)
+	limitResponse := httptest.NewRecorder()
+	handler.ServeHTTP(limitResponse, limitRequest)
+	if limitResponse.Code != http.StatusOK || limitResponse.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("batch limit response: status=%d cache=%q", limitResponse.Code, limitResponse.Header().Get("Cache-Control"))
+	}
+	var limitResult struct {
+		Schema string                           `json:"schema"`
+		Object map[string]map[string]entityUser `json:"object"`
+	}
+	if err := json.Unmarshal(limitResponse.Body.Bytes(), &limitResult); err != nil ||
+		limitResult.Schema != result.Schema || !maps.Equal(limitResult.Object["user"], users) {
+		t.Fatal("batch limit projection differs", err)
+	}
+
 }
