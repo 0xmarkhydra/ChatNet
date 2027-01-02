@@ -30,6 +30,30 @@ describe('chat mentions', () => {
     assert.deepEqual(matchMentionMembers(members, 'trung', 'Chào @trung', { start: 5, end: 11, query: 'trung' }), [members[1]])
   })
 
+  it('empty folded query reads username only for eligibility', () => {
+    let reads = 0
+    const member = { ...members[0], get username() { reads++; return 'minhanh' } }
+    for (const query of ['', '\u0300']) {
+      reads = 0
+      assert.deepEqual(matchMentionMembers([member], query), [member])
+      assert.equal(reads, 1)
+    }
+  })
+
+  it('empty query preserves Vietnamese collation, ties and used mentions', () => {
+    const candidates = [
+      { id: 3, username: 'z', displayName: '\u0110\u1ee9c' },
+      { id: 4, username: 'a', displayName: 'Anh' },
+      { id: 5, username: 'b', displayName: 'Anh' },
+      { id: 6, username: 'c', displayName: 'Ch\u00e2u' },
+      { id: 7, username: 'fallback', displayName: '' },
+    ]
+    const expected = candidates.filter(member => member.username !== 'a')
+      .sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username, 'vi'))
+    assert.deepEqual(matchMentionMembers(candidates, '', '@a @'), expected)
+    assert.deepEqual(matchMentionMembers(candidates, '\u0300', '@a @'), expected)
+    assert.deepEqual(candidates.map(member => member.id), [3, 4, 5, 6, 7])
+  })
   it('inserts named and @all mentions without adding extra spaces', () => {
     assert.deepEqual(insertMention('Chào @min nhé', { start: 5, end: 9, query: 'min' }, 'minhanh'), { text: 'Chào @minhanh nhé', cursor: 13 })
     assert.deepEqual(insertMention('@a', { start: 0, end: 2, query: 'a' }, 'all'), { text: '@all ', cursor: 5 })

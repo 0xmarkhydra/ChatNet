@@ -29,9 +29,10 @@ export function matchMentionMembers(members: GroupMember[], query: string, text 
     ? text.slice(0, activeMention.start) + ' '.repeat(activeMention.end - activeMention.start) + text.slice(activeMention.end)
     : text
   const used = mentionedUsernames(otherMentions)
-  return members
-    .filter(member => !used.has(member.username.toLocaleLowerCase()) && (fold(member.username).includes(term) || fold(member.displayName || '').includes(term)))
-    .sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username, 'vi'))
+  const matches = term === ''
+    ? members.filter(member => !used.has(member.username.toLocaleLowerCase()))
+    : members.filter(member => !used.has(member.username.toLocaleLowerCase()) && (fold(member.username).includes(term) || fold(member.displayName || '').includes(term)))
+  return matches.sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username, 'vi'))
 }
 
 export function insertMention(text: string, mention: MentionQuery, username: string): { text: string; cursor: number } {
