@@ -59,7 +59,18 @@ func TestRealtimeOutboxIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", ids[i])
-		defer rdb.Del(context.Background(), realtimeStreamKey(ids[i]))
+		key := presenceKey(ids[i])
+		keys := []string{realtimeStreamKey(ids[i]), key, key + ":streams", key + ":offlineSince"}
+		if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+			t.Fatalf("synthetic user Redis scope unavailable: count=%d err=%v", n, err)
+		}
+		defer func(keys []string) {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+				t.Error("cleanup synthetic user Redis keys", err)
+			}
+		}(keys)
 	}
 	var room int64
 	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','outbox fixture',$1) RETURNING id`, ids[0]).Scan(&room); err != nil {
