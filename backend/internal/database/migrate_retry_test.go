@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
@@ -65,16 +64,10 @@ func (m migrationTimeoutTrace) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d
 }
 
 func TestMigrateWaitsOutLockedTables(t *testing.T) {
-	url := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("disposable PostgreSQL database required")
-	}
+	cfg := migrationFixtureConfig(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
+
 	trace := migrationTimeoutTrace{failures: make(chan struct{}, 8)}
 	cfg.ConnConfig.Tracer = trace
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

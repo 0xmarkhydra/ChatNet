@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -11,13 +10,10 @@ import (
 )
 
 func TestMigrateSerializesConcurrentServices(t *testing.T) {
-	url := os.Getenv("CHATNET_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("disposable PostgreSQL database required")
-	}
+	cfg := migrationFixtureConfig(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, url)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
