@@ -59,6 +59,9 @@ func TestRealtimeStreamIntegration(t *testing.T) {
 	if err != nil || first == "0-0" {
 		t.Fatalf("first ID %q: %v", first, err)
 	}
+	if id, reset, err := s.streamCursor(ctx, key, "", false); err != nil || reset || id != first {
+		t.Fatalf("fresh cursor: %q %t %v", id, reset, err)
+	}
 	if id, reset, err := s.streamCursor(ctx, key, first, true); err != nil || reset || id != first {
 		t.Fatalf("valid cursor: %q %t %v", id, reset, err)
 	}
@@ -66,6 +69,9 @@ func TestRealtimeStreamIntegration(t *testing.T) {
 		if id, reset, err := s.streamCursor(ctx, key, bad, true); err != nil || !reset || id != first {
 			t.Fatalf("invalid cursor: %q %t %v", id, reset, err)
 		}
+	}
+	if got := s.sseResync.snapshot(); got.initialResumeReset != 3 || got.connectedTrim != 0 {
+		t.Fatalf("unexpected initial resync counters: %+v", got)
 	}
 	if err := redisx.PublishRealtime(ctx, client, user, `{"type":"privacy.updated"}`); err != nil {
 		t.Fatal(err)
@@ -87,6 +93,9 @@ func TestRealtimeStreamIntegration(t *testing.T) {
 	case frame := <-trimmed:
 		if !frame.resync {
 			t.Fatalf("expected resync, got %+v", frame)
+		}
+		if got := s.sseResync.snapshot(); got.initialResumeReset != 3 || got.connectedTrim != 1 {
+			t.Fatalf("unexpected trim counters: %+v", got)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
@@ -261,4 +270,20 @@ func TestRealtimeBlockingReaderIsolationIntegration(t *testing.T) {
 	}
 	stopStream()
 	waitForClosedReader(frames)
+}
+
+// A failed Redis lookup is not a completed resync decision.
+func TestSSEResyncFailedLookupNotCounted(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{redis: client}
+	_, _, err := s.streamCursor(context.Background(), "fixture:unused", "invalid", true)
+	if err == nil {
+		t.Fatal("closed client unexpectedly succeeded")
+	}
+	if got := s.sseResync.snapshot(); got != (sseResyncSnapshot{}) {
+		t.Fatalf("failed lookup counted: %+v", got)
+	}
 }

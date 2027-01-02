@@ -22,6 +22,7 @@ type server struct {
 	db           *pgxpool.Pool
 	redis        *redis.Client
 	streamReader *redis.Client
+	sseResync    sseResyncCounters
 	jwtSecret    string
 	push         *onesignalx.Client
 	storage      *objectstore.Client
@@ -74,7 +75,7 @@ func run() error {
 	}
 	port := config.Env("PORT", "8082")
 	log.Printf("chat service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations, s.runRealtimeOutbox)
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.expireNearby, s.cleanupOrphanChatMedia, s.runScheduledMessages, s.runMessageExpiry, s.runGroupReminders, s.runLiveLocations, s.runTrustedLocations, s.runRealtimeOutbox, s.sseResync.run)
 }
 
 // routes maps every endpoint; session-protected ones validate the cached

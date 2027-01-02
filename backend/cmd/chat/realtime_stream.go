@@ -77,6 +77,9 @@ func (s *server) streamCursor(ctx context.Context, key, requested string, resume
 		}
 	}
 	id, err := s.latestStreamID(ctx, key)
+	if err == nil {
+		s.sseResync.initialResumeReset.Add(1)
+	}
 	return id, true, err
 }
 
@@ -115,7 +118,11 @@ func (s *server) readRealtimeStream(ctx context.Context, key, cursor string) <-c
 				}
 				if len(previous) == 0 {
 					cursor, err = s.latestStreamID(ctx, key)
-					if err != nil || !send(realtimeFrame{id: cursor, resync: true}) {
+					if err != nil {
+						return
+					}
+					s.sseResync.connectedTrim.Add(1)
+					if !send(realtimeFrame{id: cursor, resync: true}) {
 						return
 					}
 					continue
