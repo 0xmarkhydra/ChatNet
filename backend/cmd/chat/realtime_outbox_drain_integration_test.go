@@ -448,7 +448,7 @@ func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(ctx, `INSERT INTO realtime_outbox(id,event_key,event_type,recipients,contact_changes) VALUES(1,$1,'contact.changed',$3,$4::jsonb),(2,$2,'friend.updated',$3,NULL)`, poisonKey, laterKey, []int64{a, b}, string(invalid)); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO realtime_outbox(id,event_key,event_type,recipients,contact_changes,created_at) VALUES(1,$1,'contact.changed',$3,$4::jsonb,now()-interval '90 seconds'),(2,$2,'friend.updated',$3,NULL,now()-interval '5 seconds')`, poisonKey, laterKey, []int64{a, b}, string(invalid)); err != nil {
 		t.Fatal(err)
 	}
 	assertQueue := func(want ...int64) {
@@ -469,7 +469,8 @@ func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
 			t.Fatal("partial delivery or dedup key escaped invalid head")
 		}
 	}
-	if got := s.outboxDrain.snapshot(); got.failed != 2 || got.committed != 0 {
+	failedSample := s.outboxDrain.snapshot()
+	if got := failedSample; got.failed != 2 || got.committed != 0 || got.selectedFailures != 2 || got.lastFailedHeadAgeMS < 89000 || got.lastCommittedAgeMS != 0 {
 		t.Fatalf("unexpected invalid-head metrics: %+v", got)
 	}
 	repaired, err := json.Marshal([]map[string]int64{{"ownerId": a, "revision": 1}, {"ownerId": b, "revision": 2}})
@@ -500,8 +501,9 @@ func TestRealtimeOutboxInvalidRevisionRetainsQueueIntegration(t *testing.T) {
 			t.Fatal("recovered stream order or recipient revision differs")
 		}
 	}
-	if got := s.outboxDrain.snapshot(); got.failed != 2 || got.committed != 2 {
+	if got := s.outboxDrain.snapshot(); got.failed != 2 || got.committed != 2 || got.selectedFailures != failedSample.selectedFailures || got.lastFailedHeadAgeMS != failedSample.lastFailedHeadAgeMS || got.lastCommittedAgeMS >= got.lastFailedHeadAgeMS {
 		t.Fatalf("unexpected recovered worker metrics: %+v", got)
 	}
+	t.Logf("failed head sampled count=%d age_ms=%d; preserved after ordered recovery", failedSample.selectedFailures, failedSample.lastFailedHeadAgeMS)
 	t.Log("invalid head retained; no partial Redis data; fixture repair restored ordered delivery")
 }

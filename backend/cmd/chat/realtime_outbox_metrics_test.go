@@ -17,6 +17,7 @@ func TestOutboxDrainCountersConcurrent(t *testing.T) {
 			defer wg.Done()
 			for range 100 {
 				m.recordCommitted(now.Add(-time.Second), now)
+				m.recordFailedHead(now.Add(-2*time.Second), now)
 				m.lockBusy.Add(1)
 				m.empty.Add(2)
 				m.failed.Add(3)
@@ -24,13 +25,22 @@ func TestOutboxDrainCountersConcurrent(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	want := outboxDrainSnapshot{800, 800, 1600, 2400, 1000}
+	want := outboxDrainSnapshot{committed: 800, lockBusy: 800, empty: 1600, failed: 2400, lastCommittedAgeMS: 1000, selectedFailures: 800, lastFailedHeadAgeMS: 2000}
 	if got := m.snapshot(); got != want {
 		t.Fatalf("counter mismatch: %+v", got)
 	}
 	m.recordCommitted(now.Add(time.Second), now)
-	if got := m.snapshot(); got.committed != 801 || got.lastCommittedAgeMS != 0 {
+	if got := m.snapshot(); got.committed != 801 || got.lastCommittedAgeMS != 0 || got.selectedFailures != 800 || got.lastFailedHeadAgeMS != 2000 {
 		t.Fatalf("clock skew not clamped: %+v", got)
+	}
+}
+
+func TestOutboxFailedHeadAgeClampsClockSkew(t *testing.T) {
+	var m outboxDrainCounters
+	now := time.Unix(100, 0)
+	m.recordFailedHead(now.Add(time.Second), now)
+	if got := m.snapshot(); got.selectedFailures != 1 || got.lastFailedHeadAgeMS != 0 || got.committed != 0 || got.lastCommittedAgeMS != 0 {
+		t.Fatalf("unexpected sampled failure: %+v", got)
 	}
 }
 

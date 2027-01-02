@@ -112,8 +112,13 @@ func (s *server) publishOutboxEvent(ctx context.Context, event realtimeOutboxEve
 }
 
 func (s *server) drainRealtimeOutbox(ctx context.Context) (drained bool, resultErr error) {
+	var event realtimeOutboxEvent
+	headSelected := false
 	defer func() {
 		if resultErr != nil {
+			if headSelected {
+				s.outboxDrain.recordFailedHead(event.CreatedAt, time.Now())
+			}
 			s.outboxDrain.failed.Add(1)
 		}
 	}()
@@ -131,7 +136,6 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (drained bool, resultE
 		s.outboxDrain.lockBusy.Add(1)
 		return false, nil
 	}
-	var event realtimeOutboxEvent
 	err = tx.QueryRow(ctx, `SELECT id,event_key::text,event_type,conversation_id,message_id,removed_user_id,recipients,contact_changes,created_at
 		FROM realtime_outbox ORDER BY id LIMIT 1 FOR UPDATE`).Scan(&event.ID, &event.Key, &event.Type,
 		&event.ConversationID, &event.MessageID, &event.RemovedUserID, &event.Recipients, &event.ContactChanges, &event.CreatedAt)
@@ -142,6 +146,7 @@ func (s *server) drainRealtimeOutbox(ctx context.Context) (drained bool, resultE
 	if err != nil {
 		return false, err
 	}
+	headSelected = true
 	if err = s.publishOutboxEvent(ctx, event); err != nil {
 		return false, err
 	}
