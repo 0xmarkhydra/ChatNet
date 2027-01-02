@@ -66,7 +66,7 @@ func run() error {
 	}
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runTravelDocumentCleanup, s.runSocialEventReminders, database.ObservePool("feed", db))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runTravelDocumentCleanup, s.runSocialEventReminders, database.ObservePool("feed", db), redisx.ObservePool("feed", "regular", rdb))
 }
 
 // routes maps every endpoint; session-protected ones validate the cached

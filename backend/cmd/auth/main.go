@@ -103,7 +103,7 @@ func run() error {
 
 	port := config.Env("PORT", "8081")
 	log.Printf("auth service listening on :%s", port)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, database.ObservePool("auth", db))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, database.ObservePool("auth", db), redisx.ObservePool("auth", "regular", rdb))
 }
 
 // routes maps every public auth endpoint; session-protected ones validate the

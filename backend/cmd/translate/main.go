@@ -77,7 +77,7 @@ func run() error {
 
 	port := config.Env("PORT", "8084")
 	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.ai.provider, s.ai.model, s.ai.apiStyle)
-	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runHistoryCleanup, database.ObservePool("translate", db))
+	return httpx.RunServer(&http.Server{Addr: ":" + port, Handler: s.routes()}, s.runHistoryCleanup, database.ObservePool("translate", db), redisx.ObservePool("translate", "regular", cache))
 }
 
 // routes maps every endpoint. /health/provider makes a real provider call and
