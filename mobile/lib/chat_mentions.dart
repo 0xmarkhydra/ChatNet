@@ -155,13 +155,19 @@ List<MentionSegment> splitMessageMentions(
   String text,
   List<MentionCandidate> members,
 ) {
-  final known = members.map((member) => member.username.toLowerCase()).toSet();
+  Set<String>? known;
   final parts = <MentionSegment>[];
   var cursor = 0;
   for (final match in _mentionPattern.allMatches(text)) {
     final username = match.group(2)!;
-    final all = username.toLowerCase() == 'all';
-    if (!all && !known.contains(username.toLowerCase())) continue;
+    final normalized = username.toLowerCase();
+    final all = normalized == 'all';
+    if (!all) {
+      final usernames = known ??= members
+          .map((member) => member.username.toLowerCase())
+          .toSet();
+      if (!usernames.contains(normalized)) continue;
+    }
     final start = match.start + (match.group(1)?.length ?? 0);
     if (start > cursor) {
       parts.add(MentionSegment(text.substring(cursor, start)));

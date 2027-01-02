@@ -1,5 +1,29 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/chat_mentions.dart';
+
+class _CountingMembers extends ListBase<MentionCandidate> {
+  _CountingMembers(this.members);
+  final List<MentionCandidate> members;
+  int reads = 0;
+
+  @override
+  int get length => members.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+
+  @override
+  MentionCandidate operator [](int index) {
+    reads++;
+    return members[index];
+  }
+
+  @override
+  void operator []=(int index, MentionCandidate value) =>
+      throw UnsupportedError('read only');
+}
 
 void main() {
   const members = [
@@ -138,6 +162,32 @@ void main() {
     },
   );
 
+  test('plain text, email and @all never read the member list', () {
+    final counted = _CountingMembers(members);
+    for (final text in ['', 'Hello', 'x@linhnguyen.com', 'Hi @ALL!']) {
+      final parts = splitMessageMentions(text, counted);
+      expect(parts.map((part) => part.text).join(), text);
+      expect(
+        parts.where((part) => part.isMention).length,
+        text.contains('@ALL') ? 1 : 0,
+      );
+    }
+    expect(counted.reads, 0);
+  });
+
+  test('named mentions reuse one member set and preserve casing', () {
+    final counted = _CountingMembers(members);
+    const text = '@LINHNGUYEN @all @unknown @hoangnam @LINHNGUYEN';
+    final parts = splitMessageMentions(text, counted);
+    expect(parts.map((part) => part.text).join(), text);
+    expect(parts.where((part) => part.isMention).map((part) => part.text), [
+      '@LINHNGUYEN',
+      '@all',
+      '@hoangnam',
+      '@LINHNGUYEN',
+    ]);
+    expect(counted.reads, members.length);
+  });
   test('insert appends a space only when next character is not whitespace', () {
     final atEnd = findMentionQuery('Hi @', 4)!;
     final result = insertMention('Hi @', atEnd, 'all');
