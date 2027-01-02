@@ -44,6 +44,23 @@ func TestNormalizeTopics(t *testing.T) {
 	}
 }
 
+func TestNormalizeTopicsCanonicalKey(t *testing.T) {
+	// Unicode whitespace can disappear during display-name normalization.
+	// A normalized topic must still have a non-empty canonical key.
+	for _, topic := range []string{"#\u00a0#", "#\u2003##"} {
+		if _, _, ok := normalizeTopics([]string{topic}); ok {
+			t.Fatal("accepted a topic without a canonical key")
+		}
+	}
+	if !validTopic("") {
+		t.Fatal("empty discovery filter must still be accepted")
+	}
+	names, keys, ok := normalizeTopics([]string{"#\u00a0# Travel", "travel"})
+	if !ok || len(names) != 1 || len(keys) != 1 || names[0] != "# Travel" || keys[0] != "travel" {
+		t.Fatalf("valid Unicode topic changed: %v %v %v", names, keys, ok)
+	}
+}
+
 func TestTopicDiscoveryIntegration(t *testing.T) {
 	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if dsn == "" {

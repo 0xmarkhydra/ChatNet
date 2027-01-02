@@ -41,7 +41,7 @@ func normalizeTopics(raw []string) ([]string, []string, bool) {
 	for _, value := range raw {
 		name := cleanTopic(value)
 		key := normalizeTopic(name)
-		if name == "" || !validTopic(name) || !validTopic(key) {
+		if name == "" || key == "" || !validTopic(name) || !validTopic(key) {
 			return nil, nil, false
 		}
 		if seen[key] {
