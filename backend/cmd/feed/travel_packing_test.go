@@ -119,10 +119,24 @@ func TestTravelPackingIntegration(t *testing.T) {
 		}
 		return v
 	}
+	checkCounts := func(payload []byte, packed, total int) {
+		t.Helper()
+		var got struct {
+			PackedCount *int `json:"packedCount"`
+			TotalCount  *int `json:"totalCount"`
+		}
+		if err := json.Unmarshal(payload, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.PackedCount == nil || got.TotalCount == nil || *got.PackedCount != packed || *got.TotalCount != total {
+			t.Fatalf("expected counts %d/%d in %s", packed, total, payload)
+		}
+	}
 	a, b := uuid.NewString(), uuid.NewString()
-	call(0, "PUT", owner+"/"+a, `{"name":"Fixture A","packed":true}`, 200)
-	call(0, "PUT", owner+"/"+a, `{"name":"Fixture A","packed":true}`, 200)
-	call(0, "PUT", owner+"/"+b, `{"name":"Fixture B"}`, 200)
+	checkCounts(call(0, "DELETE", owner+"/"+a, "", 200), 0, 0)
+	checkCounts(call(0, "PUT", owner+"/"+a, `{"name":"Fixture A","packed":true}`, 200), 1, 1)
+	checkCounts(call(0, "PUT", owner+"/"+a, `{"name":"Fixture A","packed":true}`, 200), 1, 1)
+	checkCounts(call(0, "PUT", owner+"/"+b, `{"name":"Fixture B"}`, 200), 1, 2)
 	if v := list(0, owner); v.TotalCount != 2 || v.PackedCount != 1 || v.Items[0].ID != a {
 		t.Fatalf("bad owner list %+v", v)
 	}
@@ -141,12 +155,12 @@ func TestTravelPackingIntegration(t *testing.T) {
 	}
 	call(0, "PUT", owner+"/order", fmt.Sprintf(`{"itemIds":[%q,%q]}`, a, a), 400)
 	call(0, "PUT", owner+"/order", fmt.Sprintf(`{"itemIds":[%q]}`, a), 409)
-	call(0, "PUT", owner+"/"+b, `{"packed":true,"name":"Edited"}`, 200)
+	checkCounts(call(0, "PUT", owner+"/"+b, `{"packed":true,"name":"Edited"}`, 200), 2, 2)
 	if v := list(0, owner); v.PackedCount != 2 || v.Items[0].Name != "Edited" {
 		t.Fatal("edit failed")
 	}
-	call(0, "DELETE", owner+"/"+b, "", 200)
-	call(0, "DELETE", owner+"/"+b, "", 200)
+	checkCounts(call(0, "DELETE", owner+"/"+b, "", 200), 1, 1)
+	checkCounts(call(0, "DELETE", owner+"/"+b, "", 200), 1, 1)
 	exec("INSERT INTO travel_packing_items(trip_owner_id,trip_id,user_id,id,name,position) SELECT $1,$2::uuid,$1,gen_random_uuid(),'fixture',n FROM generate_series(2,199) n", ids[0], trip)
 	start := make(chan struct{})
 	results := make(chan int, 2)
@@ -164,7 +178,7 @@ func TestTravelPackingIntegration(t *testing.T) {
 	if v := list(0, owner); v.TotalCount != 200 {
 		t.Fatal("capacity wrong", v.TotalCount)
 	}
-	call(0, "PUT", owner+"/"+a, `{"packed":false}`, 200)
+	checkCounts(call(0, "PUT", owner+"/"+a, `{"packed":false}`, 200), 0, 200)
 	if v := list(0, owner); v.TotalCount != 200 || v.PackedCount != 0 {
 		t.Fatal("update at capacity failed")
 	}

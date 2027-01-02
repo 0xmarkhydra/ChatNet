@@ -73,6 +73,13 @@ func readPacking(ctx context.Context, tx pgx.Tx, owner, viewer int64, trip strin
 	v.TotalCount = len(v.Items)
 	return v, rows.Err()
 }
+
+func readPackingCounts(ctx context.Context, tx pgx.Tx, owner, viewer int64, trip string) (int, int, error) {
+	var packed, total int
+	err := tx.QueryRow(ctx, "SELECT COUNT(*) FILTER (WHERE packed),COUNT(*) FROM travel_packing_items WHERE trip_owner_id=$1 AND trip_id=$2::uuid AND user_id=$3", owner, trip, viewer).Scan(&packed, &total)
+	return packed, total, err
+}
+
 func (s *server) listTravelPacking(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -176,12 +183,12 @@ WHERE trip_owner_id=$1 AND trip_id=$2::uuid AND user_id=$3 AND id=$4::uuid RETUR
 		packingError(w, err)
 		return
 	}
-	v, err := readPacking(ctx, tx, owner, claims.UserID, trip)
+	packed, total, err := readPackingCounts(ctx, tx, owner, claims.UserID, trip)
 	if err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "cannot save packing item")
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"item": item, "packedCount": v.PackedCount, "totalCount": v.TotalCount})
+	httpx.JSON(w, 200, map[string]any{"item": item, "packedCount": packed, "totalCount": total})
 }
 func (s *server) deleteTravelPacking(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -214,12 +221,12 @@ func (s *server) deleteTravelPacking(w http.ResponseWriter, r *http.Request) {
 		packingError(w, err)
 		return
 	}
-	v, err := readPacking(ctx, tx, owner, claims.UserID, trip)
+	packed, total, err := readPackingCounts(ctx, tx, owner, claims.UserID, trip)
 	if err != nil || tx.Commit(ctx) != nil {
 		httpx.Error(w, 503, "cannot delete packing item")
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{"id": id.String(), "deleted": true, "packedCount": v.PackedCount, "totalCount": v.TotalCount})
+	httpx.JSON(w, 200, map[string]any{"id": id.String(), "deleted": true, "packedCount": packed, "totalCount": total})
 }
 func (s *server) reorderTravelPacking(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
