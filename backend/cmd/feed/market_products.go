@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"chatnet/cmd/feed/internal/marketplace"
 	"chatnet/internal/config"
@@ -119,15 +118,15 @@ func (s *server) marketListProducts(w http.ResponseWriter, r *http.Request, mine
 		return
 	}
 	params := r.URL.Query()
-	category := strings.TrimSpace(params.Get("category"))
-	q := strings.TrimSpace(params.Get("q"))
-	city, district := strings.TrimSpace(params.Get("city")), strings.TrimSpace(params.Get("district"))
-	condition := strings.TrimSpace(params.Get("condition"))
-	if category != "" && !marketplace.ValidCategory(category) || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) ||
-		!marketplace.ValidArea(city) || !marketplace.ValidArea(district) || condition != "" && !marketplace.ValidCondition(condition) {
+	filters, ok := marketplace.NormalizeProductFilters(marketplace.ProductFilters{
+		Category: params.Get("category"), Query: params.Get("q"),
+		City: params.Get("city"), District: params.Get("district"), Condition: params.Get("condition"),
+	})
+	if !ok {
 		httpx.Error(w, 400, "invalid product filters")
 		return
 	}
+	category, q, city, district, condition := filters.Category, filters.Query, filters.City, filters.District, filters.Condition
 	var prices [3]*int64
 	for i, key := range []string{"minPrice", "maxPrice", "beforePrice"} {
 		if params.Has(key) {

@@ -20,6 +20,24 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+func TestMarketProductFilterErrors(t *testing.T) {
+	srv := &server{}
+	for _, values := range []url.Values{
+		{"category": {"cars"}, "minPrice": {"not-a-price"}},
+		{"q": {strings.Repeat("\u1ec5", 121)}},
+		{"city": {"123"}},
+		{"condition": {"excellent"}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/marketplace/products?"+values.Encode(), nil)
+		rec := httptest.NewRecorder()
+		srv.marketListProducts(rec, req, false)
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 400 || body["error"] != "invalid product filters" {
+			t.Fatalf("status=%d body=%s, decode=%v", rec.Code, rec.Body.String(), err)
+		}
+	}
+}
+
 func TestMarketFiltersIntegration(t *testing.T) {
 	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
 	if dsn == "" || addr == "" {
