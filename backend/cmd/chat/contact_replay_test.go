@@ -281,4 +281,23 @@ func TestContactReplayReconnectHTTPIntegration(t *testing.T) {
 	readFrame(t, reader, nextID, "friend.updated")
 	last.Body.Close()
 	waitClosed(t)
+
+	// A cursor that has left the retained stream cannot be replayed safely.
+	// The real HTTP endpoint must send one resync at the current head and
+	// then deliver only events after that head.
+	t.Run("trimmed cursor", func(t *testing.T) {
+		if n, err := rdb.XDel(ctx, key, cursor).Result(); err != nil || n != 1 {
+			t.Fatal("could not remove the owned fixture cursor", err)
+		}
+		reset, reader := connect(t, cursor)
+		for _, want := range []string{"id: " + nextID + "\n", "event: resync\n", "data: {\"scope\":\"all\"}\n", "\n"} {
+			if line, err := reader.ReadString('\n'); err != nil || line != want {
+				t.Fatalf("unexpected resync line: %q %v", line, err)
+			}
+		}
+		afterReset := add(t, `{"type":"privacy.updated"}`)
+		readFrame(t, reader, afterReset, "privacy.updated")
+		reset.Body.Close()
+		waitClosed(t)
+	})
 }
