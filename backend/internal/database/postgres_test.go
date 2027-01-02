@@ -6,6 +6,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestPoolConfigBudget(t *testing.T) {
@@ -20,8 +22,9 @@ func TestPoolConfigBudget(t *testing.T) {
 	}
 }
 
-func TestPoolBudgetAndCancellationIntegration(t *testing.T) {
-	// Keep this 20-connection test off the shared integration database.
+func openPoolFixture(t *testing.T) (context.Context, *pgxpool.Pool) {
+	t.Helper()
+	// Keep pool lifecycle tests off the shared integration database.
 	dsn := os.Getenv("CHATNET_TEST_POOL_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("dedicated PostgreSQL pool fixture required")
@@ -31,16 +34,21 @@ func TestPoolBudgetAndCancellationIntegration(t *testing.T) {
 		t.Fatal("requires dedicated local fixture")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	pool, err := Open(ctx, dsn)
 	if err != nil {
 		t.Fatal("fixture open failed")
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	var databaseName string
 	if err := pool.QueryRow(ctx, "SELECT current_database()").Scan(&databaseName); err != nil || databaseName != "test_pool_budget" {
 		t.Fatal("unexpected fixture database")
 	}
+	return ctx, pool
+}
+
+func TestPoolBudgetAndCancellationIntegration(t *testing.T) {
+	ctx, pool := openPoolFixture(t)
 	if pool.Config().MaxConns != 20 || pool.Config().MinConns != 2 {
 		t.Fatal("unexpected configured budget")
 	}
@@ -105,5 +113,58 @@ func TestPoolConfigTurnsOffJITUnlessTheURLSetsIt(t *testing.T) {
 		if got := cfg.ConnConfig.RuntimeParams["jit"]; got != want {
 			t.Fatalf("%s: jit=%q want %q", url, got, want)
 		}
+	}
+}
+
+func TestPoolQueryCancellationIntegration(t *testing.T) {
+	ctx, pool := openPoolFixture(t)
+	for i := 0; i < 3; i++ {
+		before := pool.Stat().CanceledAcquireCount()
+		work, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+		started := time.Now()
+		_, err := pool.Exec(work, "SELECT pg_sleep(0.5)")
+		elapsed := time.Since(started)
+		stop()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("active query did not respect deadline", err)
+		}
+		if pool.Stat().CanceledAcquireCount() != before {
+			t.Fatal("unexpected acquisition cancellation")
+		}
+		var value int
+		if err := pool.QueryRow(ctx, "SELECT 1").Scan(&value); err != nil || value != 1 {
+			t.Fatal("query after cancellation failed", err)
+		}
+		// pgx destroys canceled connections asynchronously, including their
+		// underlying socket cleanup. Require bounded convergence, not an
+		// instantaneous snapshot of a resource still being destroyed.
+		initial := pool.Stat()
+		if initial.TotalConns() > 20 {
+			t.Fatalf("pool exceeded budget: total=%d", initial.TotalConns())
+		}
+		settleStarted := time.Now()
+		settle, stopSettle := context.WithTimeout(ctx, 5*time.Second)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		for {
+			stat := pool.Stat()
+			if stat.TotalConns() > 20 {
+				ticker.Stop()
+				stopSettle()
+				t.Fatalf("pool exceeded budget: total=%d", stat.TotalConns())
+			}
+			if stat.AcquiredConns() == 0 {
+				break
+			}
+			select {
+			case <-settle.Done():
+				ticker.Stop()
+				stopSettle()
+				t.Fatalf("pool did not settle: acquired=%d constructing=%d total=%d", stat.AcquiredConns(), stat.ConstructingConns(), stat.TotalConns())
+			case <-ticker.C:
+			}
+		}
+		ticker.Stop()
+		stopSettle()
+		t.Logf("round=%d active-query deadline=%s immediate_acquired=%d constructing=%d total=%d settle=%s", i, elapsed, initial.AcquiredConns(), initial.ConstructingConns(), initial.TotalConns(), time.Since(settleStarted))
 	}
 }
