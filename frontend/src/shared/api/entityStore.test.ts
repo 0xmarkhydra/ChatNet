@@ -77,6 +77,49 @@ it('commits atomically, separates membership and deletion, rejects late results'
   expect(() => store.applyResponse({ object })).toThrow()
 })
 
+it('keeps all live maps unchanged when a later validation rejects staged writes', () => {
+  const store = new EntityStore(), notify = vi.fn(), key = 'users:friends'
+  store.watch(notify)
+  store.applyResponse({
+    object: { users: { 1: { id: 1, version: 1 }, 2: { id: 2, version: 1 } } },
+    has: { [key]: [1, 2] }, meta: { revisions: { [key]: 1 } },
+  })
+  const list = store.getList(key), first = store.get('users', 1), second = store.get('users', 2)
+  expect(() => store.applyResponse({
+    object: { users: { 1: { id: 1, version: 2 } } },
+    removed: { users: [{ id: 2, version: 3 }] },
+    has: { [key]: [1, 99] }, meta: { revisions: { [key]: 2 } },
+  })).toThrow()
+  expect(store.get('users', 1)).toBe(first)
+  expect(store.get('users', 2)).toBe(second)
+  expect(store.getList(key)).toBe(list)
+  expect(store.getRevision(key)).toBe(1)
+  expect(notify).toHaveBeenCalledTimes(1)
+  store.applyResponse({
+    object: { users: { 1: { id: 1, version: 2 }, 2: { id: 2, version: 2 } } },
+    has: { [key]: [2, 1] }, meta: { revisions: { [key]: 2 } },
+  })
+  expect(store.getMany('users', [1, 2]).map(row => row?.version)).toEqual([2, 2])
+  expect(store.getList(key)).toEqual([2, 1])
+  expect(store.getRevision(key)).toBe(2)
+  expect(notify).toHaveBeenCalledTimes(2)
+})
+
+it('retains entity and list identities and still notifies on valid no-op responses', () => {
+  const store = new EntityStore(), notify = vi.fn(), key = 'users:friends'
+  store.applyResponse({
+    object: { users: { 1: { id: 1, version: 2 } } },
+    has: { [key]: [1] }, meta: { revisions: { [key]: 2 } },
+  })
+  store.watch(notify)
+  const row = store.get('users', 1), list = store.getList(key)
+  store.applyResponse({ object: {} })
+  store.applyResponse({ object: { users: { 1: { id: 1, version: 1 } } } })
+  expect(store.get('users', 1)).toBe(row)
+  expect(store.getList(key)).toBe(list)
+  expect(store.getRevision(key)).toBe(2)
+  expect(notify).toHaveBeenCalledTimes(2)
+})
 it('applies remote writes once and never retries ambiguous failures', async () => {
   const store = new EntityStore()
   const request = vi.fn().mockResolvedValueOnce({ object: { users: { 1: { id: 1, version: 2 } } } })

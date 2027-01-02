@@ -83,15 +83,21 @@ export class EntityStore {
     const data = record(value)
     check(data.schema === undefined || data.schema === 'chatnet.entities.v1')
     check(!('error' in data) && ['has', 'object', 'changes', 'removed'].some(k => k in data))
-    const rows = new Map(this.rows), deleted = new Map(this.deleted), lists = new Map(this.lists)
-    const revisions = new Map(this.revisions), stale = new Set<string>()
+    let rows = this.rows, deleted = this.deleted, lists = this.lists
+    let revisions = this.revisions
+    const stale = new Set<string>()
+    // Copy a map only on its first write; a rejected response cannot mutate live state.
+    const writeRows = () => rows === this.rows ? (rows = new Map(rows)) : rows
+    const writeDeleted = () => deleted === this.deleted ? (deleted = new Map(deleted)) : deleted
+    const writeLists = () => lists === this.lists ? (lists = new Map(lists)) : lists
+    const writeRevisions = () => revisions === this.revisions ? (revisions = new Map(revisions)) : revisions
     const incomingRevisions = record(record(data.meta ?? {}).revisions ?? {})
     for (const [key, revision] of Object.entries(incomingRevisions)) {
       check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0)
       if (revision < (revisions.get(key) ?? 0)) stale.add(key)
       // An unknown list cannot apply a delta. Its revision must remain unknown.
       else if (key in record(data.has ?? {}) ||
-               (key in record(data.changes ?? {}) && lists.has(key))) revisions.set(key, revision)
+               (key in record(data.changes ?? {}) && lists.has(key))) writeRevisions().set(key, revision)
     }
     const section = (key: string) => Object.entries(record(key in data ? data[key] : {}))
     for (const [kind, group] of section('object')) {
@@ -100,14 +106,14 @@ export class EntityStore {
         check(key === String(id))
         const ref = name(kind) + ':' + id
         if (version <= (rows.get(ref)?.version ?? deleted.get(ref) ?? 0)) continue
-        deleted.delete(ref)
-        rows.set(ref, Object.freeze({ ...row, id, version }))
+        if (deleted.has(ref)) writeDeleted().delete(ref)
+        writeRows().set(ref, Object.freeze({ ...row, id, version }))
       }
     }
     const has = section('has')
     for (const [key, list] of has) {
       const next = ids(list)
-      if (!stale.has(key)) lists.set(key, Object.freeze(next))
+      if (!stale.has(key)) writeLists().set(key, Object.freeze(next))
     }
     const changes = section('changes')
     for (const [key, change] of changes) {
@@ -118,7 +124,7 @@ export class EntityStore {
       const incoming = ids(values), current = lists.get(key)
       if (!current || stale.has(key)) continue
       const set = new Set(incoming)
-      lists.set(key, Object.freeze(op === 'remove' ? current.filter(id => !set.has(id))
+      writeLists().set(key, Object.freeze(op === 'remove' ? current.filter(id => !set.has(id))
         : [...new Set(op === 'append' ? [...current, ...incoming] : [...incoming, ...current])]))
     }
     const removed = section('removed')
@@ -128,8 +134,8 @@ export class EntityStore {
         const row = record(item), id = number(row.id), version = number(row.version)
         const ref = name(kind) + ':' + id
         if (version <= (deleted.get(ref) ?? rows.get(ref)?.version ?? 0)) continue
-        rows.delete(ref)
-        deleted.set(ref, version)
+        if (rows.has(ref)) writeRows().delete(ref)
+        writeDeleted().set(ref, version)
       }
     }
     // Object-only replacements cannot invalidate already-validated memberships.
@@ -147,7 +153,7 @@ export class EntityStore {
             kept?.push(id)
           }
         }
-        if (kept) lists.set(key, Object.freeze(kept))
+        if (kept) writeLists().set(key, Object.freeze(kept))
       }
     }
     this.rows = rows
