@@ -49,3 +49,34 @@ func TestReportChangesCancellation(t *testing.T) {
 		})
 	}
 }
+func TestReportChangesShutdownAfterTick(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		final int
+		want  []int
+	}{
+		{"unchanged", 2, []int{2}},
+		{"changed", 7, []int{2, 7}},
+		{"reset_to_zero", 0, []int{2, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ticks := make(chan time.Time, 1)
+			ticks <- time.Time{}
+			count := 0
+			var got []int
+			ReportChanges(ctx, ticks, false, func() int {
+				count++
+				if count == 1 {
+					cancel()
+					return 2
+				}
+				return tc.final
+			}, func(v int) { got = append(got, v) })
+			if count != 2 || !slices.Equal(got, tc.want) {
+				t.Fatalf("count=%d got=%v want=%v", count, got, tc.want)
+			}
+		})
+	}
+}
