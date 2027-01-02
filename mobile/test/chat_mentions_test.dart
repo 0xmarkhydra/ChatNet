@@ -69,6 +69,47 @@ void main() {
     expect(choices.any((item) => item.all), isFalse);
   });
 
+  test(
+    'picker retains case-insensitive sort order and limits for tied names',
+    () {
+      final candidates = List.generate(
+        80,
+        (index) => MentionCandidate(
+          username: 'user$index',
+          displayName: index % 3 == 0 ? 'Alpha' : 'repeated',
+          userId: index,
+        ),
+      ).reversed.toList();
+      final sorted = candidates.where((member) => member.userId != 1).toList()
+        ..sort(
+          (a, b) => a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          ),
+        );
+      const text = '@user1 @';
+      final active = findMentionQuery(text, text.length)!;
+      final all = matchMentionMembers(candidates, text, active, limit: 81);
+      expect(all.first.all, isTrue);
+      expect(
+        all.skip(1).map((member) => member.userId),
+        sorted.map((member) => member.userId),
+      );
+      expect(
+        matchMentionMembers(
+          candidates,
+          text,
+          active,
+          limit: 8,
+        ).map((member) => member.userId),
+        all.take(8).map((member) => member.userId),
+      );
+      expect(matchMentionMembers(candidates, text, active, limit: 0), isEmpty);
+      expect(
+        matchMentionMembers(candidates, text, active, limit: 1).single.all,
+        isTrue,
+      );
+    },
+  );
   test('already used members do not appear twice', () {
     final active = findMentionQuery('@hoangnam xin chào @ho', 22)!;
     final choices = matchMentionMembers(

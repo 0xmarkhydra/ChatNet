@@ -110,18 +110,19 @@ List<MentionCandidate> matchMentionMembers(
       text.substring(mention.end);
   final used = mentionedUsernames(before);
   final needle = foldMentionText(mention.query);
-  final matches =
-      members.where((member) {
-        if (member.username.isEmpty ||
-            used.contains(member.username.toLowerCase())) {
-          return false;
-        }
-        return foldMentionText(member.username).contains(needle) ||
-            foldMentionText(member.displayName).contains(needle);
-      }).toList()..sort(
-        (a, b) =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-      );
+  final matches = <({MentionCandidate member, String key})>[];
+  for (final member in members) {
+    if (member.username.isEmpty ||
+        used.contains(member.username.toLowerCase())) {
+      continue;
+    }
+    if (needle.isEmpty ||
+        foldMentionText(member.username).contains(needle) ||
+        foldMentionText(member.displayName).contains(needle)) {
+      matches.add((member: member, key: member.displayName.toLowerCase()));
+    }
+  }
+  matches.sort((a, b) => a.key.compareTo(b.key));
   final results = <MentionCandidate>[
     if (!used.contains('all') && 'all'.contains(needle))
       const MentionCandidate(
@@ -129,7 +130,7 @@ List<MentionCandidate> matchMentionMembers(
         displayName: 'Tất cả thành viên',
         all: true,
       ),
-    ...matches,
+    ...matches.map((entry) => entry.member),
   ];
   return results.take(limit).toList();
 }
