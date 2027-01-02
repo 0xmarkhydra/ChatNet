@@ -25,9 +25,9 @@ Service owners, client developers and integration testers. Source reference: [ba
 |---|---|---|---|---|
 | Health | Read time | Upstream components | None | Single response |
 
-### Proposed changes
+### Delivery contract
 
-Use a transactional outbox for changes that require reliable delivery. See the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md).
+See the [realtime catalog](../03-interfaces/REALTIME_EVENT_CATALOG.md) for delivery and recovery, and the [data contract](../03-interfaces/DATA_CONTRACT_STANDARD.md) and [HTTP catalog](../03-interfaces/API_CATALOG.md) for HTTP behavior.
 
 ## 1.1. Technology baseline
 
@@ -76,11 +76,13 @@ In the Docker deployment source, these binaries are built separately but launche
 | redisx | Redis connection and helpers |
 | searchx | Search support |
 
+Service-local business rule packages are Chat [contacts](../../backend/cmd/chat/internal/contacts) and [profile](../../backend/cmd/chat/internal/profile), and Feed [marketplace](../../backend/cmd/feed/internal/marketplace), [travel](../../backend/cmd/feed/internal/travel) and [social](../../backend/cmd/feed/internal/social). Their production dependencies are Go standard-library packages only. The HTTP handlers retain authorization, database transactions and external I/O; these modules are not independent deployable services.
+
 ## 4. Service-to-service and data dependencies
 
 All services use the configured PostgreSQL database and Redis as required by their handlers. Gateway proxies public paths to each service. Media flows use objectstore; call flows use LiveKit; push and email use provider adapters; translation uses a configured AI provider.
 
-No independent message broker or durable event log was identified in this baseline. Realtime events are published through Redis and delivered to connected clients using SSE.
+Chat durable delivery uses a [PostgreSQL transactional outbox](../../backend/cmd/chat/realtime_outbox.go) and bounded [Redis Streams](../../backend/cmd/chat/realtime_stream.go) for SSE replay; transient signals use Redis Pub/Sub. No separate message broker is introduced by this implementation.
 
 ## 5. API ownership
 
