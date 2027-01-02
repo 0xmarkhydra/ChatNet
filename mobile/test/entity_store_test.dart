@@ -7,9 +7,9 @@ import 'package:soco/core/api/entity_store.dart';
 
 void main() {
   test('reads the shared entity contract fixture', () {
-    final fixture =
-        jsonDecode(File('../testdata/entity-envelope.json').readAsStringSync())
-            as Map<String, dynamic>;
+    final fixture = jsonDecode(
+      File('../testdata/entity-envelope.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     final store = EntityStore();
     for (final step in fixture['steps'] as List<dynamic>) {
       final payload = step['payload'] as Map<String, dynamic>;
@@ -545,5 +545,96 @@ void main() {
     expect(store.get('contact', 1)?['nickname'], 'Binh');
     expect(store.getRevision(key), 2);
     expect(notifications, 3);
+  });
+
+  test('empty and stale operations retain memberships; real tombstones still apply', () {
+    final store = EntityStore();
+    const key = 'contact:all', other = 'contact:recent';
+    store.applyResponse({
+      'object': {
+        'contact': {
+          '1': {'id': 1, 'version': 2},
+          '2': {'id': 2, 'version': 2},
+        },
+      },
+      'has': {
+        key: [1, 2],
+        other: [2],
+      },
+      'meta': {
+        'revisions': {key: 5},
+      },
+    });
+    final initial = store.getList(key), otherInitial = store.getList(other);
+    var notifications = 0;
+    store.watch(() => notifications++);
+    final ops = ['append', 'prepend', 'remove'];
+    for (var i = 0; i < ops.length; i++) {
+      store.applyResponse({
+        'changes': {
+          key: {ops[i]: <int>[]},
+        },
+        'meta': {
+          'revisions': {key: 6 + i},
+        },
+      });
+      expect(store.getList(key), same(initial));
+      expect(store.getList(other), same(otherInitial));
+      expect(store.getRevision(key), 6 + i);
+    }
+    store.applyResponse({
+      'has': {
+        key: [999],
+      },
+      'object': {
+        'contact': {
+          '1': {'id': 1, 'version': 3},
+        },
+      },
+      'removed': {
+        'contact': [
+          {'id': 2, 'version': 1},
+        ],
+      },
+      'meta': {
+        'revisions': {key: 4},
+      },
+    });
+    expect(store.get('contact', 1)?['version'], 3);
+    expect(store.getList(key), same(initial));
+    expect(store.getList(other), same(otherInitial));
+    expect(store.getRevision(key), 8);
+    expect(
+      () => store.applyResponse({
+        'changes': {
+          key: {
+            'append': [2, 2],
+          },
+        },
+        'meta': {
+          'revisions': {key: 4},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(notifications, 4);
+    store.applyResponse({
+      'changes': {
+        key: {'remove': <int>[]},
+      },
+      'removed': {
+        'contact': [
+          {'id': 2, 'version': 3},
+        ],
+      },
+      'meta': {
+        'revisions': {key: 9},
+      },
+    });
+    expect(store.getList(key), [1]);
+    expect(store.getList(other), isEmpty);
+    expect(store.get('contact', 2), isNull);
+    expect(store.getRevision(key), 9);
+    expect(notifications, 5);
   });
 }

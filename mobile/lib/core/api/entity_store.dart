@@ -115,12 +115,10 @@ class EntityStore {
       final value = revision as int;
       if (value < (revisions[item.key] ?? 0)) {
         stale.add(item.key);
-      } else if (_record(
-            data['has'] ?? <String, dynamic>{},
-          ).containsKey(item.key) ||
-          (_record(
-                data['changes'] ?? <String, dynamic>{},
-              ).containsKey(item.key) &&
+      } else if (_record(data['has'] ?? <String, dynamic>{})
+              .containsKey(item.key) ||
+          (_record(data['changes'] ?? <String, dynamic>{})
+                  .containsKey(item.key) &&
               lists.containsKey(item.key))) {
         // An unknown list cannot apply a delta or advance its revision.
         writeRevisions()[item.key] = value;
@@ -154,13 +152,16 @@ class EntityStore {
       _check(['append', 'prepend', 'remove'].contains(op));
       final incoming = _ids(delta.values.single).toSet();
       final current = lists[item.key];
-      if (current == null || stale.contains(item.key)) continue;
+      if (current == null || stale.contains(item.key) || incoming.isEmpty) {
+        continue;
+      }
       writeLists()[item.key] = List.unmodifiable(switch (op) {
         'remove' => current.where((id) => !incoming.contains(id)),
         'append' => {...current, ...incoming},
         _ => {...incoming, ...current},
       });
     }
+    var acceptedRemoval = false;
     final removed = section('removed');
     for (final group in removed.entries) {
       final items = group.value;
@@ -170,12 +171,13 @@ class EntityStore {
         final id = _number(row['id']), version = _number(row['version']);
         final ref = '${_name(group.key)}:$id';
         if (version <= (deleted[ref] ?? rows[ref]?['version'] ?? 0)) continue;
+        acceptedRemoval = true;
         if (rows.containsKey(ref)) writeRows().remove(ref);
         writeDeleted()[ref] = version;
       }
     }
-    // Object-only replacements cannot invalidate already-validated memberships.
-    if (has.isNotEmpty || changes.isNotEmpty || removed.isNotEmpty) {
+    // Only a changed membership or an accepted tombstone can invalidate lists.
+    if (!identical(lists, _lists) || acceptedRemoval) {
       for (final item in lists.entries) {
         final kind = _name(item.key.split(':').first);
         _check(item.key.length > kind.length + 1);

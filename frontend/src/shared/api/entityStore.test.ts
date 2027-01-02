@@ -220,3 +220,29 @@ it('preserves rows through empty contact deltas and commits real writes atomical
   expect(store.getRevision(key)).toBe(2)
   expect(notify).toHaveBeenCalledTimes(3)
 })
+
+it('keeps validated memberships for empty and stale operations, but applies a real tombstone atomically', () => {
+  const store = new EntityStore(), key = 'contact:all', other = 'contact:recent'
+  store.applyResponse({ object: { contact: { 1: { id: 1, version: 2 }, 2: { id: 2, version: 2 } } }, has: { [key]: [1, 2], [other]: [2] }, meta: { revisions: { [key]: 5 } } })
+  const initial = store.getList(key), otherInitial = store.getList(other), notify = vi.fn()
+  store.watch(notify)
+  for (const [index, op] of ['append', 'prepend', 'remove'].entries()) {
+    store.applyResponse({ changes: { [key]: { [op]: [] } }, meta: { revisions: { [key]: 6 + index } } })
+    expect(store.getList(key)).toBe(initial)
+    expect(store.getList(other)).toBe(otherInitial)
+    expect(store.getRevision(key)).toBe(6 + index)
+  }
+  store.applyResponse({ has: { [key]: [999] }, object: { contact: { 1: { id: 1, version: 3 } } }, removed: { contact: [{ id: 2, version: 1 }] }, meta: { revisions: { [key]: 4 } } })
+  expect(store.get('contact', 1)?.version).toBe(3)
+  expect(store.getList(key)).toBe(initial)
+  expect(store.getList(other)).toBe(otherInitial)
+  expect(store.getRevision(key)).toBe(8)
+  expect(() => store.applyResponse({ changes: { [key]: { append: [2, 2] } }, meta: { revisions: { [key]: 4 } } })).toThrow()
+  expect(notify).toHaveBeenCalledTimes(4)
+  store.applyResponse({ changes: { [key]: { remove: [] } }, removed: { contact: [{ id: 2, version: 3 }] }, meta: { revisions: { [key]: 9 } } })
+  expect(store.getList(key)).toEqual([1])
+  expect(store.getList(other)).toEqual([])
+  expect(store.get('contact', 2)).toBeUndefined()
+  expect(store.getRevision(key)).toBe(9)
+  expect(notify).toHaveBeenCalledTimes(5)
+})

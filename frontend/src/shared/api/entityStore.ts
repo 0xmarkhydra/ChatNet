@@ -122,11 +122,12 @@ export class EntityStore {
       const [op, values] = Object.entries(delta)[0]
       check(['append', 'prepend', 'remove'].includes(op))
       const incoming = ids(values), current = lists.get(key)
-      if (!current || stale.has(key)) continue
+      if (!current || stale.has(key) || incoming.length === 0) continue
       const set = new Set(incoming)
       writeLists().set(key, Object.freeze(op === 'remove' ? current.filter(id => !set.has(id))
         : [...new Set(op === 'append' ? [...current, ...incoming] : [...incoming, ...current])]))
     }
+    let acceptedRemoval = false
     const removed = section('removed')
     for (const [kind, group] of removed) {
       check(Array.isArray(group))
@@ -134,12 +135,13 @@ export class EntityStore {
         const row = record(item), id = number(row.id), version = number(row.version)
         const ref = name(kind) + ':' + id
         if (version <= (deleted.get(ref) ?? rows.get(ref)?.version ?? 0)) continue
+        acceptedRemoval = true
         if (rows.has(ref)) writeRows().delete(ref)
         writeDeleted().set(ref, version)
       }
     }
-    // Object-only replacements cannot invalidate already-validated memberships.
-    if (has.length || changes.length || removed.length) {
+    // Only a changed membership or an accepted tombstone can invalidate lists.
+    if (lists !== this.lists || acceptedRemoval) {
       for (const [key, list] of lists) {
         const kind = name(key.split(':')[0])
         check(key.length > kind.length + 1)
