@@ -137,11 +137,13 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
   const yesterdayLabel = yesterday.toDateString();
   const translatedLanguage = languageOptions.find(option => option.value === effectiveTargetLanguage)?.localizedLanguage || effectiveTargetLanguage.toUpperCase();
 
-  const queuedMessages = chatOutbox.filter(item => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId);
-  const storyReferenceIds = activeConversation.type === "direct" && !conversationBlocked
+  const queuedMessages = useMemo(() =>
+    chatOutbox.filter(item => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId),
+  [chatOutbox, activeConversationId, selectedChannelId]);
+  const storyReferenceIds = useMemo(() => activeConversation.type === "direct" && !conversationBlocked
     ? [...new Set([...visibleMessages.filter(message => !message.deleted), ...queuedMessages]
         .map(item => item.replyToStoryId).filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))]
-    : [];
+    : [], [activeConversation.type, conversationBlocked, visibleMessages, queuedMessages]);
 
   return (
     <StoryReplyPreviewProvider ids={storyReferenceIds} request={apiFetch} onOpen={onOpenStoryReply}>
