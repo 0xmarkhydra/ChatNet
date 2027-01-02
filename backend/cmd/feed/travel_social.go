@@ -408,21 +408,16 @@ func (s *server) travelPollWrite(w http.ResponseWriter, r *http.Request) {
 		if !travelDecode(w, r, &body) {
 			return
 		}
-		seen := map[string]bool{}
-		for i, place := range body.Places {
-			place = strings.TrimSpace(place)
-			key := strings.ToLower(place)
-			if !validTravelText(place, 80) || seen[key] {
-				httpx.Error(w, 400, "invalid poll places")
-				return
+		places, err := traveldomain.NormalizePollDraft(body.Places, body.Days)
+		if err != nil {
+			message := "invalid poll"
+			if errors.Is(err, traveldomain.ErrPollPlaces) {
+				message = "invalid poll places"
 			}
-			seen[key] = true
-			body.Places[i] = place
-		}
-		if len(body.Places) < 2 || len(body.Places) > 4 || body.Days < 1 || body.Days > 14 {
-			httpx.Error(w, 400, "invalid poll")
+			httpx.Error(w, 400, message)
 			return
 		}
+		body.Places = places
 	}
 	if !s.allowFeedWrite(w, r, "travel-poll", 20, time.Minute) {
 		return

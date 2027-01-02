@@ -26,6 +26,30 @@ func TestTravelFriendNamesQuery(t *testing.T) {
 	}
 }
 
+func TestTravelPollDraftErrors(t *testing.T) {
+	srv := &server{}
+	handler := authx.Middleware("travel-poll-unit", http.HandlerFunc(srv.travelPollWrite))
+	token, err := authx.Sign("travel-poll-unit", 1, "test", "Test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ body, want string }{
+		{`{"places":[" A ","a"],"days":0}`, "invalid poll places"},
+		{`{"places":["A"],"days":3}`, "invalid poll"},
+		{`{"places":["A","B"],"days":15}`, "invalid poll"},
+		{`{"places":["A","B","C","D",""],"days":3}`, "invalid poll places"},
+	} {
+		req := httptest.NewRequest(http.MethodPut, "/me/social/poll", strings.NewReader(tc.body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 400 || body["error"] != tc.want {
+			t.Fatalf("status=%d body=%s want 400 %q, decode=%v", rec.Code, rec.Body.String(), tc.want, err)
+		}
+	}
+}
+
 func TestTravelSocialIntegration(t *testing.T) {
 	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if uri == "" {
