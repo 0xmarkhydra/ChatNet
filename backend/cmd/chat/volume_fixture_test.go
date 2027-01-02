@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -13,6 +15,28 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func parseChatVolumeFixtureConfig(dsn string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, errors.New("invalid disposable database configuration")
+	}
+	loopback := func(host string) bool {
+		addr, err := netip.ParseAddr(host)
+		return err == nil && addr.IsLoopback()
+	}
+	conn := cfg.ConnConfig
+	if !loopback(conn.Host) || (conn.Database != "chatnet_it" &&
+		(!strings.HasPrefix(conn.Database, "test_") || len(conn.Database) == len("test_"))) {
+		return nil, errors.New("volume fixture requires loopback and a disposable database")
+	}
+	for _, fallback := range conn.Fallbacks {
+		if !loopback(fallback.Host) {
+			return nil, errors.New("volume fixture fallback must remain loopback")
+		}
+	}
+	return cfg, nil
+}
+
 // These volume tests exercise PostgreSQL only. Isolate the rows in a unique
 // schema so teardown does not run tens of thousands of foreign-key cascades.
 // Never use this helper for Redis-keyed fixtures without separate key isolation.
@@ -22,12 +46,9 @@ func newChatVolumeFixturePool(t testing.TB, tracer pgx.QueryTracer) *pgxpool.Poo
 	if dsn == "" {
 		t.Skip("disposable PostgreSQL required")
 	}
-	cfg, err := pgxpool.ParseConfig(dsn)
+	cfg, err := parseChatVolumeFixtureConfig(dsn)
 	if err != nil {
-		t.Fatal("invalid disposable database configuration")
-	}
-	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") && cfg.ConnConfig.Database != "chatnet_it" {
-		t.Fatal("requires disposable test database")
+		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -121,4 +142,30 @@ func TestChatVolumeFixtureSchemaIsolation(t *testing.T) {
 		t.Fatal("second fixture schema not removed")
 	}
 	read(t, cleanupCtx, first, "first")
+}
+
+func TestChatVolumeFixtureConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dsn  string
+		ok   bool
+	}{
+		{"ci", "postgres://fixture@127.0.0.1/test_d?sslmode=disable", true},
+		{"legacy CI", "postgres://fixture@127.0.0.1/chatnet_it?sslmode=disable", true},
+		{"isolated named", "postgres://fixture@127.0.0.1/test_volume?sslmode=disable", true},
+		{"ipv6 loopback", "postgres://fixture@[::1]/test_d?sslmode=disable", true},
+		{"local TLS fallback", "postgres://fixture@127.0.0.1/test_d?sslmode=prefer", true},
+		{"default database", "postgres://fixture@127.0.0.1/postgres?sslmode=disable", false},
+		{"empty suffix", "postgres://fixture@127.0.0.1/test_?sslmode=disable", false},
+		{"nonloopback", "postgres://fixture@db.example.invalid/test_d?sslmode=disable", false},
+		{"nonloopback fallback", "postgres://fixture@127.0.0.1,db.example.invalid/test_d?sslmode=disable", false},
+		{"invalid URL", "postgres://fixture@127.0.0.1:invalid/test_d", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := parseChatVolumeFixtureConfig(tc.dsn)
+			if (err == nil) != tc.ok || (cfg != nil) != tc.ok {
+				t.Fatalf("unexpected fixture acceptance: ok=%t", err == nil)
+			}
+		})
+	}
 }
