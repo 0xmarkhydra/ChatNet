@@ -22,13 +22,13 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 <a name="5-security-and-delivery-notes"></a>
 ## 2. Implemented transport
 
-[Chat reads the user Redis Stream](../../backend/cmd/chat/realtime_stream.go) and subscribes to Pub/Sub for transient signals. [Delivery filters](../../backend/cmd/chat/realtime.go#L94) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L164). Redact it from diagnostics.
+[Chat reads the user Redis Stream](../../backend/cmd/chat/realtime_stream.go) and subscribes to Pub/Sub for transient signals. [Delivery filters](../../backend/cmd/chat/realtime_stream.go#L165) enforce conversation locks, channel visibility, blocks and membership where applicable. Message delivery reloads content for the recipient. Web passes a token in the [EventSource URL](../../frontend/src/app/hooks/useAppRealtime.ts#L471). Redact it from diagnostics.
 
 | Frame | Source | Consumer action |
 |---|---|---|
-| update | [realtime.go:161](../../backend/cmd/chat/realtime.go#L161) | Dispatch by JSON type. Ignore unsupported types safely. |
+| update | [realtime_stream.go:160](../../backend/cmd/chat/realtime_stream.go#L160) | Dispatch by JSON type. Ignore unsupported types safely. |
 | resync | [realtime.go](../../backend/cmd/chat/realtime.go) | Reload the specified scope when the cursor is invalid or outside the window. |
-| session-revoked | [realtime.go:82](../../backend/cmd/chat/realtime.go#L82) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
+| session-revoked | [realtime.go:112](../../backend/cmd/chat/realtime.go#L112) | Close the stream and discard session state. A connection failure alone does not establish revocation. |
 
 ### 27 update types
 
@@ -49,16 +49,16 @@ Backend publishers and clients consuming GET /api/events. Audio WebSockets have 
 | conversation.typing | [typing.go:102](../../backend/cmd/chat/typing.go#L102) | Check viewer scope before applying conversationId. Zero is allowed. |
 | conversation.updated | [chat_lock.go:464](../../backend/cmd/chat/chat_lock.go#L464) | Check viewer scope before applying conversationId. Zero is allowed. |
 | feed.notification.updated | [group_activities.go:525](../../backend/cmd/chat/group_activities.go#L525) | Check viewer scope before applying conversationId. Zero is allowed. |
-| friend.updated | [friends.go:204](../../backend/cmd/chat/friends.go#L204) | Check viewer scope before applying conversationId. Zero is allowed. |
+| friend.updated | [friends.go:222](../../backend/cmd/chat/friends.go#L222) | Check viewer scope before applying conversationId. Zero is allowed. |
 | group.activity | [group_activities.go:327](../../backend/cmd/chat/group_activities.go#L327) | Check viewer scope before applying conversationId. Zero is allowed. |
 | location.updated | [structured_locations.go:347](../../backend/cmd/chat/structured_locations.go#L347) | Check viewer scope before applying conversationId. Zero is allowed. |
 | message | [contact_cards.go:157](../../backend/cmd/chat/contact_cards.go#L157) | Check viewer scope before applying conversationId. Zero is allowed. |
-| message.expired | [message_expiry.go:280](../../backend/cmd/chat/message_expiry.go#L280) | Check viewer scope before applying conversationId. Zero is allowed. |
+| message.expired | [message_expiry.go:281](../../backend/cmd/chat/message_expiry.go#L281) | Check viewer scope before applying conversationId. Zero is allowed. |
 | message.updated | [message_mutations.go:109](../../backend/cmd/chat/message_mutations.go#L109) | Check viewer scope before applying conversationId. Zero is allowed. |
 | pins.updated | [message_mutations.go:172](../../backend/cmd/chat/message_mutations.go#L172) | Check viewer scope before applying conversationId. Zero is allowed. |
 | presence.changed | [presence.go:66](../../backend/cmd/chat/presence.go#L66) | Type only. Refresh presence. |
 | privacy.updated | [moderation.go:151](../../backend/cmd/chat/moderation.go#L151) | Check viewer scope before applying conversationId. Zero is allowed. |
-| security.login | [security_history.go:110](../../backend/cmd/auth/security_history.go#L110) | newDevice=true. No conversationId required. |
+| security.login | [security_history.go:111](../../backend/cmd/auth/security_history.go#L111) | newDevice=true. No conversationId required. |
 | travel.updated | [travel_realtime.go:31](../../backend/cmd/feed/travel_realtime.go#L31) | Reload the affected travelScope. |
 | trusted-contact.updated | [trusted_contacts.go:182](../../backend/cmd/chat/trusted_contacts.go#L182) | Check viewer scope before applying conversationId. Zero is allowed. |
 

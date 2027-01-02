@@ -70,6 +70,7 @@ In the Docker deployment source, these binaries are built separately but launche
 | mailer | Email delivery |
 | mediax | Media helpers and clipboard-image proxy |
 | objectstore | S3-compatible storage |
+| observability | Changed snapshot reporting for backend metrics |
 | onesignalx | Push notifications |
 | ratelimit | Redis-backed request limiting |
 | redisx | Redis connection and helpers |
