@@ -44,6 +44,62 @@ func TestPublicPostLocation(t *testing.T) {
 		})
 	}
 }
+func TestPostLocationExactBoundaries(t *testing.T) {
+	now := time.Date(2027, time.January, 2, 12, 0, 0, 123456789, time.UTC)
+	pointer := func(value float64) *float64 { return &value }
+	makeLocation := func() *postLocation {
+		return &postLocation{Latitude: pointer(0), Longitude: pointer(0), Accuracy: pointer(1), CapturedAt: now}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*postLocation)
+		want bool
+	}{
+		{"minimum coordinates", func(p *postLocation) { *p.Latitude, *p.Longitude = -90, -180 }, true},
+		{"maximum coordinates", func(p *postLocation) { *p.Latitude, *p.Longitude = 90, 180 }, true},
+		{"latitude outside boundary", func(p *postLocation) { *p.Latitude = math.Nextafter(90, math.Inf(1)) }, false},
+		{"longitude outside boundary", func(p *postLocation) { *p.Longitude = math.Nextafter(-180, math.Inf(-1)) }, false},
+		{"maximum accuracy", func(p *postLocation) { *p.Accuracy = 20040000 }, true},
+		{"accuracy outside boundary", func(p *postLocation) { *p.Accuracy = math.Nextafter(20040000, math.Inf(1)) }, false},
+		{"oldest allowed timestamp", func(p *postLocation) { p.CapturedAt = now.Add(-2 * time.Minute) }, true},
+		{"one nanosecond too old", func(p *postLocation) { p.CapturedAt = now.Add(-2*time.Minute - time.Nanosecond) }, false},
+		{"latest allowed timestamp", func(p *postLocation) { p.CapturedAt = now.Add(15 * time.Second) }, true},
+		{"one nanosecond too new", func(p *postLocation) { p.CapturedAt = now.Add(15*time.Second + time.Nanosecond) }, false},
+		{"missing timestamp", func(p *postLocation) { p.CapturedAt = time.Time{} }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := makeLocation()
+			tc.edit(p)
+			if validPostLocation(p, now) != tc.want {
+				t.Fatal("unexpected result at coordinate, accuracy or timestamp boundary")
+			}
+		})
+	}
+	for _, tc := range []struct{ name, input, want string }{
+		{"trim", "  Synthetic place  ", "Synthetic place"},
+		{"160 runes", strings.Repeat("界", 160), strings.Repeat("界", 160)},
+		{"161 runes", strings.Repeat("界", 161), ""},
+		{"control removed", "Synthetic\nplace", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := makeLocation()
+			p.PlaceName = tc.input
+			if !validPostLocation(p, now) || p.PlaceName != tc.want {
+				t.Fatal("unexpected place-name normalization")
+			}
+		})
+	}
+	p := makeLocation()
+	*p.Accuracy = 1000
+	if !validTravelCheckin(p, now) {
+		t.Fatal("exact travel accuracy limit rejected")
+	}
+	*p.Accuracy = math.Nextafter(1000, math.Inf(1))
+	if !validPostLocation(p, now) || validTravelCheckin(p, now) {
+		t.Fatal("travel check-in accuracy boundary differs from public post limit")
+	}
+}
+
 func testLocationJSON(accuracy float64, captured time.Time) string {
 	return fmt.Sprintf(`{"latitude":21.02,"longitude":105.83,"accuracy":%g,"capturedAt":%q,"placeName":"Hà Nội, Việt Nam"}`, accuracy, captured.UTC().Format(time.RFC3339Nano))
 }
