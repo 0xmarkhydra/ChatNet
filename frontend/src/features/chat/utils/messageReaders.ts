@@ -28,9 +28,11 @@ export function getLatestGroupReaderIdsByMessage(
   currentUserId: number,
   members: readonly ReaderMember[],
 ): Map<number, number[]> {
-  const memberIds = new Set(members.map((member) => member.id))
-  const seenReaders = new Set<number>()
   const markers = new Map<number, number[]>()
+  if (messages.length === 0 || members.length === 0) return markers
+  const remainingReaderIds = new Set(members.map((member) => member.id))
+  remainingReaderIds.delete(currentUserId)
+  if (remainingReaderIds.size === 0) return markers
 
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
@@ -38,11 +40,13 @@ export function getLatestGroupReaderIdsByMessage(
 
     const readerIds: number[] = []
     for (const readerId of message.readByUserIds || []) {
-      if (readerId === currentUserId || !memberIds.has(readerId) || seenReaders.has(readerId)) continue
-      seenReaders.add(readerId)
+      if (!remainingReaderIds.delete(readerId)) continue
       readerIds.push(readerId)
     }
-    if (readerIds.length > 0) markers.set(message.id, readerIds)
+    if (readerIds.length > 0) {
+      markers.set(message.id, readerIds)
+      if (remainingReaderIds.size === 0) break
+    }
   }
 
   return markers
