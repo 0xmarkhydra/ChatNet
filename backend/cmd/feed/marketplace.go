@@ -19,7 +19,6 @@ import (
 )
 
 var marketKey = regexp.MustCompile("^[A-Za-z0-9_-]{8,100}$")
-var marketUnit = regexp.MustCompile("^[A-Z]{2,16}$")
 
 type marketProduct struct {
 	Category        string              `json:"category"`

@@ -42,46 +42,16 @@ type marketProductWrite struct {
 }
 
 func (b *marketProductWrite) normalize() bool {
-	for _, v := range []*string{b.Title, b.Category, b.Condition, b.City, b.District} {
-		if v != nil {
-			*v = strings.TrimSpace(*v)
-		}
-	}
-	if b.PriceUnit != nil {
-		*b.PriceUnit = strings.ToUpper(strings.TrimSpace(*b.PriceUnit))
-	}
-	if b.Title != nil && (!utf8.ValidString(*b.Title) || utf8.RuneCountInString(*b.Title) < 2 || utf8.RuneCountInString(*b.Title) > 160) {
+	if !marketplace.NormalizeProductDraft(marketplace.ProductDraft{
+		Title: b.Title, Description: b.Description, PriceAmount: b.PriceAmount,
+		PriceUnit: b.PriceUnit, Stock: b.Stock, Category: b.Category,
+		Condition: b.Condition, City: b.City, District: b.District,
+	}) {
 		return false
 	}
-	if b.Description != nil && (!utf8.ValidString(*b.Description) || utf8.RuneCountInString(*b.Description) > 4000) {
-		return false
-	}
-	if b.PriceAmount != nil && *b.PriceAmount <= 0 {
-		return false
-	}
-	if b.PriceUnit != nil && !marketUnit.MatchString(*b.PriceUnit) {
-		return false
-	}
-	if b.Stock != nil && (*b.Stock < 0 || *b.Stock > 1000000) {
-		return false
-	}
-	if b.Category != nil && !marketplace.ValidCategory(*b.Category) {
-		return false
-	}
-	if b.Condition != nil && !marketplace.ValidCondition(*b.Condition) {
-		return false
-	}
-	if b.City != nil && !marketplace.ValidArea(*b.City) {
-		return false
-	}
-	if b.District != nil && !marketplace.ValidArea(*b.District) {
-		return false
-	}
-	if b.Images != nil && len(*b.Images) > maxMarketImages {
-		return false
-	}
-	return true
+	return b.Images == nil || len(*b.Images) <= maxMarketImages
 }
+
 func (s *server) marketImageInput(w http.ResponseWriter, r *http.Request, b marketProductWrite) (any, bool) {
 	if b.Images == nil {
 		return nil, true
