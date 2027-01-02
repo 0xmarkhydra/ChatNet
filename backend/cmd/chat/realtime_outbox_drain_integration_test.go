@@ -4,13 +4,17 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -246,4 +250,157 @@ func TestRealtimeOutboxDrainRecoveryIntegration(t *testing.T) {
 	slices.Sort(latencies)
 	t.Logf("backlog=%d initial_oldest_row_age_ms=%.2f drain_elapsed=%s rate_per_second=%.2f p50=%s p95=%s p99=%s",
 		backlog, oldestAgeMS, elapsed, backlog/elapsed.Seconds(), latencies[49], latencies[94], latencies[98])
+}
+
+type outboxCommitFault struct {
+	armed  atomic.Bool
+	cancel context.CancelFunc
+	failed chan struct{}
+}
+
+func (*outboxCommitFault) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (f *outboxCommitFault) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	var err *pgconn.PgError
+	// The fixture raises only at deferred commit. Cancel the worker after
+	// PostgreSQL has confirmed rollback, before another drain starts.
+	if errors.As(data.Err, &err) && err.Code == "P0001" && f.armed.CompareAndSwap(true, false) {
+		f.cancel()
+		close(f.failed)
+	}
+}
+
+func TestRealtimeOutboxWorkerRestartAfterCommitFailureIntegration(t *testing.T) {
+	dsn, addr := os.Getenv("CHATNET_TEST_DATABASE_URL"), os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("disposable PostgreSQL and Redis required")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil || cfg.ConnConfig.Host != "127.0.0.1" || cfg.ConnConfig.Database != "test_d" || !presenceTestLoopbackAddress(addr) {
+		t.Fatal("requires local disposable test_d and Redis")
+	}
+	for _, fallback := range cfg.ConnConfig.Fallbacks {
+		if fallback.Host != "127.0.0.1" {
+			t.Fatal("nonlocal database fallback")
+		}
+	}
+	fault := &outboxCommitFault{failed: make(chan struct{})}
+	db := newChatVolumeFixturePool(t, fault)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 15, ContextTimeoutEnabled: true})
+	t.Cleanup(func() { rdb.Close() })
+	randomID := uuid.New()
+	userID := int64(binary.BigEndian.Uint64(randomID[:8])&((1<<52)-1)) + (1 << 52)
+	streamKey := realtimeStreamKey(userID)
+	firstKey, secondKey := uuid.NewString(), uuid.NewString()
+	markers := []string{streamKey + ":outbox:" + firstKey, streamKey + ":outbox:" + secondKey}
+	keys := append([]string{streamKey}, markers...)
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("fixture Redis keys must be absent", err)
+	}
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("cleanup fixture keys", err)
+		}
+	})
+	if _, err := db.Exec(ctx, `INSERT INTO realtime_outbox(id,event_key,event_type,recipients)
+		VALUES(1,$1,'friend.updated',$3),(2,$2,'privacy.updated',$3)`, firstKey, secondKey, []int64{userID}); err != nil {
+		t.Fatal(err)
+	}
+	// Fail the database acknowledgement at COMMIT, after Redis accepted the
+	// event. These objects exist only in the owned, disposable fixture schema.
+	if _, err := db.Exec(ctx, `CREATE FUNCTION fixture_outbox_commit_failure() RETURNS trigger LANGUAGE plpgsql AS $f$
+		BEGIN RAISE EXCEPTION 'fixture outbox acknowledgement failure'; END $f$;
+		CREATE CONSTRAINT TRIGGER fixture_outbox_commit_failure AFTER DELETE ON realtime_outbox
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_outbox_commit_failure()`); err != nil {
+		t.Fatal(err)
+	}
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
+	fault.cancel = stopWorker
+	fault.armed.Store(true)
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		(&server{db: db, redis: rdb}).runRealtimeOutbox(workerCtx)
+	}()
+	select {
+	case <-fault.failed:
+	case <-ctx.Done():
+		t.Fatal("fixture did not observe commit failure", ctx.Err())
+	}
+	select {
+	case <-firstDone:
+	case <-ctx.Done():
+		t.Fatal("cancelled outbox worker did not stop", ctx.Err())
+	}
+	var pending []int64
+	if err := db.QueryRow(ctx, "SELECT array_agg(id ORDER BY id) FROM realtime_outbox").Scan(&pending); err != nil || !slices.Equal(pending, []int64{1, 2}) {
+		t.Fatal("failed commit must retain both pending rows", err)
+	}
+	before, err := rdb.XRange(ctx, streamKey, "-", "+").Result()
+	if err != nil || len(before) != 1 {
+		t.Fatal("first publication must survive failed acknowledgement", err)
+	}
+	if id, err := rdb.Get(ctx, markers[0]).Result(); err != nil || id != before[0].ID {
+		t.Fatal("first publication marker mismatch", err)
+	}
+	if n, err := rdb.Exists(ctx, markers[1]).Result(); err != nil || n != 0 {
+		t.Fatal("later event must remain unpublished", err)
+	}
+	if _, err := db.Exec(ctx, "DROP TRIGGER fixture_outbox_commit_failure ON realtime_outbox; DROP FUNCTION fixture_outbox_commit_failure()"); err != nil {
+		t.Fatal(err)
+	}
+
+	recoveredCtx, stopRecovered := context.WithCancel(ctx)
+	defer stopRecovered()
+	recoveredDone := make(chan struct{})
+	go func() {
+		defer close(recoveredDone)
+		(&server{db: db, redis: rdb}).runRealtimeOutbox(recoveredCtx)
+	}()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var n int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM realtime_outbox").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("restarted worker did not drain queue", ctx.Err())
+		}
+	}
+	stopRecovered()
+	select {
+	case <-recoveredDone:
+	case <-ctx.Done():
+		t.Fatal("restarted worker did not stop", ctx.Err())
+	}
+	rows, err := rdb.XRange(ctx, streamKey, "-", "+").Result()
+	if err != nil || len(rows) != 2 || rows[0].ID != before[0].ID {
+		t.Fatal("recovery must retain the first stream ID and append exactly one later event", err)
+	}
+	ids, err := rdb.MGet(ctx, markers...).Result()
+	if err != nil || len(ids) != 2 || ids[0] != rows[0].ID || ids[1] != rows[1].ID {
+		t.Fatal("ordered recovery marker mismatch", err)
+	}
+	for i, want := range []string{"friend.updated", "privacy.updated"} {
+		raw, ok := rows[i].Values["data"].(string)
+		var payload struct {
+			Type string `json:"type"`
+		}
+		if !ok || json.Unmarshal([]byte(raw), &payload) != nil || payload.Type != want {
+			t.Fatal("recovered payload order mismatch")
+		}
+	}
 }
