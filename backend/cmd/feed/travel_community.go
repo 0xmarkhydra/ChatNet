@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	traveldomain "chatnet/cmd/feed/internal/travel"
 	"chatnet/internal/authx"
 	"chatnet/internal/config"
 	"chatnet/internal/httpx"
@@ -95,29 +96,18 @@ type hubInput struct {
 }
 
 func (v *hubInput) valid() bool {
-	v.Title = strings.TrimSpace(v.Title)
-	v.Body = strings.TrimSpace(v.Body)
-	if v.Title == "" || v.Body == "" || !validTravelText(v.Title, 120) || !validTravelText(v.Body, 2000) || len(v.PlaceID) < 1 || len(v.PlaceID) > 48 || v.TopicKey == "" || utf8.RuneCountInString(v.TopicKey) > 100 {
-		return false
-	}
-	if v.Kind == "question" {
-		return v.Start == "" && v.End == "" && v.Capacity == 0 && v.TripID == ""
-	}
-	if v.Kind != "event" && v.Kind != "companion" {
-		return false
-	}
+	var tripIDValid bool
 	if v.TripID != "" {
-		if v.Kind != "companion" {
-			return false
-		}
-		if _, err := uuid.Parse(v.TripID); err != nil {
-			return false
-		}
+		_, err := uuid.Parse(v.TripID)
+		tripIDValid = err == nil
 	}
-	start, e1 := time.Parse("2006-01-02", v.Start)
-	end, e2 := time.Parse("2006-01-02", v.End)
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	return e1 == nil && e2 == nil && !end.Before(start) && !end.Before(today) && end.Sub(start) <= 366*24*time.Hour && v.Capacity >= 1 && v.Capacity <= 30
+	draft, ok := traveldomain.NormalizeHubDraft(traveldomain.HubDraft{
+		Kind: v.Kind, Title: v.Title, Body: v.Body, PlaceID: v.PlaceID,
+		TopicKey: v.TopicKey, Start: v.Start, End: v.End, Capacity: v.Capacity,
+		HasTrip: v.TripID != "", TripIDValid: tripIDValid,
+	}, time.Now())
+	v.Title, v.Body = draft.Title, draft.Body
+	return ok
 }
 
 type hubEntry struct {
