@@ -120,11 +120,12 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
     ? projectGroupActivityTimeline(visibleMessages, sortedGroupActivityEvents, groupActivities.activities)
     : null, [activeConversation.type, groupActivities.activities, sortedGroupActivityEvents, visibleMessages]);
 
-  const messageGroupPositions = getMessageGroupPositions(visibleMessages, {
+  const groupInterruptions = activeConversation.type === 'group' ? sortedGroupActivityEvents : undefined;
+  const messageGroupPositions = useMemo(() => getMessageGroupPositions(visibleMessages, {
     gapBeforeId: messageGapBefore,
     unreadBeforeId: unreadMessageId,
-    interruptions: activeConversation.type === 'group' ? sortedGroupActivityEvents : undefined,
-  });
+    interruptions: groupInterruptions,
+  }), [visibleMessages, messageGapBefore, unreadMessageId, groupInterruptions]);
 
   const syncScroll = (element: HTMLDivElement) => {
     if (element.clientHeight > 0) setMessageScrollAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 96);
