@@ -119,6 +119,22 @@ void main() {
     );
   }
 
+  testWidgets('settings say that stories are visible to everyone', (
+    tester,
+  ) async {
+    await openProfile(tester, DemoApi());
+    await tapVisible(tester, key('profile-settings-open'));
+    final row = key('profile-settings-story-audience');
+    expect(
+      find.descendant(of: row, matching: find.text('Mọi người')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Bạn bè')),
+      findsNothing,
+    );
+  });
+
   testWidgets('saved posts can be opened from profile settings', (
     tester,
   ) async {

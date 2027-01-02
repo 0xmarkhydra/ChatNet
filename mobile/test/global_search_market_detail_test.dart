@@ -1,8 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/search/presentation/global_search_screen.dart';
+
+class _DelayedSearchApi extends DemoApi {
+  final responses = <String, Completer<dynamic>>{};
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    if (uri.path == '/api/chat/search') {
+      return (responses[uri.queryParameters['q']!] = Completer()).future;
+    }
+    if (uri.path == '/api/marketplace/products') return {'products': []};
+    if (uri.path == '/api/users/search' || uri.path == '/api/posts') return [];
+    throw StateError('Unexpected request: $path');
+  }
+}
 
 class _MarketSearchApi extends DemoApi {
   final calls = <(String, String)>[];
@@ -37,6 +54,49 @@ class _MarketSearchApi extends DemoApi {
 }
 
 void main() {
+  testWidgets('old results cannot appear during the next debounce', (
+    tester,
+  ) async {
+    final api = _DelayedSearchApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GlobalSearchScreen(
+          api: api,
+          initialQuery: 'old',
+          onOpenConversation: (_) {},
+          onOpenFeedPost: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('global-search-input')),
+      'new',
+    );
+    api.responses['old']!.complete({
+      'contacts': [
+        {'id': 1, 'name': 'Old result'},
+      ],
+    });
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search-contact-1')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    api.responses['new']!.complete({
+      'contacts': [
+        {'id': 2, 'name': 'New result'},
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-contact-2')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('global-search-input')),
+      '',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('search-contact-2')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets(
     'IA-004 Market search opens a read-only product and keeps query',
     (tester) async {

@@ -52,7 +52,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Việt Nam · 2026'), findsOneWidget);
+      final year = DateTime.now().year;
+      expect(find.text('Việt Nam · $year'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('profile-passport-theme-open')),
       );
@@ -62,7 +63,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('passport-theme-option-01')));
       await tester.pumpAndSettle();
       expect(passportThemeNotifier.value, '01');
-      expect(find.text('HÀ NỘI EDITION · 2026'), findsOneWidget);
+      expect(find.text('HÀ NỘI EDITION · $year'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey('passport-theme-region-central')),
@@ -82,7 +83,7 @@ void main() {
       await tester.tap(option48);
       await tester.pumpAndSettle();
       expect(passportThemeNotifier.value, '48');
-      expect(find.text('ĐÀ NẴNG EDITION · 2026'), findsOneWidget);
+      expect(find.text('ĐÀ NẴNG EDITION · $year'), findsOneWidget);
     },
   );
 

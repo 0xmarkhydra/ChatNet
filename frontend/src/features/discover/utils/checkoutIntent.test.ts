@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, releaseRejectedCheckout, UnconfirmedCheckoutError } from './checkoutIntent'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, releaseRejectedCheckout, resumeCheckoutIntent, UnconfirmedCheckoutError } from './checkoutIntent'
 
 function storage() {
   const values = new Map<string, string>()
@@ -62,4 +62,14 @@ it('clears only the matching rejected companion record; storage errors surface',
   releaseRejectedCheckout(primary, store)
   expect(checkoutIntentFor(11, 4, cart, { storage: store, createKey: () => 'unusedKey123' })).toEqual(other)
   expect(checkoutIntentFor(11, 9, [{ ...cart[0], quantity: 2 }, ...cart.slice(1)], { storage: store, createKey: () => 'newKey12345' }).key).toBe('newKey12345')
+})
+
+it('resumes the durable original cart only if its companion record matches', () => {
+  const store = storage()
+  const original = checkoutIntentFor(11, 9, cart, { storage: store, createKey: () => 'originalKey123' })
+  expect(resumeCheckoutIntent(original, store)).toEqual(original)
+  expect(() => resumeCheckoutIntent({ ...original, key: 'otherKey123' }, store)).toThrow(UnconfirmedCheckoutError)
+  expect(() => resumeCheckoutIntent({ ...original, signature: '1:4|2:1' }, store)).toThrow(UnconfirmedCheckoutError)
+  expect(resumeCheckoutIntent(original, storage())).toEqual(original)
+  expect(checkoutIntentFor(11, 9, cart, { storage: store, createKey: () => 'unusedKey123' })).toEqual(original)
 })

@@ -97,7 +97,7 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	checkout := func(key string, status int) int64 {
 		t.Helper()
 		var order marketOrder
-		if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q}`, ids[0], key), status), &order); err != nil || order.ID <= 0 {
+		if err := json.Unmarshal(req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":%q,"cartSignature":"%d:1"}`, ids[0], key, product), status), &order); err != nil || order.ID <= 0 {
 			t.Fatal(order, err)
 		}
 		return order.ID
@@ -138,6 +138,7 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 		req(1, "PUT", fmt.Sprintf("/api/marketplace/cart/%d", product), `{"quantity":1}`, 204)
 	}
 	addToCart()
+	req(1, "POST", base, fmt.Sprintf(`{"sellerId":%d,"idempotencyKey":"notice-mismatch","cartSignature":"%d:2"}`, ids[0], product), 409)
 	order := checkout("notice-1", 201)
 	if checkout("notice-1", 200) != order {
 		t.Fatal("duplicate checkout")

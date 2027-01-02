@@ -176,19 +176,32 @@ extension _ChatTimeline on _ChatScreenState {
       }
     }
     final seenBy = <Object, List<({String name, String? username})>>{};
+    var refreshMembers = false;
+    final readerRoomId = active?['id'];
+    final readerApi = widget.api;
+    final readerGeneration = readerApi.generation;
     for (final entry in lastRead.entries) {
       final reader = _readerProfile(entry.key);
       if (reader != null) {
         (seenBy[entry.value] ??= []).add(reader);
       } else if (mentionMembers.isNotEmpty &&
-          _reloadedReaders.add((active?['id'], entry.key))) {
-        // A reader unknown to the loaded list may have joined since.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && active?['type'] == 'group') {
-            unawaited(_loadMentionMembers(active!));
-          }
-        });
+          active?['type'] == 'group' &&
+          _reloadedReaders.add((readerRoomId, entry.key))) {
+        refreshMembers = true;
       }
+    }
+    if (refreshMembers) {
+      // Refresh once for all unknown readers in this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            identical(widget.api, readerApi) &&
+            readerApi.generation == readerGeneration &&
+            active?['id'] == readerRoomId &&
+            active?['type'] == 'group' &&
+            mentionLoadingRoomId != readerRoomId) {
+          unawaited(_loadMentionMembers(active!));
+        }
+      });
     }
     Widget timeLabel(Key key, DateTime time) => Padding(
       key: key,
@@ -606,12 +619,10 @@ extension _ChatTimeline on _ChatScreenState {
         username: active?['otherUsername']?.toString(),
       );
     }
-    for (final member in mentionMembers) {
-      if (member.userId == id) {
-        return (name: member.displayName, username: member.username);
-      }
-    }
-    return null;
+    final member = _mentionMembersById[id];
+    return member == null
+        ? null
+        : (name: member.displayName, username: member.username);
   }
 
   /// Quoted message: inside the bubble, or on its own above an attachment.

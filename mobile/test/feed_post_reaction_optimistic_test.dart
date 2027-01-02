@@ -154,4 +154,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('feed row keys resolve to their current indices', (tester) async {
+    final api = DemoApi();
+    addTearDown(api.dispose);
+    api.stories.clear();
+    final ids = api.posts.map((post) => post['id']).toList();
+    for (final post in api.posts) {
+      post['attachments'] = <Json>[];
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          builder: (_, child) => ShadTheme(
+            data: socoShadTheme,
+            child: ShadAppBuilder(child: child),
+          ),
+          home: Scaffold(
+            body: FeedScreen(api: api, query: ''),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final delegates = tester
+        .widgetList<SliverList>(find.byType(SliverList))
+        .map((list) => list.delegate);
+    final rows = delegates.firstWhere(
+      (delegate) =>
+          delegate.findIndexByKey(ValueKey('feed-row-${ids.first}')) != null,
+    );
+    for (var i = 0; i < ids.length; i++) {
+      expect(rows.findIndexByKey(ValueKey('feed-row-${ids[i]}')), i);
+    }
+    expect(rows.findIndexByKey(const ValueKey('feed-row-missing')), isNull);
+    expect(rows.findIndexByKey(const ValueKey(123)), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

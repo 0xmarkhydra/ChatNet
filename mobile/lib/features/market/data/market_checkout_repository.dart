@@ -144,6 +144,7 @@ Future<void> checkoutMarketSeller(
         await api.request('POST', '/api/marketplace/orders', {
           'sellerId': sellerId,
           'idempotencyKey': intent.key,
+          'cartSignature': intent.signature,
         }),
       );
     } on ApiError catch (error) {

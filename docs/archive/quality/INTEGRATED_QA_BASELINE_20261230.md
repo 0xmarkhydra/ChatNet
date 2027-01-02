@@ -107,6 +107,48 @@ The integration includes `2ce0eccd`, which ignores superseded market reads and t
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
 
+## Dependency graph and Story test recheck
+
+The integration includes `be746cab` and `a4d8a94e`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Mobile policy | PASS | 13 policy tests passed. The dependency graph scanned 377 Dart files with zero findings. The policy reported zero new findings against `origin/main`. |
+| Web unit tests | PASS | 2,026 tests passed in 478 files. The Story grouping tests also passed without jsdom. |
+
+## Document policy recheck
+
+The integration includes `65d18fca`. The web CI lane now checks controlled document metadata before expensive checks.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Document and CI policy tests | PASS | 31 tests passed. The document policy scanned 73 controlled Markdown files with zero findings. |
+
+## Contacts presence projection recheck
+
+The integration includes `f9bc3a2b`. Presence updates preserve unchanged contact rows and avoid rebuilding contact metadata.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web | PASS | Lint, localization, architecture, design system and Contacts checks passed. The full unit suite passed. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+
+## Discover map marker integration recheck
+
+The C implementation already contained the marker anchor fix from `dbd64a8f`. The existing Chrome fixture passed 91 samples with a maximum drift below one pixel. The fixture blocks external requests.
+
+## Main integration recheck
+
+The integration includes `52e4315d`. The existing C implementations retain navigation, notification and provider fixes. Marketplace checkout now removes only ordered cart quantities and validates the optional cart signature before creating an order.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Go | PASS | `go test ./...` and `go vet ./...` passed. Market checkout and message idempotency integration tests passed with isolated PostgreSQL and Redis containers. |
+| Web | PASS | Lint, localization, architecture, design system and Contacts contract checks passed. 2,015 unit tests passed in 477 files. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+| Flutter | PASS | 1,520 tests passed. Analyze reported 506 info findings and no errors or warnings. Six mobile policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
 ## Market repository integration recheck
 
 The integration includes `6e7b082f`, which separates market snapshot reads from presentation.
@@ -116,4 +158,15 @@ The integration includes `6e7b082f`, which separates market snapshot reads from 
 | Market repository and seller tests | PASS | Both focused Flutter test files passed. |
 | Full Flutter tests | PASS | `flutter test --no-pub --concurrency=3 --reporter expanded` passed 1,515 tests. |
 | Flutter analyze and policy | PASS with existing info | Analyze reported 506 info findings and no errors or warnings. Six policy tests passed with zero new findings. |
+| Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |
+
+## Contacts catch-up and mobile checkout integration recheck
+
+The integration includes `9e5b4d18` and `44442b61`. Contacts schedules a further read only for an observed newer revision. Mobile retains checkout identity and sends the original cart signature.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Web | PASS | Lint, localization, architecture, design system and Contacts checks passed. 2,021 tests passed in 478 files. |
+| Web build | PASS with local workaround | The process-local esbuild memory preload avoided Windows temporary-file removal errors. Large-chunk warnings remain. |
+| Flutter | PASS | 1,535 tests passed. Analyze reported 506 info findings and no errors or warnings. Six mobile policy tests passed with zero new findings. |
 | Android debug APK | PASS | `flutter build apk --debug --no-pub` passed with existing Kotlin plugin warnings. |

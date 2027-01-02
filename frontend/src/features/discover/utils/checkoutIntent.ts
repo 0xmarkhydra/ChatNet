@@ -70,6 +70,18 @@ export function acknowledgeCheckout(intent: CheckoutIntent, storage?: StorageLik
   } catch { /* ignore storage errors; no replay is triggered */ }
 }
 
+/** A durable checkout may resume with its original basket after the cart
+ * changed. Any companion record must describe the same operation. */
+export function resumeCheckoutIntent(intent: CheckoutIntent, storage: StorageLike): CheckoutIntent {
+  const raw = storage.getItem(storageKey(intent.buyerId, intent.sellerId))
+  if (raw === null) return intent
+  const saved = JSON.parse(raw) as Partial<CheckoutIntent> | null
+  if (saved?.buyerId !== intent.buyerId || saved.sellerId !== intent.sellerId ||
+      saved.key !== intent.key || saved.signature !== intent.signature)
+    throw new UnconfirmedCheckoutError()
+  return intent
+}
+
 /** Called only for a definitive server cart rejection, inside the queue lock.
  * Unlike success cleanup, failure here must preserve the durable queue record.
  */

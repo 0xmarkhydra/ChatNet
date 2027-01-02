@@ -551,6 +551,7 @@ extension _ChatComposer on _ChatScreenState {
 
   Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
+    final mentions = _mentionCandidates;
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
@@ -643,9 +644,9 @@ extension _ChatComposer on _ChatScreenState {
               icon: const AppIcon(LucideIcons.zap),
               label: Text(_t('ui.chooseAQuickReply')),
             ),
-          if (_mentionCandidates.isNotEmpty)
+          if (mentions.isNotEmpty)
             ComposerMentionSuggestions(
-              matches: _mentionCandidates,
+              matches: mentions,
               availableHeight: availableHeight,
               fetchProfileImages: !widget.api.isDemo,
               onSelect: _selectMention,
@@ -740,7 +741,7 @@ extension _ChatComposer on _ChatScreenState {
             maxLines: 5,
             maxLength: 4000,
             style: TextStyle(fontSize: 15, height: 22 / 15, color: sovo.text),
-            onChanged: (_) => _rebuild(() {}),
+            onChanged: (_) => _saveDraftSoon(),
             decoration: InputDecoration(
               hintText: compact
                   ? _compactComposerHint()

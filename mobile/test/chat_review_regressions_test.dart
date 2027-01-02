@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/features/chat/presentation/widgets/seen_avatars.dart';
+import 'package:soco/data/chat_local_state.dart';
 import 'package:soco/features/chat/presentation/widgets/swipe_to_reply.dart';
 
 import 'support/chat_gesture_harness.dart';
@@ -15,7 +16,9 @@ class _LateMemberApi extends RecordingApi {
     if (method == 'GET' && path == '/api/conversations/1/members') {
       memberLoads++;
       if (memberLoads == 1) {
-        return (result as List).where((item) => item['id'] != 3).toList();
+        return (result as List)
+            .where((item) => item['id'] != 3 && item['id'] != 4)
+            .toList();
       }
     }
     return result;
@@ -57,6 +60,18 @@ void main() {
     await closeChat(tester);
   });
 
+  testWidgets('typing captures the current draft before leaving chat', (
+    tester,
+  ) async {
+    final api = RecordingApi();
+    addTearDown(api.dispose);
+    await openChat(tester, api);
+    final input = find.byKey(const ValueKey('composer-message-input'));
+    await tester.enterText(input, 'Xin chào bạn');
+    await tester.pump();
+    expect(ChatLocalState.shared(api).drafts['2:0']?['text'], 'Xin chào bạn');
+    await closeChat(tester);
+  });
   testWidgets('a reader who joined after member load gets an avatar', (
     tester,
   ) async {
@@ -69,6 +84,19 @@ void main() {
     await openChat(tester, api, room: 1);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-seen-301')), findsOneWidget);
+    expect(api.memberLoads, 2);
+    await closeChat(tester);
+  });
+
+  testWidgets('unknown readers share one member refresh', (tester) async {
+    final api = _LateMemberApi();
+    api.rooms.firstWhere((item) => item['id'] == 1)['hasTopics'] = false;
+    api.channels[1]!.removeWhere((channel) => channel['id'] != 0);
+    api.messages[1] = [
+      row(api, 301, 1, DateTime(2026, 1, 12, 9), room: 1, readBy: [3, 4]),
+    ];
+    await openChat(tester, api, room: 1);
+    await tester.pumpAndSettle();
     expect(api.memberLoads, 2);
     await closeChat(tester);
   });

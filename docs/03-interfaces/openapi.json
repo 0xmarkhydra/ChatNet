@@ -122,7 +122,7 @@
         "operationId": "createMarketplaceOrderRequest",
         "x-source": "backend/cmd/feed/marketplace.go",
         "summary": "Create an order request pending payment configuration",
-        "description": "This route verifies the JWT without session-state middleware. It deduplicates by buyer and idempotencyKey without comparing cart fingerprints. Reuse the key only for the same operation. No payment, stock reservation or seller dispatch occurs.",
+        "description": "This route verifies the JWT without session-state middleware. It deduplicates by buyer and idempotencyKey before checking the optional cartSignature. New orders reject a changed product/quantity snapshot. Reuse the key only for the same operation. No payment, stock reservation or seller dispatch occurs.",
         "security": [
           {
             "bearerAuth": []
@@ -143,6 +143,10 @@
                   "idempotencyKey": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{8,100}$"
+                  },
+                  "cartSignature": {
+                    "type": "string",
+                    "description": "Optional original cart snapshot as productId:quantity pairs sorted by numeric productId and joined by |. Existing idempotent orders are returned before this check."
                   }
                 },
                 "required": [
@@ -243,7 +247,7 @@
             }
           },
           "409": {
-            "description": "Invalid cart, invalid price unit or key conflict.",
+            "description": "Invalid or changed cart, invalid price unit or key conflict.",
             "content": {
               "application/json": {
                 "schema": {

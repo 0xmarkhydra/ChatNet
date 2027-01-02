@@ -215,7 +215,14 @@ class Api {
     final epoch = generation;
     return _credentials.serial(() async {
       if (generation != epoch || _isDisposed || _terminalRevoked) return;
-      final raw = await _credentials.read(SessionCredentialStore.credentialKey);
+      final String? raw;
+      try {
+        raw = await _credentials.read(SessionCredentialStore.credentialKey);
+      } catch (error) {
+        // Keep stored credentials intact when secure storage is unavailable.
+        debugPrint('Session restore failed (${error.runtimeType}).');
+        return;
+      }
       if (raw == null || generation != epoch || _isDisposed) return;
       try {
         final saved = object(jsonDecode(raw));

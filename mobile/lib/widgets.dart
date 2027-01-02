@@ -473,6 +473,12 @@ class UserAvatar extends StatelessWidget {
                         child: Image.network(
                           resolvedImageUrl,
                           fit: BoxFit.cover,
+                          // Allow for cropping without decoding full-size photos.
+                          cacheWidth:
+                              (size *
+                                      MediaQuery.devicePixelRatioOf(context) *
+                                      2)
+                                  .ceil(),
                           // Profile assets redirect to signed object-storage URLs.
                           // Use the browser image element first, just like React.
                           webHtmlElementStrategy: WebHtmlElementStrategy.prefer,

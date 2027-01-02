@@ -175,8 +175,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final messageController = TextEditingController();
   final messageFocus = FocusNode();
   List<MentionCandidate> mentionMembers = [];
+  Map<int, MentionCandidate> _mentionMembersById = const {};
   int? mentionRoomId;
   int mentionLoadSequence = 0;
+  int? mentionLoadingRoomId;
   final channelSearchController = TextEditingController();
   final _topicSearchFocus = FocusNode();
   bool _topicSearchOpen = false;
@@ -196,7 +198,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   late ChatLocalState localChat;
   bool localReady = false;
   StreamSubscription<Json?>? outboxChanges;
-  Timer? draftTimer, retryTimer, reconcileTimer;
+  Timer? draftTimer, reconcileTimer;
   bool reconciling = false;
   final pendingEvents = <Json>[];
 
@@ -328,11 +330,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     unawaited(_checkArchived());
-    if (!widget.api.isDemo) {
-      retryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (appForeground) unawaited(_drainOutbox());
-      });
-    }
     railSplitController = AnimationController(
       vsync: this,
       value: 1,
@@ -467,7 +464,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _typingSenders.clear();
     unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
-    retryTimer?.cancel();
     reconcileTimer?.cancel();
     _captureDraft();
     if (localReady && localChat.current) {

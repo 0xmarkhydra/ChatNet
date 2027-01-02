@@ -155,6 +155,8 @@ List<MentionSegment> splitMessageMentions(
   String text,
   List<MentionCandidate> members,
 ) {
+  if (text.isEmpty) return [];
+  if (!text.contains('@')) return [MentionSegment(text)];
   Set<String>? known;
   final parts = <MentionSegment>[];
   var cursor = 0;

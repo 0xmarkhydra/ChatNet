@@ -53,10 +53,35 @@ class _RevokingFixtureApi extends DemoApi {
   }
 }
 
+class _UnavailableStorage implements FlutterSecureStorage {
+  final calls = <Symbol>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    calls.add(invocation.memberName);
+    if (invocation.memberName == #read) {
+      return Future<String?>.error(StateError('Storage unavailable'));
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test(
+    'unavailable secure storage leaves startup signed out without deletion',
+    () async {
+      final storage = _UnavailableStorage();
+      final api = Api(storage: storage);
+      addTearDown(api.dispose);
+      await api.restore();
+      expect(api.session, isNull);
+      expect(storage.calls, [#read]);
+    },
+  );
 
   test(
     'current complete frame fences and quarantines only original session',

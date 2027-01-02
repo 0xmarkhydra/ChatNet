@@ -60,7 +60,8 @@ class HomeShell extends ConsumerStatefulWidget {
   ConsumerState<HomeShell> createState() => HomeShellState();
 }
 
-class HomeShellState extends ConsumerState<HomeShell> {
+class HomeShellState extends ConsumerState<HomeShell>
+    with WidgetsBindingObserver {
   /// Part files extend this state; they rebuild through here because
   /// setState is protected.
   void _rebuild(VoidCallback fn) => setState(fn);
@@ -77,19 +78,24 @@ class HomeShellState extends ConsumerState<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     searchController.addListener(_searchTextChanged);
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
-      outgoingPoll = Timer.periodic(
-        const Duration(seconds: 5),
-        (_) => _drainOutgoing(),
-      );
-      _drainOutgoing();
-      notificationPoll = Timer.periodic(
-        const Duration(seconds: 30),
-        (_) => _scheduleNotificationRefresh(),
-      );
+      _startForegroundPolling();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (!widget.api.isDemo && notificationPoll == null) {
+        _startForegroundPolling();
+        _scheduleNotificationRefresh();
+      }
+    } else {
+      _stopForegroundPolling();
     }
   }
 
@@ -171,9 +177,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   void dispose() {
-    outgoingPoll?.cancel();
-    notificationPoll?.cancel();
-    notificationRefresh?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopForegroundPolling();
     notificationStore.dispose();
     _headerSearchFocus.dispose();
     searchController.removeListener(_searchTextChanged);
@@ -186,9 +191,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
     ref.watch(mobileShellProvider);
     ref.listen(realtimeRevisionProvider, (previous, next) {
       if (next.hasValue && next.value != previous?.value) {
-        _scheduleNotificationRefresh();
         final type =
             ref.read(realtimeEventProvider).value?['type']?.toString() ?? '';
+        if (type != 'conversation.typing') _scheduleNotificationRefresh();
         if (type.contains('story')) ref.invalidate(storiesProvider);
       }
     });

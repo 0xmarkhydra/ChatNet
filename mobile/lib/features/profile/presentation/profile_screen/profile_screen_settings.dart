@@ -533,9 +533,13 @@ extension _ProfileSettings on _ProfileScreenState {
           icon: LucideIcons.sparkles,
           color: SovoTileColors.violet,
           title: tr(context, 'settings.storyAudience'),
-          subtitle: tr(context, 'settings.storyAudienceHint'),
-          trailing: _valueTrailing(tr(context, 'settings.friendsOnly')),
-          onTap: soon,
+          // Stories are public until an audience setting exists.
+          trailing: Text(
+            tr(context, 'account.who.everyone'),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: _settingsMuted(context)),
+          ),
         ),
     ];
     final app = <Widget>[

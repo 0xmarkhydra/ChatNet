@@ -21,6 +21,7 @@ class _CheckoutApi extends Api {
 
   final Map<String, int> receipts;
   final sent = <String>[];
+  String? expectedSignature;
   bool unavailable = false;
   ApiError? rejection;
   void Function()? beforeRejection;
@@ -34,7 +35,11 @@ class _CheckoutApi extends Api {
   Future<dynamic> request(String method, String path, [Json? body]) async {
     expect(method, 'POST');
     expect(path, '/api/marketplace/orders');
-    expect(body?.keys.toSet(), {'sellerId', 'idempotencyKey'});
+    expect(body?.keys.toSet(), {'sellerId', 'idempotencyKey', 'cartSignature'});
+    expect(
+      body?['cartSignature'],
+      expectedSignature ?? (body?['sellerId'] == 9 ? '1:3|2:1' : '8:5'),
+    );
     final key = body!['idempotencyKey'] as String;
     sent.add(key);
     if (!requested.isCompleted) requested.complete();
@@ -258,6 +263,7 @@ void main() {
           basket[1],
           basket[2],
         ];
+        api.expectedSignature = '1:3|2:2';
         await _submit(api, cart: changed);
         expect(api.sent.last, isNot(rejectedKey));
         expect(api.receipts, hasLength(1));

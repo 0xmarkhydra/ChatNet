@@ -344,8 +344,9 @@ func (s *server) marketDeleteCart(w http.ResponseWriter, r *http.Request) {
 func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var b struct {
-		SellerID       int64  `json:"sellerId"`
-		IdempotencyKey string `json:"idempotencyKey"`
+		SellerID       int64   `json:"sellerId"`
+		IdempotencyKey string  `json:"idempotencyKey"`
+		CartSignature  *string `json:"cartSignature"`
 	}
 	if !marketBody(w, r, &b) {
 		return
@@ -423,6 +424,18 @@ func (s *server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.Error(w, 503, "checkout unavailable")
 		return
+	}
+	// A resumed request must never order a different cart if the first request
+	// did not reach the server. Existing orders were resolved above.
+	if b.CartSignature != nil {
+		parts := make([]string, 0, len(lines))
+		for _, line := range lines {
+			parts = append(parts, strconv.FormatInt(line.ID, 10)+":"+strconv.Itoa(line.Quantity))
+		}
+		if strings.Join(parts, "|") != *b.CartSignature {
+			httpx.Error(w, 409, "cart changed")
+			return
+		}
 	}
 	total, unit, err = marketplace.Quote(lines)
 	if err != nil {

@@ -2,6 +2,32 @@ part of '../../../home_shell.dart';
 
 /// Search, scrolling chrome and moving between tabs.
 extension _ShellNavigation on HomeShellState {
+  bool get _foreground =>
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _startForegroundPolling() {
+    if (!_foreground || outgoingPoll != null) return;
+    outgoingPoll = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _drainOutgoing(),
+    );
+    notificationPoll = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _scheduleNotificationRefresh(),
+    );
+    _drainOutgoing();
+  }
+
+  void _stopForegroundPolling() {
+    outgoingPoll?.cancel();
+    notificationPoll?.cancel();
+    notificationRefresh?.cancel();
+    outgoingPoll = null;
+    notificationPoll = null;
+    notificationRefresh = null;
+  }
+
   void _drainOutgoing() {
     if (!mounted ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -21,9 +47,10 @@ extension _ShellNavigation on HomeShellState {
   }
 
   void _scheduleNotificationRefresh() {
+    if (!mounted || !_foreground) return;
     notificationRefresh?.cancel();
     notificationRefresh = Timer(const Duration(milliseconds: 150), () {
-      if (mounted) unawaited(notificationStore.refresh());
+      if (mounted && _foreground) unawaited(notificationStore.refresh());
     });
   }
 

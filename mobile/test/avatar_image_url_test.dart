@@ -5,6 +5,19 @@ import 'package:soco/models/chat_models.dart';
 import 'package:soco/widgets.dart';
 
 void main() {
+  testWidgets('network avatars decode near their display size', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: UserAvatar(name: 'Avatar', username: 'avatar', size: 40),
+      ),
+    );
+    final image = tester.widget<Image>(find.byType(Image));
+    final provider = image.image as ResizeImage;
+    expect(provider.width, 240);
+    expect(provider.imageProvider, isA<NetworkImage>());
+  });
   test('conversation retains existing group photo and members', () {
     final data = <String, dynamic>{
       'id': 42,
@@ -65,7 +78,8 @@ void main() {
       ),
     );
     final image = tester.widget<Image>(find.byType(Image));
-    expect((image.image as NetworkImage).url, profileAssetUrl('ab', 'avatar'));
+    final provider = (image.image as ResizeImage).imageProvider as NetworkImage;
+    expect(provider.url, profileAssetUrl('ab', 'avatar'));
     expect(find.text('DN'), findsOneWidget);
   });
 

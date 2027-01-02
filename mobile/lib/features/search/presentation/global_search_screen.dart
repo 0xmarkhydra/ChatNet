@@ -75,13 +75,30 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   void _changed(String _) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), _run);
-    setState(() {});
+    ++_token; // Invalidate the previous request before the debounce expires.
+    setState(() {
+      busy = query.isNotEmpty;
+      error = '';
+      contacts = messages = people = products = const [];
+      posts = const [];
+    });
+    if (query.isNotEmpty) {
+      _debounce = Timer(const Duration(milliseconds: 300), _run);
+    }
   }
 
   Future<void> _run() async {
+    if (!mounted) return;
+    _debounce?.cancel();
     final q = query;
     final token = ++_token;
+    final api = widget.api;
+    final generation = api.generation;
+    bool current() =>
+        mounted &&
+        token == _token &&
+        identical(widget.api, api) &&
+        api.generation == generation;
     if (q.isEmpty) {
       setState(() {
         busy = false;
@@ -106,7 +123,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         widget.api.request('GET', '/api/posts?limit=5&q=$enc'),
         widget.api.request('GET', '/api/marketplace/products'),
       ]);
-      if (!mounted || token != _token) return;
+      if (!current()) return;
       final chat = object(results[0]);
       final lower = q.toLowerCase();
       setState(() {
@@ -126,7 +143,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         recent = [q, ...recent.where((e) => e != q)].take(6).toList();
       });
     } catch (value) {
-      if (!mounted || token != _token) return;
+      if (!current()) return;
       setState(() {
         busy = false;
         error = value.toString();

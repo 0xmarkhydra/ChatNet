@@ -53,8 +53,10 @@ extension _ChatLoading on _ChatScreenState {
         gapLoading = false;
         if (mentionRoomId != (conversation['id'] as num?)?.toInt()) {
           mentionMembers = [];
+          _mentionMembersById = const {};
           _groupNicknames = const {};
           mentionRoomId = null;
+          _reloadedReaders.clear();
         }
         pinnedMessages = [];
         _restoreDraft(conversation, channelId);
@@ -322,17 +324,22 @@ extension _ChatLoading on _ChatScreenState {
   Future<void> _loadMentionMembers(Json conversation) async {
     final roomId = (conversation['id'] as num?)?.toInt();
     if (roomId == null || conversation['type'] != 'group') return;
+    final api = widget.api;
+    final generation = api.generation;
     final sequence = ++mentionLoadSequence;
+    bool current() =>
+        mounted &&
+        identical(widget.api, api) &&
+        api.generation == generation &&
+        sequence == mentionLoadSequence &&
+        active?['id'] == roomId;
     mentionRoomId = roomId;
+    mentionLoadingRoomId = roomId;
     try {
       final response = objects(
-        await widget.api.request('GET', '/api/conversations/$roomId/members'),
+        await api.request('GET', '/api/conversations/$roomId/members'),
       );
-      if (!mounted ||
-          sequence != mentionLoadSequence ||
-          active?['id'] != roomId) {
-        return;
-      }
+      if (!current()) return;
       _rebuild(() {
         mentionMembers = [
           for (final item in response)
@@ -340,6 +347,12 @@ extension _ChatLoading on _ChatScreenState {
                 item['username']?.toString().isNotEmpty == true)
               MentionCandidate.fromJson(item),
         ];
+        _mentionMembersById = {};
+        for (final member in mentionMembers) {
+          if (member.userId case final int id) {
+            _mentionMembersById.putIfAbsent(id, () => member);
+          }
+        }
         _groupNicknames = {
           for (final item in response)
             if (item['nickname']?.toString().trim() case final String name
@@ -348,11 +361,11 @@ extension _ChatLoading on _ChatScreenState {
         };
       });
     } catch (_) {
-      if (mounted &&
-          sequence == mentionLoadSequence &&
-          active?['id'] == roomId) {
+      if (current()) {
         mentionRoomId = null; // Permit retry when membership loads again.
       }
+    } finally {
+      if (sequence == mentionLoadSequence) mentionLoadingRoomId = null;
     }
   }
 
