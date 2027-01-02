@@ -31,7 +31,14 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.ConnConfig.Database, "test_") {
+		t.Fatal("disposable test database required")
+	}
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +186,27 @@ func TestMarketOrderNotificationsIntegration(t *testing.T) {
 	third := checkout("notice-3", 201)
 	// A deferred constraint trigger fails only at commit, after the order update,
 	// history and notification inserts. All three must roll back together.
-	exec(fmt.Sprintf(`CREATE FUNCTION fixture_order_notice_rollback() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.order_id=%d AND NEW.status='confirmed' THEN RAISE EXCEPTION 'fixture commit failure'; END IF; RETURN NEW; END $f$`, third))
+	exec(fmt.Sprintf(`CREATE FUNCTION fixture_order_notice_rollback() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.order_id=%d AND NEW.status IN ('confirmed','cancelled') THEN RAISE EXCEPTION 'fixture commit failure'; END IF; RETURN NEW; END $f$`, third))
 	exec("CREATE CONSTRAINT TRIGGER fixture_order_notice_rollback AFTER INSERT ON market_order_notifications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_order_notice_rollback()")
 	defer db.Exec(context.Background(), "DROP TRIGGER IF EXISTS fixture_order_notice_rollback ON market_order_notifications; DROP FUNCTION IF EXISTS fixture_order_notice_rollback()")
+	// Cancellation also restores inventory and inserts a seller notice. A
+	// failed commit must preserve the reservation and both inboxes.
+	var reservedBefore int
+	if err = db.QueryRow(ctx, "SELECT stock FROM market_products WHERE id=$1", product).Scan(&reservedBefore); err != nil {
+		t.Fatal(err)
+	}
+	status(1, third, cancelOrder, 503)
+	check(0, third, 1)
+	check(1, third, 0)
+	var reservation bool
+	var afterStock, cancelledHistory int
+	var afterStatus string
+	if err = db.QueryRow(ctx, `SELECT o.status,o.inventory_reserved,p.stock,
+ (SELECT count(*) FROM market_order_history WHERE order_id=o.id AND status='cancelled')
+ FROM market_orders o CROSS JOIN market_products p WHERE o.id=$1 AND p.id=$2`, third, product).Scan(&afterStatus, &reservation, &afterStock, &cancelledHistory); err != nil ||
+		afterStatus != marketOrderPending || !reservation || afterStock != reservedBefore || cancelledHistory != 0 {
+		t.Fatalf("cancellation rollback: status=%s reserved=%t stock=%d want=%d history=%d err=%v", afterStatus, reservation, afterStock, reservedBefore, cancelledHistory, err)
+	}
 	status(0, third, confirm, 503)
 	check(1, third, 0)
 	var actual string
