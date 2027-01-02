@@ -146,3 +146,34 @@ it('keeps memberships stable during object-only updates with tombstones', () => 
   expect(store.getList(key)).toEqual([1, 3])
   expect(notify).toHaveBeenCalledTimes(2)
 })
+
+it('preserves rows through empty contact deltas and commits real writes atomically', () => {
+  const store = new EntityStore(), key = 'contact:all'
+  const object = { user: { 1: { id: 1, version: 1 } }, contact: { 1: { id: 1, version: 1, nickname: 'An' } } }
+  store.applyResponse({ object, has: { [key]: [1] }, meta: { revisions: { [key]: 1 } } })
+  const user = store.get('user', 1), contact = store.get('contact', 1), notify = vi.fn()
+  store.watch(notify)
+  const delta = { changes: { [key]: { append: [] } }, meta: { revisions: { [key]: 1 } } }
+  store.applyResponse({ ...delta, object: { user: {}, contact: {} } })
+  store.applyResponse({ ...delta, object })
+  expect(store.get('user', 1)).toBe(user)
+  expect(store.get('contact', 1)).toBe(contact)
+  expect(store.getList(key)).toEqual([1])
+  expect(store.getRevision(key)).toBe(1)
+  expect(notify).toHaveBeenCalledTimes(2)
+  expect(() => store.applyResponse({ ...delta,
+    object: { user: { 1: { id: 1, version: 2 } }, contact: { 1: { id: 2, version: 2 } } },
+    meta: { revisions: { [key]: 2 } },
+  })).toThrow()
+  expect(store.get('user', 1)).toBe(user)
+  expect(store.get('contact', 1)).toBe(contact)
+  expect(store.getRevision(key)).toBe(1)
+  expect(notify).toHaveBeenCalledTimes(2)
+  store.applyResponse({ ...delta, object: { user: {}, contact: { 1: { id: 1, version: 2, nickname: 'Binh' } } },
+    meta: { revisions: { [key]: 2 } },
+  })
+  expect(store.get('user', 1)).toBe(user)
+  expect(store.get('contact', 1)?.nickname).toBe('Binh')
+  expect(store.getRevision(key)).toBe(2)
+  expect(notify).toHaveBeenCalledTimes(3)
+})

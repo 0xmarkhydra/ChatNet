@@ -361,4 +361,84 @@ void main() {
     expect(store.getList('users:all'), [2, 4]);
     expect(store.get('users', 4)?['version'], 1);
   });
+
+  test('preserves rows through empty contact deltas and commits real writes atomically', () {
+    final store = EntityStore();
+    const key = 'contact:all';
+    final object = {
+      'user': {
+        '1': {'id': 1, 'version': 1},
+      },
+      'contact': {
+        '1': {'id': 1, 'version': 1, 'nickname': 'An'},
+      },
+    };
+    store.applyResponse({
+      'object': object,
+      'has': {
+        key: [1],
+      },
+      'meta': {
+        'revisions': {key: 1},
+      },
+    });
+    final user = store.get('user', 1), contact = store.get('contact', 1);
+    var notifications = 0;
+    store.watch(() => notifications++);
+    final delta = {
+      'changes': {
+        key: {'append': <int>[]},
+      },
+      'meta': {
+        'revisions': {key: 1},
+      },
+    };
+    store.applyResponse({
+      ...delta,
+      'object': {'user': <String, dynamic>{}, 'contact': <String, dynamic>{}},
+    });
+    store.applyResponse({...delta, 'object': object});
+    expect(store.get('user', 1), same(user));
+    expect(store.get('contact', 1), same(contact));
+    expect(store.getList(key), [1]);
+    expect(store.getRevision(key), 1);
+    expect(notifications, 2);
+    expect(
+      () => store.applyResponse({
+        ...delta,
+        'object': {
+          'user': {
+            '1': {'id': 1, 'version': 2},
+          },
+          'contact': {
+            '1': {'id': 2, 'version': 2},
+          },
+        },
+        'meta': {
+          'revisions': {key: 2},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.get('user', 1), same(user));
+    expect(store.get('contact', 1), same(contact));
+    expect(store.getRevision(key), 1);
+    expect(notifications, 2);
+    store.applyResponse({
+      ...delta,
+      'object': {
+        'user': <String, dynamic>{},
+        'contact': {
+          '1': {'id': 1, 'version': 2, 'nickname': 'Binh'},
+        },
+      },
+      'meta': {
+        'revisions': {key: 2},
+      },
+    });
+    expect(store.get('user', 1), same(user));
+    expect(store.get('contact', 1)?['nickname'], 'Binh');
+    expect(store.getRevision(key), 2);
+    expect(notifications, 3);
+  });
 }
