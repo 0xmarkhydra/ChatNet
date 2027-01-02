@@ -5,6 +5,8 @@ import (
 	"log"
 	"sync/atomic"
 	"time"
+
+	"chatnet/internal/observability"
 )
 
 // The two fixed counters describe server resync decisions, not client ACKs.
@@ -24,27 +26,7 @@ func (m *sseResyncCounters) snapshot() sseResyncSnapshot {
 }
 
 func (m *sseResyncCounters) report(ctx context.Context, ticks <-chan time.Time, emit func(sseResyncSnapshot)) {
-	var previous sseResyncSnapshot
-	flush := func() {
-		next := m.snapshot()
-		if next != previous {
-			emit(next)
-			previous = next
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			flush()
-			return
-		case _, open := <-ticks:
-			if !open {
-				flush()
-				return
-			}
-			flush()
-		}
-	}
+	observability.ReportChanges(ctx, ticks, false, m.snapshot, emit)
 }
 
 func (m *sseResyncCounters) run(ctx context.Context) {

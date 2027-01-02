@@ -5,6 +5,8 @@ import (
 	"log"
 	"time"
 
+	"chatnet/internal/observability"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,28 +28,7 @@ func observePool(pool *pgxpool.Pool) poolObservation {
 }
 
 func reportPoolObservations(ctx context.Context, ticks <-chan time.Time, sample func() poolObservation, emit func(poolObservation)) {
-	var previous poolObservation
-	var emitted bool
-	flush := func() {
-		current := sample()
-		if !emitted || current != previous {
-			emit(current)
-			previous = current
-			emitted = true
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			flush()
-			return
-		case _, open := <-ticks:
-			flush()
-			if !open {
-				return
-			}
-		}
-	}
+	observability.ReportChanges(ctx, ticks, true, sample, emit)
 }
 
 // ObservePool reports changed process-local pool statistics once per minute

@@ -5,6 +5,8 @@ import (
 	"log"
 	"sync/atomic"
 	"time"
+
+	"chatnet/internal/observability"
 )
 
 // These are process-local observation counters, not a durable queue census.
@@ -34,26 +36,7 @@ func (m *outboxDrainCounters) snapshot() outboxDrainSnapshot {
 }
 
 func (m *outboxDrainCounters) report(ctx context.Context, ticks <-chan time.Time, emit func(outboxDrainSnapshot)) {
-	var previous outboxDrainSnapshot
-	flush := func() {
-		next := m.snapshot()
-		if next != previous {
-			emit(next)
-			previous = next
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			flush()
-			return
-		case _, open := <-ticks:
-			flush()
-			if !open {
-				return
-			}
-		}
-	}
+	observability.ReportChanges(ctx, ticks, false, m.snapshot, emit)
 }
 
 func (m *outboxDrainCounters) run(ctx context.Context) {
