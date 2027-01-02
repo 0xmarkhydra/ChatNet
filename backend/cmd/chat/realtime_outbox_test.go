@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -178,6 +180,108 @@ func TestRealtimeOutboxIntegration(t *testing.T) {
 		var count int
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM realtime_outbox WHERE event_type=$1 AND recipients && $2::bigint[]`, kind, ids[:]).Scan(&count); err != nil || count != want {
 			t.Fatalf("%s: got %d want %d: %v", kind, count, want, err)
+		}
+	}
+}
+
+// The outbox uses a different Redis script from ordinary realtime publication.
+// Verify its retained history and deduplication window independently.
+func TestRealtimeOutboxRetentionIntegration(t *testing.T) {
+	addr := os.Getenv("CHATNET_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("disposable Redis required")
+	}
+	if !presenceTestLoopbackAddress(addr) {
+		t.Fatal("requires loopback disposable Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 15, ContextTimeoutEnabled: true})
+	t.Cleanup(func() { rdb.Close() })
+	randomID := uuid.New()
+	userID := int64(binary.BigEndian.Uint64(randomID[:8])&((1<<52)-1)) + (1 << 52)
+	streamKey := realtimeStreamKey(userID)
+	const total = 1002
+	eventKeys := make([]string, total)
+	markers := make([]string, total)
+	for i := range eventKeys {
+		eventKeys[i] = uuid.NewString()
+		markers[i] = streamKey + ":outbox:" + eventKeys[i]
+	}
+	keys := append([]string{streamKey}, markers...)
+	if n, err := rdb.Exists(ctx, keys...).Result(); err != nil || n != 0 {
+		t.Fatal("fixture scope unavailable", err)
+	}
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := rdb.Del(cleanup, keys...).Err(); err != nil {
+			t.Error("cleanup fixture keys", err)
+		}
+	})
+	now, err := rdb.Time(ctx).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleID := fmt.Sprintf("%d-0", now.Add(-25*time.Hour).UnixMilli())
+	if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: streamKey, ID: staleID, Values: map[string]any{"data": "stale fixture"}}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{redis: rdb}
+	publish := func(i int) {
+		t.Helper()
+		if err := s.publishOutboxEvent(ctx, realtimeOutboxEvent{
+			Key: eventKeys[i], Type: "message", MessageID: int64(i + 1), Recipients: []int64{userID},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish(0)
+	if rows, err := rdb.XRange(ctx, streamKey, "-", "+").Result(); err != nil || len(rows) != 1 || rows[0].ID == staleID {
+		t.Fatal("stale fixture stream entry was not trimmed", err)
+	}
+	firstID, err := rdb.Get(ctx, markers[0]).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < total; i++ {
+		publish(i)
+	}
+	rows, err := rdb.XRange(ctx, streamKey, "-", "+").Result()
+	if err != nil || len(rows) != 1000 {
+		t.Fatal("unexpected outbox stream retention length", err)
+	}
+	for i, row := range rows {
+		var event struct {
+			MessageID int64 `json:"messageId"`
+		}
+		raw, ok := row.Values["data"].(string)
+		if !ok || json.Unmarshal([]byte(raw), &event) != nil || event.MessageID != int64(i+3) {
+			t.Fatal("retained outbox event order mismatch")
+		}
+	}
+	lastID := rows[len(rows)-1].ID
+	// Retrying an already published but now trimmed event must not resurrect
+	// it or move the retained head. Its marker intentionally outlives history.
+	publish(0)
+	if id, err := rdb.Get(ctx, markers[0]).Result(); err != nil || id != firstID {
+		t.Fatal("trimmed event deduplication marker changed", err)
+	}
+	if rows, err := rdb.XRevRangeN(ctx, streamKey, "+", "-", 1).Result(); err != nil || len(rows) != 1 || rows[0].ID != lastID {
+		t.Fatal("deduplicated retry moved stream head", err)
+	}
+	if n, err := rdb.XLen(ctx, streamKey).Result(); err != nil || n != 1000 {
+		t.Fatal("deduplicated retry changed stream length", err)
+	}
+	for _, item := range []struct {
+		key      string
+		duration time.Duration
+	}{
+		{streamKey, 24 * time.Hour}, {markers[0], 48 * time.Hour}, {markers[total-1], 48 * time.Hour},
+	} {
+		ttl, err := rdb.PTTL(ctx, item.key).Result()
+		if err != nil || ttl <= item.duration-time.Minute || ttl > item.duration {
+			t.Fatal("unexpected outbox retention TTL", err)
 		}
 	}
 }
