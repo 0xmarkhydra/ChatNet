@@ -215,5 +215,90 @@ func TestVersionedMigrationFixtureAtomicConcurrent(t *testing.T) {
 		}
 		t.Log("live writer commit and rollback preserved exact user/outbox/ledger")
 	})
+	// In this dedicated disposable fixture, simulate an older/incomplete ledger,
+	// an unknown newer ledger entry, and path drift. Neither runner may infer,
+	// repair, replay, or mutate any recorded history on these inputs.
+	t.Run("incompatible_history_is_never_repaired", func(t *testing.T) {
+		const snapshotSQL = `SELECT jsonb_build_object(
+   'ledger',(SELECT jsonb_agg(to_jsonb(l) ORDER BY lane,ordinal) FROM public.chatnet_fixture_migration_ledger l),
+   'user',(SELECT to_jsonb(u) FROM public.users u WHERE id=$1),
+   'outbox',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM public.realtime_outbox o WHERE event_type='fixture.d02'),
+   'relations',(SELECT jsonb_agg(jsonb_build_array(relname,relkind) ORDER BY relname,relkind) FROM pg_catalog.pg_class WHERE relnamespace='public'::regnamespace),
+   'sequences',(SELECT jsonb_agg(to_jsonb(s) ORDER BY sequencename) FROM pg_catalog.pg_sequences s WHERE schemaname='public'))::text`
+		snapshot := func(t *testing.T) string {
+			t.Helper()
+			var value string
+			if err := pool.QueryRow(ctx, snapshotSQL, id).Scan(&value); err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		exec := func(t *testing.T, q string, args ...any) {
+			t.Helper()
+			tag, err := pool.Exec(ctx, q, args...)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatalf("fixture ledger mutation: rows=%d err=%v", tag.RowsAffected(), err)
+			}
+		}
+		manifest := MigrationManifest()
+		last := manifest[len(manifest)-1]
+		var appliedAt time.Time
+		if err := pool.QueryRow(ctx, "SELECT applied_at FROM public.chatnet_fixture_migration_ledger WHERE lane=$1 AND ordinal=$2", last.Lane, last.Ordinal).Scan(&appliedAt); err != nil {
+			t.Fatal(err)
+		}
+		good := snapshot(t)
+		for _, tc := range []struct {
+			name, reason    string
+			mutate, restore func(*testing.T)
+		}{
+			{"missing_tail", "fixture ledger incomplete or unknown", func(t *testing.T) {
+				exec(t, "DELETE FROM public.chatnet_fixture_migration_ledger WHERE lane=$1 AND ordinal=$2", last.Lane, last.Ordinal)
+			}, func(t *testing.T) {
+				exec(t, "INSERT INTO public.chatnet_fixture_migration_ledger(lane,ordinal,path,checksum,applied_at) VALUES($1,$2,$3,$4,$5)", last.Lane, last.Ordinal, last.Path, last.SHA256, appliedAt)
+			}},
+			{"unknown_future_tail", "fixture ledger incomplete or unknown", func(t *testing.T) {
+				exec(t, "INSERT INTO public.chatnet_fixture_migration_ledger(lane,ordinal,path,checksum) VALUES($1,$2,'fixture-only-unknown.sql',repeat('0',64))", last.Lane, last.Ordinal+1)
+			}, func(t *testing.T) {
+				exec(t, "DELETE FROM public.chatnet_fixture_migration_ledger WHERE lane=$1 AND ordinal=$2 AND path='fixture-only-unknown.sql'", last.Lane, last.Ordinal+1)
+			}},
+			{"changed_path", "fixture ledger mismatch", func(t *testing.T) {
+				exec(t, "UPDATE public.chatnet_fixture_migration_ledger SET path='fixture-only-different.sql' WHERE lane=$1 AND ordinal=$2", last.Lane, last.Ordinal)
+			}, func(t *testing.T) {
+				exec(t, "UPDATE public.chatnet_fixture_migration_ledger SET path=$3 WHERE lane=$1 AND ordinal=$2", last.Lane, last.Ordinal, last.Path)
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				tc.mutate(t)
+				bad := snapshot(t)
+				if bad == good {
+					t.Fatal("fixture mutation not observed")
+				}
+				for _, op := range []struct {
+					name string
+					run  func(context.Context, *pgxpool.Pool) (FixtureMigrationResult, error)
+				}{{"verify", VerifyVersionedFixture}, {"apply", MigrateVersionedFixture}} {
+					got, err := op.run(ctx, pool)
+					if err == nil || !strings.Contains(err.Error(), tc.reason) || got != (FixtureMigrationResult{}) {
+						t.Fatalf("%s accepted mismatched history result=%+v err=%v", op.name, got, err)
+					}
+					if after := snapshot(t); after != bad {
+						t.Fatalf("%s changed fixture history or sampled data/schema metadata", op.name)
+					}
+				}
+				tc.restore(t)
+				if restored := snapshot(t); restored != good {
+					t.Fatal("fixture-only restoration did not match original snapshot")
+				}
+				got, err := VerifyVersionedFixture(ctx, pool)
+				if err != nil || got.Applied != 0 || got.Recorded != len(manifest) {
+					t.Fatalf("restored fixture result=%+v err=%v", got, err)
+				}
+			})
+			if t.Failed() {
+				return
+			}
+		}
+		t.Log("incompatible history: 6 denials, exact fixture snapshot unchanged; explicit fixture restoration verified")
+	})
 	t.Logf("rollback left no objects; concurrent applied=%v; %d unique entries; repeat=0; marker preserved; read-only verify rejects missing/mismatch", applied, rows)
 }
