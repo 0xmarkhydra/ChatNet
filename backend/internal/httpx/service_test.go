@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -111,6 +112,159 @@ func TestGracefulDrainKeepsRequestsAndStopsStream(t *testing.T) {
 	case <-workerDone:
 	default:
 		t.Fatal("worker still running")
+	}
+}
+
+func TestGracefulDrainWaitsForHijackedWebSocket(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	fixture, stopFixture := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stopFixture()
+	ctx, cancel := context.WithCancel(fixture)
+	defer cancel()
+	requestStarted := make(chan struct{})
+	requestRelease := make(chan struct{})
+	requestDone := make(chan struct{})
+	streamRelease := make(chan struct{})
+	streamDone := make(chan struct{})
+	workerResult := make(chan bool, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+		defer close(requestDone)
+		close(requestStarted)
+		select {
+		case <-r.Context().Done():
+			return
+		case <-requestRelease:
+		}
+		_, _ = io.WriteString(w, "finished")
+	})
+	mux.HandleFunc("GET /socket", func(w http.ResponseWriter, r *http.Request) {
+		defer close(streamDone)
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte("connected")); err != nil {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+		case <-fixture.Done():
+			return
+		}
+		_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseGoingAway, ""), time.Now().Add(time.Second))
+		// A hijacked connection is not tracked by http.Server.Shutdown; hold
+		// the handler after the close frame to verify the stream drain barrier.
+		select {
+		case <-streamRelease:
+		case <-fixture.Done():
+		}
+	})
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, &http.Server{Handler: mux}, listener, func(ctx context.Context) {
+			<-ctx.Done()
+			select {
+			case <-requestDone:
+			default:
+				workerResult <- false
+				return
+			}
+			select {
+			case <-streamDone:
+				workerResult <- true
+			default:
+				workerResult <- false
+			}
+		})
+	}()
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 4 * time.Second}
+	result := make(chan string, 1)
+	go func() {
+		req, err := http.NewRequestWithContext(fixture, http.MethodGet, "http://"+listener.Addr().String()+"/slow", nil)
+		if err != nil {
+			result <- err.Error()
+			return
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			result <- err.Error()
+			return
+		}
+		defer resp.Body.Close()
+		payload, err := io.ReadAll(resp.Body)
+		if err != nil {
+			result <- err.Error()
+			return
+		}
+		result <- string(payload)
+	}()
+	select {
+	case <-requestStarted:
+	case <-fixture.Done():
+		t.Fatal("ordinary request did not start")
+	}
+	dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+	conn, resp, err := dialer.DialContext(fixture, "ws://"+listener.Addr().String()+"/socket", nil)
+	if err != nil {
+		if resp != nil {
+			resp.Body.Close()
+		}
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if kind, msg, err := conn.ReadMessage(); err != nil || kind != websocket.TextMessage || string(msg) != "connected" {
+		t.Fatal("WebSocket handshake/initial frame failed", err)
+	}
+	cancel()
+	if _, _, err = conn.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseGoingAway) {
+		t.Fatal("WebSocket did not receive shutdown close", err)
+	}
+	close(requestRelease)
+	select {
+	case got := <-result:
+		if got != "finished" {
+			t.Fatal("ordinary request did not complete", got)
+		}
+	case <-fixture.Done():
+		t.Fatal("ordinary request did not finish")
+	}
+	select {
+	case <-done:
+		t.Fatal("server returned before hijacked handler completed")
+	case <-workerResult:
+		t.Fatal("worker stopped before hijacked handler completed")
+	case <-time.After(100 * time.Millisecond):
+		// Give ordinary HTTP shutdown time to finish while the upgraded handler
+		// is deliberately held. Removing the stream barrier must fail this test.
+	}
+	close(streamRelease)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-fixture.Done():
+		t.Fatal("service failed to stop")
+	}
+	select {
+	case ordered := <-workerResult:
+		if !ordered {
+			t.Fatal("worker stopped before both handlers completed")
+		}
+	default:
+		t.Fatal("worker did not finish")
 	}
 }
 
