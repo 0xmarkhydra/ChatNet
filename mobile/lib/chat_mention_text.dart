@@ -87,6 +87,16 @@ class ChatMentionText extends StatelessWidget {
     );
   }
 
+  MentionCandidate? _memberForMention(MentionSegment part) {
+    final username = part.username;
+    if (part.all || onMemberTap == null || username == null) return null;
+    final normalized = username.toLowerCase();
+    for (final member in members) {
+      if (member.username.toLowerCase() == normalized) return member;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final link = context.sovo.isDark
@@ -95,12 +105,8 @@ class ChatMentionText extends StatelessWidget {
     final children = <InlineSpan>[];
     for (final part in splitMessageMentions(text, members)) {
       if (part.isMention) {
-        final candidate = members.cast<MentionCandidate?>().firstWhere(
-          (member) =>
-              member?.username.toLowerCase() == part.username?.toLowerCase(),
-          orElse: () => null,
-        );
-        if (part.all || candidate == null || onMemberTap == null) {
+        final candidate = _memberForMention(part);
+        if (candidate == null) {
           children.add(
             TextSpan(
               text: part.text,

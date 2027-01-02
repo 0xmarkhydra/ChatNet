@@ -1,6 +1,8 @@
 import 'dart:collection';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/chat_mention_text.dart';
 import 'package:soco/chat_mentions.dart';
 
 class _CountingMembers extends ListBase<MentionCandidate> {
@@ -187,6 +189,75 @@ void main() {
       '@LINHNGUYEN',
     ]);
     expect(counted.reads, members.length);
+  });
+  testWidgets('@all rendering does not look up a member profile', (
+    tester,
+  ) async {
+    final counted = _CountingMembers(members);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: ChatMentionText(
+            text: '@ALL',
+            members: counted,
+            style: const TextStyle(),
+            onMemberTap: (_) => fail('@all cannot open a member profile'),
+          ),
+        ),
+      ),
+    );
+    expect(counted.reads, 0);
+  });
+
+  testWidgets('read-only mention uses only the classification member set', (
+    tester,
+  ) async {
+    final counted = _CountingMembers(members);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: ChatMentionText(
+            text: '@LINHNGUYEN',
+            members: counted,
+            style: const TextStyle(),
+          ),
+        ),
+      ),
+    );
+    expect(counted.reads, members.length);
+  });
+
+  testWidgets('interactive mention opens the first case-insensitive profile', (
+    tester,
+  ) async {
+    const first = MentionCandidate(
+      username: 'LINHNGUYEN',
+      displayName: 'First',
+      userId: 7,
+    );
+    const later = MentionCandidate(
+      username: 'linhnguyen',
+      displayName: 'Later',
+      userId: 8,
+    );
+    MentionCandidate? opened;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: ChatMentionText(
+            text: '@LinhNguyen',
+            members: const [first, later],
+            style: const TextStyle(),
+            onMemberTap: (candidate) => opened = candidate,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('@LinhNguyen'));
+    expect(opened, same(first));
   });
   test('insert appends a space only when next character is not whitespace', () {
     final atEnd = findMentionQuery('Hi @', 4)!;
